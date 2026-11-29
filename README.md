@@ -74,6 +74,14 @@ Telefonda ve bilgisayarda çalışır, kurulum gerekmez.
 - **His**: el freni/drift'te asfaltta kalıcı lastik izi, isabette 'tık' sesi + nişangâh işareti, mobilde bağlama göre butonlar (en yakın araca göre 🚗/🏍/🚤/🚁/✈, serbest düşüşte 🪂 AÇ, kabinde ateş/araç butonları gizli), haritada 🏛 Nüfus ve 🎓 Uçuş Okulu ikonları
 - **Mini harita, para, can/zırh, hız göstergesi**, sentezlenmiş ses (motor, siren, silah, patlama)
 
+## ✈ Çevrimdışı oynama (internetsiz tek oyunculu)
+Oyunu **bir kez internetle** açman yeterli: tüm dosyalar (kod, 3D modeller, yazı tipleri) cihaza kaydedilir ve başlangıç ekranında
+"✓ Çevrimdışı oynamaya hazır" yazar. Sonra internet olmadan da sayfa açılır ve **tek oyunculu** mod oynanır.
+Telefonda "Ana ekrana ekle" ile uygulama gibi de açılabilir.
+- Online mod, sıralama ve hesap girişi internet ister; internetsizken ONLINE butonu uyarı verir.
+- Hesabın varsa, internetsizken yaptığın ilerleme cihazda tutulur ve internete bağlandığında (oyun açıkken veya bir sonraki girişte) hesabına aktarılır, eskisiyle ezilmez.
+- İnternet varken oyun her açılışta yeni sürümü indirir; güncellemeler otomatik gelir.
+
 ## 🏠 Gerçek Hayat (Life RP)
 - **🔑 Ev satın alma**: şehirde 7 satılık ev var (Merkez/Midtown'da 🏢 Rezidans daireleri $18.000, Banliyö'de 🏡 evler $30.000). Kapının üstünde **SATILIK** tabelası, mini haritada kırmızı nokta (senin evin yeşil), telefonda 🏠 Emlak → konum işaretle. Ev, yatak + buzdolabı + koltukla teslim edilir
 - **⬆ Ev geliştirme**: **1+1 Daire** (10×8 m, 16 mobilya) → **Dublex** (14×11 m, merdivenli 2 kat, 32 mobilya, $30.000) → **Lüks Villa** (20×15 m, 2 kat, mermer zemin, deniz manzaralı cam cephe, kapalı havuz, 55 mobilya, $75.000)

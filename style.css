@@ -415,3 +415,6 @@ body.playing #bTasks{display:flex}
 body:not(.playing) #bFw{display:none!important}
 body.photo #bTasks,body.photo #bFw,body.talking #bTasks,body.talking #bFw{display:none!important}
 @media (max-height:500px){#bTasks{bottom:auto;top:calc(252px + env(safe-area-inset-top,0px))}#bFw{bottom:auto;top:calc(300px + env(safe-area-inset-top,0px))}}
+#offlineBadge{font:600 13px Rajdhani,sans-serif;margin:-4px 0 10px;text-align:center;min-height:0}
+#offlineBadge.ready{color:#8de8a0}
+#offlineBadge.off{color:#ffd27a}

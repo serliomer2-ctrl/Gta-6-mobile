@@ -33,6 +33,7 @@
     <div class="logo">VISTA BAY</div>
     <div class="tag">AÇIK DÜNYA · SAHİL ŞEHRİ · SUÇ</div>
     <div id="authBox"></div>
+    <div id="offlineBadge"></div>
     <div id="modeBtns"><button id="playBtn">TEK OYUNCULU</button><button id="onlineBtn">🌐 ONLINE</button></div>
     <div id="lobby">
       <div class="lbRow"><label>Takma ad</label><input id="mpName" maxlength="14" autocomplete="off" spellcheck="false"></div>
@@ -157,6 +158,23 @@
 <div id="radioChip"></div>
 
 <script src="api-config.js"></script>
+<script>
+// Offline single player: the service worker stores the game on the first online visit.
+(function () {
+  var b = document.getElementById('offlineBadge');
+  function show() {
+    if (!b) return;
+    b.textContent = navigator.onLine ? '✓ Çevrimdışı oynamaya hazır · tek oyunculu internetsiz de açılır' : '✈ Çevrimdışı mod · tek oyunculu oynanabilir, online mod için internet gerekli';
+    b.className = navigator.onLine ? 'ready' : 'off';
+  }
+  window.addEventListener('online', show); window.addEventListener('offline', show);
+  if (!('serviceWorker' in navigator) || location.protocol === 'file:') return;
+  navigator.serviceWorker.addEventListener('message', function (e) { if (e.data && e.data.vbOffline) { window.VB_OFFLINE_READY = true; show(); } });
+  navigator.serviceWorker.register('sw.js').then(function () { return navigator.serviceWorker.ready; })
+    .then(function (r) { if (r.active) r.active.postMessage('vbStatus'); }).catch(function (e) { console.warn('service worker', e); });
+  if (!navigator.onLine) show();
+})();
+</script>
 <script type="module" src="main.js"></script>
 </body>
 </html>

@@ -10554,7 +10554,7 @@ function initLobby() {
   $('mpCostumes').innerHTML = MP_COSTUMES.map((c, i) => `<button data-k="${i}" class="${i === MP.costume ? 'on' : ''}">${c.name}</button>`).join('');
   $('mpColors').onclick = e => { const b = e.target.closest('button'); if (!b) return; MP.color = b.dataset.c; [...$('mpColors').children].forEach(x => x.classList.toggle('on', x === b)); };
   $('mpCostumes').onclick = e => { const b = e.target.closest('button'); if (!b) return; MP.costume = +b.dataset.k; [...$('mpCostumes').children].forEach(x => x.classList.toggle('on', x === b)); };
-  $('onlineBtn').onclick = () => { const show = () => { $('lobby').style.display = 'block'; $('modeBtns').style.display = 'none'; }; if (ACC.ok && !loggedIn()) openAuth(show); else show(); };
+  $('onlineBtn').onclick = () => { if (!navigator.onLine) { const b = $('offlineBadge'); b.textContent = '✈ İnternet yok · online mod için bağlan, tek oyunculu çevrimdışı oynanabilir'; b.className = 'off'; return; } const show = () => { $('lobby').style.display = 'block'; $('modeBtns').style.display = 'none'; }; if (ACC.ok && !loggedIn()) openAuth(show); else show(); };
   $('mpBack').onclick = () => { $('lobby').style.display = 'none'; $('modeBtns').style.display = 'flex'; };
   const status = (t, err) => { const s = $('mpStatus'); s.textContent = t; s.style.color = err ? '#ff8a8a' : '#fff'; };
   const busy = b => document.querySelectorAll('#lobby button').forEach(x => x.disabled = b);
@@ -11604,22 +11604,35 @@ async function api(p, b) {
 const isAdmin = () => ACC.role === 'admin';
 const loggedIn = () => !!ACC.user;
 async function initAccount() {
+  if (!navigator.onLine) { ACC.ok = false; renderAuthBox(); return; }
   try { const r = await Promise.race([api('/health'), new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 4000))]); ACC.ok = !!r.ok; } catch (e) { ACC.ok = false; }
   const t = (() => { try { return localStorage.getItem('vistabay_token'); } catch (e) { return null; } })();
   if (ACC.ok && t) { ACC.token = t; try { applyProfile(await api('/me')); } catch (e) { ACC.token = null; try { localStorage.removeItem('vistabay_token'); } catch (x) { } } }
   renderAuthBox(); document.body.classList.toggle('admin', isAdmin());
 }
-function applyProfile(p) {
+// Connection came back while the account was unreachable: sign the stored token back in. Mid-game the
+// running progress is the newest, so it is sent up rather than replaced.
+window.addEventListener('online', async () => {
+  if (ACC.ok || !storedToken()) return;
+  try { const r = await Promise.race([api('/health'), new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 4000))]); ACC.ok = !!r.ok; } catch (e) { return; }
+  if (!ACC.ok) return;
+  ACC.token = storedToken();
+  try { applyProfile(await api('/me'), document.body.classList.contains('playing')); } catch (e) { ACC.token = null; }
+  renderAuthBox(); document.body.classList.toggle('admin', isAdmin());
+});
+function applyProfile(p, keepLocal) {
   ACC.user = p.user; ACC.role = p.role;
   try {
-    if (p.data) localStorage.setItem(SAVE_KEY, JSON.stringify(p.data));       // the account's progress replaces this device's
+    const offline = localStorage.getItem('vistabay_offline_progress') === '1' && localStorage.getItem(SAVE_KEY);
+    if (offline || keepLocal) { localStorage.removeItem('vistabay_offline_progress'); ACC.dirty = true; setTimeout(flushSave, 0); } // progress made offline goes up to the account
+    else if (p.data) localStorage.setItem(SAVE_KEY, JSON.stringify(p.data));  // the account's progress replaces this device's
     else { ACC.dirty = true; flushSave(); }                                    // first login: the device's progress moves into the account
   } catch (e) { }
   MP.name = p.user; $('mpName').value = p.user; $('mpName').disabled = true;
 }
 function renderAuthBox() {
   const b = $('authBox');
-  if (!ACC.ok) { b.innerHTML = `<span>☁ Hesap sunucusuna ulaşılamadı · misafir olarak oynanıyor</span>`; return; }
+  if (!ACC.ok) { b.innerHTML = storedToken() ? `<span>✈ Çevrimdışı · ilerlemen bu cihazda tutuluyor, internete bağlanınca hesabına aktarılır</span>` : `<span>☁ Hesap sunucusuna ulaşılamadı · misafir olarak oynanıyor</span>`; return; }
   b.innerHTML = loggedIn()
     ? `<span>👤 <b>${esc(ACC.user)}</b>${isAdmin() ? ' <i class="admTag">ADMIN</i>' : ''} · ilerlemen hesabına kaydediliyor</span><button data-auth="logout">Çıkış</button>`
     : `<span>👤 Misafir · ilerleme sadece bu cihazda</span><button data-auth="open">Giriş / Kayıt</button>`;
@@ -11651,13 +11664,18 @@ async function authAction(kind) {
   } catch (e) { msg('❌ ' + e.message); }
 }
 // ---------------- cloud save
-function accountSaved() { if (loggedIn()) ACC.dirty = true; }
+// A player with an account who plays offline keeps progress on the device; the next online start
+// sends it to the account instead of overwriting it with the older copy stored there.
+function storedToken() { try { return localStorage.getItem('vistabay_token'); } catch (e) { return null; } }
+function accountSaved() { if (loggedIn()) ACC.dirty = true; else if (storedToken()) { try { localStorage.setItem('vistabay_offline_progress', '1'); } catch (e) { } } }
 async function flushSave(keepalive) {
   if (!loggedIn() || !ACC.dirty || !ACC.token) return;
   let data = null; try { data = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch (e) { }
   if (!data) return;
   ACC.dirty = false;
-  try { await fetch(apiBase() + '/api/save', { method: 'POST', keepalive: !!keepalive, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + ACC.token }, body: JSON.stringify({ data }) }); } catch (e) { ACC.dirty = true; }
+  const mark = v => { try { v ? localStorage.setItem('vistabay_offline_progress', '1') : localStorage.removeItem('vistabay_offline_progress'); } catch (e) { } };
+  try { const r = await fetch(apiBase() + '/api/save', { method: 'POST', keepalive: !!keepalive, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + ACC.token }, body: JSON.stringify({ data }) }); mark(!r.ok); }
+  catch (e) { ACC.dirty = true; mark(true); }                                // the connection dropped: the next online start sends this up
 }
 // ---------------- room tickets (proof of account for the room host)
 async function getTicket(aud) { if (!loggedIn()) return null; try { return (await api('/ticket', { aud: String(aud) })).ticket; } catch (e) { return null; } }
