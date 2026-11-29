@@ -831,6 +831,7 @@ function collide(x, z, r, y = 0, bounds = true) {
   for (let i = Math.max(0, i0); i <= Math.min(N - 1, i1); i++) for (let j = Math.max(0, j0); j <= Math.min(N - 1, j1); j++)
     for (const b of blocks[i][j].bld) { if (y > b.h) continue; pushOut(b, r); }
   if (nearAir(z, x)) for (const b of EXTRA_BLD) { if (y > b.h || (b.y0 && y + 1.7 < b.y0)) continue; pushOut(b, r); }
+  if (x > HALF - 2 || x < -HALF + 2 || z > HALF - 2 || z < -HALF + 2) for (const b of SOLIDS) { if (y > b.h || _cx < b.x0 - r - 1 || _cx > b.x1 + r + 1 || _cz < b.z0 - r - 1 || _cz > b.z1 + r + 1) continue; pushOut(b, r); }
   x = _cx; z = _cz;
   // world bounds
   const isl = bounds === true && x > WATERLINE + 150 ? islandAt(x, z, 40) : null;
@@ -859,6 +860,7 @@ const nearestNode = (x, z) => [clamp(Math.round((x - OFF) / CELL), 0, N), clamp(
 
 // ============================================================ HEIGHTS: walkable roofs, pitched / arched roofs, structures outside the grid
 const EXTRA_BLD = [];        // airport & other off-grid structures (same AABB format as block.bld, optional y0 = underside)
+const SOLIDS = [];           // free-standing solids outside the city grid (see addSolid)
 const AIR = { x0: -430, x1: 350, z0: 452, z1: 830 };
 const inAirport = (x, z) => x > AIR.x0 && x < AIR.x1 && z > AIR.z0 && z < AIR.z1;
 const nearAir = (z, x = 0) => z > AIR.z0 - 20 || x > WATERLINE + 150;   // airport or islands
@@ -2601,7 +2603,7 @@ function updateWeather(dt) {
   state.cloud = damp(state.cloud, state.cloudTarget, 0.1, dt); state.fog = damp(state.fog, state.fogTarget, 0.08, dt);
   state.rain = damp(state.rain, state.rainTarget, 0.12, dt);
   const rain = state.rain;
-  rainLines.visible = rain > 0.02 && !state.interior;
+  rainLines.visible = rain > 0.02 && !state.interior && !state.metro;
   if (rainLines.visible) {
     const cx = camera.position.x, cy = camera.position.y, cz = camera.position.z, n = Math.floor(RAIN_N * rain * (QUALITY === 'low' ? 0.5 : 1));
     for (let i = 0; i < n; i++) {
@@ -2710,7 +2712,7 @@ function updateCamera(dt) {
   let d = camDist;
   for (let k = 1; k <= 14; k++) { const t = k / 14 * camDist; if (camBlocked(tx + dx * t, ty + dy * t, tz + dz * t)) { d = Math.max(1.2, t - 0.6); break; } }
   let cx = tx + dx * d, cy = ty + dy * d, cz = tz + dz * d;
-  cy = Math.max(cy, groundY(cx, cz) + 0.4);
+  if (state.metro) [cx, cy, cz] = metroCam(cx, cy, cz); else cy = Math.max(cy, groundY(cx, cz) + 0.4);
   if (state.interior) { const I = INTERIORS[state.interior]; cx = clamp(cx, I.x0 + 0.35, I.x1 - 0.35); cz = clamp(cz, I.z0 + 0.35, I.z1 - 0.35); if (I.FH) { const fy = genFloorOf(I) * I.FH; cy = clamp(cy, fy + 0.45, fy + I.FH - 0.35); } else cy = clamp(cy, 0.5, I.h - 0.35); }
   if (state.shake > 0) { const s = state.shake * 0.35; cx += MR(-s, s); cy += MR(-s, s); cz += MR(-s, s); state.shake = Math.max(0, state.shake - dt * 2.2); }
   camera.position.set(cx, cy, cz);
@@ -3561,8 +3563,9 @@ const L3 = () => state.life3 || (state.life3 = { loan: null, score: 600, savings
 const M28 = { bank: null, rent: null, pitch: null, cine: null, stage: null, hour: -1 };
 
 // ============================================================ 🚇 VISTA METRO
-// elevated loop over the ring roads; the timetable is computed from real time, so every player sees the same trains
-const MET = { A: nodeP(7), r: 26, y: 9.4, v: 21, dwell: 9, nTrain: 3, trains: [], stations: [] };
+// underground loop beneath the ring roads (nothing stands on the asphalt); only the entrance pavilions are on the
+// surface, on the sidewalk, with solid walls. The timetable is computed from real time, so every player sees the same trains.
+const MET = { A: nodeP(7), r: 26, y: -6.4, v: 21, dwell: 9, nTrain: 3, trains: [], stations: [], meshes: [], W: 4.2, HALL: 7.4, HALF_L: 24 };
 MET.side = 2 * MET.A - 2 * MET.r; MET.arc = Math.PI * MET.r / 2; MET.seg = MET.side + MET.arc; MET.L = 4 * MET.seg;
 MET.names = ['Batı Kapı', 'Güney Liman', 'Doğu Sahil', 'Kuzey Park'];
 function metPath(s) {
@@ -3576,6 +3579,7 @@ function metPath(s) {
   return { x: cx - ndx * r * ca + dx * r * sa, z: cz - ndz * r * ca + dz * r * sa, dx: dx * ca + ndx * sa, dz: dz * ca + ndz * sa };
 }
 const metStationS = i => i * MET.seg + 200;
+const metHallAt = s => { for (let i = 0; i < 4; i++) { let d = Math.abs(((s - metStationS(i)) % MET.L + MET.L) % MET.L); d = Math.min(d, MET.L - d); if (d < MET.HALF_L) return true; } return false; };
 function metTimeline() {
   const run = MET.seg / MET.v * 1.15; MET.run = run; MET.P = 4 * (MET.dwell + run);
 }
@@ -3586,93 +3590,141 @@ function trainS(k, now = Date.now() / 1000) {
   return { s: metStationS(i) + MET.seg * e, at: -1, next: (i + 1) % 4 };
 }
 function nextTrainAt(i) { const now = Date.now() / 1000; for (let dt = 0; dt < MET.P + 2; dt += 0.5) for (let k = 0; k < MET.nTrain; k++) if (trainS(k, now + dt).at === i) return dt; return 0; }
+
+// ---------------- solid colliders for free-standing structures (metro pavilions, poles, ride frames …)
+// Inside the city grid they join the block's own list (cars, people and the camera already collide with it);
+// outside the grid (beach) they go to SOLIDS, which collide() checks as well.
+function addSolid(x0, x1, z0, z1, h, tag = 'solid') {
+  const o = { x0, x1, z0, z1, h, [tag]: true };
+  const i0 = Math.floor((x0 - OFF) / CELL), i1 = Math.floor((x1 - OFF) / CELL), j0 = Math.floor((z0 - OFF) / CELL), j1 = Math.floor((z1 - OFF) / CELL);
+  if (i0 < 0 || j0 < 0 || i1 >= N || j1 >= N) { SOLIDS.push(o); return o; }
+  for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) blocks[i][j].bld.push(o);
+  return o;
+}
+// oriented box (axis-aligned yaw only: 0 / 90°) given by its centre, size across (w) and along (d)
+const addSolidBox = (x, z, w, d, h, tag) => addSolid(x - w / 2, x + w / 2, z - d / 2, z + d / 2, h, tag);
+
 function buildMetro() {
   metTimeline();
-  const beam = [], rails = [], pillars = [], A = MET.A, y = MET.y;
+  const Y = MET.y, W = MET.W, HALL = MET.HALL, tun = [], rails = [], lamps = [];
+  const box = (list, p, o, a, w, h, len, y, yaw, colr) => { const g = new THREE.BoxGeometry(w, h, len).rotateY(yaw).translate(p.x + p.dz * o + p.dx * a, y, p.z - p.dx * o + p.dz * a); list.push(colr ? colorize(g, colr) : g); };
   for (let s = 0; s < MET.L; s += 3) {
-    const p = metPath(s + 1.5), yaw = Math.atan2(p.dx, p.dz);
-    beam.push(new THREE.BoxGeometry(3.4, 0.9, 3.08).rotateY(yaw).translate(p.x, y - 0.45, p.z));
-    for (const o of [-0.75, 0.75]) rails.push(new THREE.BoxGeometry(0.12, 0.14, 3.08).rotateY(yaw).translate(p.x + p.dz * o, y + 0.07, p.z - p.dx * o));
-    for (const o of [-1.72, 1.72]) rails.push(new THREE.BoxGeometry(0.08, 0.6, 3.08).rotateY(yaw).translate(p.x + p.dz * o, y + 0.25, p.z - p.dx * o));
+    const p = metPath(s + 1.5), yaw = Math.atan2(p.dx, p.dz), hall = metHallAt(s + 1.5), inner = hall ? HALL : W, L = 3.7;
+    const mid = (inner - W) / 2, span = inner + W + 0.6;
+    box(tun, p, mid, 0, span, 0.3, L, Y - 0.75, yaw, '#2c2e33');                                   // floor
+    box(tun, p, mid, 0, span, 0.3, L, Y + 5.4, yaw, hall ? '#7e8288' : '#2e3036');                  // ceiling
+    box(tun, p, -W - 0.15, 0, 0.3, 6.2, L, Y + 2.3, yaw, '#3c3f45');                                // outer wall
+    box(tun, p, inner + 0.15, 0, 0.3, 6.2, L, Y + 2.3, yaw, hall ? '#a4a8ae' : '#3c3f45');           // inner wall
+    box(tun, p, -W + 0.02, 0, 0.06, 0.25, L, Y + 1.3, yaw, hall ? '#1f5ad8' : '#6a6d74');           // wall stripe
+    if (hall) { box(tun, p, (2.0 + HALL) / 2, 0, HALL - 2.0, 1.6, L, Y + 0.2, yaw, '#7a7e86'); box(tun, p, 2.15, 0, 0.3, 0.02, L, Y + 1.01, yaw, '#ffd23a'); box(tun, p, HALL - 0.02, 0, 0.04, 0.35, L, Y + 3.2, yaw, '#1f5ad8'); }
+    for (const o of [-0.75, 0.75]) box(rails, p, o, 0, 0.12, 0.14, L, Y + 0.07, yaw);
+    if (s % 12 === 0) box(lamps, p, hall ? 2.5 : 0, 0, hall ? 0.4 : 0.3, 0.08, 2.2, Y + 5.2, yaw);
   }
-  for (let s = 12; s < MET.L; s += 24) {
-    const u = s % MET.seg; if (u > MET.side - 6) continue;
-    const p = metPath(s), along = Math.abs(p.dx) ? p.x : p.z;
-    if (Math.abs(((along - OFF) % CELL + CELL) % CELL - CELL / 2) > CELL / 2 - 14) continue;   // keep intersections clear
-    pillars.push(new THREE.CylinderGeometry(0.55, 0.7, y - 0.9, 10).translate(p.x, (y - 0.9) / 2, p.z), new THREE.BoxGeometry(3.6, 0.6, 1.4).rotateY(Math.atan2(p.dx, p.dz)).translate(p.x, y - 1.1, p.z));
-  }
-  const conc = new THREE.MeshStandardMaterial({ color: 0xa4a6aa, roughness: 0.85 }), steel = new THREE.MeshStandardMaterial({ color: 0x5a5e66, metalness: 0.6, roughness: 0.4 });
-  const mk = (list, mat) => { const m = new THREE.Mesh(merge(list), mat); m.castShadow = true; m.receiveShadow = true; scene.add(m); return m; };
-  mk(beam, conc); mk(rails, steel); mk(pillars, conc);
-  // stations: platform + canopy on the inner side, stair tower down to the sidewalk, entrance ring
-  const plat = [], canopy = [], glassL = [], signs = [];
+  const mk = (list, mat) => { const m = new THREE.Mesh(merge(list), mat); m.visible = false; m.matrixAutoUpdate = false; m.updateMatrix(); scene.add(m); MET.meshes.push(m); return m; };
+  mk(tun, new THREE.MeshBasicMaterial({ vertexColors: true }));
+  mk(rails, new THREE.MeshBasicMaterial({ color: 0x8a8e96 }));
+  mk(lamps, new THREE.MeshBasicMaterial({ color: 0xfff2d0 }));
+  { const caps = []; for (let i = 0; i < 4; i++) for (const e of [-1, 1]) { const p = metPath(metStationS(i) + e * MET.HALF_L), yaw = Math.atan2(p.dx, p.dz); box(caps, p, (W + HALL) / 2, 0, HALL - W + 0.6, 6.4, 0.4, Y + 2.3, yaw, '#3c3f45'); } mk(caps, new THREE.MeshBasicMaterial({ vertexColors: true })); }   // hall end walls
+  // stations: underground hall + platform; a glass entrance pavilion on the inner sidewalk with solid walls
+  const pav = [], pglass = [], steps = [];
   for (let i = 0; i < 4; i++) {
     const s = metStationS(i), p = metPath(s), nx = p.dz, nz = -p.dx, yaw = Math.atan2(p.dx, p.dz);
     const at = (o, a = 0) => [p.x + nx * o + p.dx * a, p.z + nz * o + p.dz * a];
-    let [x, z] = at(3.5); plat.push(new THREE.BoxGeometry(3.2, 0.5, 40).rotateY(yaw).translate(x, y + 0.05, z));
-    canopy.push(new THREE.BoxGeometry(5.6, 0.25, 40).rotateY(yaw).translate(...[at(2.6)].map(([a, b]) => [a, y + 4.2, b])[0]));
-    for (const a of [-18, -6, 6, 18]) { const [px, pz] = at(4.9, a); canopy.push(new THREE.BoxGeometry(0.2, 4, 0.2).translate(px, y + 2.2, pz)); }
-    [x, z] = at(7.2); plat.push(new THREE.BoxGeometry(4.2, 0.4, 3).rotateY(yaw).translate(x, y + 0.05, z));   // bridge to the tower
-    [x, z] = at(10.8); plat.push(new THREE.BoxGeometry(3.4, y + 0.6, 3.4).rotateY(yaw).translate(x, (y + 0.6) / 2, z));
-    glassL.push(new THREE.BoxGeometry(3.5, y - 1.2, 3.5).rotateY(yaw).translate(x, (y - 1.2) / 2 + 0.6, z));
-    const [ex, ez] = at(13.4);
+    // name boards on the hall wall, facing the track
+    for (const a of [-12, 12]) {
+      const sm = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 1.0), new THREE.MeshBasicMaterial({ map: signTexM(256, 60, '#0a3a8a', '#ffffff', 'Ⓜ ' + MET.names[i].toUpperCase()) }));
+      const [x, z] = at(HALL - 0.06, a); sm.position.set(x, Y + 3.2, z); sm.rotation.y = Math.atan2(-nx, -nz); sm.visible = false; scene.add(sm); MET.meshes.push(sm);
+    }
+    // pavilion: the first free spot along the sidewalk (clear of buildings, doors and shops)
+    let A0 = 0;
+    for (const a of [0, 6, -6, 12, -12, 18, -18, 24, -24, 30, -30]) {
+      const [x, z] = at(14.4, a);
+      if (collide(x, z, 2.6, 0.5).hit || DOORS.some(d => Math.hypot(d.x - x, d.z - z) < 5) || SHOPS.some(q => Math.hypot(q.x - x, q.z - z) < 7)) continue;
+      A0 = a; break;
+    }
+    const y0 = 0.25, H = 3.1;
+    const [cx, cz] = at(14.4, A0), [ex, ez] = at(11.6, A0);
+    const local = (o, a) => at(o, A0 + a);
+    // walls: back (inner side) and two sides; the road-facing front is open
+    const wall = (o, a, w, d) => { const [x, z] = local(o, a); const ax = Math.abs(p.dx) > 0.5; return [x, z, ax ? d : w, ax ? w : d]; };   // w = across, d = along
+    for (const [o, a, w, d] of [[16.1, 0, 0.2, 3.8], [14.4, -1.8, 3.6, 0.2], [14.4, 1.8, 3.6, 0.2]]) {
+      const [x, z, sx, sz] = wall(o, a, w, d);
+      pglass.push(new THREE.BoxGeometry(sx, H - 0.2, sz).translate(x, y0 + (H - 0.2) / 2, z));
+      addSolidBox(x, z, sx + 0.1, sz + 0.1, y0 + H, 'metro');
+    }
+    for (const [o, a] of [[12.6, -1.8], [12.6, 1.8], [16.1, -1.8], [16.1, 1.8]]) { const [x, z] = local(o, a); pav.push(new THREE.BoxGeometry(0.22, H, 0.22).translate(x, y0 + H / 2, z)); addSolidBox(x, z, 0.3, 0.3, y0 + H, 'metro'); }
+    { const [x, z] = local(14.4, 0), ax = Math.abs(p.dx) > 0.5; pav.push(new THREE.BoxGeometry(ax ? 4.4 : 4.2, 0.25, ax ? 4.2 : 4.4).translate(x, y0 + H + 0.1, z)); }
+    // stairs going down inside the pavilion
+    for (let k = 0; k < 6; k++) { const [x, z] = local(13.2 + k * 0.48, 0), ax = Math.abs(p.dx) > 0.5; steps.push(new THREE.BoxGeometry(ax ? 3.0 : 0.46, 0.04, ax ? 0.46 : 3.0).translate(x, y0 + 0.02 - k * 0.002, z)); }
     const sm = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.2), new THREE.MeshBasicMaterial({ map: signTexM(256, 118, '#0a3a8a', '#ffffff', 'Ⓜ METRO', MET.names[i].toUpperCase()) }));
-    sm.position.set(...(([a, b]) => [a, 3.4, b])(at(12.56))); sm.rotation.y = Math.atan2(nx, nz); scene.add(sm);
+    { const [x, z] = local(12.45, 0); sm.position.set(x, y0 + H + 0.9, z); sm.rotation.y = Math.atan2(-nx, -nz); scene.add(sm); }
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.9, 0.3), new THREE.MeshStandardMaterial({ color: 0x0a3a8a })); { const [x, z] = local(12.6, 0); post.position.set(x, y0 + H + 0.4, z); scene.add(post); }
     const ring = new THREE.Mesh(new THREE.RingGeometry(1.1, 1.45, 36).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x2a7aff, transparent: true, opacity: 0.85, depthWrite: false })); ring.position.set(ex, groundY(ex, ez) + 0.05, ez); scene.add(ring);
-    MET.stations.push({ i, s, ex, ez, wx: at(3.5)[0], wz: at(3.5)[1], yaw, nx, nz });
+    const [wx, wz] = at(3.2);
+    MET.stations.push({ i, s, ex, ez, px: cx, pz: cz, wx, wz, yaw, nx, nz });
   }
-  mk(plat, conc); mk(canopy, steel);
-  const gm = new THREE.Mesh(merge(glassL), new THREE.MeshStandardMaterial({ color: 0x6a9ac0, roughness: 0.08, metalness: 0.5, transparent: true, opacity: 0.55 })); scene.add(gm);
+  const pm = new THREE.Mesh(merge(pav), new THREE.MeshStandardMaterial({ color: 0x2a2e36, metalness: 0.6, roughness: 0.4 })); pm.castShadow = true; scene.add(pm);
+  scene.add(new THREE.Mesh(merge(pglass), new THREE.MeshStandardMaterial({ color: 0x6a9ac0, roughness: 0.08, metalness: 0.5, transparent: true, opacity: 0.45 })));
+  scene.add(new THREE.Mesh(merge(steps), new THREE.MeshStandardMaterial({ color: 0x1a1c20, roughness: 0.9 })));
   // trains: 3 cars each
-  MET.winMat = new THREE.MeshStandardMaterial({ color: 0x18222c, roughness: 0.1, metalness: 0.6, emissive: 0xffe8b0, emissiveIntensity: 0 });
+  MET.winMat = new THREE.MeshStandardMaterial({ color: 0x18222c, roughness: 0.1, metalness: 0.6, emissive: 0xffe8b0, emissiveIntensity: 0.6 });
   const body = merge([colorize(new RoundedBoxGeometry(2.9, 3.0, 11.4, 3, 0.35).translate(0, 1.6, 0), '#f2f3f5'), colorize(new THREE.BoxGeometry(2.94, 0.28, 11.2).translate(0, 0.95, 0), '#1f5ad8'), colorize(new THREE.BoxGeometry(2.7, 0.35, 10.6).translate(0, 0.1, 0), '#2a2c30')]);
   const win = merge([new THREE.BoxGeometry(2.96, 0.9, 9.6).translate(0, 2.15, 0), new THREE.BoxGeometry(2.4, 1.0, 0.08).translate(0, 2.15, 5.72)]);
-  const bm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, metalness: 0.3 });
+  const bm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.2, color: 0xb8bcc2 });
   for (let k = 0; k < MET.nTrain; k++) {
     const cars3 = [];
-    for (let j = 0; j < 3; j++) { const g = new THREE.Group(); const b = new THREE.Mesh(body, bm); b.castShadow = true; g.add(b, new THREE.Mesh(win, MET.winMat)); scene.add(g); cars3.push(g); }
+    for (let j = 0; j < 3; j++) { const g = new THREE.Group(); g.add(new THREE.Mesh(body, bm), new THREE.Mesh(win, MET.winMat)); g.visible = false; scene.add(g); cars3.push(g); }
     MET.trains.push(cars3);
   }
 }
+// The tunnel is only drawn while the player is down there.
 function updateMetroVisual() {
   if (!MET.trains.length) return;
-  MET.winMat.emissiveIntensity = nightF * 0.9;
-  const far = state.interior || QUALITY === 'low' && camera.position.length() > 2000;
+  const on = !!state.metro;
+  for (const m of MET.meshes) m.visible = on;
   for (let k = 0; k < MET.nTrain; k++) {
-    const T = trainS(k);
+    const T = on ? trainS(k) : null;
     MET.trains[k].forEach((g, j) => {
-      g.visible = !far; if (far) return;
+      g.visible = on; if (!on) return;
       const p = metPath(T.s - j * 11.8), q = metPath(T.s - j * 11.8 - 2), yaw = Math.atan2(p.dx + q.dx, p.dz + q.dz);
       g.position.set(p.x, MET.y + 0.15, p.z); g.rotation.y = yaw;
     });
   }
 }
+// keep the follow camera inside the tunnel / hall
+function metroCam(cx, cy, cz) {
+  const M = state.metro, p = metPath(M.s ?? 0), nx = p.dz, nz = -p.dx;
+  const along = (cx - p.x) * p.dx + (cz - p.z) * p.dz;
+  let lat = (cx - p.x) * nx + (cz - p.z) * nz;
+  lat = clamp(lat, -MET.W + 0.4, (metHallAt(M.s ?? 0) ? MET.HALL : MET.W) - 0.4);
+  return [p.x + nx * lat + p.dx * along, clamp(cy, MET.y + 0.6, MET.y + 5.0), p.z + nz * lat + p.dz * along];
+}
 function metroItems() {
   const S = state.metroAt; if (!S) return [];
   const it = [{ sec: `🚇 ${MET.names[S.i]} istasyonu · sıradaki tren ${Math.ceil(nextTrainAt(S.i))} sn` }];
-  for (let j = 0; j < 4; j++) if (j !== S.i) it.push({ name: `🚇 ${MET.names[j]}`, desc: `${(j - S.i + 4) % 4} durak · perona çık ve treni bekle`, price: 8, close: true, buy: () => startMetro(S.i, j) });
+  for (let j = 0; j < 4; j++) if (j !== S.i) it.push({ name: `🚇 ${MET.names[j]}`, desc: `${(j - S.i + 4) % 4} durak · perona in ve treni bekle`, price: 8, close: true, buy: () => startMetro(S.i, j) });
   return it;
 }
 function startMetro(i, j) {
   const S = MET.stations[i];
-  state.metro = { phase: 'wait', i, j, k: -1, t: 0 };
-  player.pos.set(S.wx, MET.y + 0.3, S.wz); player.yaw = Math.atan2(-S.nx, -S.nz); player.vy = 0;
-  floatText(`🚇 Perondasın · ${MET.names[j]} treni bekleniyor`);
+  state.metro = { phase: 'wait', i, j, k: -1, t: 0, s: S.s };
+  player.pos.set(S.wx, MET.y + 1.0, S.wz); player.yaw = Math.atan2(-S.nx, -S.nz); player.vy = 0;
+  floatText(`🚇 Yer altı perondasın · ${MET.names[j]} treni bekleniyor`);
 }
 function endMetro(at) {
-  const S = MET.stations[at]; state.metro = null;
-  player.pos.set(S.ex, groundY(S.ex, S.ez) + 0.05, S.ez); player.vy = 0; player.onGround = true; player.human.g.visible = true;
+  const S = MET.stations[at]; state.metro = null; updateMetroVisual();
+  player.pos.set(S.ex, groundY(S.ex, S.ez) + 0.05, S.ez); player.yaw = Math.atan2(-S.nx, -S.nz); player.vy = 0; player.onGround = true; player.human.g.visible = true;
 }
 function updateMetroPlayer(dt) {
   const M = state.metro; M.t += dt;
   if (M.phase === 'wait') {
-    const S = MET.stations[M.i]; player.pos.set(S.wx, MET.y + 0.3, S.wz); player.human.g.visible = true; animHuman(player.human, 0, dt, false);
+    const S = MET.stations[M.i]; M.s = S.s; player.pos.set(S.wx, MET.y + 1.0, S.wz); player.human.g.visible = true; animHuman(player.human, 0, dt, false);
     player.human.g.position.copy(player.pos); player.human.g.rotation.set(0, player.yaw, 0);
     for (let k = 0; k < MET.nTrain; k++) { const T = trainS(k); if (T.at === M.i && T.left > 1.5) { M.phase = 'ride'; M.k = k; L3().rides = (L3().rides || 0) + 1; AudioSys.tone(660, 0.2, 0.15, 'sine'); AudioSys.tone(520, 0.25, 0.15, 'sine', 1, 0.22); floatText(`🚇 Trene bindin · ${MET.names[M.j]} yönü`); break; } }
-    M.ui = { label: `🚇 Tren ${Math.ceil(nextTrainAt(M.i))} sn · E: perondan in`, fn: () => endMetro(M.i) };
+    M.ui = { label: `🚇 Tren ${Math.ceil(nextTrainAt(M.i))} sn · E: yukarı çık`, fn: () => endMetro(M.i) };
     return;
   }
-  const T = trainS(M.k), p = metPath(T.s - 11.8);
+  const T = trainS(M.k), p = metPath(T.s - 11.8); M.s = T.s - 11.8;
   player.pos.set(p.x, MET.y + 0.8, p.z); player.yaw = Math.atan2(p.dx, p.dz); player.human.g.visible = false;
   if (T.at === M.j) { endMetro(M.j); showBig(`🚇 ${MET.names[M.j].toUpperCase()}`, '#6ab0ff', 2.5, 'İstasyondan çıktın'); return; }
   M.ui = { label: T.at >= 0 ? `🚇 ${MET.names[T.at]} · E: burada in` : `🚇 Sıradaki: ${MET.names[T.next]}`, fn: T.at >= 0 ? () => endMetro(T.at) : null };
@@ -4429,6 +4481,9 @@ function buildFerris() {
     g.add(cg); cabins.push(cg);
   }
   M30.ferris = { g, wheel, cabins, bulbM, y, gate: [x - 6, z - 3.2], ui: null };
+  // solid feet of the A-frame legs and the ticket booth
+  for (const sx of [-2.4, 2.4]) for (const sz of [-9, 9]) addSolidBox(x + sx, z + sz, 1.0, 1.0, y + FERRIS.hub, 'ferris');
+  addSolidBox(x - 6, z - 6, 2.3, 2.1, y + 2.6, 'ferris');
 }
 function cabinPos(i, out) {
   const F = M30.ferris, a = ferrisAng() + i / FERRIS.n * Math.PI * 2;
@@ -4494,12 +4549,12 @@ function buildRadars() {
     for (const dx of [0, 8, -8, 14, -14]) {
       const x = b.cx + dx;
       if (M30.radars.some(r => Math.hypot(r.x - x, r.z - z) < 160)) break;
-      if (DOORS.some(d => Math.hypot(d.x - x, d.z - z) < 5) || SHOPS.some(s => Math.hypot(s.x - x, s.z - z) < 8) || M27.fuel.some(s => Math.hypot(s.x - x, s.z - z) < 14)) continue;
+      if (MET.stations.some(S => Math.hypot(S.px - x, S.pz - z) < 8) || DOORS.some(d => Math.hypot(d.x - x, d.z - z) < 5) || SHOPS.some(s => Math.hypot(s.x - x, s.z - z) < 8) || M27.fuel.some(s => Math.hypot(s.x - x, s.z - z) < 14)) continue;
       const g = new THREE.Group(); g.position.set(x, 0.25, z); g.rotation.y = 0;
       g.add(new THREE.Mesh(pole, pm));
       const bx = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.52, 0.82).translate(0, 4.4, 0.2), boxM); g.add(bx);
       const sg = new THREE.Mesh(new THREE.CircleGeometry(0.42, 20), signM); sg.position.set(0, 3.3, 0.14); g.add(sg);
-      scene.add(g); M30.radars.push({ x, z, roadZ, g, cd: 0 });
+      scene.add(g); M30.radars.push({ x, z, roadZ, g, cd: 0 }); addSolidBox(x, z, 0.35, 0.35, 4.8, 'pole');
       break;
     }
   }

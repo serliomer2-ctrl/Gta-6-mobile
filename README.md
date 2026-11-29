@@ -181,9 +181,10 @@ Yaklaşık 10-15 dakikada bir rastgele bir afet başlar (online'da oda sahibi ba
   - 7+ isabette günlük ödül alınır ($150 / 9 isabet $300 / 10 isabet $500). Rekor saklanır.
 
 ## 🚇 Metro, 🏦 kredi, 🔑 kiralık araç, ⚽ futbol, 🎬 sinema, 🎤 konser
-- **🚇 VISTA METRO**: şehrin çevresini dolaşan, yolların üstünden geçen yükseltilmiş halka hat. 3 tren, her biri 3 vagonlu.
-  - 4 istasyon: Batı Kapı, Güney Liman, Doğu Sahil, Kuzey Park. Haritada mavi noktalar; kaldırımdaki mavi halkadan E.
-  - Bilet $8. Perona çıkarsın, tren gelince otomatik binersin, gideceğin istasyonda inersin. Ara duraklarda E ile inebilirsin.
+- **🚇 VISTA METRO**: çevre yollarının altından geçen yer altı halka hattı. Yolların üstünde ray, kolon ya da istasyon yok; trafik serbest. 3 tren, her biri 3 vagonlu.
+  - 4 istasyon: Batı Kapı, Güney Liman, Doğu Sahil, Kuzey Park. Haritada mavi noktalar. Kaldırımdaki cam giriş köşkünün önündeki mavi halkadan E.
+  - Giriş köşklerinin duvarları ve direkleri katıdır: oyuncu, yaya ve araçlar içinden geçemez. Aynı katı çarpışma hız radarı direklerinde ve dönme dolabın ayaklarında da var.
+  - Bilet $8. Yer altı peronuna inersin, tren gelince otomatik binersin, gideceğin istasyonda inersin. Ara duraklarda E ile inebilirsin.
   - Sefer saatleri gerçek saate göre hesaplanır, yani online'da herkes aynı trenleri aynı yerde görür.
 - **🏦 VISTA BANK** (şehir merkezi, sarı halka):
   - **Kredi notu** 0-1000 arası, başlangıç 600. Kredi limiti rütbene ve notuna göre belirlenir. Faiz %15, 12 taksit; her 2 oyun saatinde taksit otomatik çekilir.
