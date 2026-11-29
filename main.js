@@ -1703,7 +1703,7 @@ function enterCar() {
   if (MP.on && !state.interior) { const rv = nearRemoteVehicle(4.5); if (rv) { let nl = 1e9; for (const c of cars) if (c.active && !c.dead) nl = Math.min(nl, Math.hypot(c.group.position.x - player.pos.x, c.group.position.z - player.pos.z)); if (Math.hypot(rv.x - player.pos.x, rv.z - player.pos.z) < nl) { enterAsPassenger(rv); return; } } }
   if (babyBlocks('drive')) return;
   let best = null, bd = 5;
-  for (const c of cars) { if (!c.active || c.dead || c.evSlot !== undefined || c.netEv !== undefined || c.netTruck || c.polMirror !== undefined || c.polHeli || c.rb || c.bmVan) continue; const d = Math.hypot(c.group.position.x - player.pos.x, c.group.position.z - player.pos.z); if (d < bd) { bd = d; best = c; } }
+  for (const c of cars) { if (!c.active || c.dead || c.evSlot !== undefined || c.netEv !== undefined || c.netTruck || c.polMirror !== undefined || c.polHeli || c.rb || c.bmVan || c.broken) continue; const d = Math.hypot(c.group.position.x - player.pos.x, c.group.position.z - player.pos.z); if (d < bd) { bd = d; best = c; } }
   if (!best) return;
   if (best.display) { floatText('Bu araç satılık — galeriden al!'); return; }
   const netCar = best.mode === 'net';
@@ -2550,6 +2550,7 @@ function carCollisions() {
   for (let a = 0; a < act.length; a++) for (let b = a + 1; b < act.length; b++) {
     const A = act[a], B = act[b], pa = A.group.position, pb = B.group.position;
     if ((A.mode === 'ai' || A.mode === 'net') && (B.mode === 'ai' || B.mode === 'net')) continue;
+    if (A.towed || B.towed) continue;
     if (A.spec.heli || B.spec.heli || A.spec.boat || B.spec.boat || A.spec.plane || B.spec.plane) continue;
     if (Math.abs(pa.x - pb.x) > 6 || Math.abs(pa.z - pb.z) > 6) continue;
     for (const sa of [1, -1]) for (const sb of [1, -1]) {
@@ -5398,6 +5399,9 @@ function initPhone() {
     else if (d.bgps) { const P = BIZ.prem.find(q => q.id === d.bgps); if (P) { state.waypoint = { x: P.d.x, z: P.d.z, label: BIZ_TYPES[P.type].n }; floatText('📍 İşyeri işaretlendi'); } closePhone(); }
     else if (d.bman) { closePhone(); BIZ.cur = BIZ.prem.find(q => state.biz && q.id === state.biz.prem); openShop('biz'); }
     else if (d.sgps) { state.waypoint = { x: PET.shelter.x, z: PET.shelter.z, label: 'Hayvan Barınağı' }; floatText('📍 Hayvan Barınağı işaretlendi'); closePhone(); }
+    else if (d.jstart) { closePhone(); if (state.inCar) exitCar(false); startJob(d.jstart, true); }
+    else if (d.jend) { endJob(true); closePhone(); }
+    else if (d.mech) { closePhone(); requestMechanic(); }
     else if (d.jgps) { state.waypoint = { x: JOB.center.x, z: JOB.center.z, label: 'İş Kurumu' }; floatText('📍 İş Kurumu işaretlendi'); closePhone(); }
     else if (d.will) { closePhone(); willModal(); }
     else if (d.cgps) { state.waypoint = { x: CEM.gate[0], z: CEM.gate[1], label: 'Şehir Mezarlığı' }; floatText('📍 Vista Bay Şehir Mezarlığı işaretlendi'); closePhone(); }
@@ -8751,6 +8755,7 @@ function jobItems() {
   return it;
 }
 function decorateJobCar(c, k) {
+  decorateJobCar2(c, k);
   const add = (geo, col, glow) => { const m = new THREE.Mesh(geo, glow ? new THREE.MeshBasicMaterial({ color: col }) : new THREE.MeshStandardMaterial({ color: col, roughness: 0.6 })); c.group.add(m); return m; };
   c.jobLights = [];
   if (k === 'fire') { add(new THREE.BoxGeometry(0.5, 0.18, 8).translate(0, 3.35, -0.5), '#c8c8c8'); for (let i = 0; i < 12; i++) add(new THREE.BoxGeometry(0.6, 0.06, 0.08).translate(0, 3.48, -4 + i * 0.65), '#e8e8e8'); add(new THREE.CylinderGeometry(0.25, 0.25, 1.6, 10).rotateZ(Math.PI / 2).translate(0, 1.2, -5.6), '#f2c200'); }
@@ -8759,10 +8764,10 @@ function decorateJobCar(c, k) {
   if (k === 'courier') add(new THREE.BoxGeometry(2.04, 0.4, 3).translate(0, 1.6, -0.8), '#f2c200');
   if (k === 'fire' || k === 'ambulance') for (const s of [-1, 1]) { const m = add(new THREE.BoxGeometry(0.4, 0.16, 0.24).translate(s * 0.4, k === 'fire' ? 3.25 : 2.3, k === 'fire' ? 5 : 1.4), s < 0 ? '#ff2020' : (k === 'fire' ? '#ff2020' : '#2060ff'), true); c.jobLights.push(m); }
 }
-function startJob(k) {
+function startJob(k, here) {
   if (JOB.cur) endJob(false);
   if (state.jail || (state.baby && state.baby.grow < 70)) { floatText('Şu an çalışamazsın'); return; }
-  const J = JOBS[k], d = JOB.center || { x: player.pos.x, z: player.pos.z, nx: 1, nz: 0 };
+  const J = JOBS[k], d = (!here && JOB.center) || { x: player.pos.x, z: player.pos.z, nx: 1, nz: 0 };
   const [ri, rj] = nearestNode(d.x + d.nx * 12, d.z + d.nz * 12), R = roadProject(d.x + d.nx * 12, d.z + d.nz * 12);
   const c = createCar(J.car[0], J.car[1], R.x + (R.line === 'x' ? 3 : 0), R.z + (R.line === 'z' ? 3 : 0), R.line === 'x' ? 0 : Math.PI / 2, 'free');
   c.jobCar = k; c.delivery = true; decorateJobCar(c, k); JOB.car = c; JOB.cur = k; JOB.wageT = 0;
@@ -8771,7 +8776,7 @@ function startJob(k) {
   newTask();
 }
 function endJob(msg) {
-  clearTask();
+  clearTask(); JOB.riders.clear();
   if (JOB.car && JOB.car !== state.inCar) { scene.remove(JOB.car.group); const i = cars.indexOf(JOB.car); if (i >= 0) cars.splice(i, 1); }
   else if (JOB.car) { JOB.car.delivery = false; JOB.car.jobCar = null; }
   JOB.car = null; JOB.cur = null; JOB.wp = null; $('jobHud').textContent = '';
@@ -8779,6 +8784,7 @@ function endJob(msg) {
 }
 function clearTask() {
   const T = JOB.task; if (!T) return;
+  if (T.cleanup) { T.cleanup(); T.cleanup = null; }
   if (T.npc) { scene.remove(T.npc.g); T.npc = null; }
   for (const b of JOB.bins) scene.remove(b.m); JOB.bins = [];
   if (JOB.fire) { scene.remove(JOB.fire.light); scene.remove(JOB.fire.flames); JOB.fire = null; }
@@ -8815,6 +8821,7 @@ function newTask() {
     T.x = fx; T.z = fz; T.label = '🔥 Yangın ihbarı';
     if (typeof breakingNews === 'function' && Math.random() < 0.5) breakingNews(`${(b => b ? AREA_NAMES[b.dist] : 'Şehir')(blockAt(fx, fz))} bölgesinde bir binada yangın çıktı. İtfaiye ekipleri yolda.`);
   }
+  else if (JOBX[k]) JOBX[k](T);
   if (T.x !== undefined) JOB.wp = { x: T.x, z: T.z, label: T.label };
   AudioSys.tone(880, 0.12, 0.12, 'sine'); AudioSys.tone(1100, 0.12, 0.1, 'sine', 1, 0.15);
 }
@@ -8847,7 +8854,8 @@ function updateJobs(dt) {
   if (!T) { if (el.textContent !== txt) el.textContent = txt; return; }
   T.t += dt;
   const near = (x, z, r) => Math.hypot(player.pos.x - x, player.pos.z - z) < r, carSp = inJobCar ? carSpeed(c) : 99;
-  if (k === 'taxi') {
+  if (T.ext) txt = T.ext(T, dt, txt, { inJobCar, carSp });
+  else if (k === 'taxi') {
     if (T.npc) { T.npc.phase += dt * 3; T.npc.armR.rotation.x = T.stage === 0 ? -2.6 + Math.sin(T.npc.phase) * 0.4 : 0; }
     if (T.stage === 0) {
       txt += ' · 🙋 müşteriyi al';
@@ -8903,7 +8911,234 @@ function jobDoorInteract(d) {
   return false;
 }
 function jobsPhoneHtml() {
-  return `<div class="phSec">💼 Meslekler</div>` + Object.entries(JOBS).map(([k, J]) => { const l = jobLvl(k), x = (state.jobs && state.jobs[k] && state.jobs[k].xp) || 0; return `<div class="phRow"><i class="phIc">${J.icon}</i><div><b>${J.name} · ${J.ranks[l]}</b><small>${x} XP${JOB_LVL[l + 1] ? ' / ' + JOB_LVL[l + 1] : ' · en üst rütbe'} · ${(state.jobs && state.jobs[k] && state.jobs[k].done) || 0} görev${JOB.cur === k ? ' · 🟢 mesaide' : ''}</small></div></div>`; }).join('') + (JOB.center ? `<button class="phBig" data-jgps="1">📍 İş Kurumu'nu işaretle</button>` : '');
+  return `<div class="phSec">💼 Meslekler</div>` + Object.entries(JOBS).map(([k, J]) => { const l = jobLvl(k), x = (state.jobs && state.jobs[k] && state.jobs[k].xp) || 0; return `<div class="phRow"><i class="phIc">${J.icon}</i><div><b>${J.name} · ${J.ranks[l]}</b><small>${x} XP${JOB_LVL[l + 1] ? ' / ' + JOB_LVL[l + 1] : ' · en üst rütbe'} · ${(state.jobs && state.jobs[k] && state.jobs[k].done) || 0} görev${JOB.cur === k ? ' · 🟢 mesaide' : ''}</small></div>${JOB.cur === k ? `<button class="phBtn" data-jend="1">BİTİR</button>` : `<button class="phBtn" data-jstart="${k}">BAŞLA</button>`}</div>`; }).join('') + `<button class="phBig" data-mech="1">🔧 Tamirci / yol yardım çağır</button>` + (JOB.center ? `<button class="phBig" data-jgps="1">📍 İş Kurumu'nu işaretle</button>` : '');
+}
+
+// ============================================================ CAREERS 2: bus driver · food courier (motorbike) · tow & mechanic
+// · real players as passengers / patients / breakdown calls (multiplayer)
+Object.assign(JOBS, {
+  bus: { name: 'Otobüs Şoförü', icon: '🚌', car: ['bus', '#1f6ad8'], ranks: ['Stajyer', 'Şoför', 'Hat Şoförü', 'Kıdemli Şoför', 'Hat Amiri'], desc: 'Hattaki 5 durağa uğra, yolcuları al ve indir · durak başı bilet geliri' },
+  food: { name: 'Yemek Kuryesi', icon: '🛵', car: ['bike', '#d02a2a'], ranks: ['Çırak', 'Kurye', 'Hızlı Kurye', 'Bölge Kuryesi', 'Kurye Şefi'], desc: 'Restoran ve marketten siparişi al, motorla sıcakken teslim et' },
+  tow: { name: 'Tamirci / Çekici', icon: '🛻', car: ['pickup', '#f08a1a'], ranks: ['Çırak', 'Kalfa', 'Usta', 'Baş Usta', 'Servis Şefi'], desc: 'Arızalı aracı yerinde tamir et ya da çekiciyle garaja çek' },
+});
+const FOOD_PLACES = ['🍕 Pizza Vista', '🍔 Burger Bay', '🌯 Sahil Döner', '🍣 Marina Sushi', '🥘 Ev Yemekleri', '🍜 Noodle Point', '🥙 Liman Kebap', '🛒 Vista Market'];
+const JOBX = {};
+const near2 = (x, z, r) => Math.hypot(player.pos.x - x, player.pos.z - z) < r;
+const distTo = (x, z) => Math.round(Math.hypot(player.pos.x - x, player.pos.z - z));
+function spotNear(x, z, min, max) {
+  for (let k = 0; k < 60; k++) { const s = randomSidewalk(), d = Math.hypot(s[0] - x, s[1] - z); if (d > min && d < max && !collide(s[0], s[1], 0.8, 0.5).hit) return s; }
+  return randomSidewalk();
+}
+function npcCrowd(x, z, n) {
+  const out = [];
+  for (let i = 0; i < n; i++) { const h = makeHuman(randLook()), a = i * 2.1, px = x + Math.cos(a) * 1.1, pz = z + Math.sin(a) * 1.1; h.g.position.set(px, groundY(px, pz), pz); h.g.rotation.y = Math.random() * 6; out.push(h); }
+  return out;
+}
+const dropNpcs = list => { for (const h of list) disposeHuman(h); list.length = 0; };
+
+// ---------------- 🚌 bus line
+function busStopModel(x, z) {
+  const R = roadProject(x, z), nx = R.line === 'x' ? Math.sign(x - R.x) || 1 : 0, nz = R.line === 'x' ? 0 : Math.sign(z - R.z) || 1;
+  const g = new THREE.Group(), y = groundY(x, z), dark = new THREE.MeshStandardMaterial({ color: 0x2a2e36, metalness: 0.5, roughness: 0.5 });
+  g.position.set(x, y, z); g.rotation.y = Math.atan2(nx, nz);
+  g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.8, 8).translate(-1.8, 1.4, -0.4), dark));
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.6), new THREE.MeshBasicMaterial({ map: signTexM(128, 86, '#1f6ad8', '#ffffff', '🚌 DURAK'), side: THREE.DoubleSide })); sign.position.set(-1.8, 2.6, -0.4); sign.rotation.y = Math.PI / 2; g.add(sign);
+  g.add(new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.1, 1.5).translate(0, 2.45, 0.4), dark));
+  g.add(new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.0, 0.06).translate(0, 1.4, 1.1), new THREE.MeshStandardMaterial({ color: 0x8ab8d8, transparent: true, opacity: 0.45, roughness: 0.1 })));
+  g.add(new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.08, 0.45).translate(0, 0.5, 0.8), dark));
+  scene.add(g); return g;
+}
+JOBX.bus = T => {
+  T.label = '🚌 Hat başlangıcı'; T.stops = []; T.onboard = 0; T.i = 0; T.hold = 0; T.npcs = [];
+  let [x, z] = [player.pos.x, player.pos.z];
+  for (let i = 0; i < 5; i++) { const s = spotNear(x, z, i ? 140 : 80, i ? 320 : 260); x = s[0]; z = s[1]; T.stops.push({ x, z, g: busStopModel(x, z), n: 1 + Math.floor(Math.random() * 4), npcs: null }); }
+  for (const S of T.stops) S.npcs = npcCrowd(S.x, S.z, S.n);
+  T.limit = 70 + T.stops.length * 45;
+  T.x = T.stops[0].x; T.z = T.stops[0].z;
+  T.cleanup = () => { for (const S of T.stops) { scene.remove(S.g); dropNpcs(S.npcs); } };
+  T.ext = (T, dt, txt, C) => {
+    const S = T.stops[T.i]; JOB.wp = { x: S.x, z: S.z, label: `Durak ${T.i + 1}/5` };
+    for (const Q of T.stops) for (const h of Q.npcs) animHuman(h, 0, dt, false);
+    txt += ` · 🚏 durak ${T.i + 1}/5 · ${distTo(S.x, S.z)} m · 👥 ${T.onboard} yolcu · ⏱ ${Math.max(0, Math.ceil(T.limit - T.t))} sn`;
+    if (C.inJobCar && near2(S.x, S.z, 12) && C.carSp < 2.5) {
+      T.hold += dt; txt += ' · 🚪 yolcular iniyor/biniyor…';
+      if (T.hold > 2.2) {
+        T.hold = 0; const off = T.i ? Math.min(T.onboard, Math.floor(Math.random() * (T.onboard + 1))) : 0, on = S.npcs.length;
+        dropNpcs(S.npcs); T.onboard += on - off;
+        const fare = Math.round((on * 18 + off * 6) * jobMult('bus'));
+        if (fare) { earn(fare, '🚌 Bilet geliri'); }
+        AudioSys.tone(520, 0.15, 0.12, 'square'); floatText(`🚏 ${on} yolcu bindi · ${off} indi${fare ? ` · +$${fare}` : ''}`);
+        if (++T.i >= T.stops.length) { const fast = T.t < T.limit; T.cleanup(); T.cleanup = null; jobPay(140 + (fast ? 90 : 0), 'Hat tamamlandı', 25, fast ? ' · dakiklik primi' : ''); return txt; }
+      }
+    } else T.hold = 0;
+    return txt;
+  };
+};
+
+// ---------------- 🛵 food courier
+JOBX.food = T => {
+  const shops = DOORS.filter(d => d.y0 < 1 && d.blk && !d.blk.park && (d.type === 'shop' || d.market) && near2(d.x, d.z, 480) && !near2(d.x, d.z, 60));
+  const r = shops.length ? pick(shops) : JOB.center; T.rx = r.x; T.rz = r.z;
+  T.place = r.market ? '🛒 ' + r.market.name + ' Market' : FOOD_PLACES[(r.id || 0) % 7];
+  const homes = DOORS.filter(d => d.y0 < 1 && d.blk && !d.blk.park && d !== r && Math.hypot(d.x - r.x, d.z - r.z) > 180 && Math.hypot(d.x - r.x, d.z - r.z) < 620);
+  const h = homes.length ? pick(homes) : JOB.center; T.hx = h.x; T.hz = h.z; T.dist = Math.hypot(h.x - r.x, h.z - r.z);
+  T.stage = 0; T.temp = 100; T.label = '🛵 Yeni sipariş'; T.x = r.x; T.z = r.z;
+  floatText(`🛵 Yeni sipariş: ${T.place}`);
+  T.ext = (T, dt, txt, C) => {
+    const onBike = C.inJobCar;
+    if (T.stage === 0) {
+      JOB.wp = { x: T.rx, z: T.rz, label: T.place }; txt += ` · ${T.place} · ${distTo(T.rx, T.rz)} m`;
+      const pickup = () => { T.stage = 1; T.t = 0; T.limit = T.dist / 8 + 30; AudioSys.pickup(); floatText('🥡 Sipariş paketlendi · sıcakken yetiştir!'); };
+      if (onBike && near2(T.rx, T.rz, 6) && C.carSp < 2) pickup();
+      else if (!state.inCar && near2(T.rx, T.rz, 2.4)) state.interact = { label: `🥡 SİPARİŞİ AL · ${T.place}`, fn: pickup };
+    } else {
+      T.temp = Math.max(0, 100 - T.t / T.limit * 70 - Math.max(0, T.t - T.limit) * 1.5);
+      JOB.wp = { x: T.hx, z: T.hz, label: 'Müşterinin kapısı' }; txt += ` · 🏠 ${distTo(T.hx, T.hz)} m · 🌡 ${Math.round(T.temp)}% sıcak`;
+      const deliver = () => { const tip = T.temp > 65 ? 50 : T.temp > 35 ? 20 : 0; jobPay(80 + T.dist * 0.3 + tip, 'Sipariş teslim', 14, tip ? ` · bahşiş $${tip}` : ' · yemek soğumuş, bahşiş yok'); };
+      if (onBike && near2(T.hx, T.hz, 5) && C.carSp < 2) deliver();
+      else if (!state.inCar && near2(T.hx, T.hz, 2.4)) state.interact = { label: '🛎 SİPARİŞİ TESLİM ET', fn: deliver };
+    }
+    return txt;
+  };
+};
+
+// ---------------- 🛻 tow truck & mechanic
+function brokenCarAt(x, z) {
+  const R = roadProject(x, z), sx = R.line === 'x' ? Math.sign(x - R.x) || 1 : 0, sz = R.line === 'z' ? Math.sign(z - R.z) || 1 : 0;
+  const px = R.x + sx * 6.4, pz = R.z + sz * 6.4, kind = pick(['sedan', 'suv', 'van', 'pickup']);
+  const c = initCar(createCar(kind, pick(CAR_COLORS), px, pz, R.line === 'x' ? 0 : Math.PI / 2, 'free'));
+  c.broken = true; c.delivery = true; c.health = Math.round(c.maxHealth * 0.15); c.driver = false;
+  return c;
+}
+function removeCar(c) { if (!c) return; scene.remove(c.group); const i = cars.indexOf(c); if (i >= 0) cars.splice(i, 1); }
+JOBX.tow = T => {
+  const [x, z] = spotNear(player.pos.x, player.pos.z, 140, 420);
+  T.car = brokenCarAt(x, z); T.owner = npcCrowd(T.car.group.position.x + 1.6, T.car.group.position.z + 1.6, 1); T.fix = 0; T.label = '🛻 Arıza ihbarı';
+  T.x = T.car.group.position.x; T.z = T.car.group.position.z; T.hooked = false;
+  T.cleanup = () => { dropNpcs(T.owner); if (T.car && !T.done) removeCar(T.car); };
+  T.ext = (T, dt, txt, C) => {
+    const bc = T.car, p = bc.group.position, truck = JOB.car, g = SHOPS.find(o => o.type === 'garage');
+    if (!T.hooked) {
+      JOB.wp = { x: p.x, z: p.z, label: 'Arızalı araç' }; txt += ` · 🚗 arızalı araç ${distTo(p.x, p.z)} m`;
+      if (Math.random() < dt * 6) FX.norm.spawn(p.x + Math.sin(bc.h) * 1.8, 1.2, p.z + Math.cos(bc.h) * 1.8, MR(-0.3, 0.3), MR(1, 2), MR(-0.3, 0.3), 1.5, 0.6, 2, 0.35, 0.35, 0.35, 0.6, -0.3);
+      for (const h of T.owner) { h.phase = (h.phase || 0) + dt * 3; h.armR.rotation.x = -2.6 + Math.sin(h.phase) * 0.4; }
+      if (!state.inCar && near2(p.x, p.z, 3.4)) {
+        const tp = truck && Math.hypot(truck.group.position.x - p.x, truck.group.position.z - p.z) < 11;
+        if (T.fix > 0) { T.fix += dt; txt += ` · 🔧 tamir ${Math.min(100, Math.round(T.fix / 5 * 100))}%`; if (Math.random() < dt * 8) { AudioSys.tone(1400 + Math.random() * 600, 0.03, 0.05, 'square'); FX.add.spawn(p.x, 0.8, p.z, MR(-2, 2), MR(1, 3), MR(-2, 2), 0.3, 0.1, 0, 1, 0.8, 0.3, 1, 10); }
+          if (T.fix >= 5) { T.done = true; bc.broken = false; bc.health = bc.maxHealth; const cc = bc; setTimeout(() => removeCar(cc), 20000); T.cleanup(); T.cleanup = null; jobPay(150, 'Yerinde tamir', 15); return txt; } }
+        else state.interact = tp ? { label: '🪝 ÇEKİCİYE BAĞLA · garaja götür (yüksek ücret)', fn: () => { T.hooked = true; bc.towed = true; AudioSys.door(); floatText('🪝 Araç bağlandı · garaja çek (GARAJ & BOYA)'); } }
+          : { label: '🔧 YERİNDE TAMİR ET (5 sn yanında bekle) · çekiciyi yanaştırırsan garaja çekebilirsin', fn: () => { T.fix = 0.01; } };
+      } else if (T.fix > 0) { T.fix = 0; floatText('🔧 Tamir yarım kaldı'); }
+    } else {
+      // follow the truck: rigidly behind its rear axle, lifted front
+      const th = truck.h, back = (truck.spec.co ?? 1.2) + (bc.spec.co ?? 1.2) + 3.2;
+      p.set(truck.group.position.x - Math.sin(th) * back, truck.group.position.y + 0.25, truck.group.position.z - Math.cos(th) * back);
+      bc.h = damp(bc.h, bc.h + wrapA(th - bc.h), 6, dt); bc.group.rotation.y = bc.h; bc.group.rotation.x = -0.08; bc.vx = bc.vz = 0; bc.y = p.y;
+      JOB.wp = { x: g.x, z: g.z, label: 'Garaj' }; txt += ` · 🪝 çekiliyor · garaja ${distTo(g.x, g.z)} m`;
+      if (C.inJobCar && near2(g.x, g.z, 16) && C.carSp < 2.5) { T.done = true; removeCar(bc); T.cleanup(); T.cleanup = null; jobPay(260 + Math.min(200, Math.hypot(T.x - g.x, T.z - g.z) * 0.25), 'Araç garaja çekildi', 25); }
+    }
+    return txt;
+  };
+};
+function decorateJobCar2(c, k) {
+  const add = (geo, col, glow) => { const m = new THREE.Mesh(geo, glow ? new THREE.MeshBasicMaterial({ color: col }) : new THREE.MeshStandardMaterial({ color: col, roughness: 0.6 })); c.group.add(m); return m; };
+  if (k === 'bus') { const m = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 0.35), new THREE.MeshBasicMaterial({ map: signTexM(256, 50, '#101010', '#ffb020', '34 · VISTA HAT') })); m.position.set(0, 2.9, 5.62); c.group.add(m); }
+  if (k === 'food') { add(new THREE.BoxGeometry(0.5, 0.45, 0.5).translate(0, 1.25, -0.75), '#d02a2a'); add(new THREE.BoxGeometry(0.52, 0.06, 0.52).translate(0, 1.5, -0.75), '#ffd23a'); }
+  if (k === 'tow') {
+    add(new THREE.BoxGeometry(0.2, 1.6, 0.2).translate(0, 1.9, -2.1).applyMatrix4(new THREE.Matrix4().makeRotationX(-0.5)), '#2a2a2e');
+    add(new THREE.BoxGeometry(1.6, 0.25, 0.3).translate(0, 0.7, -2.75), '#2a2a2e');
+    c.jobLights = []; for (const s of [-1, 1]) c.jobLights.push(add(new THREE.BoxGeometry(0.3, 0.14, 0.2).translate(s * 0.35, 1.95, 0.6), '#ffa020', true));
+  }
+}
+
+// ---------------- real players: passengers (taxi / bus), patients (ambulance), breakdown calls (tow)
+JOB.riders = new Map(); JOB.rescued = new Set(); JOB.dutyT = 0; JOB.dutySent = null;
+const onDuty = k => { const now = state.now; for (const r of MP.remotes.values()) if (r.duty === k && now - (r.dutyT || -99) < 45) return r; return null; };
+function playerTask(id, x, z, kind) {
+  if (!JOB.cur) return;
+  clearTask(); const T = JOB.task = { k: JOB.cur, t: 0, stage: 0, pl: id, x, z, fix: 0 }; const name = nameOf(id);
+  T.label = kind === 'amb' ? `🚑 ${name} yaralı` : `🔧 ${name} yol yardım istiyor`;
+  JOB.wp = { x, z, label: T.label }; showBig(kind === 'amb' ? '🚑 OYUNCU YARALI' : '🔧 YOL YARDIM ÇAĞRISI', '#ffd23a', 3, `${name} · ${Math.round(Math.hypot(x - player.pos.x, z - player.pos.z))} m`);
+  AudioSys.tone(880, 0.15, 0.15, 'square'); AudioSys.tone(660, 0.15, 0.15, 'square', 1, 0.18);
+  T.ext = (T, dt, txt) => {
+    const r = MP.remotes.get(T.pl); if (r) { T.x = r.x; T.z = r.z; JOB.wp = { x: T.x, z: T.z, label: T.label }; }
+    if (!r) { floatText('Oyuncu ayrıldı'); JOB.task = null; setTimeout(newTask, 1500); return txt; }
+    txt += ` · ${T.label} · ${distTo(T.x, T.z)} m`;
+    if (!state.inCar && near2(T.x, T.z, 3.2)) {
+      if (kind === 'amb') state.interact = { label: `🩺 İLK YARDIM · ${nameOf(T.pl)}`, fn: () => { mpSend({ t: 'revive', to: T.pl }); JOB.rescued.add(T.pl); JOB.task = null; jobPay(260, 'Oyuncu kurtarıldı', 30, ' · hastaneye götürürsen ek prim'); } };
+      else if (T.fix > 0) { T.fix += dt; txt += ` · 🔧 ${Math.min(100, Math.round(T.fix / 4 * 100))}%`; if (T.fix >= 4) { mpSend({ t: 'mech_fix', to: T.pl }); JOB.task = null; jobPay(220, 'Oyuncunun aracı onarıldı', 25); } }
+      else state.interact = { label: `🔧 ${nameOf(T.pl)} ADLI OYUNCUNUN ARACINI TAMİR ET`, fn: () => { T.fix = 0.01; } };
+    }
+    return txt;
+  };
+}
+// a downed player waits for an online paramedic instead of waking at the hospital right away
+const _playerDown = playerDown;
+playerDown = function (title, sub) {
+  _playerDown(title, sub);
+  if (!MP.on || state.jail || /YAKALAN/.test(title) || !onDuty('ambulance')) return;
+  state.deadTimer = 75; state.ambWait = true;
+  mpSend({ t: 'down', x: player.pos.x, z: player.pos.z });
+  floatText('🚑 Ambulans çağrıldı · bekle ya da E ile hastanede uyan');
+};
+function reviveInPlace(by) {
+  if (!state.dead) return;
+  state.dead = false; state.ambWait = false; state.health = 45; state.spawnProt = 3;
+  player.human.g.rotation.x = 0; $('fade').style.opacity = 0; state.ambBy = by;
+  showBig('🩺 İLK YARDIM', '#7dff9a', 3, `${nameOf(by)} seni ayağa kaldırdı · ambulansına bin (F), hastanede tam iyileş`);
+  mpSend({ t: 'up' });
+}
+function requestMechanic() {
+  const c = state.inCar || cars.filter(o => o.active && !o.dead && o.owned).sort((a, b) => Math.hypot(a.group.position.x - player.pos.x, a.group.position.z - player.pos.z) - Math.hypot(b.group.position.x - player.pos.x, b.group.position.z - player.pos.z))[0];
+  if (!c || Math.hypot(c.group.position.x - player.pos.x, c.group.position.z - player.pos.z) > 12) { floatText('🔧 Yakında aracın yok'); return; }
+  if (c.health >= (c.maxHealth || 100) * 0.95) { floatText('🔧 Aracın sağlam görünüyor'); return; }
+  const mech = MP.on && onDuty('tow');
+  state.mechCall = { c, t: 0, npcAt: mech ? 45 : 20 };
+  if (mech) mpSend({ t: 'mech_call', x: c.group.position.x, z: c.group.position.z });
+  floatText(mech ? '🔧 Çağrı gönderildi · online tamirciler yolda (45 sn içinde gelmezse yol yardım ekibi gelir)' : '🔧 Yol yardım ekibi 20 sn içinde geliyor · ücret $250');
+}
+function handleJobs2(d) {
+  const r = MP.remotes.get(d.id);
+  switch (d.t) {
+    case 'duty': if (r) { r.duty = d.k || null; r.dutyT = state.now; } return true;
+    case 'down': if (r && JOB.cur === 'ambulance' && !(JOB.task && JOB.task.pl)) playerTask(d.id, d.x, d.z, 'amb'); return true;
+    case 'up': case 'mech_done': if (JOB.task && JOB.task.pl === d.id) { JOB.task = null; floatText(d.t === 'up' ? '🚑 Yaralı başka ekiple kurtarıldı' : '🔧 Çağrı başka tamirciyle kapandı'); setTimeout(newTask, 1500); } return true;
+    case 'revive': reviveInPlace(d.id); return true;
+    case 'heal': state.health = 100; floatText('🏥 Hastanede tedavi edildin · can %100'); return true;
+    case 'mech_call': if (r && JOB.cur === 'tow' && !(JOB.task && JOB.task.pl)) playerTask(d.id, d.x, d.z, 'mech'); return true;
+    case 'mech_fix': if (state.mechCall) { const c = state.mechCall.c; c.health = c.maxHealth || 100; c.smokeT = 0; state.mechCall = null; showBig('🔧 ARACIN ONARILDI', '#7dff9a', 2.5, `Tamirci: ${nameOf(d.id)}`); mpSend({ t: 'mech_done' }); } return true;
+    case 'pas': {                       // fall through to the stage-2 handler afterwards (it shows the message)
+      if (!JOB.cur || !JOB.car || state.inCar !== JOB.car) return false;
+      const pos = JOB.car.group.position;
+      if (d.on) JOB.riders.set(d.id, { x: pos.x, z: pos.z, t: state.now });
+      else {
+        const R0 = JOB.riders.get(d.id); JOB.riders.delete(d.id);
+        if (R0 && (JOB.cur === 'taxi' || JOB.cur === 'bus')) { const dist = Math.hypot(pos.x - R0.x, pos.z - R0.z); if (dist > 120) { const fare = Math.round((30 + dist * 0.25) * jobMult(JOB.cur)); earn(fare, `${JOBS[JOB.cur].icon} Oyuncu yolcu`); floatText(`${JOBS[JOB.cur].icon} ${nameOf(d.id)} yolculuk ücreti +$${fare}`); } }
+        if (JOB.cur === 'ambulance' && JOB.rescued.has(d.id) && JOB.hospital && Math.hypot(pos.x - JOB.hospital.x, pos.z - JOB.hospital.z) < 40) { JOB.rescued.delete(d.id); mpSend({ t: 'heal', to: d.id }); earn(Math.round(200 * jobMult('ambulance')), '🚑 Hasta hastaneye yetişti'); showBig('🏥 HASTA YETİŞTİ', '#7dff9a', 2.5, `${nameOf(d.id)} tedavi edildi · +$${Math.round(200 * jobMult('ambulance'))}`); }
+      }
+      return false;
+    }
+  }
+  return false;
+}
+function updateJobs2(dt) {
+  // duty beacon so others know who can answer (re-sent so late joiners learn it)
+  JOB.dutyT -= dt;
+  if (MP.on && (JOB.dutySent !== (JOB.cur || '') || JOB.dutyT <= 0)) { JOB.dutySent = JOB.cur || ''; JOB.dutyT = 15; mpSend({ t: 'duty', k: JOB.dutySent }); }
+  if (state.dead && state.ambWait) {
+    state.interact = { label: `🚑 Ambulans bekleniyor (${Math.ceil(state.deadTimer)} sn) · E: beklemeden hastanede uyan`, fn: () => { state.deadTimer = 0; state.ambWait = false; mpSend({ t: 'up' }); } };
+  }
+  if (!state.dead && state.ambWait) state.ambWait = false;
+  const M2 = state.mechCall;
+  if (M2) {
+    M2.t += dt;
+    if (M2.c.dead || !M2.c.active) state.mechCall = null;
+    else if (M2.t > M2.npcAt) {
+      if (state.money >= 250) { state.money -= 250; ledger('🔧 Yol yardım', -250); M2.c.health = M2.c.maxHealth || 100; M2.c.smokeT = 0; showBig('🔧 YOL YARDIM', '#7dff9a', 2.5, 'Aracın onarıldı · −$250'); if (MP.on) mpSend({ t: 'mech_done' }); }
+      else floatText('🔧 Yol yardım ücreti $250 · paran yetmedi');
+      state.mechCall = null;
+    }
+  }
 }
 
 // ============================================================ VISTA CASINO & ARCADE: slots, roulette, blackjack, darts, bowling, player-vs-player bets
@@ -10419,6 +10654,7 @@ function applyPacket(d) {
   if (handleStreet(d)) return;
   if (handleShared(d)) return;
   if (handleNet3(d)) return;
+  if (handleJobs2(d)) return;
   if (handleStage2(d)) return;
   const r = MP.remotes.get(d.id); if (!r) return;
   if (d.t === 'st') { d.rt = mpNow(); r.snaps.push(d); if (r.snaps.length > 30) r.snaps.shift(); return; }
@@ -12855,7 +13091,7 @@ function loop(now) {
   updateFamily(dt);
   updateCemetery(dt);
   updateJail(dt);
-  updateJobs(dt);
+  updateJobs(dt); updateJobs2(dt);
   updateCasino(dt);
   updateDisasters(dt);
   updateTuning(dt); updateDrift(dt); updateDrag(dt); updateCarShow(dt); remoteNitroFx();

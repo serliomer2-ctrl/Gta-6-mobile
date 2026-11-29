@@ -115,6 +115,14 @@ Telefonda "Ana ekrana ekle" ile uygulama gibi de açılabilir.
 - **🚒 İtfaiyeci** (Er → İtfaiye Amiri): yangın ihbarı gelir (SON DAKİKA'da da duyurulur); itfaiye aracıyla 30 m'ye yaklaş, ATEŞ tuşuyla hortumdan su sık. Alevler söndükçe küçülür; 150 sn'de söndüremezsen bina kül olur. Yangına yaya yaklaşmak can yakar
 - **🚑 Ambulans** (Stajyer → Acil Servis Şefi): yaralının yanında 🩺 İLK YARDIM yap, sirenli ambulansla **🏥 Vista Bay Hastanesi**'ne yetiştir; yaralının durumu zamanla kötüleşir, ne kadar hızlıysan o kadar çok kazanırsın
 - **🏥 Hastane**: kapısında $150'a anında tedavi (can %100)
+- **🚌 Otobüs Şoförü** (Stajyer → Hat Amiri): hattaki 5 🚏 durağa sırayla uğra, durakta yavaşça dur; yolcular iner ve biner, her durakta bilet geliri. Hat süresinde biterse dakiklik primi
+- **🛵 Yemek Kuryesi** (Çırak → Kurye Şefi): kırmızı kurye motoruyla restorandan ya da marketten siparişi al, müşterinin kapısına götür. Yemek yolda soğur; sıcak teslim edersen bahşiş
+- **🛻 Tamirci / Çekici** (Çırak → Servis Şefi): yol kenarında dumanı tüten arızalı araca git. Yanında 5 sn bekleyip **yerinde tamir et** ya da çekiciyi yanaştırıp **çekiciye bağla**, 🔧 GARAJ & BOYA'ya çek (daha yüksek ücret)
+- **📱 Telefondan meslek**: telefonda 💼 Meslek'ten istediğin mesleği başlatıp bitirebilirsin; görev aracı yanındaki yola gelir
+- **🌐 Gerçek oyuncularla** (online):
+  - Taksi ya da otobüsüne binen oyuncu (F) 120 m'den uzun gidip inerse ücreti alırsın
+  - Ambulans mesaisindeyken bir oyuncu ölürse ihbar sana gelir; o oyuncu hastanede uyanmak yerine 75 sn ambulans bekler (E ile beklemeden uyanabilir). İlk yardımla ayağa kaldırırsın; ambulansına binip hastanede inerse tam iyileşir ve sen ek prim alırsın
+  - Telefondan **🔧 Tamirci / yol yardım çağır**: online bir tamirci varsa çağrı ona gider ve gelip aracını onarır. Kimse yoksa ya da 45 sn içinde gelmezse yol yardım ekibi $250'a onarır
 
 ## 🎰 Vista Casino & eğlence
 Şehir merkezindeki neon tabelalı **🎰 VISTA CASINO**'ya gir (haritada altın sarısı nokta): bordo halılı, avizeli salonda masalara yürü ve E'ye bas. Fiş seçimi: $10 · $50 · $100 · $500 · $1.000.
