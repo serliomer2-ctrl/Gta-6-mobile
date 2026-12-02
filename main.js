@@ -401,7 +401,7 @@ function init() {
   buildM27();
   buildM28();
   buildM29();
-  buildM30(); buildM32();
+  buildM30(); buildM32(); buildM33();
   markWorld();
   initOnlineUI();
   initStage2UI();
@@ -2889,7 +2889,7 @@ function drawMinimap() {
   if (JOB.wp && !state.interior) dot(JOB.wp.x, JOB.wp.z, '#ffd23a', 10, true);
   if (!state.interior) for (const Pm of BIZ.prem) { const o = premOwner(Pm); dot(Pm.d.x, Pm.d.z, o ? (o.me ? '#7dff9a' : o.color) : '#40a0ff', o && o.me ? 8 : 6, !!(o && o.me)); }
   if (!state.interior && PET.shelter) dot(PET.shelter.x, PET.shelter.z, '#40c060', 7, false);
-  m27MapDots(dot); m28MapDots(dot); m29MapDots(dot); m30MapDots(dot); if (!state.interior) m32MapDots(dot);
+  m27MapDots(dot); m28MapDots(dot); m29MapDots(dot); m30MapDots(dot); if (!state.interior) { m32MapDots(dot); m33MapDots(dot); }
   if (!state.interior && DRAG.ring) { dot(DRAG.ring[0], DRAG.ring[1], '#ffd040', 7, false); dot(CLUB.x, CLUB.z, '#ff40c0', 7, false); }
   if (!state.interior && CAS.door) dot(CAS.door.x, CAS.door.z, '#ffd040', 8, false);
   if (!state.interior && JOB.center) { dot(JOB.center.x, JOB.center.z, '#2a8aff', 7, false); if (JOB.hospital) dot(JOB.hospital.x, JOB.hospital.z, '#ff3040', 7, false); }
@@ -4945,11 +4945,13 @@ function grillItems() {
   for (const k of ['meat', 'chicken', 'sausage']) { const Gk = GROCERY[k]; it.push({ name: `${Gk.i} ${Gk.n} pişir`, desc: `Poşette ${bag[k] || 0} · 🍔 +${Math.round(Gk.f * 1.6)} · ❤ +8`, price: 0, btn: 'PİŞİR', close: true, dis: bag[k] ? null : 'YOK', buy: () => startGrill(G, { kind: 'groc', k }) }); }
   const fish = L.fish.slice().sort((a, b) => a.v - b.v)[0];
   it.push({ name: `${fish ? fish.e + ' ' + fish.n : '🐟 Balık'} ızgara`, desc: fish ? `Soğutucudaki en ucuz balık · 🍔 +45 · ❤ +12` : 'Soğutucu boş · iskelede balık tut', price: 0, btn: 'PİŞİR', close: true, dis: fish ? null : 'YOK', buy: () => startGrill(G, { kind: 'fish' }) });
+  const cs = L7().cook || 0; it.push({ name: '🍽 Şef tabağı (köfte + domates + ekmek)', desc: cs >= 40 ? 'Tam doyurur · ❤ +25 · aşçılık +1' : `Akademide aşçılığı 40'a çıkar (şu an ${Math.round(cs)})`, price: 0, btn: 'PİŞİR', close: true, dis: cs < 40 ? 'KİLİTLİ' : bag.meat && bag.tomato && bag.bread ? null : 'MALZEME YOK', buy: () => startGrill(G, { kind: 'chef' }) });
   if (!Object.keys(bag).some(k => ['meat', 'chicken', 'sausage'].includes(k))) it.push({ sec: '🛒 Et yoksa en yakın marketin kasap reyonundan alabilirsin' });
   return it;
 }
 function startGrill(G, what) {
-  if (what.kind === 'groc') { const bag = state.bag; if (!(bag[what.k] > 0)) return; bag[what.k]--; if (!bag[what.k]) delete bag[what.k]; }
+  if (what.kind === 'chef') { const bag = state.bag; for (const k of ['meat', 'tomato', 'bread']) { if (!(bag[k] > 0)) return; } for (const k of ['meat', 'tomato', 'bread']) { bag[k]--; if (!bag[k]) delete bag[k]; } }
+  else if (what.kind === 'groc') { const bag = state.bag; if (!(bag[what.k] > 0)) return; bag[what.k]--; if (!bag[what.k]) delete bag[what.k]; }
   else { const L = L2(); L.fish.sort((a, b) => a.v - b.v); what.f = L.fish.shift(); if (!what.f) return; }
   G.cook = { what, t: 0 }; floatText('🔥 Cızzz… 6 sn');
 }
@@ -4985,8 +4987,9 @@ function updateParty(dt) {
       if (Math.random() < dt * 4) AudioSys.burst && AudioSys.burst(0.05, 2400, 0.03, 'highpass');
       if (G.cook.t >= 6) {
         const w = G.cook.what; G.cook = null; L6().grills++;
-        if (w.kind === 'groc') { const Gk = GROCERY[w.k]; state.food = Math.min(100, (state.food ?? 100) + Gk.f * 1.6); state.health = Math.min(100, state.health + 8); showBig(`${Gk.i} MANGAL HAZIR`, '#ffb020', 2.2, `🍔 ${Math.round(state.food)} · afiyet olsun`); }
-        else { state.food = Math.min(100, (state.food ?? 100) + 45); state.health = Math.min(100, state.health + 12); showBig(`${w.f.e} IZGARA ${w.f.n.toUpperCase()}`, '#ffb020', 2.2, `🍔 ${Math.round(state.food)} · taze balık gibisi yok`); }
+        if (w.kind === 'groc') { const Gk = GROCERY[w.k]; state.food = Math.min(100, (state.food ?? 100) + Gk.f * 1.6 * cookMul()); state.health = Math.min(100, state.health + 8); showBig(`${Gk.i} MANGAL HAZIR`, '#ffb020', 2.2, `🍔 ${Math.round(state.food)} · afiyet olsun`); }
+        else if (w.kind === 'chef') { state.food = 100; state.health = Math.min(100, state.health + 25); addSkill('cook', 1); showBig('🍽 ŞEF TABAĞI', '#ffd23a', 2.5, 'Köfte, közlenmiş domates ve ekmek · tam doyum'); }
+        else { state.food = Math.min(100, (state.food ?? 100) + 45 * cookMul()); state.health = Math.min(100, state.health + 12); showBig(`${w.f.e} IZGARA ${w.f.n.toUpperCase()}`, '#ffb020', 2.2, `🍔 ${Math.round(state.food)} · taze balık gibisi yok`); }
         AudioSys.success(); saveGame();
       }
     }
@@ -5226,6 +5229,7 @@ function shopItems(type) {
   if (type === 'wed') return wedItems();
   if (type === 'jobs') return jobItems();
   if (type === 'grill') return grillItems();
+  if (type === 'academy') return academyItems();
   if (type === 'drag') return dragItems();
   if (type === 'pets') return petShopItems();
   if (type === 'fuel') return fuelItems();
@@ -5312,7 +5316,7 @@ function saveGame() {
     localStorage.setItem(SAVE_KEY, JSON.stringify({
       money: Math.round(state.money), ammo: state.ammo.map(a => a === Infinity ? -1 : a), ownedW: state.ownedW,
       owned: cars.filter(c => c.owned && !c.dead && !c.delivery && !c.home).map(c => [c.kind, c.paintM.color.getHexString(THREE.SRGBColorSpace), c.up, c.fav ? 1 : 0]), soundMode: state.soundMode,
-      props: state.props, spawnProp: state.spawnProp, stats: state.stats, ach: state.ach, turf: state.turf, packages: state.packages, stuntsDone: state.stuntsDone, story: state.story, look: state.look, docs: state.docs, chute: state.chute, rep: state.rep || 0, inv: state.inv || {}, bmGold: !!state.bmGold, station: state.station || 0, hoverOwned: !!state.hoverOwned, lastWords: state.lastWords || '', jobs: state.jobs || {}, bestDrift: state.bestDrift || 0, biz: state.biz || null, pet: state.pet || null, petFood: state.petFood || 0, petBall: !!state.petBall, dragBest: state.dragBest || 0, jail: state.jail ? { left: Math.ceil(state.jail.left), bail: state.jail.bail, w: state.jail.w, reason: state.jail.reason } : null, homes: state.homes || {}, spouseHomes: state.spouseHomes || {}, spouse: state.spouse || null, joint: state.joint || null, family: !!state.family, baby: state.baby || null, bag: state.bag || {}, food: Math.round(state.food ?? 100), water: Math.round(state.water ?? 100), life2: state.life2 || null, life3: state.life3 || null, life4: state.life4 || null, life5: state.life5 || null, life6: state.life6 || null
+      props: state.props, spawnProp: state.spawnProp, stats: state.stats, ach: state.ach, turf: state.turf, packages: state.packages, stuntsDone: state.stuntsDone, story: state.story, look: state.look, docs: state.docs, chute: state.chute, rep: state.rep || 0, inv: state.inv || {}, bmGold: !!state.bmGold, station: state.station || 0, hoverOwned: !!state.hoverOwned, lastWords: state.lastWords || '', jobs: state.jobs || {}, bestDrift: state.bestDrift || 0, biz: state.biz || null, pet: state.pet || null, petFood: state.petFood || 0, petBall: !!state.petBall, petBowls: state.petBowls || null, life7: state.life7 || null, dragBest: state.dragBest || 0, jail: state.jail ? { left: Math.ceil(state.jail.left), bail: state.jail.bail, w: state.jail.w, reason: state.jail.reason } : null, homes: state.homes || {}, spouseHomes: state.spouseHomes || {}, spouse: state.spouse || null, joint: state.joint || null, family: !!state.family, baby: state.baby || null, bag: state.bag || {}, food: Math.round(state.food ?? 100), water: Math.round(state.water ?? 100), life2: state.life2 || null, life3: state.life3 || null, life4: state.life4 || null, life5: state.life5 || null, life6: state.life6 || null
     }));
     accountSaved();
   } catch (e) { }
@@ -5327,7 +5331,7 @@ function loadGame() {
     state.props = d.props || {}; state.spawnProp = d.spawnProp || null; state.ach = d.ach || {}; Object.assign(state.stats, d.stats || {});
     state.turf = d.turf || {}; state.packages = d.packages || {}; state.stuntsDone = d.stuntsDone || {};
     state.story = d.story || 0; state.look = d.look || null; state.docs = d.docs || {}; state.chute = d.chute || 0;
-    state.rep = d.rep || 0; state.inv = d.inv || {}; state.bmGold = !!d.bmGold; state.station = d.station || 0; state.hoverOwned = !!d.hoverOwned; state.lastWords = d.lastWords || ''; state.jail = d.jail || null; state.jobs = d.jobs || {}; state.bestDrift = d.bestDrift || 0; state.pet = d.pet && BREEDS[d.pet.breed] ? d.pet : null; state.petFood = d.petFood || 0; state.petBall = !!d.petBall; state.biz = d.biz && BIZ_TYPES[d.biz.type] ? d.biz : null; state.dragBest = d.dragBest || 0; state.life2 = d.life2 || null; state.life3 = d.life3 || null; state.life4 = d.life4 || null; state.life5 = d.life5 || null; state.life6 = d.life6 || null;
+    state.rep = d.rep || 0; state.inv = d.inv || {}; state.bmGold = !!d.bmGold; state.station = d.station || 0; state.hoverOwned = !!d.hoverOwned; state.lastWords = d.lastWords || ''; state.jail = d.jail || null; state.jobs = d.jobs || {}; state.bestDrift = d.bestDrift || 0; state.pet = d.pet && BREEDS[d.pet.breed] ? d.pet : null; state.petFood = d.petFood || 0; state.petBall = !!d.petBall; state.petBowls = d.petBowls || null; state.life7 = d.life7 || null; state.biz = d.biz && BIZ_TYPES[d.biz.type] ? d.biz : null; state.dragBest = d.dragBest || 0; state.life2 = d.life2 || null; state.life3 = d.life3 || null; state.life4 = d.life4 || null; state.life5 = d.life5 || null; state.life6 = d.life6 || null;
     state.homes = d.homes || {}; state.bag = d.bag || {}; state.spouseHomes = d.spouseHomes || {}; state.spouse = d.spouse || null; state.joint = d.joint || { bal: 0, ts: 0 }; state.family = !!d.family; state.baby = d.baby || null; state.food = d.food ?? 100; state.water = d.water ?? 100;
     return d;
   } catch (e) { return null; }
@@ -6589,6 +6593,7 @@ function docsItems() {
   return [{ sec: 'Belgeler' },
     { name: '🪪 Kimlik Kartı', desc: 'Tüm belgeler ve kurslar için gerekli', price: 100, dis: hasDoc('id') ? 'VAR' : null, buy: () => { state.docs.id = true; showBig('🪪 KİMLİK ALINDI', '#7dff9a', 2); } },
     { name: '🛂 Pasaport', desc: 'Havalimanından biletle uçmak için gerekli', price: 750, dis: hasDoc('pass') ? 'VAR' : !hasDoc('id') ? 'ÖNCE KİMLİK' : null, buy: () => { state.docs.pass = true; showBig('🛂 PASAPORT ALINDI', '#7dff9a', 2, 'Artık adalara bilet alabilirsin'); } },
+    { name: '⛵ Tekne ehliyeti sınavı', desc: 'İskeledeki jet-skiyle denizdeki 5 şamandıradan 2,5 dakikada geç · ehliyetsiz teknecilere sahil güvenlik ceza keser', price: 250, dis: hasDoc('boat') ? 'VAR' : !hasDoc('id') ? 'ÖNCE KİMLİK' : busy ? 'MEŞGULSÜN' : null, close: true, buy: () => startLesson('boat') },
     { name: '🚗 Ehliyet sınavı', desc: 'Sınav aracıyla 6 noktalık parkuru 2 dakikada, aracı fazla hasarlamadan tamamla · ehliyetsiz hızlı sürüş radara takılır', price: 300, dis: hasDoc('drive') ? 'VAR' : !hasDoc('id') ? 'ÖNCE KİMLİK' : busy ? 'MEŞGULSÜN' : null, close: true, buy: () => startLesson('drive') }];
 }
 function schoolItems() {
@@ -6612,7 +6617,11 @@ function startLesson(k) {
   if (lessonGroup) { scene.remove(lessonGroup); lessonGroup = null; }
   lessonGroup = new THREE.Group(); scene.add(lessonGroup);
   const L = { k, time: 120, i: 0, stage: 0 };
-  if (k === 'drive') {
+  if (k === 'boat') {
+    L.cps = BOAT_BUOYS.map(([x, z]) => [x, z, 1.2]); L.time = 150;
+    L.car = createWatercraft('jetski', '#ffd23a', DOCK.x1 - 10, DOCK.z + 5, Math.PI / 2, false); L.car.delivery = true;
+    player.pos.set(DOCK.x1 - 12, DOCK.y + 0.05, DOCK.z);
+  } else if (k === 'drive') {
     const [i, j] = nearestNode(DOCS_POS.x, DOCS_POS.z), r = routeNodes(clamp(i, 1, N - 1), clamp(j, 1, N - 1), 6);
     L.cps = r.pts.slice(1); const [x0, z0] = r.pts[0], [x1, z1] = r.pts[1];
     L.car = createCar('sedan', '#f2f2f2', x0, z0, Math.atan2(x1 - x0, z1 - z0), 'free'); L.car.delivery = true;
@@ -6628,15 +6637,16 @@ function startLesson(k) {
   }
   if (L.cps) L.rings = L.cps.map(([x, z, y]) => { const m = new THREE.Mesh(new THREE.TorusGeometry(k === 'drive' ? 6 : 11, 0.5, 8, 32), new THREE.MeshBasicMaterial({ color: 0xffc020, transparent: true, opacity: 0.85 })); m.position.set(x, y ?? 3.5, z); lessonGroup.add(m); return m; });
   state.lesson = L;
-  showBig(k === 'drive' ? '🚗 EHLİYET SINAVI' : `🎓 DERS ${+k[1] + 1} · ${LESSONS[+k[1]].name.toUpperCase()}`, '#ffc020', 3, k === 'drive' ? 'Sınav aracına bin · sarı halkalardan geç' : LESSONS[+k[1]].desc);
+  showBig(k === 'boat' ? '⛵ TEKNE EHLİYETİ SINAVI' : k === 'drive' ? '🚗 EHLİYET SINAVI' : `🎓 DERS ${+k[1] + 1} · ${LESSONS[+k[1]].name.toUpperCase()}`, '#ffc020', 3, k === 'boat' ? 'İskeledeki sarı jet-skiye bin · şamandıralardan geç' : k === 'drive' ? 'Sınav aracına bin · sarı halkalardan geç' : LESSONS[+k[1]].desc);
 }
 function enterCarDirect(c) { player.pos.set(c.group.position.x + 1, c.y, c.group.position.z); enterCar(); }
 function endLesson(ok, msg) {
   const L = state.lesson; if (!L) return;
   state.lesson = null; if (lessonGroup) { scene.remove(lessonGroup); lessonGroup.traverse(o => o.geometry && o.geometry.dispose()); lessonGroup = null; }
-  if (L.k === 'drive' && L.car && L.car !== state.inCar) setTimeout(() => { if (L.car !== state.inCar) { scene.remove(L.car.group); const i = cars.indexOf(L.car); if (i >= 0) cars.splice(i, 1); } }, 4000);
+  if ((L.k === 'drive' || L.k === 'boat') && L.car && L.car !== state.inCar) setTimeout(() => { if (L.car !== state.inCar) { scene.remove(L.car.group); const i = cars.indexOf(L.car); if (i >= 0) cars.splice(i, 1); } }, 4000);
   if (!ok) { showBig('SINAV BAŞARISIZ', '#ff5050', 3, msg); AudioSys.fail(); return; }
-  if (L.k === 'drive') { state.docs.drive = true; showBig('🚗 EHLİYET ALINDI!', '#7dff9a', 3.5, msg); }
+  if (L.k === 'boat') { state.docs.boat = true; showBig('⛵ TEKNE EHLİYETİ ALINDI!', '#7dff9a', 3.5, msg); }
+  else if (L.k === 'drive') { state.docs.drive = true; showBig('🚗 EHLİYET ALINDI!', '#7dff9a', 3.5, msg); }
   else {
     state.docs.lessons = Math.max(state.docs.lessons || 0, +L.k[1] + 1);
     if (state.docs.lessons >= 3) { state.docs.pilot = true; showBig('✈ PİLOT LİSANSI!', '#ffd23a', 4, 'Artık tüm uçakları uçurabilirsin'); }
@@ -6653,9 +6663,9 @@ function updateLesson(dt) {
   if (!inIt && L.stage === 1) { L.away = (L.away || 0) + dt; if (L.away > 20) return endLesson(false, 'Aracı terk ettin'); } else L.away = 0;
   if (inIt) L.stage = 1;
   let text = inIt ? '' : 'Araca bin';
-  if (L.k === 'drive') {
+  if (L.k === 'drive' || L.k === 'boat') {
     const hp = c.health / c.maxHealth; if (hp < 0.6) return endLesson(false, 'Araç çok hasar aldı');
-    if (inIt) { const [x, z] = L.cps[L.i]; text = `Halka ${L.i + 1}/${L.cps.length} · ${Math.round(Math.hypot(x - p.x, z - p.z))} m · sağlam %${Math.round(hp * 100)}`; if (Math.hypot(x - p.x, z - p.z) < 7) { L.rings[L.i].visible = false; L.i++; AudioSys.pickup(); if (L.i >= L.cps.length) return endLesson(true, 'Güvenli sürüş · artık radar cezası yok'); } }
+    if (inIt) { const [x, z] = L.cps[L.i]; text = `Halka ${L.i + 1}/${L.cps.length} · ${Math.round(Math.hypot(x - p.x, z - p.z))} m · sağlam %${Math.round(hp * 100)}`; if (Math.hypot(x - p.x, z - p.z) < (L.k === 'boat' ? 10 : 7)) { L.rings[L.i].visible = false; L.i++; AudioSys.pickup(); if (L.i >= L.cps.length) return endLesson(true, L.k === 'boat' ? 'Artık sahil güvenlik ceza kesmez' : 'Güvenli sürüş · artık radar ve polis cezası yok'); } }
   } else {
     const n = +L.k[1], alt = c.y - planeFloor(p.x, p.z), onRwy = Math.abs(p.z - AIRPORT.rwy.z) < 25 && p.x > AIRPORT.rwy.x0 && p.x < AIRPORT.rwy.x1;
     if (n === 0) { text = `İrtifa ${Math.round(alt)}/120 m`; if (inIt && alt >= 120) return endLesson(true, 'Mükemmel kalkış'); }
@@ -6664,7 +6674,7 @@ function updateLesson(dt) {
   }
   if (L.rings) L.rings.forEach((m, i) => m.material.color.setHex(i === L.i ? 0x40ff80 : 0xffc020));
   el.style.display = 'block'; el.style.borderLeftColor = '#ffc020';
-  el.innerHTML = `<b>${L.k === 'drive' ? '🚗 Ehliyet sınavı' : '🎓 ' + LESSONS[+L.k[1]].name}</b><br>${text}<br><small>⏱ ${Math.ceil(L.time)} sn</small>`;
+  el.innerHTML = `<b>${L.k === 'boat' ? '⛵ Tekne ehliyeti sınavı' : L.k === 'drive' ? '🚗 Ehliyet sınavı' : '🎓 ' + LESSONS[+L.k[1]].name}</b><br>${text}<br><small>⏱ ${Math.ceil(L.time)} sn</small>`;
 }
 function canFly(c) { return hasDoc('pilot') || c.school; }
 // driving without a licence: fast driving gets caught by speed cameras
@@ -6677,7 +6687,7 @@ function updateLicenceChecks(dt) {
 function walletHtml(head) {
   const D = state.docs, nm = MP.on ? MP.name : 'Vatandaş';
   const card = (ic, t, ok, sub, col) => `<div class="wCard" style="background:${ok ? col : '#2a2c32'}"><i>${ic}</i><div><b>${t}</b><small>${ok ? sub : 'Yok'}</small></div><span>${ok ? '✔' : '✖'}</span></div>`;
-  return head('🪪 Cüzdan', '#3a5a8a') + `<div class="phBody">${card('🪪', 'Kimlik Kartı', D.id, nm + ' · Vista Bay', '#1d4f8a')}${card('🚗', 'Sürücü Belgesi', D.drive, 'B sınıfı', '#2a7a4a')}${card('🛂', 'Pasaport', D.pass, 'Uluslararası uçuşlar', '#7a2a3a')}${card('✈', 'Pilot Lisansı', D.pilot, 'Tüm uçaklar', '#8a6a10')}
+  return head('🪪 Cüzdan', '#3a5a8a') + `<div class="phBody">${card('🪪', 'Kimlik Kartı', D.id, nm + ' · Vista Bay', '#1d4f8a')}${card('🚗', 'Sürücü Belgesi', D.drive, 'B sınıfı', '#2a7a4a')}${card('🛂', 'Pasaport', D.pass, 'Uluslararası uçuşlar', '#7a2a3a')}${card('⛵', 'Tekne Ehliyeti', D.boat, 'Amatör denizci', '#1f6a8a')}${card('✈', 'Pilot Lisansı', D.pilot, 'Tüm uçaklar', '#8a6a10')}
     <div class="phSec">Kurs</div><div class="phRow"><div><b>🎓 Pilot dersleri ${D.lessons || 0}/3</b><small>Havalimanı otoparkındaki Uçuş Okulu</small></div></div>
     <div class="phRow"><div><b>🪂 Paraşüt ×${state.chute}</b><small>Havadayken araçtan in → atla, ZIPLA ile aç</small></div></div>
     <p class="phNote">Kimlik, pasaport ve ehliyet: şehir merkezindeki 🏛 Nüfus Müdürlüğü.</p></div>`;
@@ -9228,7 +9238,7 @@ function newTask() {
   AudioSys.tone(880, 0.12, 0.12, 'sine'); AudioSys.tone(1100, 0.12, 0.1, 'sine', 1, 0.15);
 }
 function jobPay(base, label, xp, extra = '') {
-  const k = JOB.cur, amt = Math.round(base * jobMult(k) / 5) * 5, before = jobLvl(k);
+  const k = JOB.cur, amt = Math.round(base * jobMult(k) * (k === 'tow' ? 1 + (L7().rep || 0) / 200 : 1) / 5) * 5, before = jobLvl(k);
   earn(amt, `${JOBS[k].icon} ${label}`);
   state.jobs = state.jobs || {}; state.jobs[k] = state.jobs[k] || { xp: 0, done: 0 }; state.jobs[k].xp += xp; state.jobs[k].done++;
   const after = jobLvl(k);
@@ -10189,6 +10199,7 @@ const TRICKS = { sit: '🪑 Otur', roll: '🌀 Yuvarlan', paw: '🐾 Pati ver', 
 const PET_NAMES = { dog: ['Karabaş', 'Paşa', 'Zeytin', 'Max', 'Boncuk', 'Kont', 'Fıstık', 'Duman'], cat: ['Tarçın', 'Pamuk', 'Minnoş', 'Gece', 'Limon', 'Mırmır', 'Şeker', 'Bulut'] };
 const PET = { me: null, remote: new Map(), shelter: null, ball: null, act: null, actT: 0, wanderT: 0 };
 function makePet(breed) {
+  if (BREEDS[breed] && BREEDS[breed].kind === 'bird') return makeBird(BREEDS[breed], breed);
   const B = BREEDS[breed] || BREEDS.golden, cat = B.kind === 'cat', C = colorize, g = new THREE.Group(), body = new THREE.Group(); g.add(body);
   const len = cat ? 0.62 : 0.8, hgt = cat ? 0.42 : 0.55;
   const parts = [C(new THREE.CapsuleGeometry(cat ? 0.15 : 0.2, len, 4, 10).rotateX(Math.PI / 2).translate(0, hgt, 0), B.c)];
@@ -10245,10 +10256,11 @@ function petShopItems() {
   const P = state.pet, it = [];
   if (!P) {
     it.push({ sec: 'Sahiplen · aşıları yapıldı, kısırlaştırıldı · $250' });
-    for (const k in BREEDS) { const B = BREEDS[k]; it.push({ name: `${B.kind === 'dog' ? '🐕' : '🐈'} ${B.n}`, desc: B.kind === 'dog' ? 'Sadık, top getirmeyi sever · seni her yerde takip eder' : 'Bağımsız ama sevecen · mırlar', price: 250, close: true, buy: () => adoptPet(k) }); }
+    for (const k in BREEDS) { const B = BREEDS[k]; it.push({ name: `${petIcon(B.kind)} ${B.n}`, desc: B.kind === 'bird' ? 'Omzunda gezer, konuşur, etrafında uçar' : B.kind === 'dog' ? 'Sadık, top getirmeyi sever · seni her yerde takip eder' : 'Bağımsız ama sevecen · mırlar', price: 250, close: true, buy: () => adoptPet(k) }); }
   } else {
-    it.push({ sec: `${state.pet.kind === 'dog' ? '🐕' : '🐈'} ${esc(P.name)} · ${BREEDS[P.breed].n} · 🍖 ${Math.round(P.hunger)} · ❤ ${Math.round(P.happy)}` });
+    it.push({ sec: `${petIcon(state.pet.kind)} ${esc(P.name)} · ${BREEDS[P.breed].n} · 🍖 ${Math.round(P.hunger)} · ❤ ${Math.round(P.happy)}` });
     it.push({ name: '🥫 Mama ×5', desc: `Evcil hayvan maması · elinde ${state.petFood || 0}`, price: 40, buy: () => { state.petFood = (state.petFood || 0) + 5; } });
+    it.push({ name: '🥣 Mama & su kabı seti', desc: state.petBowls ? 'Evinde · kapların yanında E ile doldur' : 'Evine konur · evde bıraktığın dostun kendi kendine yer ve içer', price: 60, dis: state.petBowls ? 'VAR' : null, buy: () => { state.petBowls = { food: 100, water: 100 }; floatText('🥣 Kaplar evine kondu · doluyken dostun aç kalmaz'); } });
     it.push({ name: '🎾 Oyuncak top', desc: state.petBall ? 'Topun var' : '"Top getir" numarası için gerekli', price: 30, dis: state.petBall ? 'VAR' : null, buy: () => { state.petBall = true; } });
     it.push({ name: '🏥 Veteriner kontrolü', desc: 'Tokluk ve mutluluk tam dolar', price: 150, buy: () => { P.hunger = 100; P.happy = 100; floatText(`🏥 ${P.name} sapasağlam!`); } });
     it.push({ sec: 'Vedalaşma' }, { name: '💔 Barınağa geri ver', desc: 'Başka bir dost sahiplenebilmek için · öğrendiği numaralar unutulur', price: 0, btn: 'VER', close: true, buy: () => { const n = P.name; disposePet(PET.me); PET.me = null; state.pet = null; sendInfo(); saveGame(); floatText(`💔 ${n} barınakta yeni bir yuva bekleyecek`); } });
@@ -10260,7 +10272,7 @@ function adoptPet(breed) {
   state.pet = { breed, kind: B.kind, name: pick(PET_NAMES[B.kind]), hunger: 80, happy: 70, skills: {}, home: false, born: Date.now() };
   state.petFood = (state.petFood || 0) + 5;
   spawnMyPet(); sendInfo(); saveGame();
-  showBig(`${B.kind === 'dog' ? '🐕' : '🐈'} YENİ DOSTUN: ${state.pet.name.toUpperCase()}`, '#7dff9a', 4, `${B.n} · seni takip edecek · yanına gidip E ile ilgilen (5 mama hediye)`);
+  showBig(`${petIcon(B.kind)} YENİ DOSTUN: ${state.pet.name.toUpperCase()}`, '#7dff9a', 4, `${B.n} · seni takip edecek · yanına gidip E ile ilgilen (5 mama hediye)`);
   petSound(B.kind, true);
 }
 function spawnMyPet() {
@@ -10268,13 +10280,14 @@ function spawnMyPet() {
   if (!state.pet) return;
   PET.me = makePet(state.pet.breed); PET.me.x = player.pos.x - 1.5; PET.me.z = player.pos.z - 1.5;
 }
-function petSound(kind, happy) { if (kind === 'dog') { AudioSys.tone(happy ? 520 : 380, 0.09, 0.14, 'square', 0.6); AudioSys.tone(happy ? 480 : 340, 0.1, 0.12, 'square', 0.6, 0.15); } else { AudioSys.tone(happy ? 700 : 500, 0.35, 0.08, 'sine', happy ? 1.4 : 0.7); } }
+function petSound(kind, happy) {
+  if (kind === 'bird') { for (let i = 0; i < 3; i++) AudioSys.tone((happy ? 2200 : 1600) + Math.random() * 600, 0.05, 0.06, 'square', 0.6, i * 0.08); return; } if (kind === 'dog') { AudioSys.tone(happy ? 520 : 380, 0.09, 0.14, 'square', 0.6); AudioSys.tone(happy ? 480 : 340, 0.1, 0.12, 'square', 0.6, 0.15); } else { AudioSys.tone(happy ? 700 : 500, 0.35, 0.08, 'sine', happy ? 1.4 : 0.7); } }
 function petMenu() {
   const P = state.pet; if (!P) return;
   const sk = k => Math.round((P.skills[k] || 0)), bar = v => '▮'.repeat(Math.round(v / 20)) + '▯'.repeat(5 - Math.round(v / 20));
-  mpModal(`<b>${P.kind === 'dog' ? '🐕' : '🐈'} ${esc(P.name)} · ${BREEDS[P.breed].n}</b><small>🍖 Tokluk ${bar(P.hunger)} · ❤ Mutluluk ${bar(P.happy)} · 🥫 mama ${state.petFood || 0}</small>
+  mpModal(`<b>${petIcon(P.kind)} ${esc(P.name)} · ${BREEDS[P.breed].n}</b><small>🍖 Tokluk ${bar(P.hunger)} · ❤ Mutluluk ${bar(P.happy)} · 🥫 mama ${state.petFood || 0}</small>
     <div class="mmBtns" style="flex-wrap:wrap"><button data-pet="pet">🤗 Sev</button><button data-pet="feed" ${(state.petFood || 0) || Object.keys(state.bag || {}).some(k => ['meat', 'chicken', 'sausage', 'milk'].includes(k)) ? '' : 'disabled'}>🍖 Besle</button>
-    ${Object.entries(TRICKS).map(([k, n]) => `<button data-pet="${k}" ${k === 'fetch' && (!state.petBall || P.kind === 'cat') ? 'disabled' : ''}>${n} <small>${sk(k) >= 100 ? '✓' : sk(k) + '%'}</small></button>`).join('')}
+    ${Object.entries(TRICKS).filter(([k]) => trickOk(P.kind, k)).map(([k, n]) => `<button data-pet="${k}" ${k === 'fetch' && (!state.petBall || P.kind === 'cat') ? 'disabled' : ''}>${n} <small>${sk(k) >= 100 ? '✓' : sk(k) + '%'}</small></button>`).join('')}
     <button data-pet="home">${P.home ? '🚶 Yanına al' : '🏠 Evde bırak'}</button><button data-pet="rename">✏ İsim</button><button data-act="close" class="grey">Kapat</button></div>`);
 }
 function petAct(k) {
@@ -10292,7 +10305,7 @@ function petAct(k) {
     if (P.skills[k] >= 100 && s < 100) { showBig(`🎓 ${P.name.toUpperCase()} "${TRICKS[k]}" ÖĞRENDİ`, '#ffd040', 3); addRep(5); }
     if (!ok) { floatText(`🤔 ${P.name} anlamadı… tekrar dene (${Math.round(P.skills[k])}%)`); petSound(P.kind, false); }
     else if (k === 'fetch') throwBall();
-    else { PET.act = k; PET.actT = 0; if (k === 'speak') petSound(P.kind, true); floatText(`${TRICKS[k]} · aferin ${P.name}!`); }
+    else { PET.act = k; PET.actT = 0; if (k === 'fly') PET.flyT = 4; if (k === 'speak') { petSound(P.kind, true); if (P.kind === 'bird') birdSpeak(P); } floatText(`${TRICKS[k]} · aferin ${P.name}!`); }
     if (ok && MP.on) mpSend({ t: 'pet_act', k: k === 'fetch' ? 'sit' : k });
   }
   closeModal(); sendInfo(); saveGame();
@@ -10315,7 +10328,8 @@ function updatePets(dt) {
   if (P && atHome && state.interior !== 'home' && me) { disposePet(me); PET.me = null; }
   if (P && !atHome && !me && !state.interior) spawnMyPet();
   const M2 = PET.me;
-  if (M2) {
+  if (M2 && P && petSpecialPose(M2, P, dt)) { /* passenger seat or shoulder */ }
+  else if (M2) {
     const inCar = !!state.inCar, hidden = (inCar && !atHome) || (state.interior && state.interior !== 'home') || state.dead || state.sky || state.cabin || state.swim;
     M2.g.visible = !hidden;
     if (hidden) { M2.x = player.pos.x - 1.2; M2.z = player.pos.z - 1.2; }
@@ -10350,6 +10364,7 @@ function updatePets(dt) {
     if (!R || R.breed !== info.breed) { if (R) disposePet(R); R = makePet(info.breed); R.x = r.x; R.z = r.z; PET.remote.set(r.id, R); }
     const hide = !!r.veh || r.dead || Math.hypot(r.x - player.pos.x, r.z - player.pos.z) > 150;
     R.g.visible = !hide; if (hide) { R.x = r.x; R.z = r.z; continue; }
+    if (R.bird) { R.g.position.set(r.x + Math.cos(r.r) * 0.2, (r.y || 0) + 1.5, r.z - Math.sin(r.r) * 0.2); R.g.rotation.y = r.r; continue; }
     const tx = r.x - Math.sin(r.r) * 1.8 + Math.cos(r.r) * 0.8, tz = r.z - Math.cos(r.r) * 1.8 - Math.sin(r.r) * 0.8, dx = tx - R.x, dz = tz - R.z, d = Math.hypot(dx, dz);
     let run = 0; if (d > 30) { R.x = tx; R.z = tz; } else if (d > 0.4) { const sp = d > 5 ? 7 : 3; R.x += dx / d * Math.min(d, sp * dt); R.z += dz / d * Math.min(d, sp * dt); run = sp; R.yaw = wrapA(R.yaw + wrapA(Math.atan2(dx, dz) - R.yaw) * Math.min(1, dt * 10)); }
     R.g.position.set(R.x, surfaceY(R.x, R.z, r.y + 0.3), R.z); R.g.rotation.y = R.yaw;
@@ -10370,7 +10385,7 @@ function petsPhoneHtml(head) {
   if (!P) h += `<div class="phEmpty">Henüz bir dostun yok.<br>🐾 Hayvan Barınağı'ndan bir köpek ya da kedi sahiplen.</div>${PET.shelter ? '<button class="phBig" data-sgps="1">📍 Barınağı işaretle</button>' : ''}`;
   else {
     const bar = v => `<i style="display:inline-block;width:${Math.round(v)}px;max-width:100px;height:8px;background:${v < 25 ? '#ff5050' : '#7dff9a'};border-radius:4px"></i>`;
-    h += `<div class="phBal"><small>${BREEDS[P.breed].n} · ${Math.max(1, Math.floor((Date.now() - P.born) / 86400000))} gündür seninle</small><b>${P.kind === 'dog' ? '🐕' : '🐈'} ${esc(P.name)}</b></div>
+    h += `<div class="phBal"><small>${BREEDS[P.breed].n} · ${Math.max(1, Math.floor((Date.now() - P.born) / 86400000))} gündür seninle</small><b>${petIcon(P.kind)} ${esc(P.name)}</b></div>
       <div class="phRow"><div><b>🍖 Tokluk</b><small>${bar(P.hunger)} ${Math.round(P.hunger)}%</small></div></div><div class="phRow"><div><b>❤ Mutluluk</b><small>${bar(P.happy)} ${Math.round(P.happy)}%</small></div></div>
       <div class="phSec">Numaralar</div>${Object.entries(TRICKS).map(([k, n]) => `<div class="phRow"><div><b>${n}</b><small>${(P.skills[k] || 0) >= 100 ? '✓ öğrendi' : Math.round(P.skills[k] || 0) + '% · denedikçe öğrenir'}</small></div></div>`).join('')}
       <p class="phNote">🥫 Mama: ${state.petFood || 0} · ${state.petBall ? '🎾 top var' : 'top yok'} · ${P.home ? '🏠 evde bekliyor' : '🚶 yanında'}</p>`;
@@ -10382,6 +10397,227 @@ function initPetUI() {
   $('mpModal').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !b.dataset.pet || b.disabled) return; petAct(b.dataset.pet); });
 }
 function shelterDoorInteract(d) { if (!d.shelter) return false; state.interact = { label: '🐾 HAYVAN BARINAĞI · sahiplen / mama / oyuncak', fn: () => openShop('pets') }; return true; }
+
+// ============================================================ PETS 2 (parrots, car seat, food & water bowls) · BOAT LICENCE & TRAFFIC STOPS · VISTA ACADEMY (fitness, repair, cooking)
+const L7 = () => state.life7 || (state.life7 = { rep: 0, cook: 0, lessons: 0, stops: 0, selfFix: 0 });
+const petIcon = k => k === 'dog' ? '🐕' : k === 'bird' ? '🦜' : '🐈';
+const cookMul = () => 1 + (L7().cook || 0) / 150;
+const M33 = { bowls: null, bowlHome: null, academy: null, study: null, fixCd: 0, stopT: 0, guardT: 60 };
+
+// ---------------- 🦜 parrots: ride on your shoulder, talk, fly a circle
+Object.assign(BREEDS, {
+  ara: { kind: 'bird', n: 'Ara Papağanı', c: '#d8202a', c2: '#1f6ad8', s: 1, ear: 'none' },
+  muhabbet: { kind: 'bird', n: 'Muhabbet Kuşu', c: '#5ac83a', c2: '#f2e040', s: 0.75, ear: 'none' },
+  kakadu: { kind: 'bird', n: 'Kakadu', c: '#f4f4ee', c2: '#ffd23a', s: 0.95, ear: 'none' },
+});
+PET_NAMES.bird = ['Çiko', 'Maviş', 'Kiraz', 'Paşa', 'Lolo', 'Tüy', 'Pırıl', 'Kokoş'];
+TRICKS.fly = '🕊 Uç';
+const BIRD_WORDS = ['Merhaba!', 'Vista Bay!', 'Para para para!', 'Polis geliyor!', 'Aferin bana!', 'Çay var mı?', 'Hadi gidelim!', 'Seni seviyorum!', 'Yaşasın!', 'Kuş değilim, papağanım!'];
+const trickOk = (kind, k) => kind === 'bird' ? ['speak', 'fly', 'roll'].includes(k) : k !== 'fly';
+function makeBird(B, breed) {
+  const C = colorize, g = new THREE.Group(), body = new THREE.Group(); g.add(body);
+  body.add(new THREE.Mesh(merge([C(new THREE.CapsuleGeometry(0.09, 0.16, 4, 8).rotateX(0.5).translate(0, 0.2, 0), B.c), C(new THREE.ConeGeometry(0.06, 0.3, 6).rotateX(-2.3).translate(0, 0.1, -0.2), B.c2)]), M.human));
+  const head = new THREE.Group(); head.position.set(0, 0.35, 0.06); body.add(head);
+  const hp = [C(new THREE.SphereGeometry(0.08, 10, 8), B.c), C(new THREE.ConeGeometry(0.03, 0.07, 6).rotateX(Math.PI / 2 + 0.6).translate(0, -0.02, 0.08), '#2a2a2a')];
+  for (const s of [-1, 1]) hp.push(C(new THREE.SphereGeometry(0.016, 6, 5).translate(s * 0.05, 0.02, 0.05), '#111'));
+  if (breed === 'kakadu') hp.push(C(new THREE.ConeGeometry(0.03, 0.12, 5).rotateX(-0.6).translate(0, 0.1, -0.03), B.c2));
+  head.add(new THREE.Mesh(merge(hp), M.human));
+  const legs = [];
+  for (const s of [-1, 1]) { const piv = new THREE.Group(); piv.position.set(s * 0.04, 0.1, 0); piv.add(new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.1).translate(0, -0.05, 0), M.trim)); body.add(piv); legs.push(piv); }
+  for (const s of [-1, 1]) { const piv = new THREE.Group(); piv.position.set(s * 0.09, 0.26, 0); piv.add(new THREE.Mesh(C(new THREE.BoxGeometry(0.02, 0.2, 0.12).translate(s * 0.01, -0.09, -0.02), B.c2), M.human)); body.add(piv); legs.push(piv); }
+  const tail = new THREE.Group(); body.add(tail);
+  g.scale.setScalar(B.s); scene.add(g);
+  return { g, body, head, legs, tail, phase: Math.random() * 6, kind: 'bird', breed, x: 0, z: 0, yaw: 0, sp: 0, bird: true };
+}
+const _sh = new THREE.Vector3();
+function shoulderOf(h, out) { h.g.updateMatrixWorld(true); return out.set(0.2, 1.5, -0.02).applyMatrix4(h.g.matrixWorld); }
+function birdSpeak(P) { const w = pick(BIRD_WORDS); floatText(`🦜 ${P.name}: "${w}"`); for (let i = 0; i < 3; i++) AudioSys.tone(1800 + Math.random() * 900, 0.06, 0.06, 'square', 0.6, i * 0.09); }
+// returns true when it handled the pet this frame (bird on the shoulder / pet on the passenger seat)
+function petSpecialPose(M2, P, dt) {
+  const c = state.inCar, seatOk = c && !c.spec.bike && !c.spec.kart && !c.spec.plane && !c.spec.heli && !(c.spec.boat && c.spec.jet) && !P.home;
+  if (seatOk) {
+    if (M2.g.parent !== c.group) { c.group.add(M2.g); M2.seat = c; }
+    const B = BREEDS[M2.breed], k = Math.min(1, (M2.bird ? 1.6 : 0.75) / B.s);
+    // sits by the passenger window with its head out, like dogs do
+    M2.g.position.set(M2.bird ? -0.45 : -0.72, (c.spec.wr || 0.35) + (M2.bird ? 0.55 : 0.5), M2.bird ? 0.1 : -0.15); M2.g.rotation.set(0, M2.bird ? 0 : -1.2, 0); M2.g.scale.setScalar(B.s * k); M2.g.visible = true;
+    animPet(M2, 0, dt, 'sit', 0);
+    if (!M33.seatTold) { M33.seatTold = true; floatText(`🐾 ${P.name} yan koltukta`); }
+    return true;
+  }
+  if (M2.g.parent !== scene) { scene.add(M2.g); M2.g.scale.setScalar(BREEDS[M2.breed].s); M2.seat = null; M2.x = player.pos.x - 1; M2.z = player.pos.z - 1; M33.seatTold = false; }
+  if (M2.bird && !state.interior && !state.swim && !state.dead) {
+    const F = PET.flyT || 0;
+    if (F > 0) {                                           // "fly" trick: a circle above you
+      PET.flyT = F - dt; const a = (4 - PET.flyT) * 1.8;
+      M2.g.position.set(player.pos.x + Math.cos(a) * 3, player.pos.y + 3 + Math.sin(a * 2) * 0.5, player.pos.z + Math.sin(a) * 3); M2.g.rotation.set(0, -a, 0.4);
+      M2.legs[2].rotation.z = Math.sin(state.now * 30) * 0.8; M2.legs[3].rotation.z = -M2.legs[2].rotation.z;
+    } else {
+      shoulderOf(player.human, _sh); M2.g.position.copy(_sh); M2.g.rotation.set(0, player.yaw, 0);
+      M2.legs[2].rotation.z = M2.legs[3].rotation.z = 0; M2.head.rotation.y = Math.sin(state.now * 0.7) * 0.6;
+    }
+    M2.x = player.pos.x; M2.z = player.pos.z; M2.g.visible = true;
+    if (!state.inCar && !state.interact) state.interact = { label: `🦜 ${P.name} ile ilgilen`, fn: petMenu };
+    return true;
+  }
+  return false;
+}
+
+// ---------------- 🥣 food & water bowls at home: a pet left at home eats and drinks on its own
+function bowlState() { return state.petBowls || null; }
+function updateBowls(dt) {
+  const P = state.pet, B = bowlState();
+  if (P && P.home && B) {
+    if (P.hunger < 65 && B.food > 0) { const e = Math.min(B.food, 34); B.food -= e; P.hunger = Math.min(100, P.hunger + e * 1.2); }
+    B.water = Math.max(0, B.water - dt * 100 / 1800);
+    if (B.water > 0) P.happy = Math.min(100, P.happy + dt * 0.02);
+  }
+  // bowls inside the home you are in
+  const I = state.interior === 'home' && INTERIORS.home, H = LIFE.curHome;
+  if (I && B && M33.bowlHome !== H) {
+    if (M33.bowls) scene.remove(M33.bowls);
+    const g = new THREE.Group(), x = clamp(I.spawn[0] + 1.4, I.x0 + 0.6, I.x1 - 0.6), z = clamp(I.spawn[1] + 1.2, I.z0 + 0.6, I.z1 - 0.6);
+    for (const [dx, col] of [[-0.25, '#d8202a'], [0.25, '#1f6ad8']]) g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.12, 0.08, 16).translate(dx, 0.04, 0), new THREE.MeshStandardMaterial({ color: col, roughness: 0.5 })));
+    const food = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.02, 12).translate(-0.25, 0.08, 0), new THREE.MeshStandardMaterial({ color: 0x8a5a2a, roughness: 1 }));
+    const water = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.02, 12).translate(0.25, 0.08, 0), new THREE.MeshStandardMaterial({ color: 0x5ab0ff, roughness: 0.1, transparent: true, opacity: 0.8 }));
+    g.add(food, water); g.position.set(x, 0, z); scene.add(g); M33.bowls = g; M33.bowlHome = H; M33.bowlFood = food; M33.bowlWater = water; M33.bowlAt = [x, z];
+  }
+  if ((!I || !B) && M33.bowls) { scene.remove(M33.bowls); M33.bowls = null; M33.bowlHome = null; }
+  if (M33.bowls) {
+    M33.bowlFood.visible = B.food > 1; M33.bowlWater.visible = B.water > 1;
+    if (!state.interact && Math.hypot(player.pos.x - M33.bowlAt[0], player.pos.z - M33.bowlAt[1]) < 1.3)
+      state.interact = { label: `🥣 Mama ${Math.round(B.food)}% · 💧 Su ${Math.round(B.water)}% · E: doldur (1 mama)`, fn: () => {
+        if (!(state.petFood > 0)) { floatText('🥫 Mama yok · barınaktan al'); return; }
+        state.petFood--; B.food = 100; B.water = 100; AudioSys.tone(300, 0.15, 0.08, 'triangle'); floatText('🥣 Kaplar doldu · evde bıraktığın dostun kendi kendine yer ve içer'); saveGame(); } };
+  }
+}
+
+// ---------------- ⛵ boat licence + 🚓 traffic stops for unlicensed driving
+const BOAT_BUOYS = [[WATERLINE + 70, 18], [WATERLINE + 150, -40], [WATERLINE + 225, 30], [WATERLINE + 155, 115], [WATERLINE + 70, 85]];
+function updateTrafficStops(dt) {
+  const c = state.inCar; M33.stopT = Math.max(0, M33.stopT - dt); M33.guardT -= dt;
+  if (!c || state.cop || state.lesson || state.wanted > 0 || c.jobCar || c.kartCar || c.spec.plane || c.spec.heli || M33.stopT > 0) { M33.pull = 0; return; }
+  const fine = (what, amt) => {
+    M33.stopT = 150; M33.pull = 0; L7().stops++;
+    if (state.money >= amt) { state.money -= amt; state.shownMoney = state.money; ledger('🚓 ' + what, -amt); showBig('🚓 POLİS ÇEVİRMESİ', '#4a8aff', 3.5, `${what} · ceza −$${amt} · 🏛 Nüfus Müdürlüğü'nden belgeni al`); }
+    else { addHeat(1); showBig('🚓 CEZA ÖDENEMEDİ', '#ff5050', 3, `${what} · polis seni arıyor`); }
+    AudioSys.tone(700, 0.2, 0.15, 'square'); AudioSys.tone(500, 0.2, 0.15, 'square', 1, 0.22);
+  };
+  if (c.spec.boat) {
+    if (hasDoc('boat') || c.spec.big) return;
+    if (M33.guardT <= 0) { M33.guardT = 90; if (c.group.position.x > WATERLINE + 40 && carSpeed(c) > 4 && Math.random() < 0.45) fine('⚓ Sahil Güvenlik: tekne ehliyeti yok', 300); }
+    return;
+  }
+  if (hasDoc('drive') || carSpeed(c) < 5) { M33.pull = 0; return; }
+  const p = c.group.position; let cop = false;
+  for (const o of cars) if (o.police && o.active && !o.dead && o !== c && Math.hypot(o.group.position.x - p.x, o.group.position.z - p.z) < 35) { cop = true; break; }
+  if (!cop) { M33.pull = 0; return; }
+  M33.pull = (M33.pull || 0) + dt;
+  if (M33.pull > 1.5) fine('Ehliyetsiz araç kullanımı', 500);
+  else if (!M33.warned) { M33.warned = true; floatText('🚓 Polis arabası yakında · ehliyetin yok!'); setTimeout(() => M33.warned = false, 10000); }
+}
+
+// ---------------- 📚 Vista Academy: fitness, repair and cooking courses (study + 3-question quiz)
+const QUIZ = {
+  sta: { n: '🏃 Kondisyon', price: 150, q: [
+    ['Koşuya başlamadan önce ne yapılır?', 'Isınma hareketleri', 'Ağır bir yemek', 'Uzun bir uyku'],
+    ['Dayanıklılığı en iyi ne artırır?', 'Düzenli tempolu koşu', 'Hiç dinlenmemek', 'Haftada bir kez koşmak'],
+    ['Antrenmandan sonra ne iyi gelir?', 'Esneme ve su', 'Kola', 'Hemen uyumak'],
+    ['Koşarken doğru nefes?', 'Ritmik, burundan al ağızdan ver', 'Nefesi tutmak', 'Hızlı ve sığ'],
+    ['Kas gelişimi için ne gerekir?', 'Protein ve dinlenme', 'Sadece şeker', 'Aç kalmak'],
+    ['Sıcakta antrenmanda en önemlisi?', 'Su içmek', 'Kalın giyinmek', 'Hızı artırmak']] },
+  rep: { n: '🔧 Tamir', price: 200, q: [
+    ['Motor aşırı ısınırsa ilk ne kontrol edilir?', 'Soğutma suyu', 'Lastik basıncı', 'Silecekler'],
+    ['Akü bittiyse araç nasıl çalışır?', 'Takviye kablosuyla', 'Yağ ekleyerek', 'Lastik şişirerek'],
+    ['Fren balatası aşınınca ne duyulur?', 'Gıcırtı', 'Korna sesi', 'Radyo cızırtısı'],
+    ['Lastik değiştirirken ilk adım?', 'El frenini çekmek', 'Bijonları tamamen sökmek', 'Aracı kaldırmak'],
+    ['Motor yağının görevi nedir?', 'Parçaları yağlar ve soğutur', 'Yakıtı artırır', 'Camları temizler'],
+    ['Araç bir yana çekiyorsa ne yapılır?', 'Rot-balans ayarı', 'Klima gazı', 'Far ayarı']] },
+  cook: { n: '🍳 Aşçılık', price: 150, q: [
+    ['Mangalda ateş ne zaman hazırdır?', 'Kömürler küllenince', 'Alev en yüksekken', 'Kömürü koyar koymaz'],
+    ['Et pişirmeden önce?', 'Oda sıcaklığına getirilir', 'Suda kaynatılır', 'Dondurulur'],
+    ['Balığın piştiği nasıl anlaşılır?', 'Eti kolayca ayrılır', 'Rengi kararır', 'Kokusu kaybolur'],
+    ['Tavuğun güvenli iç sıcaklığı?', '74 °C', '40 °C', '55 °C'],
+    ['Köfte harcına ne eklenir?', 'Soğan ve baharat', 'Şeker', 'Süt'],
+    ['Çiğ et kesilen tahta?', 'Hemen yıkanır, sebzede kullanılmaz', 'Sebze için de kullanılır', 'Silinmesi yeter']] },
+};
+const skillVal = k => k === 'sta' ? L2().sta : L7()[k] || 0;
+function addSkill(k, v) { if (k === 'sta') L2().sta = Math.min(100, L2().sta + v); else L7()[k] = Math.min(100, (L7()[k] || 0) + v); }
+function buildAcademy() {
+  const d = DOORS.filter(q => freeDoorM(q) && q.blk && (q.blk.dist === 'midtown' || q.blk.dist === 'downtown') && !q.bank && !q.cine).sort((a, b) => a.id - b.id)[7]; if (!d) return;
+  d.academy = true; M33.academy = d;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 1.3), new THREE.MeshBasicMaterial({ map: signTexM(512, 120, '#3a2a6a', '#ffffff', '📚 VİSTA AKADEMİ', 'Kütüphane & kurslar · Kondisyon · Tamir · Aşçılık') }));
+  m.position.set(d.fx + d.nx * 0.15, d.y0 + 3.7, d.fz + d.nz * 0.15); m.rotation.y = Math.atan2(d.nx, d.nz); scene.add(m);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.1, 1.45, 36).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x9a6aff, transparent: true, opacity: 0.85, depthWrite: false })); ring.position.set(d.x, groundY(d.x, d.z) + 0.05, d.z); scene.add(ring);
+}
+function academyItems() {
+  const L = L7(), it = [{ sec: `📚 Ders: önce 8 sn çalışırsın, sonra 3 soruluk sınav · her doğru cevap yeteneği artırır · bitirdiğin ders ${L.lessons}` }];
+  for (const k in QUIZ) {
+    const Q = QUIZ[k], v = Math.round(skillVal(k));
+    const eff = k === 'sta' ? `koşu hızı +%${Math.round(v * 0.15)}` : k === 'rep' ? `aracını kendin %${Math.round(40 + v * 0.6)}'e kadar onarırsın${v < 10 ? ' (10 puanda açılır)' : ''} · çekici ücreti +%${Math.round(v / 2)}` : `pişirdiğin yemek +%${Math.round(v / 1.5)} doyurur${v >= 40 ? ' · 🍽 şef tabağı açık' : ' · 40 puanda şef tabağı'}`;
+    it.push({ name: `${Q.n} · ${v}/100`, desc: eff, price: Q.price, btn: 'DERS AL', dis: v >= 100 ? 'USTA' : M33.study ? 'DERSTESİN' : null, close: true, buy: () => startStudy(k) });
+  }
+  return it;
+}
+function startStudy(k) {
+  const d = M33.academy; M33.study = { k, t: 0, x: player.pos.x, z: player.pos.z };
+  floatText(`📖 ${QUIZ[k].n} dersi başladı · 8 sn burada kal`);
+}
+function updateStudy(dt) {
+  const d = M33.academy; if (!d) return;
+  if (!M33.study && !state.inCar && !state.dead && !state.interior && !state.interact && Math.hypot(player.pos.x - d.x, player.pos.z - d.z) < 1.6) state.interact = { label: '📚 VİSTA AKADEMİ · kurslar', fn: () => { openShop('academy'); $('shopTitle').textContent = '📚 VİSTA AKADEMİ'; } };
+  const S = M33.study; if (!S || S.quiz) return;
+  if (Math.hypot(player.pos.x - S.x, player.pos.z - S.z) > 4 || state.inCar) { M33.study = null; floatText('📖 Dersten ayrıldın'); return; }
+  S.t += dt; state.interact = { label: `📖 ${QUIZ[S.k].n} · ders çalışıyorsun ${Math.min(100, Math.round(S.t / 8 * 100))}%`, fn: null };
+  if (S.t >= 8) { S.quiz = true; showQuiz(S.k); }
+}
+function showQuiz(k) {
+  const pool = QUIZ[k].q.slice().sort(() => Math.random() - 0.5).slice(0, 3); let i = 0, right = 0;
+  const box = document.createElement('div'); box.id = 'quizBox';
+  box.style.cssText = 'position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#0008;z-index:60;font-family:Rajdhani,sans-serif';
+  document.body.appendChild(box); try { document.exitPointerLock && document.exitPointerLock(); } catch (e) { }
+  const done = () => {
+    box.remove(); M33.study = null; const gain = right * 4 + (right === 3 ? 4 : 0);
+    addSkill(k, gain); L7().lessons++;
+    showBig(right === 3 ? '🎓 TAM PUAN!' : right ? '📖 DERS BİTTİ' : '😕 SINAV KÖTÜ GEÇTİ', right === 3 ? '#ffd23a' : '#7dff9a', 3, `${right}/3 doğru · ${QUIZ[k].n} +${gain} → ${Math.round(skillVal(k))}`);
+    if (right === 3) AudioSys.success(); saveGame();
+  };
+  const render = () => {
+    if (i >= pool.length) { done(); return; }
+    const [q, ok, ...bad] = pool[i], opts = [ok, ...bad].sort(() => Math.random() - 0.5);
+    box.innerHTML = `<div style="background:#14161c;border:2px solid #9a6aff;border-radius:16px;padding:18px;max-width:440px;width:90%;color:#fff"><div style="color:#9a6aff;font-weight:700">${QUIZ[k].n} · Soru ${i + 1}/3</div><div style="font-size:20px;font-weight:700;margin:10px 0 14px">${q}</div>${opts.map(o => `<button style="display:block;width:100%;margin:6px 0;padding:12px;border:0;border-radius:10px;background:#2a2e3a;color:#fff;font:700 16px Rajdhani,sans-serif;cursor:pointer" data-a="${o === ok ? 1 : 0}">${o}</button>`).join('')}</div>`;
+    box.querySelectorAll('button').forEach(b => b.onclick = () => { const good = b.dataset.a === '1'; if (good) right++; b.style.background = good ? '#2a8a4a' : '#a02a2a'; if (good) AudioSys.tone(880, 0.1, 0.1, 'sine'); else AudioSys.fail(); setTimeout(() => { i++; render(); }, 550); });
+  };
+  render();
+}
+// 🔧 repair skill: fix your own car on the spot
+function updateSelfRepair(dt) {
+  M33.fixCd = Math.max(0, M33.fixCd - dt);
+  const rep = L7().rep; if (rep < 10 || state.inCar || state.dead || state.interior) { M33.fix = null; return; }
+  let c = null; for (const o of cars) if (o.owned && o.active && !o.dead && Math.hypot(o.group.position.x - player.pos.x, o.group.position.z - player.pos.z) < 3.2) { c = o; break; }
+  const cap = (0.4 + rep * 0.006) * (c ? c.maxHealth : 1);
+  if (!c || c.health >= cap - 1) { M33.fix = null; return; }
+  if (M33.fix && M33.fix.c === c) {
+    M33.fix.t += dt; state.interact = { label: `🔧 Onarıyorsun ${Math.min(100, Math.round(M33.fix.t / 5 * 100))}%`, fn: null };
+    if (Math.random() < dt * 6) AudioSys.tone(1400 + Math.random() * 500, 0.03, 0.05, 'square');
+    if (M33.fix.t >= 5) { c.health = Math.max(c.health, cap); c.smokeT = 0; M33.fix = null; M33.fixCd = 90; L7().selfFix++; showBig('🔧 ARACINI ONARDIN', '#7dff9a', 2.5, `Sağlamlık %${Math.round(c.health / c.maxHealth * 100)} · tam onarım için garaja`); saveGame(); }
+    return;
+  }
+  if (!state.interact) state.interact = M33.fixCd > 0 ? { label: `🔧 Aletlerin soğuyor · ${Math.ceil(M33.fixCd)} sn`, fn: null } : { label: `🔧 ARACINI ONAR (tamir ${Math.round(rep)} · %${Math.round(cap / c.maxHealth * 100)}'e kadar)`, fn: () => { M33.fix = { c, t: 0 }; } };
+}
+
+function addM33Ach() {
+  ACHIEVEMENTS.push(
+    { id: 'parrot', name: 'Konuşan Dost', desc: 'Bir papağan sahiplen', reward: 300, test: () => state.pet && state.pet.kind === 'bird' },
+    { id: 'bowls', name: 'Düşünceli Sahip', desc: 'Evine mama ve su kabı koy', reward: 200, test: () => !!state.petBowls },
+    { id: 'boatlic', name: 'Kaptan', desc: 'Tekne ehliyetini al', reward: 500, test: () => hasDoc('boat') },
+    { id: 'scholar', name: 'Akademisyen', desc: 'Akademide 10 ders bitir', reward: 1000, test: () => L7().lessons >= 10 },
+    { id: 'mechanic', name: 'Kendi Ustası', desc: 'Aracını 3 kez kendin onar', reward: 500, test: () => L7().selfFix >= 3 },
+    { id: 'chef', name: 'Şef', desc: 'Aşçılığı 60\'a çıkar', reward: 800, test: () => (L7().cook || 0) >= 60 });
+}
+function academyDoorInteract(d) { if (!d.academy) return false; if (!M33.study) state.interact = { label: '📚 VİSTA AKADEMİ · kurslar', fn: () => { openShop('academy'); $('shopTitle').textContent = '📚 VİSTA AKADEMİ'; } }; return true; }
+function buildM33() { buildAcademy(); addM33Ach(); }
+function updateM33(dt) { updateBowls(dt); updateTrafficStops(dt); updateStudy(dt); updateSelfRepair(dt); }
+function m33MapDots(dot) { if (M33.academy) dot(M33.academy.x, M33.academy.z, '#9a6aff', 5, false); }
 
 // ============================================================ COMPANIES: taxi firm, haulage, restaurant — premises, employees, pricing, ads, hourly P&L, rivals
 const BIZ_TYPES = {
@@ -13361,7 +13597,7 @@ function updateDoors() {
   const px = player.pos.x, pz = player.pos.z, py = player.pos.y;
   const b = blockAt(px, pz) || (inAirport(px, pz) ? AIRPORT.blk : null); if (!b || !b.doors) return;
   for (const d of b.doors) {
-    if ((d.market || d.home || d.jobs || d.hospital || d.casino || d.shelter || d.biz || d.gym || d.bank) && py < d.y0 + 2 && Math.hypot(px - d.x, pz - d.z) < 1.5 && (lifeDoorInteract(d) || jobDoorInteract(d) || casinoDoorInteract(d) || shelterDoorInteract(d) || m27DoorInteract(d) || m28DoorInteract(d) || bizDoorInteract(d))) return;
+    if ((d.market || d.home || d.jobs || d.hospital || d.casino || d.shelter || d.biz || d.gym || d.bank || d.academy) && py < d.y0 + 2 && Math.hypot(px - d.x, pz - d.z) < 1.5 && (academyDoorInteract(d) || lifeDoorInteract(d) || jobDoorInteract(d) || casinoDoorInteract(d) || shelterDoorInteract(d) || m27DoorInteract(d) || m28DoorInteract(d) || bizDoorInteract(d))) return;
     if (py < d.y0 + 2 && Math.hypot(px - d.x, pz - d.z) < 1.5) { state.interact = { label: `🚪 GİR · ${doorTitle(d)}`, fn: () => enterGeneric(d) }; return; }
     if (d.roof && Math.abs(py - d.roof.y) < 1.2 && Math.hypot(px - d.roof.ix, pz - d.roof.iz) < 1.4) { state.interact = { label: `🚪 MERDİVENDEN İN · ${doorTitle(d)}`, fn: () => enterGeneric(d, true) }; return; }
   }
@@ -13540,7 +13776,7 @@ function loop(now) {
   updateBiz(dt);
   updateM27(dt);
   updateM28(dt);
-  updateM29(dt); updateM30(dt); updateM32(dt);
+  updateM29(dt); updateM30(dt); updateM32(dt); updateM33(dt);
   updateSurrender();
   updatePrisonOutside();
   document.body.classList.toggle('inHome', state.interior === 'home');

@@ -91,6 +91,18 @@ Telefonda "Ana ekrana ekle" ile uygulama gibi de açılabilir.
 - **🍖 Mangal & kamp ateşi**: 3 mangalda marketin kasap reyonundan aldığın et, tavuk ve sucuğu ya da soğutucundaki balığı 6 sn'de pişirirsin; pişmiş yemek çiğinden %60 daha doyurur. Gece yanan kamp ateşinin başında canın yavaşça dolar.
 - **🏆 6 yeni başarım**: Adrenalin Bağımlısı, Pist Canavarı, Kart Şampiyonu, Mangal Ustası, Sahilin DJ'i, Efsane Avcısı.
 
+## 🦜 Evcil hayvanlar 2, ⛵ tekne ehliyeti, 🚓 polis çevirmesi, 📚 Vista Akademi
+- **🦜 Papağanlar** (Hayvan Barınağı): Ara Papağanı, Muhabbet Kuşu, Kakadu. Omzunda gezer; "🗣 Konuş" ile laf atar, "🕊 Uç" ile başının üstünde tur atar. Online'da başkalarının papağanı da omuzlarında görünür.
+- **🚗 Yan koltuk**: köpek, kedi ya da papağan arabaya binince yan koltuğa oturur; köpekler başını camdan çıkarır. Motor, kart, uçak ve jet-skide yanında gelmez.
+- **🥣 Mama & su kabı** (barınakta $60): evine konur, yanında E ile 1 mamayla doldurulur. Evde bıraktığın dostun acıkınca kaptan yer, su varken mutlu kalır.
+- **⛵ Tekne ehliyeti** (🏛 Nüfus Müdürlüğü, $250): iskeledeki sarı jet-skiyle denizdeki 5 şamandıradan 2,5 dakikada geç. Ehliyetsiz teknecilere açıkta sahil güvenlik $300 ceza keser.
+- **🚓 Polis çevirmesi**: ehliyetsiz araba kullanırken bir polis arabasının 35 m yakınından geçersen durdurulursun, $500 ceza (ödeyemezsen aranırsın). İş Kurumu görev araçları ve go-kart muaf.
+- **📚 Vista Akademi** (şehir merkezi, mor nokta): kütüphane ve kurslar. Ders al → 8 sn çalış → 3 soruluk sınav; her doğru cevap yeteneği artırır.
+  - **🏃 Kondisyon**: spor salonundaki kondisyonla aynı; koşu hızını artırır.
+  - **🔧 Tamir**: 10 puandan itibaren kendi aracının yanında E ile 5 sn'de yerinde onarım (yeteneğe göre %46-100'e kadar). Çekici mesleğinde ücret de artar.
+  - **🍳 Aşçılık**: mangalda pişirdiğin her şey daha doyurucu olur. 40 puanda **🍽 Şef tabağı** açılır (köfte + domates + ekmek → tam doyum, ❤ +25).
+- **🏆 6 yeni başarım**: Konuşan Dost, Düşünceli Sahip, Kaptan, Akademisyen, Kendi Ustası, Şef.
+
 ## 🏠 Gerçek Hayat (Life RP)
 - **🔑 Ev satın alma**: şehirde 7 satılık ev var (Merkez/Midtown'da 🏢 Rezidans daireleri $18.000, Banliyö'de 🏡 evler $30.000). Kapının üstünde **SATILIK** tabelası, mini haritada kırmızı nokta (senin evin yeşil), telefonda 🏠 Emlak → konum işaretle. Ev, yatak + buzdolabı + koltukla teslim edilir
 - **⬆ Ev geliştirme**: **1+1 Daire** (10×8 m, 16 mobilya) → **Dublex** (14×11 m, merdivenli 2 kat, 32 mobilya, $30.000) → **Lüks Villa** (20×15 m, 2 kat, mermer zemin, deniz manzaralı cam cephe, kapalı havuz, 55 mobilya, $75.000)
