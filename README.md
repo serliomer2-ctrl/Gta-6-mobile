@@ -266,7 +266,10 @@ Yaklaşık 10-15 dakikada bir rastgele bir afet başlar (online'da oda sahibi ba
 Başlangıç ekranında **🌐 ONLINE** → takma ad, renk ve kostüm seç:
 - **🏠 Oda Kur**: 4 haneli kod oluşur, arkadaşların bu kodla katılır (oyun içinde 👥 düğmesinden kopyala)
 - **Katıl**: kodu yaz, bağlan · **⚡ Hızlı Katıl**: açık genel odaya girer, yoksa yeni genel oda açar
-- En fazla 8 oyuncu; konum/araç/silah/ateş 20 tick/sn senkron, 120 ms tamponlu yumuşatma (lerp)
+- En fazla 16 oyuncu; konum/araç/silah/ateş 20 tick/sn senkron, 120 ms tamponlu yumuşatma (lerp)
+- **Kalabalık odalar için**: oda sahibi oyuncu durumlarını tek tek değil, her oyuncuya tik başına **tek paket** halinde iletir; uzaktaki oyuncular daha seyrek (300 m üstü 5/sn, 900 m üstü ~2/sn), trafik ve yayalar sadece oyuncunun çevresindekiler (araç 420 m, yaya 240 m) gönderilir. 8+ oyuncuda tik hızı otomatik düşer; bağlantı tıkanırsa eski konum paketleri kuyrukta bekletilmeden atlanır. 16 oyunculu testte oda sahibinin yükü saniyede 4.725 mesaj / 603 KB'tan 272 mesaj / 186 KB'a indi
+- 8+ kişilik odayı mümkünse **bilgisayardan** kurun; oda sahibi uygulamayı arka plana alırsa oda başka oyuncuya devredilir
+- Hesap sunucusundaki deneme sınırları IP + hesap bazındadır: aynı Wi-Fi'den ya da aynı mobil operatörden giren kalabalık bir grup birbirini engellemez
 - **👑 Oda sahibi devri**: oda sahibi oyundan çıkarsa oda kapanmaz — kalan oyuncular arasından en eski katılan aynı oda koduyla (ya da aynı genel odayla) odayı yeniden kurar, diğerleri birkaç saniye içinde otomatik bağlanır; para ve ilerleme korunur. Oda sahibi 9 sn yanıt vermezse de devir başlar
 - **Büyük paketler**: karşılama paketi (VistaGram fotoğrafları, mezarlar, dünya durumu) gibi 14 KB'tan büyük mesajlar parçalanıp birleştirilir — eskiden bu mesajlar yeni katılan oyuncuyu anında düşürüyordu
 - Kafada isim etiketi, can barı ve aranma yıldızı; mini haritada renkli noktalar

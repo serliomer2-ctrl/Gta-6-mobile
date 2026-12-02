@@ -53,8 +53,9 @@ async function ensureAdmin(env, db) {
 }
 // best-effort rate limit (per Worker instance)
 const hits = new Map();
-function limited(req, group, max) {
-  const ip = req.headers.get('CF-Connecting-IP') || 'x', k = group + '|' + ip, now = Date.now();
+// keyed by IP and, where known, by account: many friends on one Wi-Fi / mobile carrier share an IP
+function limited(req, group, max, who = '') {
+  const ip = req.headers.get('CF-Connecting-IP') || 'x', k = group + '|' + ip + '|' + who, now = Date.now();
   let h = hits.get(k); if (!h || h.t < now) { h = { n: 0, t: now + 60000 }; hits.set(k, h); }
   if (hits.size > 5000) hits.clear();
   return ++h.n > max;
@@ -67,7 +68,7 @@ async function body(req, max = MAX_SAVE + 4096) {
 const routes = {
   'GET /api/health': async (req, env, db) => [200, { ok: true, name: 'vista-bay', platform: 'cloudflare' }],
   'POST /api/register': async (req, env, db) => {
-    if (limited(req, 'reg', 8)) return [429, { error: 'Çok fazla deneme, biraz bekle' }];
+    if (limited(req, 'reg', 40)) return [429, { error: 'Çok fazla deneme, biraz bekle' }];
     const { user, pass } = await body(req, 4096);
     if (typeof user !== 'string' || !NAME_RE.test(user)) return [400, { error: 'Kullanıcı adı 3-14 harf/rakam olmalı' }];
     if (typeof pass !== 'string' || pass.length < 4 || pass.length > 64) return [400, { error: 'Şifre 4-64 karakter olmalı' }];
@@ -78,8 +79,8 @@ const routes = {
     return [200, { token: await newToken(db, k), user, role: 'player', data: null }];
   },
   'POST /api/login': async (req, env, db) => {
-    if (limited(req, 'login', 12)) return [429, { error: 'Çok fazla deneme, biraz bekle' }];
     const { user, pass } = await body(req, 4096), k = String(user || '').toLowerCase();
+    if (limited(req, 'login', 10, k) || limited(req, 'loginip', 150)) return [429, { error: 'Çok fazla deneme, biraz bekle' }];
     if (k === (env.ADMIN_USER || 'admin').toLowerCase()) {        // admin: compared with the secret directly (one hash at most)
       if (typeof pass !== 'string' || !safeEq(pass, String(env.ADMIN_PASSWORD))) return [401, { error: 'Kullanıcı adı ya da şifre yanlış' }];
       let u = await getUser(db, k);
@@ -95,7 +96,7 @@ const routes = {
   'GET /api/me': async (req, env, db) => { const a = await userFromReq(req, db); return a ? [200, profile(a.key, a.u)] : [401, { error: 'Oturum geçersiz' }]; },
   'POST /api/save': async (req, env, db) => {
     const a = await userFromReq(req, db); if (!a) return [401, { error: 'Oturum geçersiz' }];
-    if (limited(req, 'save', 30)) return [429, { error: 'Çok sık kayıt' }];
+    if (limited(req, 'save', 30, a.key)) return [429, { error: 'Çok sık kayıt' }];
     const { data } = await body(req);
     if (!data || typeof data !== 'object') return [400, { error: 'Kayıt verisi yok' }];
     const now = Date.now(); await db.prepare('UPDATE users SET data = ?, saved = ? WHERE k = ?').bind(JSON.stringify(data), now, a.key).run();
@@ -108,7 +109,7 @@ const routes = {
     return [200, { ticket: b + '.' + await hmac(env.TICKET_SECRET, b) }];
   },
   'POST /api/verify': async (req, env, db) => {
-    if (limited(req, 'verify', 120)) return [429, { error: 'rate' }];
+    if (limited(req, 'verify', 600)) return [429, { error: 'rate' }];
     const { ticket, aud } = await body(req, 2048);
     if (typeof ticket !== 'string' || ticket.length > 600) return [200, { ok: false }];
     const [b, sig] = ticket.split('.'); if (!b || !sig || !safeEq(await hmac(env.TICKET_SECRET, b), sig)) return [200, { ok: false }];
@@ -120,13 +121,13 @@ const routes = {
   },
   // ---------------- cemetery: permanent gravestones shared by every player
   'GET /api/graves': async (req, env, db) => {
-    if (limited(req, 'graves', 60)) return [429, { error: 'rate' }];
+    if (limited(req, 'graves', 300)) return [429, { error: 'rate' }];
     const { results } = await db.prepare('SELECT id, name, words, cause, died, flowers FROM graves ORDER BY id DESC LIMIT 120').all();
     return [200, { graves: results }];
   },
   'POST /api/graves': async (req, env, db) => {
     const a = await userFromReq(req, db); if (!a) return [401, { error: 'Oturum geçersiz' }];
-    if (limited(req, 'grave', 4)) return [429, { error: 'Çok sık' }];
+    if (limited(req, 'grave', 4, a.key)) return [429, { error: 'Çok sık' }];
     const last = await db.prepare('SELECT MAX(died) AS t FROM graves WHERE k = ?').bind(a.key).first();
     if (last && last.t && Date.now() - last.t < 60000) return [429, { error: 'Çok sık' }];
     const { words, cause } = await body(req, 2048);
@@ -139,7 +140,7 @@ const routes = {
   },
   'POST /api/graves/flower': async (req, env, db) => {
     const a = await userFromReq(req, db); if (!a) return [401, { error: 'Oturum geçersiz' }];
-    if (limited(req, 'flower', 30)) return [429, { error: 'rate' }];
+    if (limited(req, 'flower', 30, a.key)) return [429, { error: 'rate' }];
     const { id } = await body(req, 512), gid = Math.floor(+id), day = Math.floor(Date.now() / 86400000);
     const g = await db.prepare('SELECT id, flowers FROM graves WHERE id = ?').bind(gid).first(); if (!g) return [404, { error: 'Mezar yok' }];
     const ins = await db.prepare('INSERT OR IGNORE INTO gflowers (gid, k, day) VALUES (?, ?, ?)').bind(gid, a.key, day).run();

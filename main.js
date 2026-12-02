@@ -10382,7 +10382,7 @@ function updateInteriors(dt) {
 // Host peer id = 'vistabay-<code>'. Clients connect only to the host; the host relays every packet to the others.
 // Messages: hello/welcome/join/leave (lobby), st (20 Hz state), shot/fx (combat FX), chat/emote, world (time + weather).
 const MP = { on: false, host: false, peer: null, conns: new Map(), fast: new Map(), peerPid: new Map(), fastConn: null, heistT: 210, hostConn: null, myId: null, code: null, pub: false, nextId: 0, remotes: new Map(), acc: 0, worldT: 0, chatT: -99, name: '', color: '#e8443a', costume: 0 };
-const MP_PREFIX = 'vistabay-', MP_MAX = 8, MP_TICK = 0.05, MP_DELAY = 0.12, MP_PUB = 5;
+const MP_PREFIX = 'vistabay-', MP_MAX = 16, MP_TICK = 0.05, MP_DELAY = 0.12, MP_PUB = 5;
 const MP_COLORS = ['#e8443a', '#2e86de', '#20bf6b', '#f7b731', '#8854d0', '#fd79a8', '#00cec9', '#f0f0f0'];
 const MP_COSTUMES = [{ name: 'Sokak', cap: null, glasses: true, shorts: false }, { name: 'Sahil', cap: null, glasses: true, shorts: true }, { name: 'Şapkalı', cap: '#1a1a1e', glasses: false, shorts: false }, { name: 'Patron', cap: '#d4a017', glasses: true, shorts: false }];
 const QUICK_MSGS = ['Selam! 👋', 'Arabama bin! 🚗', 'Yarışalım mı? 🏁', 'Polisler peşimde! 🚨', 'Beni takip et! 👉', 'Yardım lazım! 🆘', 'Harika! 😎', 'GG 🏆'];
@@ -10454,9 +10454,11 @@ function hostRecv(id, d) {
     mpBroadcast({ t: 'join', id, info: r.info }, id);
     hostVerify(id, d.tk, d.info);
     mpFeed(`🟢 ${r.info.name} katıldı`); AudioSys.tone(880, 0.12, 0.12, 'sine');
+    if (MP.conns.size >= 7 && isTouch && !MP.crowdTip) { MP.crowdTip = true; showBig('📱 KALABALIK ODA', '#ffd23a', 5, 'Odayı sen kurdun: 8+ kişide oda bilgisayardan kurulursa herkes için daha akıcı olur · uygulamayı arka plana alma'); }
     return;
   }
   d.id = id;
+  if (d.t === 'st') { applyPacket(d); hostKeepState(id, d); return; }        // relayed in batches (hostRelayStates)
   if (d.to) { if (d.to === 'h') applyPacket(d); else mpSendTo(d.to, d); return; }   // private message, routed by the host
   applyPacket(d);
   mpBroadcast(d, id);
@@ -10464,6 +10466,7 @@ function hostRecv(id, d) {
 function dropPlayer(id) {
   if (!MP.conns.has(id) && !MP.remotes.has(id)) return;
   const c = MP.conns.get(id); MP.conns.delete(id);
+  MP.lastSt.delete(id); MP.sentSeq.delete(id); for (const m of MP.sentSeq.values()) m.delete(id);
   const f = MP.fast.get(id); MP.fast.delete(id); try { f && f.close(); } catch (e) { }
   if (c) MP.peerPid.delete(c.peer);
   if (MP.host) releaseClaimsOf(id);
@@ -10473,8 +10476,11 @@ function dropPlayer(id) {
 }
 // big messages (welcome with photos, home sync, graves…) are split into ≤ ~14 KB parts and joined again on arrival
 const WIRE = { seq: 0, bufs: new Map(), enc: new TextEncoder() };
+const DROPPABLE = new Set(['st', 'sts', 'wt', 'wp', 'zp']);
 function wireSend(c, msg) {
   if (!c || !c.open) return;
+  // a congested link drops position packets (a newer one follows anyway) instead of queueing until the connection dies
+  if (DROPPABLE.has(msg.t) && c.dataChannel && c.dataChannel.bufferedAmount > (c.reliable === false ? 32768 : 131072)) { MP.dropped = (MP.dropped || 0) + 1; return; }
   const s = JSON.stringify(msg);
   if (s.length < 4800 || WIRE.enc.encode(s).length < 15000) { try { c.send(msg); } catch (e) { } return; }
   if (c.reliable === false) return;                       // never chunk over the unreliable channel
@@ -10493,7 +10499,7 @@ function unchunk(from, d) {
 }
 function mpBroadcast(msg, except) { for (const [id, c] of MP.conns) if (id !== except) mpSendTo(id, msg); }
 function mpSendTo(id, msg) {
-  const f = MP.fast.get(id), c = (msg.t === 'st' || msg.t === 'wt' || msg.t === 'wp') && f && f.open ? f : MP.conns.get(id);
+  const f = MP.fast.get(id), c = (msg.t === 'st' || msg.t === 'sts' || msg.t === 'wt' || msg.t === 'wp') && f && f.open ? f : MP.conns.get(id);
   wireSend(c, msg);
 }
 // ---------------- joining
@@ -10549,7 +10555,8 @@ function clientRecv(d) {
   if (d.t === 'join') { ensureRemote(d.id, d.info); mpFeed(`🟢 ${d.info.name} katıldı`); AudioSys.tone(880, 0.12, 0.12, 'sine'); return; }
   if (d.t === 'leave') { const r = MP.remotes.get(d.id); if (r) mpFeed(`🔴 ${r.info.name} ayrıldı`); removeRemote(d.id); return; }
   if (d.t === 'world') { applyWorld(d); return; }
-  if (d.t === 'full') { mpLost('Oda dolu (8/8)'); return; }
+  if (d.t === 'full') { mpLost(`Oda dolu (${MP_MAX}/${MP_MAX})`); return; }
+  if (d.t === 'sts') { for (const s of d.a) applyPacket(s); return; }
   applyPacket(d);
 }
 function applyWorld(d) {
@@ -10622,8 +10629,8 @@ function mpLeave(silent) {
 // ---------------- packets
 function handleNet3(d) {
   switch (d.t) {
-    case 'wt': if (NW.client) applyWorldCars(d.c); return true;
-    case 'wp': if (NW.client) applyWorldPeds(d.p); return true;
+    case 'wt': if (NW.client) applyWorldCars(d.c, d.ix); return true;
+    case 'wp': if (NW.client) applyWorldPeds(d.p, d.ix); return true;
     case 'claim_no': { const c = WORLD_CARS[d.i]; if (c && state.inCar === c) { exitCar(true); floatText('🚫 Bu aracı başka oyuncu kullanıyor'); } return true; }
     case 'claim': case 'release': case 'cd': case 'pk': return hostHandleWorld(d);
     case 'hit': onPvpHit(d); return true;
@@ -10790,7 +10797,7 @@ function myState() {
 function mpUpdate(rdt) {
   if (!MP.on) return;
   MP.acc += rdt;
-  if (MP.acc >= MP_TICK) { MP.acc = Math.min(MP.acc - MP_TICK, MP_TICK); mpSend(myState()); }
+  if (MP.acc >= MP_TICK) { MP.acc = Math.min(MP.acc - MP_TICK, MP_TICK); if (MP.host) { const o = myState(); o.id = 'h'; hostKeepState('h', o); hostRelayStates(); } else mpSend(myState()); }
   if (!MP.host && MP.myId && !MP.migrating && MP.lastHostT && performance.now() - MP.lastHostT > 9000 && !document.hidden) mpLost('Oda sahibi yanıt vermiyor');
   if (MP.host && MP.remotes.size) hostStreamWorld(rdt);
   if (MP.host) { MP.worldT += rdt; if (MP.worldT > 5) { MP.worldT = 0; mpBroadcast({ t: 'world', time: state.time, weather: state.weather }); } }
@@ -11248,22 +11255,52 @@ function rebuildWorldFromHost(d) {
   NW.client = true;
 }
 // ---------------- host: stream world state
-function hostStreamWorld(dt) {
-  NW.tT += dt; NW.pT += dt;
-  if (NW.tT >= 0.1) {
-    NW.tT = 0; const q = v => Math.round(v * 10) / 10;
-    mpBroadcast({ t: 'wt', id: 'h', c: WORLD_CARS.map(c => { const p = c.group.position, hidden = c === state.inCar || c.claimedBy; return [q(p.x), q(p.z), Math.round(c.h * 100) / 100, q(c.y), (c.dead ? 1 : 0) | (hidden ? 2 : 0) | (c.active ? 0 : 2)]; }) });
+// ---------------- host relay: one batched packet per client per tick, thinned out by distance
+// (12 players used to mean ~2,600 messages a second from the host's browser; now it is one per client per tick)
+MP.lastSt = new Map(); MP.relaySeq = 0; MP.relayTick = 0; MP.sentSeq = new Map();
+function hostKeepState(id, d) { d._q = ++MP.relaySeq; MP.lastSt.set(id, d); }
+function posOf(id) { if (id === 'h') { const c = state.inCar; return c ? c.group.position : player.pos; } return MP.remotes.get(id); }
+function hostRelayStates() {
+  const tick = ++MP.relayTick, crowd = MP.conns.size >= 8;
+  for (const cid of MP.conns.keys()) {
+    const me = posOf(cid); if (!me) continue;
+    let sent = MP.sentSeq.get(cid); if (!sent) MP.sentSeq.set(cid, sent = new Map());
+    const a = [];
+    for (const [sid, st] of MP.lastSt) {
+      if (sid === cid || sent.get(sid) === st._q) continue;
+      const d = Math.hypot(st.x - me.x, st.z - me.z), every = d < 300 ? (crowd ? 2 : 1) : d < 900 ? 4 : 12;   // ~20 (10 when crowded) / 5 / 1.7 per second
+      if (tick % every) continue;
+      sent.set(sid, st._q); const { _q, ...o } = st; a.push(o);
+    }
+    if (a.length) mpSendTo(cid, { t: 'sts', id: 'h', a });
   }
-  if (NW.pT >= 0.16) {
+}
+function hostStreamWorld(dt) {
+  const crowd = MP.conns.size >= 8;
+  NW.tT += dt; NW.pT += dt;
+  if (NW.tT >= (crowd ? 0.15 : 0.1)) {
+    NW.tT = 0; const q = v => Math.round(v * 10) / 10;
+    sendNear('wt', 'c', WORLD_CARS.map(c => { const p = c.group.position, hidden = c === state.inCar || c.claimedBy; return [q(p.x), q(p.z), Math.round(c.h * 100) / 100, q(c.y), (c.dead ? 1 : 0) | (hidden ? 2 : 0) | (c.active ? 0 : 2)]; }), 420);
+  }
+  if (NW.pT >= (crowd ? 0.24 : 0.16)) {
     NW.pT = 0; const q = v => Math.round(v * 10) / 10;
-    mpBroadcast({ t: 'wp', id: 'h', p: WORLD_PEDS.map(p => [q(p.x), q(p.z), Math.round(p.yaw * 100) / 100, p.dead ? 1 : 0, p.h.g.visible ? 1 : 0]) });
+    sendNear('wp', 'p', WORLD_PEDS.map(p => [q(p.x), q(p.z), Math.round(p.yaw * 100) / 100, p.dead ? 1 : 0, p.h.g.visible ? 1 : 0]), 240);
+  }
+}
+// each client gets only the entries around itself, with their indices (ix)
+function sendNear(t, key, all, R) {
+  for (const cid of MP.conns.keys()) {
+    const me = MP.remotes.get(cid); if (!me) continue;
+    const ix = [], v = [];
+    for (let i = 0; i < all.length; i++) { const e = all[i]; if (Math.abs(e[0] - me.x) < R && Math.abs(e[1] - me.z) < R) { ix.push(i); v.push(e); } }
+    if (v.length) mpSendTo(cid, { t, id: 'h', [key]: v, ix });
   }
 }
 // ---------------- client: apply + smooth
-function applyWorldCars(arr) {
+function applyWorldCars(arr, ix) {
   const now = mpNow();
-  arr.forEach((s, i) => {
-    const c = WORLD_CARS[i]; if (!c || !c.net || c.mode === 'player') return;
+  arr.forEach((s, k) => {
+    const c = WORLD_CARS[ix ? ix[k] : k]; if (!c || !c.net || c.mode === 'player') return;
     const n = c.net, dtp = Math.max(0.05, now - n.t);
     if (n.seen) { n.vx = (s[0] - n.x) / dtp; n.vz = (s[1] - n.z) / dtp; if (Math.hypot(n.vx, n.vz) > 60) n.vx = n.vz = 0; }
     if (!n.seen || Math.hypot(s[0] - c.group.position.x, s[1] - c.group.position.z) > 25) { c.group.position.set(s[0], s[3], s[1]); c.h = s[2]; }
@@ -11273,9 +11310,9 @@ function applyWorldCars(arr) {
     if (!c.dead && wasDead) { c.paint.material = c.paintM; c.health = c.maxHealth; }
   });
 }
-function applyWorldPeds(arr) {
-  arr.forEach((s, i) => {
-    const p = WORLD_PEDS[i]; if (!p || !p.net) return;
+function applyWorldPeds(arr, ix) {
+  arr.forEach((s, k) => {
+    const p = WORLD_PEDS[ix ? ix[k] : k]; if (!p || !p.net) return;
     const n = p.net; n.mv = Math.hypot(s[0] - n.x, s[1] - n.z) / 0.16;
     if (Math.hypot(s[0] - p.x, s[1] - p.z) > 20) { p.x = s[0]; p.z = s[1]; }
     n.x = s[0]; n.z = s[1]; n.yaw = s[2]; n.vis = s[4];
@@ -13161,3 +13198,4 @@ function loop(now) {
 
 initLobby();
 addEventListener('beforeunload', () => { if (MP.on) mpLeave(true); });
+
