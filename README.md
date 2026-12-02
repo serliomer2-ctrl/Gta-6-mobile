@@ -82,6 +82,15 @@ Telefonda "Ana ekrana ekle" ile uygulama gibi de açılabilir.
 - Hesabın varsa, internetsizken yaptığın ilerleme cihazda tutulur ve internete bağlandığında (oyun açıkken veya bir sonraki girişte) hesabına aktarılır, eskisiyle ezilmez.
 - İnternet varken oyun her açılışta yeni sürümü indirir; güncellemeler otomatik gelir.
 
+## 🎢 Sahil lunaparkı, 🏎 go-kart, 🎣 nadir balıklar, 🎧 DJ kabini, 🍖 mangal
+- **🎢 Hız treni** (sahilin güney ucu, kırmızı nokta): bilet $20. Perona çıkarsın, tren istasyona girince koltuğa oturursun; 24 m'lik zincirli tırmanış, serbest düşüş, deve hörgücü ve virajlarla ~30 sn'lik tur. Tren gerçek saate göre döner, online'da herkes aynı treni görür. Destek ayakları katıdır.
+- **🏎 Go-kart pisti** (sahilin kuzey ucu, sarı nokta): $25, 3 tur. Lastik bariyerli, kırmızı-beyaz bordürlü stadyum pisti; ışıklar yeşil olunca bas. En iyi tur rekoru kaydedilir; kestirme yapılan tur geçersiz sayılır.
+  - **Arkadaşlarla yarış** (online): biri pist girişinde yarış açar, pistin yakınındaki herkese davet düşer, 10 sn içinde girişte E ile katılırlar. Herkes kendi kartıyla aynı anda başlar, bitirenler sıralamaya yazılır; kazanana pilot başına $60 ödül.
+- **🎣 Balık nadirliği**: her balık Yaygın, Az bulunur, Nadir, Çok nadir ya da EFSANEVİ. Yeni balıklar: 🗡 Kılıç balığı (30-90 kg) ve ✨ Altın Lüfer (efsanevi, geceleri daha sık; yakalayınca son dakika haberi çıkar).
+- **🎧 Sahil partisi** (sahilin ortası, pembe nokta): DJ kabinine geçince araba radyondaki istasyon sahilde çalar; 45 m içindeki herkes (online oyuncular dahil) aynı istasyonu duyar, dansçılar çıkar, ışıklar ritimle yanar. Online'da çevrende dans eden her oyuncu için dakikada $15 DJ bahşişi.
+- **🍖 Mangal & kamp ateşi**: 3 mangalda marketin kasap reyonundan aldığın et, tavuk ve sucuğu ya da soğutucundaki balığı 6 sn'de pişirirsin; pişmiş yemek çiğinden %60 daha doyurur. Gece yanan kamp ateşinin başında canın yavaşça dolar.
+- **🏆 6 yeni başarım**: Adrenalin Bağımlısı, Pist Canavarı, Kart Şampiyonu, Mangal Ustası, Sahilin DJ'i, Efsane Avcısı.
+
 ## 🏠 Gerçek Hayat (Life RP)
 - **🔑 Ev satın alma**: şehirde 7 satılık ev var (Merkez/Midtown'da 🏢 Rezidans daireleri $18.000, Banliyö'de 🏡 evler $30.000). Kapının üstünde **SATILIK** tabelası, mini haritada kırmızı nokta (senin evin yeşil), telefonda 🏠 Emlak → konum işaretle. Ev, yatak + buzdolabı + koltukla teslim edilir
 - **⬆ Ev geliştirme**: **1+1 Daire** (10×8 m, 16 mobilya) → **Dublex** (14×11 m, merdivenli 2 kat, 32 mobilya, $30.000) → **Lüks Villa** (20×15 m, 2 kat, mermer zemin, deniz manzaralı cam cephe, kapalı havuz, 55 mobilya, $75.000)

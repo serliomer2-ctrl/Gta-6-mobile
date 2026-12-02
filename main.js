@@ -335,7 +335,7 @@ function init() {
   buildMaterials();
   buildGround();
   buildCity();
-  prepCourt(); prepM28(); prepM29(); prepM30();
+  prepCourt(); prepM28(); prepM29(); prepM30(); prepM32();
   M.lampHead = new THREE.MeshBasicMaterial({ color: 0xffe0a0 });
   buildAirport();
   buildIslands();
@@ -401,7 +401,7 @@ function init() {
   buildM27();
   buildM28();
   buildM29();
-  buildM30();
+  buildM30(); buildM32();
   markWorld();
   initOnlineUI();
   initStage2UI();
@@ -729,7 +729,7 @@ function buildProps() {
   const addPalm = (x, z) => palms.push([x, z, rnd() * Math.PI * 2, R(0.8, 1.25)]);
   for (let z = -HALF - 200; z < HALF + 200; z += R(11, 17)) addPalm(BEACH_X0 + R(6, 10), z), rnd() < 0.5 && addPalm(SHORE_X - R(10, 40), z + R(-4, 4));
   for (const [x, , z] of PALMS) addPalm(x, z);
-  for (let i = palms.length - 1; i >= 0; i--) if (inFerris(palms[i][0], palms[i][1])) palms.splice(i, 1);
+  for (let i = palms.length - 1; i >= 0; i--) if (inFerris(palms[i][0], palms[i][1]) || inFunPark(palms[i][0], palms[i][1])) palms.splice(i, 1);
   const trunkMat = new THREE.MeshStandardMaterial({ color: 0x8b6b4a, roughness: 1, map: noiseTex('#8b6b4a', ['#6f5236', '#a08058'], 64, 400, 1, 6) });
   const leafMat = new THREE.MeshStandardMaterial({ map: makeLeafTex(), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.8 });
   const tI = new THREE.InstancedMesh(trunk, trunkMat, palms.length), fI = new THREE.InstancedMesh(frondGeo, leafMat, palms.length);
@@ -771,7 +771,7 @@ function buildProps() {
   const upI = new THREE.InstancedMesh(uPole, new THREE.MeshStandardMaterial({ color: 0xdddddd }), umb.length);
   const utI = new THREE.InstancedMesh(uTop, new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.8 }), umb.length);
   const uCols = ['#ff4f6d', '#2ec4d6', '#ffd23a', '#ffffff', '#8a5cff', '#ff8a3d'];
-  umb.forEach(([x, z], i) => { m4.compose(ps.set(x, 0, z), q.setFromAxisAngle(up, rnd() * 6), sc.setScalar(inFerris(x, z) ? 0 : 1)); upI.setMatrixAt(i, m4); utI.setMatrixAt(i, m4); utI.setColorAt(i, new THREE.Color(pick(uCols, rnd))); });
+  umb.forEach(([x, z], i) => { m4.compose(ps.set(x, 0, z), q.setFromAxisAngle(up, rnd() * 6), sc.setScalar(inFerris(x, z) || inFunPark(x, z) ? 0 : 1)); upI.setMatrixAt(i, m4); utI.setMatrixAt(i, m4); utI.setColorAt(i, new THREE.Color(pick(uCols, rnd))); });
   upI.castShadow = utI.castShadow = sh; scene.add(upI, utI);
 
   // ---- stunt ramps on the beach
@@ -1471,6 +1471,7 @@ function createBike(color, x, z, h, mode) {
 }
 function createCar(kind, color, x, z, h, mode) {
   if (kind === 'bike') return createBike(color, x, z, h, mode);
+  if (kind === 'kart') return createKart(color, x, z, h, mode);
   const G = carGeos(kind), s = CAR_SPECS[kind];
   const group = new THREE.Group(); group.rotation.order = 'YXZ';
   const inner = new THREE.Group(); inner.rotation.y = -Math.PI / 2; group.add(inner);
@@ -1697,7 +1698,7 @@ function spawnPlayer() {
   createCar('bike', '#00c8e0', nodeP(4) + 10, nodeP(4) + 4, Math.PI * 0.5, 'free');
 }
 function enterCar() {
-  if (state.cabin || state.sky || state.metro || state.ferris) return;
+  if (state.cabin || state.sky || state.metro || state.ferris || state.coaster) return;
   if (state.passenger) { exitPassenger(); return; }
   if (state.inCar) { exitCar(false); return; }
   if (MP.on && !state.interior) { const rv = nearRemoteVehicle(4.5); if (rv) { let nl = 1e9; for (const c of cars) if (c.active && !c.dead) nl = Math.min(nl, Math.hypot(c.group.position.x - player.pos.x, c.group.position.z - player.pos.z)); if (Math.hypot(rv.x - player.pos.x, rv.z - player.pos.z) < nl) { enterAsPassenger(rv); return; } } }
@@ -1716,7 +1717,7 @@ function enterCar() {
   if (best.ai) best.ai = null;
   best.mode = 'player'; best.driver = true; state.inCar = best; if (state.swim) endSwim();
   if (netCar) netCarClaim(best);
-  if (best.spec.bike || best.spec.jet) { best.group.add(player.human.g); player.human.g.position.set(0, 0.45, -0.28); player.human.g.rotation.set(0.32, 0, 0); }
+  if (best.spec.bike || best.spec.jet || best.spec.kart) { best.group.add(player.human.g); if (best.spec.kart) { player.human.g.position.set(0, -0.12, -0.2); player.human.g.rotation.set(0, 0, 0); } else { player.human.g.position.set(0, 0.45, -0.28); player.human.g.rotation.set(0.32, 0, 0); } }
   else player.human.g.visible = false;
   if (state.soundMode === 0) floatText('📻 VISTA FM 101.4');
   document.body.classList.add('incar'); document.body.classList.toggle('inheli', !!(best.spec.heli || best.spec.plane)); document.body.classList.toggle('inplane', !!best.spec.plane); setFlightButtons(best);
@@ -1814,7 +1815,8 @@ function updatePlayerCar(dt) {
   updateStunt(c, state.realDt);
   player.pos.copy(c.group.position);
   { const v = carSpeed(c); state.stats.dist += v * dt; state.stats.topSpeed = Math.max(state.stats.topSpeed, Math.abs(carFwd(c)) * 3.6); }
-  if (c.spec.bike || c.spec.jet) { const h = player.human; h.legL.rotation.x = h.legR.rotation.x = -1.3; h.armL.rotation.x = h.armR.rotation.x = -1.15; h.legL.rotation.z = 0.25; h.legR.rotation.z = -0.25; h.kneeL.rotation.x = h.kneeR.rotation.x = 1.5; h.elbowL.rotation.x = h.elbowR.rotation.x = -0.3; }
+  if (c.spec.kart) { const h = player.human; h.legL.rotation.x = h.legR.rotation.x = -1.45; h.kneeL.rotation.x = h.kneeR.rotation.x = 0.35; h.armL.rotation.x = h.armR.rotation.x = -1.0; h.elbowL.rotation.x = h.elbowR.rotation.x = -0.5; }
+  else if (c.spec.bike || c.spec.jet) { const h = player.human; h.legL.rotation.x = h.legR.rotation.x = -1.3; h.armL.rotation.x = h.armR.rotation.x = -1.15; h.legL.rotation.z = 0.25; h.legR.rotation.z = -0.25; h.kneeL.rotation.x = h.kneeR.rotation.x = 1.5; h.elbowL.rotation.x = h.elbowR.rotation.x = -0.3; }
   // tire smoke
   if ((c.drift > 4 || (input.hand && carSpeed(c) > 8 && !c.spec.boat)) && !c.air) {
     addSkidMarks(c, dt);
@@ -2696,7 +2698,7 @@ function updateCamera(dt) {
   camYaw -= input.lookDX * settings.sens; camPitch = clamp(camPitch + input.lookDY * settings.sens, -0.35, 1.25);
   if (input.lookDX || input.lookDY) state.lastLookInput = state.now;
   input.lookDX = input.lookDY = 0;
-  let dist = state.interior ? 3 : (state.passenger || (state.metro && state.metro.phase === 'ride')) ? 9 : (state.ferris && state.ferris.phase === 'ride') ? 11 : 4.6;
+  let dist = state.interior ? 3 : (state.passenger || (state.metro && state.metro.phase === 'ride')) ? 9 : (state.ferris && state.ferris.phase === 'ride') ? 11 : (state.coaster && state.coaster.phase !== 'wait') ? 7 : 4.6;
   if (c) {
     const sp = carSpeed(c);
     dist = (c.spec.plane ? (c.spec.len > 10 ? 24 : 17) : c.spec.heli ? 15 : c.spec.bus ? 15 : c.spec.boat ? (c.spec.big ? 22 : c.spec.jet ? 6 : 10) : c.spec.bike ? 5.6 : 8.2) + Math.min(sp, 50) * 0.06;
@@ -2887,7 +2889,7 @@ function drawMinimap() {
   if (JOB.wp && !state.interior) dot(JOB.wp.x, JOB.wp.z, '#ffd23a', 10, true);
   if (!state.interior) for (const Pm of BIZ.prem) { const o = premOwner(Pm); dot(Pm.d.x, Pm.d.z, o ? (o.me ? '#7dff9a' : o.color) : '#40a0ff', o && o.me ? 8 : 6, !!(o && o.me)); }
   if (!state.interior && PET.shelter) dot(PET.shelter.x, PET.shelter.z, '#40c060', 7, false);
-  m27MapDots(dot); m28MapDots(dot); m29MapDots(dot); m30MapDots(dot);
+  m27MapDots(dot); m28MapDots(dot); m29MapDots(dot); m30MapDots(dot); if (!state.interior) m32MapDots(dot);
   if (!state.interior && DRAG.ring) { dot(DRAG.ring[0], DRAG.ring[1], '#ffd040', 7, false); dot(CLUB.x, CLUB.z, '#ff40c0', 7, false); }
   if (!state.interior && CAS.door) dot(CAS.door.x, CAS.door.z, '#ffd040', 8, false);
   if (!state.interior && JOB.center) { dot(JOB.center.x, JOB.center.z, '#2a8aff', 7, false); if (JOB.hospital) dot(JOB.hospital.x, JOB.hospital.z, '#ff3040', 7, false); }
@@ -3413,7 +3415,8 @@ function landFish(f, kg) {
   if (L.fish.length >= 20) { floatText('🧊 Soğutucu dolu · balıkçıya sat'); return; }
   const v = Math.max(5, Math.round(kg * f.pkg)), rec = kg > (L.best || 0);
   L.fish.push({ k: f.k, n: f.n, e: f.e, kg, v }); if (rec) L.best = kg;
-  showBig(`${f.e} ${f.n.toUpperCase()} · ${kg.toFixed(kg < 1 ? 2 : 1)} KG`, f.k === 'orkinos' ? '#ffd23a' : '#7dff9a', 3.5, `Değeri ~$${v}${rec ? ' · 🏆 YENİ REKOR!' : ''}`);
+  const rr = rarityOf(f); if (rr[1] === 'EFSANEVİ') { L6().legend++; breakingNews(`✨ ${MP.on ? MP.name : 'Bir balıkçı'} efsanevi bir ${f.n} yakaladı!`, true); }
+  showBig(`${f.e} ${f.n.toUpperCase()} · ${kg.toFixed(kg < 1 ? 2 : 1)} KG`, rr[2], 3.5, `${rr[1]} · değeri ~$${v}${rec ? ' · 🏆 YENİ REKOR!' : ''}`);
   AudioSys.success(); haptic(60);
   if (f.k === 'orkinos') breakingNews(`🎣 ${MP.on ? MP.name : 'Bir balıkçı'} iskelede ${kg.toFixed(0)} kg'lık dev bir orkinos yakaladı!`, true);
   saveGame();
@@ -4605,6 +4608,404 @@ function m30MapDots(dot) {
   dot(FERRIS.x, FERRIS.z, '#ff80c0', 6, false);
   for (const r of M30.radars) if (Math.hypot(r.x - player.pos.x, r.z - player.pos.z) < 260) dot(r.x, r.z, '#ffd23a', 3, false);
 }
+// ============================================================ BEACH FUN PARK: 🎢 roller coaster · 🏎 go-kart · 🎣 fish rarity · 🎧 DJ booth · 🍖 BBQ & campfire
+const L6 = () => state.life6 || (state.life6 = { coaster: 0, kartBest: 0, kartRaces: 0, kartWins: 0, grills: 0, djMin: 0, legend: 0 });
+const CST = { x: BEACH_X0 + 56, z: -350, price: 20, dwell: 10 };
+const KART = { x: BEACH_X0 + 54, z: 382, a: 26, b: 13, w: 7, price: 25, laps: 3 };
+const PARTY = { x: BEACH_X0 + 44, z: -62 };
+const inCoaster = (x, z) => Math.abs(x - CST.x) < 18 && Math.abs(z - CST.z) < 52;
+const inKart = (x, z) => Math.abs(x - KART.x) < 22 && Math.abs(z - KART.z) < KART.a + 22;
+const inParty = (x, z) => Math.hypot(x - PARTY.x, z - PARTY.z) < 22;
+const inFunPark = (x, z) => inCoaster(x, z) || inKart(x, z) || inParty(x, z);
+const M32 = { coaster: null, kart: null, party: null, grills: [] };
+function prepM32() { for (const L of [TREES, PALMS]) for (let i = L.length - 1; i >= 0; i--) if (inFunPark(L[i][0], L[i][2])) L.splice(i, 1); }
+
+// ---------------- 🎢 roller coaster: one train on a real-time timetable (everyone sees the same ride)
+function basisAt(t, out) {
+  const up = new THREE.Vector3(0, 1, 0), x = new THREE.Vector3().crossVectors(up, t).normalize(), y = new THREE.Vector3().crossVectors(t, x);
+  return out.makeBasis(x, y, t);
+}
+function buildCoaster() {
+  const y0 = groundY(CST.x, CST.z);
+  const P = [[-10, -30, 1.6], [-10, -12, 1.6], [-10, 6, 2.6], [-10, 26, 19], [-8, 38, 24], [0, 45, 23], [8, 39, 19], [10, 27, 4], [10, 13, 3.2], [10, 0, 12], [10, -13, 3.2], [8, -30, 6.5], [2, -43, 10], [-6, -42, 6], [-10, -36, 2.6]];
+  const curve = new THREE.CatmullRomCurve3(P.map(([v, u, h]) => new THREE.Vector3(CST.x + v, y0 + h, CST.z + u)), true, 'centripetal');
+  const L = curve.getLength(), N = Math.ceil(L / 0.5), pos = [], tan = [];
+  for (let i = 0; i <= N; i++) { pos.push(curve.getPointAt(i / N)); tan.push(curve.getTangentAt(i / N)); }
+  const C = M32.coaster = { curve, L, N, pos, tan, y0, cars: [] };
+  const at = s => { s = ((s % L) + L) % L; const f = s / L * N, i = Math.floor(f), k = f - i, j = Math.min(N, i + 1); return [pos[i].clone().lerp(pos[j], k), tan[i].clone().lerp(tan[j], k).normalize()]; };
+  C.at = at;
+  // station = nearest sample to the 2nd control point; lift ends at the highest point
+  let si = 0, best = 1e9, ti = 0; const st = new THREE.Vector3(CST.x - 10, y0 + 1.6, CST.z - 12);
+  pos.forEach((p, i) => { const d = p.distanceTo(st); if (d < best) { best = d; si = i; } if (p.y > pos[ti].y) ti = i; });
+  C.s0 = si / N * L; const sTop = ((ti - si + N) % N) / N * L, hTop = pos[ti].y;
+  // timetable: lift chain to the top, then gravity with friction, brakes before the station
+  const tab = [[0, 0]]; let s = 0, v = 1.5, t = 0; const dt = 0.02;
+  while (s < L && t < 400) {
+    const h = at(C.s0 + s)[0].y;
+    if (s < sTop) v = Math.min(v + 1.5 * dt, 4.5);
+    else v = Math.sqrt(Math.max(9, 4.5 * 4.5 + 2 * 9.81 * (hTop - h) - 0.25 * (s - sTop)));
+    if (L - s < 22) v = Math.min(v, 1.6 + (L - s) * 0.32);
+    s += v * dt; t += dt; tab.push([t, Math.min(s, L)]);
+  }
+  C.tab = tab; C.ride = t; C.P = CST.dwell + t;
+  // track: two rails, a spine, ties and supports (solid)
+  const off = (o, dy) => new THREE.CatmullRomCurve3(pos.slice(0, N).map((p, i) => { const x = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), tan[i]).normalize(); return p.clone().addScaledVector(x, o).add(new THREE.Vector3(0, dy, 0)); }), true);
+  const rail = new THREE.MeshStandardMaterial({ color: 0xd8202a, metalness: 0.5, roughness: 0.35 }), steel = new THREE.MeshStandardMaterial({ color: 0xe8e8ec, metalness: 0.6, roughness: 0.35 });
+  const g = new THREE.Group(); scene.add(g); C.g = g;
+  g.add(new THREE.Mesh(merge([new THREE.TubeGeometry(off(0.55, 0), N, 0.08, 6, true), new THREE.TubeGeometry(off(-0.55, 0), N, 0.08, 6, true), new THREE.TubeGeometry(off(0, -0.42), N, 0.2, 8, true)]), rail));
+  const ties = [], sup = [], m4 = new THREE.Matrix4();
+  for (let i = 0; i < N; i += 3) { basisAt(tan[i], m4); m4.setPosition(pos[i].x, pos[i].y - 0.12, pos[i].z); ties.push(new THREE.BoxGeometry(1.4, 0.08, 0.16).applyMatrix4(m4)); }
+  for (let i = 0; i < N; i += 10) {
+    const p = pos[i], h = p.y - y0 - 0.5; if (h < 1.4) continue;
+    sup.push(new THREE.CylinderGeometry(0.16, 0.22, h, 8).translate(p.x, y0 + h / 2, p.z));
+    if (h > 8) sup.push(new THREE.CylinderGeometry(0.1, 0.1, h * 0.7, 6).rotateZ(0.35).translate(p.x + h * 0.12, y0 + h * 0.35, p.z));
+    addSolidBox(p.x, p.z, 0.55, 0.55, p.y, 'coaster');
+  }
+  const tm = new THREE.Mesh(merge(ties), steel); g.add(tm);
+  const sm = new THREE.Mesh(merge(sup), steel); sm.castShadow = QUALITY !== 'low'; g.add(sm);
+  // station: platform, roof, stairs, gate with ticket sign
+  const wood = new THREE.MeshStandardMaterial({ color: 0x3a5a8a, roughness: 0.7 }), roof = new THREE.MeshStandardMaterial({ color: 0xffd23a, roughness: 0.6 });
+  const sx = CST.x - 12.4, sz0 = CST.z - 26, sz1 = CST.z - 6;
+  g.add(new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.2, sz1 - sz0).translate(sx, y0 + 0.6, (sz0 + sz1) / 2), wood));
+  g.add(new THREE.Mesh(new THREE.BoxGeometry(6, 0.2, sz1 - sz0 + 1).translate(CST.x - 11, y0 + 5.2, (sz0 + sz1) / 2), roof));
+  for (const z of [sz0, sz1]) for (const x of [CST.x - 13.6, CST.x - 8.4]) g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 5.2).translate(x, y0 + 2.6, z), steel));
+  addSolid(sx - 1.3, sx + 1.3, sz0, sz1, y0 + 1.2, 'coaster');
+  C.gate = [CST.x - 16.5, CST.z - 16]; C.plat = [sx, y0 + 1.2, CST.z - 16]; C.exit = [CST.x - 16.5, CST.z - 4];
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 1.1), new THREE.MeshBasicMaterial({ map: signTexM(384, 100, '#d8202a', '#fff2c0', '🎢 HIZ TRENİ', 'VISTA COASTER · $' + CST.price) }));
+  sign.position.set(CST.x - 14.2, y0 + 5.9, CST.z - 16); sign.rotation.y = -Math.PI / 2; g.add(sign);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.0, 1.35, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffd23a, transparent: true, opacity: 0.85, depthWrite: false })); ring.position.set(C.gate[0], y0 + 0.06, C.gate[1]); g.add(ring);
+  // train: 4 cars, bright colours, seats
+  for (let k = 0; k < 4; k++) {
+    const car = new THREE.Group(), col = ['#d8202a', '#1f6ad8', '#ffb020', '#2aa84a'][k];
+    car.add(new THREE.Mesh(merge([colorize(new RoundedBoxGeometry(1.5, 0.7, 2.4, 2, 0.15).translate(0, 0.45, 0), col), colorize(new THREE.BoxGeometry(1.2, 0.5, 0.12).translate(0, 0.95, -0.55), '#202024'), colorize(new THREE.BoxGeometry(1.2, 0.5, 0.12).translate(0, 0.95, 0.55), '#202024'), colorize(new THREE.BoxGeometry(1.3, 0.08, 0.1).translate(0, 1.25, 0.15), '#c0c0c8')]), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.3 })));
+    car.matrixAutoUpdate = false; g.add(car); C.cars.push(car);
+  }
+}
+function coasterS(now = Date.now() / 1000) {
+  const C = M32.coaster, tt = ((now % C.P) + C.P) % C.P;
+  if (tt < CST.dwell) return { s: C.s0, left: CST.dwell - tt, station: true };
+  const r = tt - CST.dwell, T = C.tab; let lo = 0, hi = T.length - 1;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (T[m][0] < r) lo = m; else hi = m; }
+  const a = T[lo], b = T[hi], k = (r - a[0]) / Math.max(1e-6, b[0] - a[0]);
+  return { s: C.s0 + a[1] + (b[1] - a[1]) * k, station: false, ride: r };
+}
+const _cm = new THREE.Matrix4();
+function placeCoasterCars(S) {
+  const C = M32.coaster;
+  C.cars.forEach((car, k) => { const [p, t] = C.at(S.s - k * 2.6); basisAt(t, _cm); _cm.setPosition(p.x, p.y - 0.05, p.z); car.matrix.copy(_cm); car.matrixWorldNeedsUpdate = true; });
+}
+function updateCoaster(dt) {
+  const C = M32.coaster; if (!C) return;
+  const far = Math.hypot(camera.position.x - CST.x, camera.position.z - CST.z) > 900; C.g.visible = !far; if (far) return;
+  const S = coasterS(); placeCoasterCars(S); C.S = S;
+  if (!state.coaster && !state.inCar && !state.dead && !state.interact && Math.hypot(player.pos.x - C.gate[0], player.pos.z - C.gate[1]) < 2) state.interact = { label: `🎢 HIZ TRENİ · $${CST.price} · ${Math.round(C.ride)} sn, 24 m düşüş`, fn: boardCoaster };
+  if (state.coaster && state.coaster.ui) state.interact = state.coaster.ui;
+  // screams + rattle when near
+  if (!S.station && Math.random() < dt * 0.4 && Math.hypot(player.pos.x - CST.x, player.pos.z - CST.z) < 120) { const [p] = C.at(S.s); if (p.y - C.y0 < 8 && S.ride > 20) AudioSys.tone(900 + Math.random() * 400, 0.25, 0.05, 'sawtooth'); }
+}
+function boardCoaster() {
+  if (state.money < CST.price) { floatText(`💸 Bilet $${CST.price}`); return; }
+  state.money -= CST.price; state.shownMoney = state.money; ledger('🎢 Hız treni bileti', -CST.price);
+  state.coaster = { phase: 'wait', t: 0 }; AudioSys.cash(); floatText('🎢 Perona çık · tren istasyona girince binersin');
+}
+function updateCoasterPlayer(dt) {
+  const R = state.coaster, C = M32.coaster, S = C.S || coasterS(); R.t += dt;
+  if (R.phase === 'wait') {
+    player.pos.set(C.plat[0], C.plat[1], C.plat[2]); player.yaw = 0; player.human.g.visible = true;
+    animHuman(player.human, 0, dt, false); player.human.g.position.copy(player.pos); player.human.g.rotation.set(0, player.yaw, 0);
+    R.ui = { label: S.station ? `🎢 Tren perondan ${Math.ceil(S.left)} sn sonra kalkıyor` : `🎢 Tren turda · ${Math.ceil(C.ride - (S.ride || 0) + 1)} sn sonra gelir · E: vazgeç`, fn: S.station ? null : () => { endCoaster(); state.money += CST.price; state.shownMoney = state.money; ledger('🎢 İade', CST.price); } };
+    if (S.station && S.left > 1.2) { R.phase = 'seat'; const car = C.cars[0]; car.add(player.human.g); player.human.g.position.set(0, 0.12, 0.0); player.human.g.rotation.set(0, 0, 0); floatText('🎢 Emniyet barı kilitlendi!'); AudioSys.door(); }
+    return;
+  }
+  const h = player.human, car = C.cars[0];
+  h.legL.rotation.x = h.legR.rotation.x = -1.4; h.kneeL.rotation.x = h.kneeR.rotation.x = 1.4;
+  const [p, t] = C.at(S.s); player.pos.set(p.x, p.y + 0.6, p.z); player.yaw = Math.atan2(t.x, t.z); player.vy = 0;
+  if (R.phase === 'seat' && !S.station) { R.phase = 'ride'; L6().coaster++; }
+  if (R.phase === 'ride') {
+    const steep = t.y < -0.45; h.armL.rotation.x = h.armR.rotation.x = steep ? -2.9 : -0.6;
+    if (steep && !R.scream) { R.scream = true; AudioSys.tone(1200, 0.6, 0.1, 'sawtooth'); floatText('😱 AAAAAAH!'); haptic(80); state.shake = 0.6; }
+    if (!steep) R.scream = false;
+    R.ui = { label: `🎢 ${Math.round(Math.abs(p.y - C.y0))} m · ${Math.round(Math.max(0, C.ride - S.ride))} sn`, fn: null };
+    if (S.station) { endCoaster(); showBig('🎢 MÜTHİŞTİ!', '#ffd23a', 2.5, `${L6().coaster}. turun · nefesin kesildi`); addRep(1, 'hız treni'); }
+  }
+}
+function endCoaster() {
+  const C = M32.coaster; state.coaster = null;
+  if (player.human.g.parent !== scene) scene.add(player.human.g);
+  const h = player.human; h.g.rotation.set(0, 0, 0); h.legL.rotation.x = h.legR.rotation.x = h.kneeL.rotation.x = h.kneeR.rotation.x = 0; h.armL.rotation.x = h.armR.rotation.x = 0;
+  const [x, z] = C.exit; player.pos.set(x, groundY(x, z) + 0.05, z); player.vy = 0; player.onGround = true; player.human.g.visible = true;
+}
+
+// ---------------- 🏎 go-kart: stadium track with tyre walls, 3-lap races, ghost-free multiplayer start
+CAR_SPECS.kart = { W: 1.3, wr: 0.2, wx: 0.62, max: 19, acc: 22, kart: true, cr: 0.75, co: 0.35 };
+let kartGeo = null;
+function createKart(color, x, z, h, mode) {
+  const s = CAR_SPECS.kart, r = s.wr;
+  if (!kartGeo) kartGeo = {
+    paint: merge([new THREE.BoxGeometry(0.9, 0.12, 1.5).translate(0, 0.2, 0.05), new THREE.BoxGeometry(0.7, 0.18, 0.4).translate(0, 0.26, 0.85), new THREE.BoxGeometry(1.2, 0.08, 0.25).translate(0, 0.3, 1.05)]),
+    trim: merge([colorize(new THREE.BoxGeometry(0.45, 0.42, 0.1).translate(0, 0.45, -0.38).rotateX(-0.2), '#151515'), colorize(new THREE.BoxGeometry(0.45, 0.08, 0.45).translate(0, 0.3, -0.15), '#151515'),
+      colorize(new THREE.TorusGeometry(0.16, 0.03, 6, 16).rotateX(-1.1).translate(0, 0.6, 0.45), '#202020'), colorize(new THREE.BoxGeometry(0.05, 0.05, 0.35).rotateX(-0.7).translate(0, 0.48, 0.55), '#888'),
+      colorize(new THREE.BoxGeometry(0.4, 0.3, 0.35).translate(0, 0.35, -0.7), '#55585e'), colorize(new THREE.BoxGeometry(1.15, 0.06, 0.06).translate(0, 0.2, -0.95), '#c0c0c8')]),
+    wheel: merge([colorize(new THREE.CylinderGeometry(r, r, 0.22, 16).rotateX(Math.PI / 2), '#141414'), colorize(new THREE.CylinderGeometry(r * 0.55, r * 0.55, 0.24, 10).rotateX(Math.PI / 2), '#d0d4da')])
+  };
+  const G = kartGeo, group = new THREE.Group(); group.rotation.order = 'YXZ';
+  const inner = new THREE.Group(); group.add(inner);
+  const paintM = paintMat(color), paint = new THREE.Mesh(G.paint, paintM); paint.castShadow = QUALITY !== 'low';
+  inner.add(paint, new THREE.Mesh(G.trim, M.trim));
+  const spinners = [], fronts = [];
+  for (const wz of [s.wx, -s.wx]) for (const sx of [-1, 1]) {
+    const piv = new THREE.Group(); piv.position.set(sx * 0.62, r, wz);
+    const turn = new THREE.Group(); turn.rotation.y = Math.PI / 2; piv.add(turn);              // the spinner turns about its z = the axle
+    const sp = new THREE.Group(); turn.add(sp); sp.add(new THREE.Mesh(G.wheel, M.wheel)); inner.add(piv);
+    spinners.push(sp); if (wz > 0) fronts.push(piv);
+  }
+  const blob = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 2.2).rotateX(-Math.PI / 2), M.blob); blob.position.y = 0.04; group.add(blob);
+  group.position.set(x, groundY(x, z), z); group.rotation.y = h; scene.add(group);
+  const car = { group, inner, paint, paintM, spinners, fronts, siren: null, kind: 'kart', spec: s, h, vx: 0, vz: 0, y: group.position.y, vy: 0, air: false, steer: 0, spin: 0, mode, health: 60, driver: false, active: true, ai: null, stuck: 0, reverseT: 0, smokeT: 0, police: false, pathT: 0, path: null, shootT: 2, idleT: 0, dead: false, honk: 0 };
+  cars.push(initCar(car)); return car;
+}
+// centreline of the stadium: s in [0, 1) → point & heading; straights along z at x = cx ∓ b
+function kartPath(u) {
+  const { x: cx, z: cz, a, b } = KART, S = 2 * a, A = Math.PI * b, L = 2 * S + 2 * A; let d = ((u % 1) + 1) % 1 * L;
+  if (d < S) return [cx - b, cz - a + d, 0];
+  d -= S; if (d < A) { const t = d / b; return [cx - b * Math.cos(t), cz + a + b * Math.sin(t), t]; }
+  d -= A; if (d < S) return [cx + b, cz + a - d, Math.PI];
+  d -= S; const t = d / b; return [cx + b * Math.cos(t), cz - a - b * Math.sin(t), Math.PI + t];
+}
+function buildKart() {
+  const { x: cx, z: cz, a, b, w } = KART, y = groundY(cx, cz) + 0.03;
+  const asphalt = new THREE.MeshStandardMaterial({ color: 0x2c2e33, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2 });
+  const N = 160, verts = [], idx = [], curbs = [], tyres = [];
+  for (let i = 0; i <= N; i++) {
+    const [px, pz] = kartPath(i / N), [qx, qz] = kartPath((i + 0.5) / N), dx = qx - px, dz = qz - pz, l = Math.hypot(dx, dz) || 1, nx = dz / l, nz = -dx / l;
+    verts.push(px + nx * w / 2, y, pz + nz * w / 2, px - nx * w / 2, y, pz - nz * w / 2);
+    if (i < N) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+    for (const sd of [1, -1]) { const ox = px + nx * sd * (w / 2 + 0.25), oz = pz + nz * sd * (w / 2 + 0.25); curbs.push(colorize(new THREE.BoxGeometry(0.5, 0.08, 1.3).rotateY(Math.atan2(dx, dz)).translate(ox, y + 0.04, oz), i % 2 ? '#d8202a' : '#f4f4f4')); }
+    if (i % 2 === 0) for (const sd of [1, -1]) {
+      const R0 = sd > 0 ? w / 2 + 1.1 : -(w / 2 + 1.1), ox = px + nx * R0, oz = pz + nz * R0;
+      tyres.push(colorize(new THREE.TorusGeometry(0.42, 0.18, 6, 12).rotateX(Math.PI / 2).translate(ox, y + 0.2, oz), '#111'), colorize(new THREE.TorusGeometry(0.42, 0.18, 6, 12).rotateX(Math.PI / 2).translate(ox, y + 0.56, oz), i % 4 ? '#111' : '#e8e8e8'));
+      addSolidBox(ox, oz, 1.1, 1.1, y + 0.9, 'kart');
+    }
+  }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3)); geo.setIndex(idx); geo.computeVertexNormals();
+  const tm = new THREE.Mesh(geo, asphalt); tm.receiveShadow = true; scene.add(tm);
+  scene.add(new THREE.Mesh(merge(curbs), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 })));
+  const ty = new THREE.Mesh(merge(tyres), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 })); ty.castShadow = QUALITY !== 'low'; scene.add(ty);
+  // inner island: grass + solid core so nobody cuts across
+  const isl = new THREE.Mesh(new THREE.BoxGeometry(2 * (b - w / 2 - 1.6), 0.1, 2 * a).translate(cx, y + 0.05, cz), new THREE.MeshStandardMaterial({ color: 0x4a8a3a, roughness: 1 })); scene.add(isl);
+  addSolid(cx - b + w / 2 + 1.6, cx + b - w / 2 - 1.6, cz - a, cz + a, y + 0.9, 'kart');
+  // start/finish line + gantry + pit gate
+  const chk = canvasTex(128, 16, g => { for (let i = 0; i < 16; i++) for (let j = 0; j < 2; j++) { g.fillStyle = (i + j) % 2 ? '#111' : '#fff'; g.fillRect(i * 8, j * 8, 8, 8); } });
+  const line = new THREE.Mesh(new THREE.PlaneGeometry(w, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: chk, polygonOffset: true, polygonOffsetFactor: -4 })); line.position.set(cx - b, y + 0.02, cz); scene.add(line);
+  const gan = new THREE.Mesh(new THREE.PlaneGeometry(w + 1, 1.2), new THREE.MeshBasicMaterial({ map: signTexM(384, 70, '#111', '#ffd23a', '🏁 VISTA KART') })); gan.position.set(cx - b, y + 4.2, cz); gan.rotation.y = Math.PI / 2; scene.add(gan); const gan2 = gan.clone(); gan2.rotation.y = -Math.PI / 2; gan2.position.x += 0.02; scene.add(gan2);
+  for (const s of [-1, 1]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 4.8).translate(cx - b + s * (w / 2 + 0.5), y + 2.4, cz), M.trim); scene.add(p); }
+  const gate = [cx - b - w / 2 - 4.2, cz - 8];
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.0, 1.35, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffd23a, transparent: true, opacity: 0.85, depthWrite: false })); ring.position.set(gate[0], y + 0.06, gate[1]); scene.add(ring);
+  const sg = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.9), new THREE.MeshBasicMaterial({ map: signTexM(256, 88, '#111', '#ffffff', '🏎 GO-KART', '$' + KART.price + ' · 3 tur') })); sg.position.set(gate[0] - 0.5, y + 2.6, gate[1]); sg.rotation.y = -Math.PI / 2; scene.add(sg);
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 2.6).translate(gate[0] - 0.55, y + 1.3, gate[1]), M.trim); scene.add(pole);
+  M32.kart = { gate, y, cps: [0, 0.25, 0.5, 0.75].map(u => kartPath(u + 0.01)) };
+}
+function kartGrid(slot) { const row = Math.floor(slot / 2), lane = slot % 2 ? 1.6 : -1.6; return [KART.x - KART.b + lane, KART.z - 3 - row * 4]; }
+function startKart(slot = 0, t0 = Date.now() + 3500, rid = null) {
+  if (state.inCar) exitCar(false);
+  const [x, z] = kartGrid(slot), c = createKart(pick(['#d8202a', '#1f6ad8', '#ffb020', '#2aa84a', '#a03ad8']), x, z, 0, 'free');
+  c.delivery = true; c.kartCar = true; enterCarDirect(c);
+  state.kart = { c, t0, lap: 0, cp: 1, lapT0: 0, best: 0, times: [], rid, fin: null, others: new Map(), slot };
+  showBig('🏎 GO-KART', '#ffd23a', 2.5, `${KART.laps} tur · ışıklar yeşil olunca bas!`);
+}
+function endKart(msg) {
+  const K = state.kart; if (!K) return; state.kart = null;
+  if (state.inCar === K.c) exitCar(false);
+  scene.remove(K.c.group); const i = cars.indexOf(K.c); if (i >= 0) cars.splice(i, 1);
+  const [x, z] = M32.kart.gate; player.pos.set(x, groundY(x, z) + 0.05, z); player.vy = 0;
+  $('mission').style.display = 'none';
+  if (msg) floatText(msg);
+}
+function kartHud(txt) { const el = $('mission'); el.style.display = 'block'; el.style.borderLeftColor = '#ffd23a'; el.textContent = txt; }
+const fmtT = s => `${Math.floor(s / 60)}:${(s % 60).toFixed(2).padStart(5, '0')}`;
+function updateKart(dt) {
+  const KM = M32.kart; if (!KM) return;
+  const nearGate = Math.hypot(player.pos.x - KM.gate[0], player.pos.z - KM.gate[1]) < 2;
+  if (!state.kart && !state.inCar && !state.dead && !state.interact && nearGate) {
+    const inv = KM.invite && Date.now() < KM.invite.t0 - 1500 ? KM.invite : null;
+    state.interact = inv ? { label: `🏁 ${nameOf(inv.from)} yarış açtı · E: katıl ($${KART.price}) · ${Math.ceil((inv.t0 - Date.now()) / 1000)} sn`, fn: () => joinKartRace(inv) }
+      : { label: `🏎 GO-KART · $${KART.price} · ${KART.laps} tur${MP.on ? ' · online ise yakındakiler 10 sn içinde katılabilir' : ''}${L6().kartBest ? ' · rekorun ' + fmtT(L6().kartBest) : ''}`, fn: openKartRace };
+  }
+  const K = state.kart; if (!K || K.done) return;
+  const c = K.c, now = Date.now();
+  if (state.inCar !== c) { endKart('🏎 Karttan indin · yarış bitti'); return; }
+  if (!inKart(c.group.position.x, c.group.position.z)) { endKart('🏎 Pistten çıktın'); return; }
+  if (now < K.t0) {                           // grid: hold still, count down
+    c.vx = c.vz = 0; const [x, z] = kartGrid(K.slot); c.group.position.x = x; c.group.position.z = z; c.h = 0;
+    const n = Math.ceil((K.t0 - now) / 1000); if (n !== K.cd) { K.cd = n; AudioSys.tone(n > 0 ? 440 : 880, 0.18, 0.15, 'square'); }
+    kartHud(`🏎 ${n > 0 ? '🔴'.repeat(Math.min(3, n)) : '🟢'} başlamaya ${n} sn${K.rid ? ' · ' + (K.grid || []).length + ' pilot' : ''}`); return;
+  }
+  if (!K.lapT0) { K.lapT0 = now; AudioSys.tone(880, 0.3, 0.2, 'square'); }
+  const p = c.group.position, cp = KM.cps[K.cp % 4];
+  if (Math.hypot(p.x - cp[0], p.z - cp[1]) < KART.w + 2) {
+    if (K.cp % 4 === 0) {
+      const lt = (now - K.lapT0) / 1000;
+      if (lt < 8) { K.lapT0 = now; K.cp = 1; floatText('⚠ Tur geçersiz · pisti kısalttın'); return; }   // the shortest real lap is ~10 s
+      K.times.push(lt); K.lapT0 = now; K.lap++;
+      if (!K.best || lt < K.best) K.best = lt;
+      if (K.lap >= KART.laps) { finishKart(); return; }
+      floatText(`🏁 Tur ${K.lap}/${KART.laps} · ${fmtT(lt)}${lt === K.best ? ' · en iyi tur' : ''}`); AudioSys.tone(660, 0.12, 0.12, 'sine');
+    }
+    K.cp++;
+  }
+  const tot = (K.times.reduce((s2, v) => s2 + v, 0) + (now - K.lapT0) / 1000);
+  kartHud(`🏎 Tur ${Math.min(K.lap + 1, KART.laps)}/${KART.laps} · ⏱ ${fmtT(tot)} · en iyi ${K.best ? fmtT(K.best) : '-'}${K.others.size ? ' · ' + [...K.others.values()].map(o => `${o.name} ${o.done ? '🏁' : ''}`).join(', ') : ''}`);
+}
+function finishKart() {
+  const K = state.kart, tot = K.times.reduce((a, b) => a + b, 0), L = L6(); L.kartRaces++; K.done = true;
+  const rec = !L.kartBest || K.best < L.kartBest; if (rec) L.kartBest = K.best;
+  let place = 1; for (const o of K.others.values()) if (o.done && o.time < tot) place++;
+  if (K.rid && MP.on) mpSend({ t: 'kart_fin', rid: K.rid, time: tot });
+  const field = K.rid ? (K.grid || []).length : 1, prize = field > 1 && place === 1 ? 60 * field : 0;
+  if (place === 1 && field > 1) { L.kartWins++; earn(prize, '🏆 Go-kart galibiyeti'); }
+  showBig(field > 1 ? `🏁 ${place}. OLDUN` : '🏁 YARIŞ BİTTİ', place === 1 ? '#ffd23a' : '#ffffff', 4, `Toplam ${fmtT(tot)} · en iyi tur ${fmtT(K.best)}${rec ? ' · 🏆 YENİ REKOR' : ''}${prize ? ` · +$${prize}` : ''}`);
+  AudioSys.success(); saveGame();
+  setTimeout(() => { if (state.kart === K) endKart(); }, 3500);
+}
+function openKartRace() {
+  if (state.money < KART.price) { floatText(`💸 $${KART.price} gerekli`); return; }
+  state.money -= KART.price; state.shownMoney = state.money; ledger('🏎 Go-kart', -KART.price);
+  if (MP.on && MP.remotes.size) {
+    const rid = (Date.now() % 1e8).toString(36), t0 = Date.now() + 12000;
+    M32.kart.race = { rid, t0, grid: [MP.myId || 'h'] };
+    mpSend({ t: 'kart_open', rid, t0, x: KART.x, z: KART.z });
+    startKart(0, t0, rid); state.kart.grid = M32.kart.race.grid;
+    floatText('🏁 Yarış açıldı · pistteki arkadaşların 10 sn içinde katılabilir');
+  } else startKart(0);
+}
+function joinKartRace(inv) {
+  if (state.money < KART.price) { floatText(`💸 $${KART.price} gerekli`); return; }
+  state.money -= KART.price; state.shownMoney = state.money; ledger('🏎 Go-kart', -KART.price);
+  mpSend({ t: 'kart_join', to: inv.from, rid: inv.rid });
+  startKart(1 + Math.floor(Math.random() * 5), inv.t0, inv.rid); state.kart.grid = [inv.from, MP.myId];
+  M32.kart.invite = null;
+}
+function handleFun(d) {
+  const r = MP.remotes.get(d.id), K = state.kart;
+  switch (d.t) {
+    case 'kart_open': if (M32.kart && r && Math.hypot(player.pos.x - KART.x, player.pos.z - KART.z) < 140) { M32.kart.invite = { from: d.id, rid: d.rid, t0: d.t0 }; floatText(`🏁 ${r.info.name} go-kart yarışı açtı · pist girişinde E ile katıl`); } return true;
+    case 'kart_join': { const R = M32.kart && M32.kart.race; if (R && R.rid === d.rid && !R.grid.includes(d.id)) { R.grid.push(d.id); if (K) K.others.set(d.id, { name: nameOf(d.id), done: false }); mpSend({ t: 'kart_grid', rid: R.rid, grid: R.grid }); } return true; }
+    case 'kart_grid': if (K && K.rid === d.rid) { K.grid = d.grid; const me = MP.myId; d.grid.forEach((id, i) => { if (id === me) K.slot = i; else if (!K.others.has(id)) K.others.set(id, { name: nameOf(id), done: false }); }); } return true;
+    case 'kart_fin': if (K && K.rid === d.rid) { const o = K.others.get(d.id) || { name: nameOf(d.id) }; o.done = true; o.time = d.time; K.others.set(d.id, o); floatText(`🏁 ${o.name} bitirdi · ${fmtT(d.time)}`); } return true;
+    case 'dj': if (r) { M32.djRemote = { st: d.st | 0, by: d.id, t: state.now, on: !!d.on }; } return true;
+  }
+  return false;
+}
+
+// ---------------- 🎣 rarity tiers + two new fish
+FISH_T.push({ k: 'kilic', n: 'Kılıç balığı', e: '🗡', w: 0.6, kg: [30, 90], pkg: 40 }, { k: 'altinlufer', n: 'Altın Lüfer', e: '✨', w: 0.25, night: 3, kg: [1, 3.5], pkg: 900 });
+const RARITY = [[20, 'Yaygın', '#c8c8c8'], [8, 'Az bulunur', '#7dff9a'], [3, 'Nadir', '#6ab0ff'], [0.9, 'Çok nadir', '#c080ff'], [0, 'EFSANEVİ', '#ffd23a']];
+const rarityOf = f => RARITY.find(([w]) => f.w >= w) || RARITY[4];
+
+// ---------------- 🎧 beach party: DJ booth (shares your radio with everyone around), BBQ grills & campfire
+function buildParty() {
+  const { x, z } = PARTY, y = groundY(x, z), g = new THREE.Group(); g.position.set(x, y, z); scene.add(g);
+  const dark = new THREE.MeshStandardMaterial({ color: 0x1a1a1e, roughness: 0.5, metalness: 0.4 }), wood = new THREE.MeshStandardMaterial({ color: 0x8a6440, roughness: 0.9 });
+  g.add(new THREE.Mesh(new THREE.BoxGeometry(8, 0.5, 5).translate(0, 0.25, 0), wood));                                         // stage deck
+  g.add(new THREE.Mesh(merge([new THREE.BoxGeometry(2.6, 1.0, 0.9).translate(0, 1.0, -0.8), new THREE.CylinderGeometry(0.3, 0.3, 0.05, 20).translate(-0.6, 1.53, -0.8), new THREE.CylinderGeometry(0.3, 0.3, 0.05, 20).translate(0.6, 1.53, -0.8)]), dark));
+  for (const s of [-1, 1]) { g.add(new THREE.Mesh(new THREE.BoxGeometry(1.1, 2.2, 1).translate(s * 3.2, 1.6, -1.2), dark)); addSolidBox(x + s * 3.2, z - 1.2, 1.2, 1.1, y + 2.7, 'party'); }
+  for (const s of [-1, 1]) g.add(new THREE.Mesh(new THREE.BoxGeometry(0.15, 4.2, 0.15).translate(s * 3.9, 2.6, -2.3), M.trim));
+  g.add(new THREE.Mesh(new THREE.BoxGeometry(8, 0.2, 0.2).translate(0, 4.7, -2.3), M.trim));
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(4, 0.9), new THREE.MeshBasicMaterial({ map: signTexM(384, 86, '#140a2a', '#ff60d0', '🎧 SAHİL PARTİSİ') })); sign.position.set(0, 4.15, -2.28); g.add(sign);
+  const lights = []; for (let i = 0; i < 6; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), new THREE.MeshBasicMaterial({ color: 0x333333 })); m.position.set(-3.2 + i * 1.28, 4.45, -2.2); g.add(m); lights.push(m); }
+  // grills + campfire around the deck
+  const grills = [[-7, 5], [0, 8], [7, 5]].map(([dx, dz], i) => {
+    const gx = x + dx, gz = z + dz, gy = groundY(gx, gz), gg = new THREE.Group(); gg.position.set(gx, gy, gz); scene.add(gg);
+    gg.add(new THREE.Mesh(merge([new THREE.BoxGeometry(1.2, 0.35, 0.6).translate(0, 0.85, 0), new THREE.BoxGeometry(0.06, 0.7, 0.06).translate(-0.5, 0.35, -0.22), new THREE.BoxGeometry(0.06, 0.7, 0.06).translate(0.5, 0.35, -0.22), new THREE.BoxGeometry(0.06, 0.7, 0.06).translate(-0.5, 0.35, 0.22), new THREE.BoxGeometry(0.06, 0.7, 0.06).translate(0.5, 0.35, 0.22)]), dark));
+    const coal = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.04, 0.5).translate(0, 1.04, 0), new THREE.MeshBasicMaterial({ color: 0x401008 })); gg.add(coal);
+    addSolidBox(gx, gz, 1.2, 0.6, gy + 1.05, 'party');
+    return { x: gx, z: gz, y: gy, coal, cook: null };
+  });
+  const fx = x, fz = z + 15, fy = groundY(fx, fz), fire = new THREE.Group(); fire.position.set(fx, fy, fz); scene.add(fire);
+  for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; fire.add(new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 1.2, 6).rotateZ(Math.PI / 2).rotateY(a).translate(Math.cos(a) * 0.3, 0.12, Math.sin(a) * 0.3), wood)); }
+  for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; fire.add(new THREE.Mesh(new THREE.DodecahedronGeometry(0.22, 0).translate(Math.cos(a) * 0.75, 0.1, Math.sin(a) * 0.75), new THREE.MeshStandardMaterial({ color: 0x6a6a6a, roughness: 1 }))); }
+  const flame = new THREE.Mesh(new THREE.ConeGeometry(0.4, 1.2, 8).translate(0, 0.7, 0), new THREE.MeshBasicMaterial({ color: 0xff8a20, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false })); fire.add(flame);
+  for (const [lx, lz] of [[-2.2, 0], [2.2, 0], [0, 2.2]]) fire.add(new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 1.6, 8).rotateZ(Math.PI / 2).rotateY(lz ? 0 : Math.PI / 2).translate(lx, 0.22, lz), wood));
+  addSolidBox(fx, fz, 1.4, 1.4, fy + 0.5, 'party');
+  const fireLight = new THREE.PointLight(0xff8a30, 0, 18, 1.8); fireLight.position.set(fx, fy + 1.2, fz); scene.add(fireLight);
+  // dancers (appear while music plays)
+  const dancers = []; for (let i = 0; i < 6; i++) { const h = makeHuman(randLook()), a = i / 6 * Math.PI * 2; h.g.position.set(x + Math.cos(a) * 6.5, y, z + 4 + Math.sin(a) * 3); h.g.rotation.y = Math.PI + a * 0.2; h.g.visible = false; dancers.push(h); }
+  M32.party = { x, z, y, booth: [x, z + 1.0], lights, grills, fire: { x: fx, z: fz, y: fy, flame, light: fireLight }, dancers };
+}
+function partyMusic() {
+  const P = M32.party; if (!P || state.dead || state.interior || state.soundMode !== 0) return null;
+  if (Math.hypot(player.pos.x - P.x, player.pos.z - P.z) > 45) return null;
+  if (state.dj) return { st: state.station || 0, by: null };
+  const R = M32.djRemote; if (R && R.on && state.now - R.t < 14) return { st: R.st, by: R.by };
+  return null;
+}
+function grillItems() {
+  const G = M32.grillAt; if (!G) return [];
+  const bag = state.bag || {}, L = L2(), it = [{ sec: '🍖 Mangal · marketten aldığın etler ve soğutucundaki balıklar pişer (6 sn) · pişmiş yemek çiğinden %60 daha doyurucu' }];
+  for (const k of ['meat', 'chicken', 'sausage']) { const Gk = GROCERY[k]; it.push({ name: `${Gk.i} ${Gk.n} pişir`, desc: `Poşette ${bag[k] || 0} · 🍔 +${Math.round(Gk.f * 1.6)} · ❤ +8`, price: 0, btn: 'PİŞİR', close: true, dis: bag[k] ? null : 'YOK', buy: () => startGrill(G, { kind: 'groc', k }) }); }
+  const fish = L.fish.slice().sort((a, b) => a.v - b.v)[0];
+  it.push({ name: `${fish ? fish.e + ' ' + fish.n : '🐟 Balık'} ızgara`, desc: fish ? `Soğutucudaki en ucuz balık · 🍔 +45 · ❤ +12` : 'Soğutucu boş · iskelede balık tut', price: 0, btn: 'PİŞİR', close: true, dis: fish ? null : 'YOK', buy: () => startGrill(G, { kind: 'fish' }) });
+  if (!Object.keys(bag).some(k => ['meat', 'chicken', 'sausage'].includes(k))) it.push({ sec: '🛒 Et yoksa en yakın marketin kasap reyonundan alabilirsin' });
+  return it;
+}
+function startGrill(G, what) {
+  if (what.kind === 'groc') { const bag = state.bag; if (!(bag[what.k] > 0)) return; bag[what.k]--; if (!bag[what.k]) delete bag[what.k]; }
+  else { const L = L2(); L.fish.sort((a, b) => a.v - b.v); what.f = L.fish.shift(); if (!what.f) return; }
+  G.cook = { what, t: 0 }; floatText('🔥 Cızzz… 6 sn');
+}
+function updateParty(dt) {
+  const P = M32.party; if (!P) return;
+  const night = state.time > 19.3 || state.time < 6, music = partyMusic(), nearP = Math.hypot(player.pos.x - P.x, player.pos.z - P.z);
+  // DJ booth
+  if (!state.inCar && !state.dead && !state.interact && Math.hypot(player.pos.x - P.booth[0], player.pos.z - P.booth[1]) < 1.8)
+    state.interact = state.dj ? { label: `🎧 DJ'liği bırak (${curStation().name} çalıyor)`, fn: () => { state.dj = null; if (MP.on) mpSend({ t: 'dj', st: state.station || 0, on: 0 }); floatText('🎧 DJ kabininden ayrıldın'); } }
+      : { label: '🎧 DJ KABİNİ · radyonu sahile çal (istasyonu telefondan / R ile değiştir)', fn: () => { state.dj = { t: 0, sendT: 0 }; floatText(`🎧 DJ sensin! ${curStation().name} sahilde çalıyor`); AudioSys.tone(660, 0.2, 0.15, 'square'); } };
+  if (state.dj) {
+    const D = state.dj; D.t += dt; D.sendT -= dt;
+    if (Math.hypot(player.pos.x - P.booth[0], player.pos.z - P.booth[1]) > 25 || state.inCar) { state.dj = null; if (MP.on) mpSend({ t: 'dj', st: 0, on: 0 }); floatText('🎧 Kabinden uzaklaştın · müzik durdu'); }
+    else { if (MP.on && D.sendT <= 0) { D.sendT = 5; mpSend({ t: 'dj', st: state.station || 0, on: 1 }); } if (D.t > 60) { D.t = 0; L6().djMin++; if (MP.on && MP.remotes.size) { const n = [...MP.remotes.values()].filter(r => Math.hypot(r.x - P.x, r.z - P.z) < 45).length; if (n) { earn(15 * n, '🎧 DJ bahşişi'); floatText(`🎧 ${n} kişi dans ediyor · bahşiş +$${15 * n}`); } } } }
+  }
+  if (music && !P.shown && nearP < 45) { P.shown = true; floatText(music.by ? `🎧 DJ ${nameOf(music.by)} çalıyor · ${STATIONS[music.st].name}` : `🎧 ${STATIONS[music.st].name} sahilde`); }
+  if (!music) P.shown = false;
+  // lights + dancers
+  const on = !!music, beat = on ? Math.floor(state.now * (STATIONS[music.st].bpm / 60) * 2) : -1;
+  if (nearP < 200) {
+    P.lights.forEach((m, i) => m.material.color.setHSL(on ? ((beat + i) % 6) / 6 : 0, on ? 1 : 0, on ? ((beat + i) % 2 ? 0.55 : 0.25) : 0.2));
+    P.dancers.forEach((h, i) => { h.g.visible = on; if (on) { applyEmote(h, 'dance', state.now + i * 0.37); } });
+  }
+  // campfire: lit at night
+  const F = P.fire; F.flame.visible = night; F.light.intensity = night ? 10 + Math.random() * 6 : 0; if (night) F.flame.scale.set(1, 0.85 + Math.random() * 0.3, 1);
+  if (night && nearP < 150 && Math.random() < dt * 8) FX.add.spawn(F.x + MR(-0.2, 0.2), F.y + 0.8, F.z + MR(-0.2, 0.2), MR(-0.3, 0.3), MR(1.5, 3), MR(-0.3, 0.3), MR(0.5, 1), 0.12, 0, 1, 0.6, 0.2, 1, -1);
+  if (night && !state.inCar && Math.hypot(player.pos.x - F.x, player.pos.z - F.z) < 3.5) { if (!P.warm) { P.warm = true; floatText('🔥 Kamp ateşinin başında ısınıyorsun · ❤ yavaşça dolar'); } state.health = Math.min(100, state.health + dt * 0.6); } else P.warm = false;
+  // grills
+  for (const G of P.grills) {
+    G.coal.material.color.setHex(G.cook ? (Math.random() < 0.5 ? 0xff5010 : 0xc03008) : night ? 0x601808 : 0x401008);
+    if (G.cook) {
+      G.cook.t += dt; if (Math.random() < dt * 10) FX.norm.spawn(G.x + MR(-0.4, 0.4), G.y + 1.15, G.z, MR(-0.2, 0.2), MR(0.8, 1.6), MR(-0.2, 0.2), 1.6, 0.4, 1.4, 0.7, 0.7, 0.7, 0.45, -0.25);
+      if (Math.random() < dt * 4) AudioSys.burst && AudioSys.burst(0.05, 2400, 0.03, 'highpass');
+      if (G.cook.t >= 6) {
+        const w = G.cook.what; G.cook = null; L6().grills++;
+        if (w.kind === 'groc') { const Gk = GROCERY[w.k]; state.food = Math.min(100, (state.food ?? 100) + Gk.f * 1.6); state.health = Math.min(100, state.health + 8); showBig(`${Gk.i} MANGAL HAZIR`, '#ffb020', 2.2, `🍔 ${Math.round(state.food)} · afiyet olsun`); }
+        else { state.food = Math.min(100, (state.food ?? 100) + 45); state.health = Math.min(100, state.health + 12); showBig(`${w.f.e} IZGARA ${w.f.n.toUpperCase()}`, '#ffb020', 2.2, `🍔 ${Math.round(state.food)} · taze balık gibisi yok`); }
+        AudioSys.success(); saveGame();
+      }
+    }
+    if (!state.inCar && !state.dead && !state.interact && Math.hypot(player.pos.x - G.x, player.pos.z - G.z) < 1.9) state.interact = G.cook ? { label: `🔥 Pişiyor… ${Math.ceil(6 - G.cook.t)} sn`, fn: null } : { label: '🍖 MANGAL · et ya da balık pişir', fn: () => { M32.grillAt = G; openShop('grill'); $('shopTitle').textContent = '🍖 MANGAL'; } };
+  }
+}
+
+function addM32Ach() {
+  ACHIEVEMENTS.push(
+    { id: 'coaster3', name: 'Adrenalin Bağımlısı', desc: 'Hız trenine 3 kez bin', reward: 500, test: () => L6().coaster >= 3 },
+    { id: 'kart1', name: 'Pist Canavarı', desc: 'Go-kartta bir yarış bitir', reward: 300, test: () => L6().kartRaces >= 1 },
+    { id: 'kartwin', name: 'Kart Şampiyonu', desc: 'Arkadaşlarına karşı go-kart yarışı kazan', reward: 1500, test: () => L6().kartWins >= 1 },
+    { id: 'grill5', name: 'Mangal Ustası', desc: 'Sahilde 5 kez mangal yap', reward: 400, test: () => L6().grills >= 5 },
+    { id: 'dj10', name: 'Sahilin DJ\'i', desc: 'DJ kabininde 10 dakika çal', reward: 800, test: () => L6().djMin >= 10 },
+    { id: 'legend', name: 'Efsane Avcısı', desc: 'Efsanevi bir balık tut', reward: 2500, test: () => L6().legend >= 1 });
+}
+function buildM32() { buildCoaster(); buildKart(); buildParty(); addM32Ach(); }
+function updateM32(dt) { updateCoaster(dt); updateKart(dt); updateParty(dt); }
+function m32MapDots(dot) { dot(CST.x, CST.z, '#ff3a3a', 6, false); dot(KART.x, KART.z, '#ffd23a', 6, false); dot(PARTY.x, PARTY.z, '#ff60d0', 6, false); }
 
 // ============================================================ TREES / STREET FURNITURE / TRAFFIC LIGHTS
 function buildTreesAndStreet() {
@@ -4824,6 +5225,7 @@ function shopItems(type) {
   if (type === 'homebuy') return homeShopItems();
   if (type === 'wed') return wedItems();
   if (type === 'jobs') return jobItems();
+  if (type === 'grill') return grillItems();
   if (type === 'drag') return dragItems();
   if (type === 'pets') return petShopItems();
   if (type === 'fuel') return fuelItems();
@@ -4910,7 +5312,7 @@ function saveGame() {
     localStorage.setItem(SAVE_KEY, JSON.stringify({
       money: Math.round(state.money), ammo: state.ammo.map(a => a === Infinity ? -1 : a), ownedW: state.ownedW,
       owned: cars.filter(c => c.owned && !c.dead && !c.delivery && !c.home).map(c => [c.kind, c.paintM.color.getHexString(THREE.SRGBColorSpace), c.up, c.fav ? 1 : 0]), soundMode: state.soundMode,
-      props: state.props, spawnProp: state.spawnProp, stats: state.stats, ach: state.ach, turf: state.turf, packages: state.packages, stuntsDone: state.stuntsDone, story: state.story, look: state.look, docs: state.docs, chute: state.chute, rep: state.rep || 0, inv: state.inv || {}, bmGold: !!state.bmGold, station: state.station || 0, hoverOwned: !!state.hoverOwned, lastWords: state.lastWords || '', jobs: state.jobs || {}, bestDrift: state.bestDrift || 0, biz: state.biz || null, pet: state.pet || null, petFood: state.petFood || 0, petBall: !!state.petBall, dragBest: state.dragBest || 0, jail: state.jail ? { left: Math.ceil(state.jail.left), bail: state.jail.bail, w: state.jail.w, reason: state.jail.reason } : null, homes: state.homes || {}, spouseHomes: state.spouseHomes || {}, spouse: state.spouse || null, joint: state.joint || null, family: !!state.family, baby: state.baby || null, bag: state.bag || {}, food: Math.round(state.food ?? 100), water: Math.round(state.water ?? 100), life2: state.life2 || null, life3: state.life3 || null, life4: state.life4 || null, life5: state.life5 || null
+      props: state.props, spawnProp: state.spawnProp, stats: state.stats, ach: state.ach, turf: state.turf, packages: state.packages, stuntsDone: state.stuntsDone, story: state.story, look: state.look, docs: state.docs, chute: state.chute, rep: state.rep || 0, inv: state.inv || {}, bmGold: !!state.bmGold, station: state.station || 0, hoverOwned: !!state.hoverOwned, lastWords: state.lastWords || '', jobs: state.jobs || {}, bestDrift: state.bestDrift || 0, biz: state.biz || null, pet: state.pet || null, petFood: state.petFood || 0, petBall: !!state.petBall, dragBest: state.dragBest || 0, jail: state.jail ? { left: Math.ceil(state.jail.left), bail: state.jail.bail, w: state.jail.w, reason: state.jail.reason } : null, homes: state.homes || {}, spouseHomes: state.spouseHomes || {}, spouse: state.spouse || null, joint: state.joint || null, family: !!state.family, baby: state.baby || null, bag: state.bag || {}, food: Math.round(state.food ?? 100), water: Math.round(state.water ?? 100), life2: state.life2 || null, life3: state.life3 || null, life4: state.life4 || null, life5: state.life5 || null, life6: state.life6 || null
     }));
     accountSaved();
   } catch (e) { }
@@ -4925,7 +5327,7 @@ function loadGame() {
     state.props = d.props || {}; state.spawnProp = d.spawnProp || null; state.ach = d.ach || {}; Object.assign(state.stats, d.stats || {});
     state.turf = d.turf || {}; state.packages = d.packages || {}; state.stuntsDone = d.stuntsDone || {};
     state.story = d.story || 0; state.look = d.look || null; state.docs = d.docs || {}; state.chute = d.chute || 0;
-    state.rep = d.rep || 0; state.inv = d.inv || {}; state.bmGold = !!d.bmGold; state.station = d.station || 0; state.hoverOwned = !!d.hoverOwned; state.lastWords = d.lastWords || ''; state.jail = d.jail || null; state.jobs = d.jobs || {}; state.bestDrift = d.bestDrift || 0; state.pet = d.pet && BREEDS[d.pet.breed] ? d.pet : null; state.petFood = d.petFood || 0; state.petBall = !!d.petBall; state.biz = d.biz && BIZ_TYPES[d.biz.type] ? d.biz : null; state.dragBest = d.dragBest || 0; state.life2 = d.life2 || null; state.life3 = d.life3 || null; state.life4 = d.life4 || null; state.life5 = d.life5 || null;
+    state.rep = d.rep || 0; state.inv = d.inv || {}; state.bmGold = !!d.bmGold; state.station = d.station || 0; state.hoverOwned = !!d.hoverOwned; state.lastWords = d.lastWords || ''; state.jail = d.jail || null; state.jobs = d.jobs || {}; state.bestDrift = d.bestDrift || 0; state.pet = d.pet && BREEDS[d.pet.breed] ? d.pet : null; state.petFood = d.petFood || 0; state.petBall = !!d.petBall; state.biz = d.biz && BIZ_TYPES[d.biz.type] ? d.biz : null; state.dragBest = d.dragBest || 0; state.life2 = d.life2 || null; state.life3 = d.life3 || null; state.life4 = d.life4 || null; state.life5 = d.life5 || null; state.life6 = d.life6 || null;
     state.homes = d.homes || {}; state.bag = d.bag || {}; state.spouseHomes = d.spouseHomes || {}; state.spouse = d.spouse || null; state.joint = d.joint || { bal: 0, ts: 0 }; state.family = !!d.family; state.baby = d.baby || null; state.food = d.food ?? 100; state.water = d.water ?? 100;
     return d;
   } catch (e) { return null; }
@@ -7159,7 +7561,7 @@ const STATIONS = [
   { id: 'lofi', name: 'GECE LO-FI 89.1', genre: 'Lo-fi', bpm: 74 },
   { id: 'news', name: 'VISTA HABER 105.5', genre: 'Haber & sohbet', bpm: 60 },
 ];
-const curStation = () => STATIONS[state.station || 0] || STATIONS[0];
+const curStation = () => { const pm = !state.inCar && state.interior !== 'club' && partyMusic(); return STATIONS[pm ? pm.st : state.station || 0] || STATIONS[0]; };
 function radioKick(t, f0 = 140, dur = 0.3, vol = 0.9) { const ctx = AudioSys.ctx, o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(40, t + dur * 0.6); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur); o.connect(g); g.connect(Radio.lp); o.start(t); o.stop(t + dur + 0.05); }
 const RADIO_SONGS = {
   beats: [[57, 60, 64, 45], [53, 57, 60, 41], [55, 59, 62, 43], [52, 55, 59, 40]],
@@ -7211,7 +7613,7 @@ function speak(text) {
     speechSynthesis.cancel(); speechSynthesis.speak(u);
   } catch (e) { NEWS.speaking = false; }
 }
-const radioListening = () => (!!state.inCar || state.interior === 'club') && state.soundMode === 0 && !state.dead;
+const radioListening = () => (!!state.inCar || state.interior === 'club' || !!partyMusic()) && state.soundMode === 0 && !state.dead;
 function newsFiller() {
   const w = { clear: 'açık', rain: 'yağmurlu', storm: 'fırtınalı', fog: 'sisli', cloudy: 'bulutlu' }[state.weather] || 'değişken';
   const opts = [
@@ -10662,6 +11064,7 @@ function applyPacket(d) {
   if (handleShared(d)) return;
   if (handleNet3(d)) return;
   if (handleJobs2(d)) return;
+  if (handleFun(d)) return;
   if (handleStage2(d)) return;
   const r = MP.remotes.get(d.id); if (!r) return;
   if (d.t === 'st') { d.rt = mpNow(); r.snaps.push(d); if (r.snaps.length > 30) r.snaps.shift(); return; }
@@ -10759,7 +11162,8 @@ function updateRemotes(dt) {
       if (c.rotor) { c.rotorA += 30 * dt; c.rotor.rotation.y = c.rotorA; c.tailRotor.rotation.x = c.rotorA * 1.6; }
       if (c.props) { c.propA = (c.propA || 0) + 50 * dt; for (const pr of c.props) pr.rotation.z = c.propA; }
       if (c.gearG) c.gearG.visible = s.gr !== 0;
-      if (c.spec.bike || c.spec.jet) { if (h.g.parent !== gp) { gp.add(h.g); h.g.position.set(0, 0.45, -0.28); h.g.rotation.set(0.32, 0, 0); } h.g.visible = true; h.legL.rotation.x = h.legR.rotation.x = -1.3; h.kneeL.rotation.x = h.kneeR.rotation.x = 1.5; h.armL.rotation.x = h.armR.rotation.x = -1.15; }
+      if (c.spec.kart) { if (h.g.parent !== gp) { gp.add(h.g); h.g.position.set(0, -0.12, -0.2); h.g.rotation.set(0, 0, 0); } h.g.visible = true; h.legL.rotation.x = h.legR.rotation.x = -1.45; h.kneeL.rotation.x = h.kneeR.rotation.x = 0.35; h.armL.rotation.x = h.armR.rotation.x = -1.0; }
+      else if (c.spec.bike || c.spec.jet) { if (h.g.parent !== gp) { gp.add(h.g); h.g.position.set(0, 0.45, -0.28); h.g.rotation.set(0.32, 0, 0); } h.g.visible = true; h.legL.rotation.x = h.legR.rotation.x = -1.3; h.kneeL.rotation.x = h.kneeR.rotation.x = 1.5; h.armL.rotation.x = h.armR.rotation.x = -1.15; }
       else h.g.visible = false;
     } else {
       if (h.g.parent !== scene) scene.add(h.g);
@@ -13077,7 +13481,7 @@ function loop(now) {
   updateSky(dt);
   if (state.dead) { state.deadTimer -= dt; if (state.deadTimer <= 0) respawn(); }
   else {
-    if (state.fly && !state.inCar && isAdmin()) updateFly(dt); else if (state.cabin && !state.cabin.jumped) updateCabin(dt); else if (state.sky) updateSkydive(dt); else if (state.passenger) updatePassenger(dt); else if (state.ferris) updateFerrisPlayer(dt); else if (state.metro) updateMetroPlayer(dt); else if (state.inCar) updatePlayerCar(dt); else updatePlayerFoot(dt);
+    if (state.fly && !state.inCar && isAdmin()) updateFly(dt); else if (state.cabin && !state.cabin.jumped) updateCabin(dt); else if (state.sky) updateSkydive(dt); else if (state.passenger) updatePassenger(dt); else if (state.ferris) updateFerrisPlayer(dt); else if (state.coaster) updateCoasterPlayer(dt); else if (state.metro) updateMetroPlayer(dt); else if (state.inCar) updatePlayerCar(dt); else updatePlayerFoot(dt);
     if (input.fire) fire();
   }
   if (state.fireCd > 0) state.fireCd -= dt;
@@ -13136,7 +13540,7 @@ function loop(now) {
   updateBiz(dt);
   updateM27(dt);
   updateM28(dt);
-  updateM29(dt); updateM30(dt);
+  updateM29(dt); updateM30(dt); updateM32(dt);
   updateSurrender();
   updatePrisonOutside();
   document.body.classList.toggle('inHome', state.interior === 'home');
@@ -13198,4 +13602,3 @@ function loop(now) {
 
 initLobby();
 addEventListener('beforeunload', () => { if (MP.on) mpLeave(true); });
-
