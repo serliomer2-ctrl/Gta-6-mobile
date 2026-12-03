@@ -12,6 +12,7 @@
 //   TICKET_SECRET     HMAC secret for room tickets (default: random per start)
 //   ALLOWED_ORIGINS   comma separated CORS origins (default "*")
 //   STATIC_DIR        folder with index.html (default: repository root); set to "" to disable
+//   CITY_CYCLE_MS     length of one mayor election cycle (default 48 h; only change it for testing)
 'use strict';
 const http = require('http');
 const fs = require('fs');
@@ -100,6 +101,47 @@ function body(req, max = MAX_SAVE + 4096) {
   });
 }
 // ---------------- API
+// ---------------- 🏛 mayor elections: a 48 h cycle in real time — 12 h candidacy, 24 h voting, 12 h results.
+// The count happens lazily on the first request after voting closes. The winner governs until the next count.
+const CITY = {
+  cycle: +process.env.CITY_CYCLE_MS || 48 * 3600 * 1000, maxCands: 10, minAge: process.env.CITY_MIN_AGE_MS !== undefined ? +process.env.CITY_MIN_AGE_MS : 10 * 60 * 1000,
+  taxes: [0, 5, 10, 15], defTax: 5, taxCd: 3600 * 1000, festCd: 6 * 3600 * 1000, festLen: 20 * 60 * 1000,
+};
+CITY.runEnd = CITY.cycle * 0.25; CITY.voteEnd = CITY.cycle * 0.75;
+db.city = db.city || {}; db.city.state = db.city.state || { counted: -1, mayor: null, tax: CITY.defTax };
+db.city.cands = db.city.cands || {}; db.city.votes = db.city.votes || {};
+const cleanText = (v, n) => String(v || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, n);
+function cityClock(now = Date.now()) {
+  const cycle = Math.floor(now / CITY.cycle), t = now - cycle * CITY.cycle;
+  const phase = t < CITY.runEnd ? 'run' : t < CITY.voteEnd ? 'vote' : 'result';
+  return { cycle, phase, endsAt: cycle * CITY.cycle + (phase === 'run' ? CITY.runEnd : phase === 'vote' ? CITY.voteEnd : CITY.cycle), now };
+}
+const cityCands = cycle => (db.city.cands[cycle] = db.city.cands[cycle] || []);
+function cityState() {
+  const S = db.city.state, C = cityClock(), done = C.phase === 'result' ? C.cycle : C.cycle - 1;
+  if (S.counted < done) {
+    const list = db.city.cands[done] || [], votes = db.city.votes[done] || {}, n = {};
+    for (const k in votes) n[votes[k]] = (n[votes[k]] || 0) + 1;
+    const total = Object.keys(votes).length;
+    const best = list.slice().sort((a, b) => (n[b.k] || 0) - (n[a.k] || 0) || a.t - b.t)[0];
+    if (best && (n[best.k] || 0) > 0) { S.mayor = { k: best.k, name: best.name, since: done * CITY.cycle + CITY.voteEnd, votes: n[best.k], total, slogan: best.slogan }; S.tax = CITY.defTax; S.festT = 0; }
+    S.counted = done; S.result = { cycle: done, total, list: list.map(c => ({ name: c.name, slogan: c.slogan, votes: n[c.k] || 0 })) };
+    for (const k of Object.keys(db.city.cands)) if (+k < done - 2) { delete db.city.cands[k]; delete db.city.votes[k]; }
+    persist();
+  }
+  if (S.festival && S.festival.until < Date.now()) S.festival = null;
+  return S;
+}
+function cityView(a) {
+  const S = cityState(), C = cityClock(), list = cityCands(C.cycle), votes = db.city.votes[C.cycle] || {};
+  return {
+    now: C.now, cycle: C.cycle, phase: C.phase, endsAt: C.endsAt,
+    candidates: C.phase === 'result' ? [] : list.map(c => ({ name: c.name, slogan: c.slogan })),
+    result: S.result || null, mayor: S.mayor ? { name: S.mayor.name, since: S.mayor.since, votes: S.mayor.votes, total: S.mayor.total, slogan: S.mayor.slogan || '' } : null,
+    tax: S.tax ?? CITY.defTax, festival: S.festival || null, note: S.note || null,
+    me: a ? { candidate: list.some(c => c.k === a.key), voted: votes[a.key] ? (list.find(c => c.k === votes[a.key]) || {}).name || true : null, mayor: !!(S.mayor && S.mayor.k === a.key), taxReadyIn: Math.max(0, (S.taxT || 0) + CITY.taxCd - Date.now()), festReadyIn: Math.max(0, (S.festT || 0) + CITY.festCd - Date.now()) } : null,
+  };
+}
 const routes = {
   'GET /api/health': async () => [200, { ok: true, name: 'vista-bay', users: Object.keys(db.users).length }],
   'POST /api/register': async (req) => {
@@ -175,6 +217,55 @@ const routes = {
   'POST /api/admin/grave': async (req) => {
     const a = userFromReq(req); if (!a || a.u.role !== 'admin') return [403, { error: 'Yetki yok' }];
     const { id } = await body(req, 512); db.graves = db.graves.filter(o => o.id !== +id); persist(); return [200, { ok: true }];
+  },
+  // ---------------- 🏛 mayor elections (same rules as cloudflare/worker.js)
+  'GET /api/city': async (req) => { const a = userFromReq(req); return [200, cityView(a)]; },
+  'POST /api/city/run': async (req) => {
+    const a = userFromReq(req); if (!a) return [401, { error: 'Aday olmak için giriş yap' }];
+    if (limited(req, 'city', 30, a.key)) return [429, { error: 'Çok sık' }];
+    const C = cityClock(); if (C.phase !== 'run') return [400, { error: 'Adaylık dönemi değil' }];
+    const list = cityCands(C.cycle);
+    if (list.some(c => c.k === a.key)) return [400, { error: 'Zaten adaysın' }];
+    if (list.length >= CITY.maxCands) return [400, { error: 'Aday listesi dolu' }];
+    const { slogan } = await body(req, 1024);
+    list.push({ k: a.key, name: a.u.name || a.key, slogan: cleanText(slogan, 60), t: Date.now() }); persist();
+    return [200, cityView(a)];
+  },
+  'POST /api/city/vote': async (req) => {
+    const a = userFromReq(req); if (!a) return [401, { error: 'Oy vermek için giriş yap' }];
+    if (limited(req, 'city', 30, a.key)) return [429, { error: 'Çok sık' }];
+    const C = cityClock(); if (C.phase !== 'vote') return [400, { error: 'Oylama dönemi değil' }];
+    if (Date.now() - (a.u.created || 0) < CITY.minAge) return [400, { error: 'Yeni hesaplar 10 dakika sonra oy verebilir' }];
+    const { name } = await body(req, 512), c = cityCands(C.cycle).find(o => o.name === name || o.k === String(name || '').toLowerCase());
+    if (!c) return [404, { error: 'Böyle bir aday yok' }];
+    const v = db.city.votes[C.cycle] = db.city.votes[C.cycle] || {};
+    if (v[a.key]) return [400, { error: 'Bu seçimde oyunu kullandın' }];
+    v[a.key] = c.k; persist();
+    return [200, cityView(a)];
+  },
+  'POST /api/city/tax': async (req) => {
+    const a = userFromReq(req); const S = cityState(); if (!a || !S.mayor || S.mayor.k !== a.key) return [403, { error: 'Sadece belediye başkanı' }];
+    const { rate } = await body(req, 256), r = Math.round(+rate);
+    if (!CITY.taxes.includes(r)) return [400, { error: 'Geçersiz oran' }];
+    if (Date.now() - (S.taxT || 0) < CITY.taxCd) return [429, { error: 'Vergi oranı saatte bir değişebilir' }];
+    S.tax = r; S.taxT = Date.now(); persist(); return [200, cityView(a)];
+  },
+  'POST /api/city/festival': async (req) => {
+    const a = userFromReq(req); const S = cityState(); if (!a || !S.mayor || S.mayor.k !== a.key) return [403, { error: 'Sadece belediye başkanı' }];
+    if (Date.now() - (S.festT || 0) < CITY.festCd) return [429, { error: 'Festival 6 saatte bir düzenlenebilir' }];
+    S.festT = Date.now(); S.festival = { until: Date.now() + CITY.festLen, by: S.mayor.name }; persist(); return [200, cityView(a)];
+  },
+  'POST /api/city/note': async (req) => {
+    const a = userFromReq(req); const S = cityState(); if (!a || !S.mayor || S.mayor.k !== a.key) return [403, { error: 'Sadece belediye başkanı' }];
+    if (limited(req, 'citynote', 6, a.key)) return [429, { error: 'Çok sık' }];
+    const { text } = await body(req, 512); S.note = { text: cleanText(text, 90), t: Date.now() }; persist(); return [200, cityView(a)];
+  },
+  'POST /api/admin/city': async (req) => {
+    const a = userFromReq(req); if (!a || a.u.role !== 'admin') return [403, { error: 'Yetki yok' }];
+    const { user } = await body(req, 512), k = String(user || '').toLowerCase(), u = db.users[k], S = cityState();
+    if (user === '' || user == null) { S.mayor = null; persist(); return [200, cityView(a)]; }
+    if (!u) return [404, { error: 'Böyle bir hesap yok' }];
+    S.mayor = { k, name: u.name || k, since: Date.now(), votes: 0, total: 0, appointed: true }; S.tax = CITY.defTax; persist(); return [200, cityView(a)];
   },
   // ---------------- admin
   'GET /api/admin/users': async (req) => {

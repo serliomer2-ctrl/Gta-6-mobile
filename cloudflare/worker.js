@@ -7,6 +7,7 @@
 //   Secret             TICKET_SECRET    (zorunlu — uzun rastgele bir metin)
 //   Değişken           ADMIN_USER       (isteğe bağlı, varsayılan "admin")
 //   Değişken           ALLOWED_ORIGINS  (isteğe bağlı, örn "https://vista.serli.net", varsayılan "*")
+//   Değişken           CITY_CYCLE_HOURS (isteğe bağlı, belediye seçim döngüsü, varsayılan 48 saat)
 const TOKEN_TTL = 30 * 24 * 3600 * 1000, TICKET_TTL = 15 * 60 * 1000, MAX_SAVE = 256 * 1024, PBKDF2_ITER = 20000;
 const NAME_RE = /^[a-zA-Z0-9_ğüşıöçĞÜŞİÖÇ]{3,14}$/;
 const enc = new TextEncoder();
@@ -32,6 +33,9 @@ async function schema(db) {
     db.prepare('CREATE TABLE IF NOT EXISTS tokens (t TEXT PRIMARY KEY, k TEXT, exp INTEGER)'),
     db.prepare('CREATE TABLE IF NOT EXISTS graves (id INTEGER PRIMARY KEY AUTOINCREMENT, k TEXT, name TEXT, words TEXT, cause TEXT, died INTEGER, flowers INTEGER DEFAULT 0)'),
     db.prepare('CREATE TABLE IF NOT EXISTS gflowers (gid INTEGER, k TEXT, day INTEGER, PRIMARY KEY (gid, k, day))'),
+    db.prepare('CREATE TABLE IF NOT EXISTS city (k TEXT PRIMARY KEY, v TEXT)'),
+    db.prepare('CREATE TABLE IF NOT EXISTS cands (cycle INTEGER, k TEXT, name TEXT, slogan TEXT, t INTEGER, PRIMARY KEY (cycle, k))'),
+    db.prepare('CREATE TABLE IF NOT EXISTS votes (cycle INTEGER, k TEXT, cand TEXT, PRIMARY KEY (cycle, k))'),
   ]);
   schemaReady = true;
 }
@@ -175,6 +179,100 @@ const routes = {
     return [200, { ok: true, money: data.money }];
   },
 };
+// ---------------- 🏛 mayor elections: a 48 h cycle in real time — 12 h candidacy, 24 h voting, 12 h results.
+// Same rules as server/server.js. The count happens lazily on the first request after voting closes.
+const CITY = { maxCands: 10, minAge: 10 * 60 * 1000, taxes: [0, 5, 10, 15], defTax: 5, taxCd: 3600 * 1000, festCd: 6 * 3600 * 1000, festLen: 20 * 60 * 1000 };
+const cityLen = env => (+env.CITY_CYCLE_HOURS || 48) * 3600 * 1000;
+const cleanText = (v, n) => String(v || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, n);
+function cityClock(env, now = Date.now()) {
+  const L = cityLen(env), cycle = Math.floor(now / L), t = now - cycle * L, runEnd = L * 0.25, voteEnd = L * 0.75;
+  const phase = t < runEnd ? 'run' : t < voteEnd ? 'vote' : 'result';
+  return { cycle, phase, endsAt: cycle * L + (phase === 'run' ? runEnd : phase === 'vote' ? voteEnd : L), now, L, voteEnd };
+}
+async function cityState(env, db) {
+  const row = await db.prepare("SELECT v FROM city WHERE k = 'state'").first();
+  const S = row ? JSON.parse(row.v) : { counted: -1, mayor: null, tax: CITY.defTax };
+  const C = cityClock(env), done = C.phase === 'result' ? C.cycle : C.cycle - 1;
+  let dirty = !row;
+  if (S.counted < done) {
+    const { results: list } = await db.prepare('SELECT k, name, slogan, t FROM cands WHERE cycle = ? ORDER BY t').bind(done).all();
+    const { results: tally } = await db.prepare('SELECT cand, COUNT(*) AS n FROM votes WHERE cycle = ? GROUP BY cand').bind(done).all();
+    const n = {}; let total = 0; for (const r of tally) { n[r.cand] = r.n; total += r.n; }
+    const best = list.slice().sort((a, b) => (n[b.k] || 0) - (n[a.k] || 0) || a.t - b.t)[0];
+    if (best && (n[best.k] || 0) > 0) { S.mayor = { k: best.k, name: best.name, since: done * C.L + C.voteEnd, votes: n[best.k], total, slogan: best.slogan }; S.tax = CITY.defTax; S.festT = 0; }
+    S.counted = done; S.result = { cycle: done, total, list: list.map(c => ({ name: c.name, slogan: c.slogan, votes: n[c.k] || 0 })) };
+    await db.batch([db.prepare('DELETE FROM cands WHERE cycle < ?').bind(done - 2), db.prepare('DELETE FROM votes WHERE cycle < ?').bind(done - 2)]);
+    dirty = true;
+  }
+  if (S.festival && S.festival.until < Date.now()) { S.festival = null; dirty = true; }
+  if (dirty) await saveCity(db, S);
+  return S;
+}
+const saveCity = (db, S) => db.prepare("INSERT INTO city (k, v) VALUES ('state', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(JSON.stringify(S)).run();
+async function cityView(env, db, a) {
+  const S = await cityState(env, db), C = cityClock(env);
+  const { results: list } = await db.prepare('SELECT k, name, slogan FROM cands WHERE cycle = ? ORDER BY t').bind(C.cycle).all();
+  const mine = a ? await db.prepare('SELECT cand FROM votes WHERE cycle = ? AND k = ?').bind(C.cycle, a.key).first() : null;
+  return {
+    now: C.now, cycle: C.cycle, phase: C.phase, endsAt: C.endsAt,
+    candidates: C.phase === 'result' ? [] : list.map(c => ({ name: c.name, slogan: c.slogan })),
+    result: S.result || null, mayor: S.mayor ? { name: S.mayor.name, since: S.mayor.since, votes: S.mayor.votes, total: S.mayor.total, slogan: S.mayor.slogan || '' } : null,
+    tax: S.tax ?? CITY.defTax, festival: S.festival || null, note: S.note || null,
+    me: a ? { candidate: list.some(c => c.k === a.key), voted: mine ? (list.find(c => c.k === mine.cand) || {}).name || true : null, mayor: !!(S.mayor && S.mayor.k === a.key), taxReadyIn: Math.max(0, (S.taxT || 0) + CITY.taxCd - Date.now()), festReadyIn: Math.max(0, (S.festT || 0) + CITY.festCd - Date.now()) } : null,
+  };
+}
+async function mayorOnly(req, env, db) { const a = await userFromReq(req, db), S = await cityState(env, db); return a && S.mayor && S.mayor.k === a.key ? [a, S] : [null, S]; }
+const cityRoutes = {
+  'GET /api/city': async (req, env, db) => [200, await cityView(env, db, await userFromReq(req, db))],
+  'POST /api/city/run': async (req, env, db) => {
+    const a = await userFromReq(req, db); if (!a) return [401, { error: 'Aday olmak için giriş yap' }];
+    if (limited(req, 'city', 30, a.key)) return [429, { error: 'Çok sık' }];
+    const C = cityClock(env); if (C.phase !== 'run') return [400, { error: 'Adaylık dönemi değil' }];
+    const cnt = await db.prepare('SELECT COUNT(*) AS n FROM cands WHERE cycle = ?').bind(C.cycle).first();
+    if (await db.prepare('SELECT 1 FROM cands WHERE cycle = ? AND k = ?').bind(C.cycle, a.key).first()) return [400, { error: 'Zaten adaysın' }];
+    if (cnt && cnt.n >= CITY.maxCands) return [400, { error: 'Aday listesi dolu' }];
+    const { slogan } = await body(req, 1024);
+    await db.prepare('INSERT INTO cands (cycle, k, name, slogan, t) VALUES (?, ?, ?, ?, ?)').bind(C.cycle, a.key, a.u.name || a.key, cleanText(slogan, 60), Date.now()).run();
+    return [200, await cityView(env, db, a)];
+  },
+  'POST /api/city/vote': async (req, env, db) => {
+    const a = await userFromReq(req, db); if (!a) return [401, { error: 'Oy vermek için giriş yap' }];
+    if (limited(req, 'city', 30, a.key)) return [429, { error: 'Çok sık' }];
+    const C = cityClock(env); if (C.phase !== 'vote') return [400, { error: 'Oylama dönemi değil' }];
+    if (Date.now() - (a.u.created || 0) < CITY.minAge) return [400, { error: 'Yeni hesaplar 10 dakika sonra oy verebilir' }];
+    const { name } = await body(req, 512);
+    const c = await db.prepare('SELECT k FROM cands WHERE cycle = ? AND (name = ? OR k = ?)').bind(C.cycle, String(name || ''), String(name || '').toLowerCase()).first();
+    if (!c) return [404, { error: 'Böyle bir aday yok' }];
+    const ins = await db.prepare('INSERT OR IGNORE INTO votes (cycle, k, cand) VALUES (?, ?, ?)').bind(C.cycle, a.key, c.k).run();
+    if (!(ins.meta && ins.meta.changes)) return [400, { error: 'Bu seçimde oyunu kullandın' }];
+    return [200, await cityView(env, db, a)];
+  },
+  'POST /api/city/tax': async (req, env, db) => {
+    const [a, S] = await mayorOnly(req, env, db); if (!a) return [403, { error: 'Sadece belediye başkanı' }];
+    const { rate } = await body(req, 256), r = Math.round(+rate);
+    if (!CITY.taxes.includes(r)) return [400, { error: 'Geçersiz oran' }];
+    if (Date.now() - (S.taxT || 0) < CITY.taxCd) return [429, { error: 'Vergi oranı saatte bir değişebilir' }];
+    S.tax = r; S.taxT = Date.now(); await saveCity(db, S); return [200, await cityView(env, db, a)];
+  },
+  'POST /api/city/festival': async (req, env, db) => {
+    const [a, S] = await mayorOnly(req, env, db); if (!a) return [403, { error: 'Sadece belediye başkanı' }];
+    if (Date.now() - (S.festT || 0) < CITY.festCd) return [429, { error: 'Festival 6 saatte bir düzenlenebilir' }];
+    S.festT = Date.now(); S.festival = { until: Date.now() + CITY.festLen, by: S.mayor.name }; await saveCity(db, S); return [200, await cityView(env, db, a)];
+  },
+  'POST /api/city/note': async (req, env, db) => {
+    const [a, S] = await mayorOnly(req, env, db); if (!a) return [403, { error: 'Sadece belediye başkanı' }];
+    if (limited(req, 'citynote', 6, a.key)) return [429, { error: 'Çok sık' }];
+    const { text } = await body(req, 512); S.note = { text: cleanText(text, 90), t: Date.now() }; await saveCity(db, S); return [200, await cityView(env, db, a)];
+  },
+  'POST /api/admin/city': async (req, env, db) => {
+    const a = await userFromReq(req, db); if (!a || a.u.role !== 'admin') return [403, { error: 'Yetki yok' }];
+    const { user } = await body(req, 512), S = await cityState(env, db);
+    if (user === '' || user == null) { S.mayor = null; await saveCity(db, S); return [200, await cityView(env, db, a)]; }
+    const k = String(user).toLowerCase(), u = await getUser(db, k); if (!u) return [404, { error: 'Böyle bir hesap yok' }];
+    S.mayor = { k, name: u.name || k, since: Date.now(), votes: 0, total: 0, appointed: true }; S.tax = CITY.defTax; await saveCity(db, S); return [200, await cityView(env, db, a)];
+  },
+};
+Object.assign(routes, cityRoutes);
 function corsHeaders(req, env) {
   const o = req.headers.get('Origin'), list = String(env.ALLOWED_ORIGINS || '*').split(',').map(s => s.trim());
   const allow = list.includes('*') ? (o || '*') : (o && list.includes(o) ? o : list[0]);

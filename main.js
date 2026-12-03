@@ -401,7 +401,7 @@ function init() {
   buildM27();
   buildM28();
   buildM29();
-  buildM30(); buildM32(); buildM33();
+  buildM30(); buildM32(); buildM33(); buildM34();
   markWorld();
   initOnlineUI();
   initStage2UI();
@@ -1704,7 +1704,7 @@ function enterCar() {
   if (MP.on && !state.interior) { const rv = nearRemoteVehicle(4.5); if (rv) { let nl = 1e9; for (const c of cars) if (c.active && !c.dead) nl = Math.min(nl, Math.hypot(c.group.position.x - player.pos.x, c.group.position.z - player.pos.z)); if (Math.hypot(rv.x - player.pos.x, rv.z - player.pos.z) < nl) { enterAsPassenger(rv); return; } } }
   if (babyBlocks('drive')) return;
   let best = null, bd = 5;
-  for (const c of cars) { if (!c.active || c.dead || c.evSlot !== undefined || c.netEv !== undefined || c.netTruck || c.polMirror !== undefined || c.polHeli || c.rb || c.bmVan || c.broken) continue; const d = Math.hypot(c.group.position.x - player.pos.x, c.group.position.z - player.pos.z); if (d < bd) { bd = d; best = c; } }
+  for (const c of cars) { if (!c.active || c.dead || c.evSlot !== undefined || c.netEv !== undefined || c.netTruck || c.polMirror !== undefined || c.polHeli || c.rb || c.bmVan || c.broken || (c.mayorCar && !amMayor())) continue; const d = Math.hypot(c.group.position.x - player.pos.x, c.group.position.z - player.pos.z); if (d < bd) { bd = d; best = c; } }
   if (!best) return;
   if (best.display) { floatText('Bu araç satılık — galeriden al!'); return; }
   const netCar = best.mode === 'net';
@@ -2889,7 +2889,7 @@ function drawMinimap() {
   if (JOB.wp && !state.interior) dot(JOB.wp.x, JOB.wp.z, '#ffd23a', 10, true);
   if (!state.interior) for (const Pm of BIZ.prem) { const o = premOwner(Pm); dot(Pm.d.x, Pm.d.z, o ? (o.me ? '#7dff9a' : o.color) : '#40a0ff', o && o.me ? 8 : 6, !!(o && o.me)); }
   if (!state.interior && PET.shelter) dot(PET.shelter.x, PET.shelter.z, '#40c060', 7, false);
-  m27MapDots(dot); m28MapDots(dot); m29MapDots(dot); m30MapDots(dot); if (!state.interior) { m32MapDots(dot); m33MapDots(dot); }
+  m27MapDots(dot); m28MapDots(dot); m29MapDots(dot); m30MapDots(dot); if (!state.interior) { m32MapDots(dot); m33MapDots(dot); m34MapDots(dot); }
   if (!state.interior && DRAG.ring) { dot(DRAG.ring[0], DRAG.ring[1], '#ffd040', 7, false); dot(CLUB.x, CLUB.z, '#ff40c0', 7, false); }
   if (!state.interior && CAS.door) dot(CAS.door.x, CAS.door.z, '#ffd040', 8, false);
   if (!state.interior && JOB.center) { dot(JOB.center.x, JOB.center.z, '#2a8aff', 7, false); if (JOB.hospital) dot(JOB.hospital.x, JOB.hospital.z, '#ff3040', 7, false); }
@@ -5230,6 +5230,7 @@ function shopItems(type) {
   if (type === 'jobs') return jobItems();
   if (type === 'grill') return grillItems();
   if (type === 'academy') return academyItems();
+  if (type === 'city') return cityItems();
   if (type === 'drag') return dragItems();
   if (type === 'pets') return petShopItems();
   if (type === 'fuel') return fuelItems();
@@ -5426,7 +5427,7 @@ function propItems() {
 
 // ============================================================ ECONOMY / STATS / ACHIEVEMENTS
 const S = () => state.stats;
-function earn(amt, label) { state.money += amt; S().earned += amt; ledger(label, amt); crewShare(amt, label); repFromEarn(amt, label); }
+function earn(amt, label) { state.money += amt; cityTax(amt, label); S().earned += amt; ledger(label, amt); crewShare(amt, label); repFromEarn(amt, label); }
 function ledger(label, amt) { state.ledger.unshift({ t: clockStr(), label, amt }); if (state.ledger.length > 8) state.ledger.pop(); }
 function clockStr() { const h = Math.floor(state.time), m = Math.floor((state.time - h) * 60); return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0'); }
 const ownedCars = () => cars.filter(c => c.owned && !c.display && !c.delivery && !c.home);
@@ -5697,7 +5698,7 @@ function cleanupRico(m) {
 }
 
 // ============================================================ SMARTPHONE UI
-const APPS = [['valet', '🚗', 'Vale', '#1e6ad8'], ['bank', '🏦', 'Banka', '#1a9a50'], ['contracts', '🎯', 'Kontrat', '#c8283a'], ['props', '🏠', 'Emlak', '#d88a10'], ['world', '🗺', 'Dünya', '#6a3ac8'], ['wallet', '🪪', 'Cüzdan', '#3a5a8a'], ['photo', '📷', 'Foto', '#3a3a48'], ['vg', '📸', 'VistaGram', '#c13584'], ['news', '📰', 'Haberler', '#b01822'], ['family', '👪', 'Aile', '#c8508a'], ['jobs', '💼', 'Meslek', '#1a5a9a'], ['pets', '🐾', 'Evcil', '#2a6a3a'], ['biz', '🏢', 'Şirket', '#3a4a8a'], ['settings', '⚙️', 'Ayarlar', '#5a5f6a']];
+const APPS = [['valet', '🚗', 'Vale', '#1e6ad8'], ['bank', '🏦', 'Banka', '#1a9a50'], ['contracts', '🎯', 'Kontrat', '#c8283a'], ['props', '🏠', 'Emlak', '#d88a10'], ['world', '🗺', 'Dünya', '#6a3ac8'], ['wallet', '🪪', 'Cüzdan', '#3a5a8a'], ['photo', '📷', 'Foto', '#3a3a48'], ['vg', '📸', 'VistaGram', '#c13584'], ['news', '📰', 'Haberler', '#b01822'], ['family', '👪', 'Aile', '#c8508a'], ['jobs', '💼', 'Meslek', '#1a5a9a'], ['pets', '🐾', 'Evcil', '#2a6a3a'], ['biz', '🏢', 'Şirket', '#3a4a8a'], ['city', '🏛', 'Belediye', '#7a5a1a'], ['settings', '⚙️', 'Ayarlar', '#5a5f6a']];
 function togglePhone() { if (state.phoneOpen) closePhone(); else openPhone(); }
 function openPhone() {
   if (state.shopOpen || state.dead || state.dialog || state.photo) return;
@@ -5766,6 +5767,8 @@ function renderPhone(app) {
     h = walletHtml(head);
   } else if (app === 'biz') {
     h = bizPhoneHtml(head);
+  } else if (app === 'city') {
+    h = cityPhoneHtml(head); if (ACC.ok && !CITYC.unsupported) cityFetch('/city');
   } else if (app === 'pets') {
     h = petsPhoneHtml(head);
   } else if (app === 'jobs') {
@@ -5808,6 +5811,7 @@ function initPhone() {
     else if (d.jstart) { closePhone(); if (state.inCar) exitCar(false); startJob(d.jstart, true); }
     else if (d.jend) { endJob(true); closePhone(); }
     else if (d.mech) { closePhone(); requestMechanic(); }
+    else if (d.hall) { state.waypoint = { x: CITYC.hall.x, z: CITYC.hall.z, label: 'Belediye' }; floatText('📍 Belediye işaretlendi'); closePhone(); }
     else if (d.jgps) { state.waypoint = { x: JOB.center.x, z: JOB.center.z, label: 'İş Kurumu' }; floatText('📍 İş Kurumu işaretlendi'); closePhone(); }
     else if (d.will) { closePhone(); willModal(); }
     else if (d.cgps) { state.waypoint = { x: CEM.gate[0], z: CEM.gate[1], label: 'Şehir Mezarlığı' }; floatText('📍 Vista Bay Şehir Mezarlığı işaretlendi'); closePhone(); }
@@ -10619,6 +10623,155 @@ function buildM33() { buildAcademy(); addM33Ach(); }
 function updateM33(dt) { updateBowls(dt); updateTrafficStops(dt); updateStudy(dt); updateSelfRepair(dt); }
 function m33MapDots(dot) { if (M33.academy) dot(M33.academy.x, M33.academy.z, '#9a6aff', 5, false); }
 
+// ============================================================ 🏛 CITY HALL: mayor elections (server-wide, on the account server), taxes, festivals, the mayor's car
+const CITYC = { data: null, unsupported: false, pollT: 3, hall: null, salaryT: 0, fest: null, offset: 0, lastMayor: undefined, lastNote: 0, car: null, festNews: 0 };
+const cityNow = () => Date.now() + CITYC.offset;
+const festivalOn = () => !!(CITYC.data && CITYC.data.festival && CITYC.data.festival.until > cityNow());
+const amMayor = () => !!(CITYC.data && CITYC.data.me && CITYC.data.me.mayor && loggedIn());
+const taxRate = () => festivalOn() || !CITYC.data ? 0 : CITYC.data.tax || 0;
+const TAX_FREE = /İade|Vadeli|kredi|Kredi|Başkan maaşı|Başarım|Festival|vergi/i;
+// income tax set by the mayor; a festival makes every taxable income 20 % bigger and tax-free
+function cityTax(amt, label) {
+  if (!(amt > 0) || TAX_FREE.test(label || '')) return;
+  if (festivalOn()) { const b = Math.round(amt * 0.2); if (b > 0) { state.money += b; ledger('🎉 Festival bonusu', b); } return; }
+  const r = taxRate(); if (!r || amMayor()) return;
+  const t = Math.round(amt * r / 100); if (t > 0) { state.money -= t; ledger(`🏛 Belediye vergisi %${r}`, -t); }
+}
+const fmtLeft = ms => { const m = Math.max(0, Math.round(ms / 60000)); return m >= 60 ? `${Math.floor(m / 60)} sa ${m % 60} dk` : `${m} dk`; };
+const PHASE_TXT = { run: '📝 Adaylık dönemi', vote: '🗳 Oylama dönemi', result: '📊 Sonuçlar açıklandı' };
+async function cityFetch(path, b) {
+  try { const d = await api(path, b); CITYC.unsupported = false; cityApply(d); return d; }
+  catch (e) { if (/404|not found/i.test(e.message)) CITYC.unsupported = true; else if (b) floatText('🏛 ' + e.message); return null; }
+}
+function cityApply(d) {
+  if (!d || !d.phase) return;
+  CITYC.offset = d.now - Date.now();
+  const prev = CITYC.data, mayor = d.mayor ? d.mayor.name : null;
+  if (CITYC.lastMayor !== undefined && mayor && mayor !== CITYC.lastMayor) { breakingNews(`🏛 Vista Bay'ın yeni belediye başkanı: ${mayor}${d.mayor.total ? ` (${d.mayor.votes}/${d.mayor.total} oy)` : ''}!`, false); if (amMayorOf(d)) showBig('🏛 BELEDİYE BAŞKANISIN!', '#ffd23a', 5, 'Belediye binasından vergi, festival ve makam aracını yönet'); }
+  CITYC.lastMayor = mayor;
+  if (d.note && d.note.t > CITYC.lastNote) { if (CITYC.lastNote) { floatText(`📢 Başkan ${mayor || ''}: "${d.note.text}"`); breakingNews(`📢 Başkan ${mayor || ''}: "${d.note.text}"`, false); } CITYC.lastNote = d.note.t; }
+  if (d.festival && d.festival.until > d.now && !(prev && prev.festival && prev.festival.until === d.festival.until)) { breakingNews(`🎉 Başkan ${d.festival.by} şehir merkezinde festival başlattı! Kazançlar %20 fazla, vergi yok.`, false); }
+  CITYC.data = d;
+}
+const amMayorOf = d => !!(d && d.me && d.me.mayor);
+function buildCityHall() {
+  const d = DOORS.filter(q => freeDoorM(q) && q.blk && q.blk.dist === 'downtown' && !q.bank && !q.academy && !q.cine).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))[0]; if (!d) return;
+  d.cityhall = true; CITYC.hall = d;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(6.2, 1.4), new THREE.MeshBasicMaterial({ map: signTexM(512, 116, '#5a3a10', '#ffd23a', '🏛 VİSTA BAY BELEDİYESİ', 'Seçim · Başkanlık · Vergi') }));
+  m.position.set(d.fx + d.nx * 0.15, d.y0 + 3.8, d.fz + d.nz * 0.15); m.rotation.y = Math.atan2(d.nx, d.nz); scene.add(m);
+  for (const s of [-1, 1]) {                                  // flag poles either side of the door
+    const side = [d.nz, -d.nx], px = d.x + d.nx * 1.5 + side[0] * s * 3.2, pz = d.z + d.nz * 1.5 + side[1] * s * 3.2, y = groundY(px, pz);
+    scene.add(new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 7).translate(px, y + 3.5, pz), M.trim));
+    const fl = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1), new THREE.MeshStandardMaterial({ map: canvasTex(64, 40, g => { g.fillStyle = s < 0 ? '#d8202a' : '#1f5aa8'; g.fillRect(0, 0, 64, 40); g.fillStyle = '#fff'; g.font = 'bold 26px Arial'; g.textAlign = 'center'; g.fillText(s < 0 ? '★' : 'VB', 32, 30); }), side: THREE.DoubleSide }));
+    fl.position.set(px + side[0] * 0.8, y + 6.3, pz + side[1] * 0.8); fl.rotation.y = Math.atan2(side[0], side[1]) + Math.PI / 2; scene.add(fl); addSolidBox(px, pz, 0.25, 0.25, y + 7, 'pole');
+  }
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.1, 1.45, 36).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffd23a, transparent: true, opacity: 0.85, depthWrite: false })); ring.position.set(d.x, groundY(d.x, d.z) + 0.05, d.z); scene.add(ring);
+}
+function cityHallDoorInteract(d) { if (!d.cityhall) return false; state.interact = { label: '🏛 BELEDİYE · seçim & başkanlık', fn: openCityHall }; return true; }
+function openCityHall() { openShop('city'); $('shopTitle').textContent = '🏛 VİSTA BAY BELEDİYESİ'; if (ACC.ok) cityFetch('/city').then(() => { if (state.shopOpen === 'city') renderShop(); }); }
+function cityItems() {
+  const d = CITYC.data, it = [];
+  if (!ACC.ok) return [{ sec: '☁ Hesap sunucusuna ulaşılamıyor · seçimler internet ve hesap ister' }];
+  if (CITYC.unsupported) return [{ sec: '🛠 Seçim sistemi için hesap sunucusunun güncellenmesi gerekiyor (cloudflare/worker.js ya da server/server.js yeni sürümü)' }];
+  if (!d) return [{ sec: '⏳ Belediye bilgileri yükleniyor…' }];
+  const left = d.endsAt - cityNow();
+  if (left <= 0) { if (!CITYC.busy) { CITYC.busy = true; cityFetch('/city').then(() => { CITYC.busy = false; if (state.shopOpen === 'city') renderShop(); }); } return [{ sec: '⏳ Dönem değişiyor · güncelleniyor…' }]; }
+  it.push({ sec: `${PHASE_TXT[d.phase]} · ${fmtLeft(left)} kaldı · ${d.phase === 'run' ? 'sonra 24 saat oylama' : d.phase === 'vote' ? 'sonra sonuçlar' : 'sonra yeni adaylık'}` });
+  it.push({ sec: d.mayor ? `🏛 Başkan: ${d.mayor.name}${d.mayor.total ? ` · ${d.mayor.votes}/${d.mayor.total} oy` : ' · atanmış'} · vergi %${d.tax}${festivalOn() ? ' · 🎉 FESTİVAL (vergi yok, kazanç +%20)' : ''}` : `🏛 Şehrin henüz başkanı yok · vergi %${d.tax}` });
+  if (d.note && d.note.text) it.push({ sec: `📢 "${d.note.text}"` });
+  if (!loggedIn()) it.push({ sec: '👤 Aday olmak ve oy vermek için hesabınla giriş yap' });
+  const me = d.me || {};
+  if (d.phase === 'run') {
+    it.push({ name: '📝 Aday ol', desc: me.candidate ? 'Adaysın · oylama dönemini bekle' : 'Kampanya ücreti · seçim sloganını yazarsın · en fazla 10 aday', price: 5000, dis: !loggedIn() ? 'GİRİŞ' : me.candidate ? 'ADAYSIN' : d.candidates.length >= 10 ? 'DOLU' : null, buy: () => runForMayor() });
+    it.push({ sec: d.candidates.length ? `Adaylar (${d.candidates.length})` : 'Henüz aday yok' });
+    for (const c of d.candidates) it.push({ name: `👤 ${c.name}`, desc: c.slogan ? `"${c.slogan}"` : 'Sloganı yok', price: 0, btn: '—', dis: 'ADAY', buy: () => { } });
+  } else if (d.phase === 'vote') {
+    it.push({ sec: me.voted ? `🗳 Oyunu kullandın${typeof me.voted === 'string' ? ': ' + me.voted : ''}` : d.candidates.length ? 'Bir adaya oy ver · her hesap bir oy · oylar gizli, sonuçta açıklanır' : 'Bu seçimde aday yok · başkan görevine devam ediyor' });
+    for (const c of d.candidates) it.push({ name: `🗳 ${c.name}`, desc: c.slogan ? `"${c.slogan}"` : 'Sloganı yok', price: 0, btn: 'OY VER', dis: !loggedIn() ? 'GİRİŞ' : me.voted ? (me.voted === c.name ? '✔ OYUN' : 'KULLANDIN') : null, buy: () => cityFetch('/city/vote', { name: c.name }).then(r => { if (r) { showBig('🗳 OYUN KAYDEDİLDİ', '#7dff9a', 2.5, c.name); if (state.shopOpen === 'city') renderShop(); } }) });
+  } else if (d.result && d.result.list.length) {
+    it.push({ sec: `📊 Son seçim · ${d.result.total} oy` });
+    for (const c of d.result.list.slice().sort((a, b) => b.votes - a.votes)) it.push({ name: `${d.mayor && c.name === d.mayor.name ? '🏆' : '👤'} ${c.name}`, desc: `${c.votes} oy${d.result.total ? ` · %${Math.round(c.votes / d.result.total * 100)}` : ''}${c.slogan ? ` · "${c.slogan}"` : ''}`, price: 0, btn: '—', dis: c.votes + ' OY', buy: () => { } });
+  }
+  if (me.mayor) {
+    it.push({ sec: `🏛 Başkanlık makamı · maaşın 10 dakikada bir $1.500 · ${me.taxReadyIn > 0 ? `vergi ${fmtLeft(me.taxReadyIn)} sonra değişebilir` : 'vergi oranını değiştirebilirsin'}` });
+    for (const r of [0, 5, 10, 15]) it.push({ name: `💰 Vergi oranı %${r}`, desc: r === 0 ? 'Halk sever, kimse vergi ödemez' : r === 15 ? 'Herkesin kazancından %15 kesilir' : `Kazançlardan %${r} kesilir`, price: 0, btn: 'UYGULA', dis: d.tax === r ? 'ŞU AN' : me.taxReadyIn > 0 ? 'BEKLE' : null, buy: () => cityFetch('/city/tax', { rate: r }).then(x => { if (x) { showBig(`💰 VERGİ %${r}`, '#ffd23a', 2.5, 'Tüm şehre uygulandı'); if (state.shopOpen === 'city') renderShop(); } }) });
+    it.push({ name: '🎉 Festival başlat', desc: '20 dakika şehir merkezinde konser, havai fişek · herkesin kazancı +%20, vergi yok · 6 saatte bir', price: 0, btn: 'BAŞLAT', dis: festivalOn() ? 'SÜRÜYOR' : me.festReadyIn > 0 ? fmtLeft(me.festReadyIn) : null, close: true, buy: () => cityFetch('/city/festival', {}).then(x => { if (x) { showBig('🎉 FESTİVAL BAŞLADI', '#ff60d0', 4, 'Şehir merkezindeki parkta · 20 dakika'); if (MP.on) mpSend({ t: 'city_ping' }); } }) });
+    it.push({ name: '📢 Halka duyuru', desc: 'Tüm oyunculara son dakika haberi olarak gider (90 harf)', price: 0, btn: 'YAZ', buy: () => { const t = (prompt('Duyurun', '') || '').trim(); if (t) cityFetch('/city/note', { text: t }).then(x => { if (x && MP.on) mpSend({ t: 'city_ping' }); }); } });
+    it.push({ name: '🚘 Makam aracı', desc: 'Zırhlı siyah makam aracı, bayraklı ve tepe lambalı · belediyenin önüne gelir', price: 0, btn: 'ÇAĞIR', close: true, buy: callMayorCar });
+  }
+  return it;
+}
+async function runForMayor() {
+  const slogan = (prompt('Seçim sloganın (60 harf)', '') || '').trim();
+  const r = await cityFetch('/city/run', { slogan });
+  if (!r) { state.money += 5000; state.shownMoney = state.money; ledger('🏛 Adaylık iadesi', 5000); renderShop(); return; }
+  showBig('📝 ADAYSIN!', '#ffd23a', 3.5, 'Oylama dönemi başlayınca arkadaşlarından oy iste'); if (MP.on) mpSend({ t: 'city_ping' });
+  if (state.shopOpen === 'city') renderShop();
+}
+function callMayorCar() {
+  const h = CITYC.hall; if (!h) return;
+  if (CITYC.car && !CITYC.car.dead && cars.includes(CITYC.car)) { scene.remove(CITYC.car.group); cars.splice(cars.indexOf(CITYC.car), 1); }
+  const R = roadProject(h.x + h.nx * 10, h.z + h.nz * 10), x = R.x + (R.line === 'x' ? 5.5 * Math.sign(h.x - R.x || 1) : 0), z = R.z + (R.line === 'z' ? 5.5 * Math.sign(h.z - R.z || 1) : 0);
+  const c = createCar('armored', '#0c0c10', x, z, R.line === 'x' ? 0 : Math.PI / 2, 'free'); c.delivery = true; c.mayorCar = true; CITYC.car = c;
+  const add = (geo, col, glow) => { const m = new THREE.Mesh(geo, glow ? new THREE.MeshBasicMaterial({ color: col }) : new THREE.MeshStandardMaterial({ color: col })); c.group.add(m); return m; };
+  for (const s of [-1, 1]) { add(new THREE.CylinderGeometry(0.02, 0.02, 0.5).translate(s * 0.85, 1.35, 2.0), '#c0c0c8'); add(new THREE.PlaneGeometry(0.32, 0.2).translate(s * 0.85 + s * 0.17, 1.5, 2.0), s < 0 ? '#d8202a' : '#1f5aa8'); }
+  c.mayorLights = [add(new THREE.BoxGeometry(0.25, 0.12, 0.25).translate(-0.3, 2.0, 0.2), '#2060ff', true), add(new THREE.BoxGeometry(0.25, 0.12, 0.25).translate(0.3, 2.0, 0.2), '#ff2020', true)];
+  state.waypoint = { x, z, label: 'Makam aracı' }; floatText('🚘 Makam aracın belediyenin önünde');
+}
+// ---------------- 🎉 festival in the central park: stage, light towers, balloons, crowd, fireworks
+function buildFestival() {
+  const b = blocks[3][3], x = b.cx + 16, z = b.cz - 6, y = groundY(x, z), g = new THREE.Group(); g.position.set(x, y, z);
+  const dark = new THREE.MeshStandardMaterial({ color: 0x18181c, roughness: 0.6 });
+  g.add(new THREE.Mesh(new THREE.BoxGeometry(12, 1.2, 7).translate(0, 0.6, 0), dark));
+  g.add(new THREE.Mesh(new THREE.BoxGeometry(12.4, 0.3, 7.4).translate(0, 7.2, 0), M.trim));
+  for (const [sx, sz] of [[-6, -3.5], [6, -3.5], [-6, 3.5], [6, 3.5]]) g.add(new THREE.Mesh(new THREE.BoxGeometry(0.3, 7, 0.3).translate(sx, 3.6, sz), M.trim));
+  const banner = new THREE.Mesh(new THREE.PlaneGeometry(10, 1.6), new THREE.MeshBasicMaterial({ map: signTexM(512, 82, '#2a0a3a', '#ffd23a', '🎉 VİSTA BAY FESTİVALİ'), side: THREE.DoubleSide })); banner.position.set(0, 6.2, 3.6); g.add(banner);
+  const lamps = []; for (let i = 0; i < 10; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff })); m.position.set(-5.4 + i * 1.2, 6.9, 3.6); g.add(m); lamps.push(m); }
+  const balloons = []; for (let i = 0; i < 14; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.45, 10, 8), new THREE.MeshStandardMaterial({ color: new THREE.Color().setHSL(i / 14, 0.85, 0.55), roughness: 0.3 })); m.position.set(MR(-14, 14), MR(3, 9), MR(6, 22)); g.add(m); balloons.push(m); }
+  const crowd = []; for (let i = 0; i < 12; i++) { const h = makeHuman(randLook()); h.g.position.set(x + MR(-9, 9), y, z + MR(8, 18)); h.g.rotation.y = Math.PI + MR(-0.4, 0.4); crowd.push(h); }
+  scene.add(g); CITYC.fest = { g, x, z: z + 10, y, lamps, balloons, crowd, fwT: 0 };
+}
+function disposeFestival() { const F = CITYC.fest; if (!F) return; scene.remove(F.g); for (const h of F.crowd) disposeHuman(h); CITYC.fest = null; }
+function updateFestival(dt) {
+  const on = festivalOn();
+  if (on && !CITYC.fest) buildFestival(); else if (!on && CITYC.fest) disposeFestival();
+  const F = CITYC.fest; if (!F) return;
+  const d = Math.hypot(player.pos.x - F.x, player.pos.z - F.z); if (d > 400) return;
+  F.lamps.forEach((m, i) => m.material.color.setHSL(((state.now * 2 + i) % 10) / 10, 1, 0.6));
+  F.balloons.forEach((m, i) => { m.position.y += Math.sin(state.now * 1.3 + i) * dt * 0.3; });
+  F.crowd.forEach((h, i) => applyEmote(h, i % 3 ? 'dance' : 'cheer', state.now + i * 0.4));
+  const night = state.time > 19 || state.time < 6;
+  F.fwT -= dt;
+  if (F.fwT <= 0) {
+    F.fwT = night ? MR(0.6, 1.4) : MR(2.5, 4);
+    const fx = F.x + MR(-30, 30), fz = F.z + MR(-10, 40), fy = MR(40, 70), col = new THREE.Color().setHSL(Math.random(), 1, 0.6);
+    for (let k = 0; k < (night ? 60 : 24); k++) { const a = Math.random() * Math.PI * 2, e = Math.random() * Math.PI - Math.PI / 2, s = MR(8, 16); FX.add.spawn(fx, fy, fz, Math.cos(a) * Math.cos(e) * s, Math.sin(e) * s, Math.sin(a) * Math.cos(e) * s, MR(1, 1.8), 0.5, 0, col.r * 1.4, col.g * 1.4, col.b * 1.4, 1, 6); }
+    if (d < 250) AudioSys.burst && AudioSys.burst(clamp(1 - d / 250, 0.05, 0.4), 300, 0.4, 'lowpass');
+  }
+  if (Math.random() < dt * 20) FX.add.spawn(F.x + MR(-8, 8), 8, F.z - 10 + MR(-2, 4), MR(-1, 1), MR(-0.5, 1), MR(-1, 1), 2.5, 0.15, 0, Math.random(), Math.random(), Math.random(), 1, 1.5);
+}
+function updateCity(dt) {
+  CITYC.pollT -= dt;
+  if (CITYC.pollT <= 0) { CITYC.pollT = 60; if (ACC.ok && navigator.onLine) cityFetch('/city'); }
+  if (amMayor()) { CITYC.salaryT += dt; if (CITYC.salaryT >= 600) { CITYC.salaryT = 0; earn(1500, '🏛 Başkan maaşı'); floatText('🏛 Başkan maaşın yattı · +$1.500'); } }
+  const c = CITYC.car; if (c && c.mayorLights) { const on = Math.floor(state.now * 5) % 2; c.mayorLights[0].visible = !!on; c.mayorLights[1].visible = !on; }
+  updateFestival(dt);
+}
+function handleCity(d) { if (d.t === 'city_ping') { CITYC.pollT = Math.min(CITYC.pollT, 1.5); return true; } return false; }
+function cityPhoneHtml(head) {
+  const d = CITYC.data;
+  let h = head('🏛 Belediye', '#7a5a1a') + '<div class="phBody">';
+  if (!ACC.ok || CITYC.unsupported || !d) h += `<p class="phNote">${!ACC.ok ? 'Hesap sunucusuna ulaşılamıyor.' : CITYC.unsupported ? 'Seçim sistemi için hesap sunucusunun güncellenmesi gerekiyor.' : 'Yükleniyor…'}</p>`;
+  else {
+    h += `<div class="phRow"><div><b>${d.mayor ? '🏛 Başkan: ' + esc(d.mayor.name) : '🏛 Başkan yok'}</b><small>Vergi %${d.tax}${festivalOn() ? ' · 🎉 festival sürüyor' : ''}${d.note && d.note.text ? ' · 📢 "' + esc(d.note.text) + '"' : ''}</small></div></div>`;
+    h += `<div class="phRow"><div><b>${PHASE_TXT[d.phase]}</b><small>${fmtLeft(d.endsAt - cityNow())} kaldı · ${d.phase === 'result' ? 'yeni adaylık yakında' : (d.candidates.length + ' aday')}</small></div></div>`;
+    h += '<p class="phNote">Döngü 48 saat: 12 saat adaylık ($5.000), 24 saat oylama (her hesap bir oy), 12 saat sonuç. Kazanan bir sonraki sayıma kadar başkandır: vergi oranını belirler, festival başlatır, duyuru yapar, makam aracı kullanır.</p>';
+  }
+  return h + (CITYC.hall ? '<button class="phBig" data-hall="1">📍 Belediyeyi işaretle</button>' : '') + '</div>';
+}
+function buildM34() { buildCityHall(); }
+function m34MapDots(dot) { if (CITYC.hall) dot(CITYC.hall.x, CITYC.hall.z, '#ffd23a', 5, false); if (CITYC.fest) dot(CITYC.fest.x, CITYC.fest.z, '#ff60d0', 7, false); }
+
 // ============================================================ COMPANIES: taxi firm, haulage, restaurant — premises, employees, pricing, ads, hourly P&L, rivals
 const BIZ_TYPES = {
   taxi: { n: 'Taksi Şirketi', icon: '🚕', unit: 'Taksi', unitCost: 8000, caps: [4, 8, 14], role: 'Şoför', wage: 60, rev: 270, upkeep: 20, perStaff: 1, price: 30000, rival: { name: 'Sarı Kaplan Taksi', rating: 55, units: 6 } },
@@ -11301,6 +11454,7 @@ function applyPacket(d) {
   if (handleNet3(d)) return;
   if (handleJobs2(d)) return;
   if (handleFun(d)) return;
+  if (handleCity(d)) return;
   if (handleStage2(d)) return;
   const r = MP.remotes.get(d.id); if (!r) return;
   if (d.t === 'st') { d.rt = mpNow(); r.snaps.push(d); if (r.snaps.length > 30) r.snaps.shift(); return; }
@@ -13597,7 +13751,7 @@ function updateDoors() {
   const px = player.pos.x, pz = player.pos.z, py = player.pos.y;
   const b = blockAt(px, pz) || (inAirport(px, pz) ? AIRPORT.blk : null); if (!b || !b.doors) return;
   for (const d of b.doors) {
-    if ((d.market || d.home || d.jobs || d.hospital || d.casino || d.shelter || d.biz || d.gym || d.bank || d.academy) && py < d.y0 + 2 && Math.hypot(px - d.x, pz - d.z) < 1.5 && (academyDoorInteract(d) || lifeDoorInteract(d) || jobDoorInteract(d) || casinoDoorInteract(d) || shelterDoorInteract(d) || m27DoorInteract(d) || m28DoorInteract(d) || bizDoorInteract(d))) return;
+    if ((d.market || d.home || d.jobs || d.hospital || d.casino || d.shelter || d.biz || d.gym || d.bank || d.academy || d.cityhall) && py < d.y0 + 2 && Math.hypot(px - d.x, pz - d.z) < 1.5 && (academyDoorInteract(d) || cityHallDoorInteract(d) || lifeDoorInteract(d) || jobDoorInteract(d) || casinoDoorInteract(d) || shelterDoorInteract(d) || m27DoorInteract(d) || m28DoorInteract(d) || bizDoorInteract(d))) return;
     if (py < d.y0 + 2 && Math.hypot(px - d.x, pz - d.z) < 1.5) { state.interact = { label: `🚪 GİR · ${doorTitle(d)}`, fn: () => enterGeneric(d) }; return; }
     if (d.roof && Math.abs(py - d.roof.y) < 1.2 && Math.hypot(px - d.roof.ix, pz - d.roof.iz) < 1.4) { state.interact = { label: `🚪 MERDİVENDEN İN · ${doorTitle(d)}`, fn: () => enterGeneric(d, true) }; return; }
   }
@@ -13776,7 +13930,7 @@ function loop(now) {
   updateBiz(dt);
   updateM27(dt);
   updateM28(dt);
-  updateM29(dt); updateM30(dt); updateM32(dt); updateM33(dt);
+  updateM29(dt); updateM30(dt); updateM32(dt); updateM33(dt); updateCity(dt);
   updateSurrender();
   updatePrisonOutside();
   document.body.classList.toggle('inHome', state.interior === 'home');

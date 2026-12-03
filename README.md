@@ -103,6 +103,18 @@ Telefonda "Ana ekrana ekle" ile uygulama gibi de açılabilir.
   - **🍳 Aşçılık**: mangalda pişirdiğin her şey daha doyurucu olur. 40 puanda **🍽 Şef tabağı** açılır (köfte + domates + ekmek → tam doyum, ❤ +25).
 - **🏆 6 yeni başarım**: Konuşan Dost, Düşünceli Sahip, Kaptan, Akademisyen, Kendi Ustası, Şef.
 
+## 🏛 Belediye başkanlığı seçimleri
+Şehir merkezindeki **🏛 Vista Bay Belediyesi**'nde (haritada sarı nokta, telefonda 🏛 Belediye) sunucu genelinde gerçek bir seçim yapılır. Seçim hesap ister; misafirler ve çevrimdışı oyuncular sadece başkanı ve vergiyi görür.
+- **Döngü 48 saat, gerçek saate göre**: 12 saat **adaylık** ($5.000 kampanya ücreti + slogan, en fazla 10 aday) → 24 saat **oylama** (her hesap bir oy, oylar gizli) → 12 saat **sonuçlar**. En çok oyu alan, bir sonraki sayıma kadar başkandır. Aday çıkmayan dönemde mevcut başkan görevine devam eder.
+- **Başkanın yetkileri** (belediye binasında):
+  - 💰 **Vergi oranı** %0 / %5 / %10 / %15 (saatte bir değişebilir): tüm oyuncuların kazancından kesilir (iade, banka ve başarım ödülleri hariç). Başkan vergi ödemez.
+  - 🎉 **Festival** (6 saatte bir, 20 dk): şehir merkezindeki parkta sahne, ışıklar, balonlar, dans eden kalabalık ve havai fişekler; festival boyunca kimse vergi ödemez ve herkesin kazancı %20 fazla.
+  - 📢 **Halka duyuru**: tüm oyunculara son dakika haberi olarak gider.
+  - 🚘 **Makam aracı**: bayraklı, tepe lambalı zırhlı siyah araç; sadece başkan binebilir.
+  - 🏛 10 dakikada bir $1.500 **başkan maaşı**.
+- Yeni başkan seçilince, festival başlayınca ve duyuru yapılınca herkese son dakika haberi düşer.
+- Admin, gerekirse `POST /api/admin/city` ile başkan atayabilir ya da görevden alabilir.
+
 ## 🏠 Gerçek Hayat (Life RP)
 - **🔑 Ev satın alma**: şehirde 7 satılık ev var (Merkez/Midtown'da 🏢 Rezidans daireleri $18.000, Banliyö'de 🏡 evler $30.000). Kapının üstünde **SATILIK** tabelası, mini haritada kırmızı nokta (senin evin yeşil), telefonda 🏠 Emlak → konum işaretle. Ev, yatak + buzdolabı + koltukla teslim edilir
 - **⬆ Ev geliştirme**: **1+1 Daire** (10×8 m, 16 mobilya) → **Dublex** (14×11 m, merdivenli 2 kat, 32 mobilya, $30.000) → **Lüks Villa** (20×15 m, 2 kat, mermer zemin, deniz manzaralı cam cephe, kapalı havuz, 55 mobilya, $75.000)
@@ -348,6 +360,8 @@ Oyun GitHub Pages'te kalır, hesaplar Cloudflare Workers + D1 veritabanında ça
 Notlar: ücretsiz planda günde 100.000 veritabanı yazması ve 100.000 istek var (oyun bulut kaydını en fazla dakikada bir gönderir). İstersen `api.serli.net` gibi kendi alt alan adını da bağlayabilirsin ama bunun için alan adının Cloudflare'de olması gerekir — zorunlu değil.
 
 > **Güncelleme (mezarlık):** Mezar taşları için Worker'a yeni uç noktalar eklendi (`/api/graves`). Cloudflare panelinde Worker → **Edit code** → `cloudflare/worker.js` dosyasının yeni halini yapıştırıp **Deploy** de. Tablolar (graves, gflowers) ilk istekte kendiliğinden oluşur; başka ayar gerekmez. Güncellemezsen oyun çalışmaya devam eder, mezarlar sadece cihazda ve odada tutulur.
+
+> **Güncelleme (belediye seçimleri + kalabalık giriş düzeltmesi):** Worker → **Edit code** → `cloudflare/worker.js` dosyasının yeni halini yapıştır → **Deploy**. Yeni tablolar (city, cands, votes) ilk istekte kendiliğinden oluşur, başka ayar gerekmez. Güncellemeden önce de oyun normal oynanır; sadece belediye menüsü "sunucu güncellenmeli" der ve aynı ağdan çok kişi girerken eski deneme sınırları geçerli olur.
 
 ### Alternatif: kendi Node.js sunucunda çalıştırma
 
