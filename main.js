@@ -401,7 +401,7 @@ function init() {
   buildM27();
   buildM28();
   buildM29();
-  buildM30(); buildM32(); buildM33(); buildM34();
+  buildM30(); buildM32(); buildM33(); buildM34(); buildM35();
   markWorld();
   initOnlineUI();
   initStage2UI();
@@ -1610,7 +1610,7 @@ function carPhysics(c, dt, throttle, steerIn, hand) {
     c.steer = damp(c.steer, steerIn * maxSteer, 8, dt);
     const yawRate = -vF / 2.7 * Math.tan(c.steer) * (hand ? 1.35 : 1);
     c.h += yawRate * dt;
-    const grip = (hand ? 1.6 : (c.mode === 'player' ? (s.bike ? 9 : 6.5) * brk : 10)) * (1 - 0.35 * state.rain);
+    const grip = (hand ? 1.6 : (c.mode === 'player' ? (s.bike ? 9 : 6.5) * brk : 10)) * (1 - 0.35 * state.rain) * iceGrip(c);
     vL *= Math.exp(-grip * dt);
     c.drift = Math.abs(vL);
   } else { c.steer = damp(c.steer, 0, 2, dt); c.drift = 0; }
@@ -1717,7 +1717,7 @@ function enterCar() {
   if (best.ai) best.ai = null;
   best.mode = 'player'; best.driver = true; state.inCar = best; if (state.swim) endSwim();
   if (netCar) netCarClaim(best);
-  if (best.spec.bike || best.spec.jet || best.spec.kart) { best.group.add(player.human.g); if (best.spec.kart) { player.human.g.position.set(0, -0.12, -0.2); player.human.g.rotation.set(0, 0, 0); } else { player.human.g.position.set(0, 0.45, -0.28); player.human.g.rotation.set(0.32, 0, 0); } }
+  if (best.spec.bike || best.spec.jet || best.spec.kart) { best.group.add(player.human.g); if (best.spec.surf) { player.human.g.position.set(0, 0.15, 0); player.human.g.rotation.set(0, Math.PI / 2, 0); } else if (best.spec.kart) { player.human.g.position.set(0, -0.12, -0.2); player.human.g.rotation.set(0, 0, 0); } else { player.human.g.position.set(0, 0.45, -0.28); player.human.g.rotation.set(0.32, 0, 0); } }
   else player.human.g.visible = false;
   if (state.soundMode === 0) floatText('📻 VISTA FM 101.4');
   document.body.classList.add('incar'); document.body.classList.toggle('inheli', !!(best.spec.heli || best.spec.plane)); document.body.classList.toggle('inplane', !!best.spec.plane); setFlightButtons(best);
@@ -1815,7 +1815,8 @@ function updatePlayerCar(dt) {
   updateStunt(c, state.realDt);
   player.pos.copy(c.group.position);
   { const v = carSpeed(c); state.stats.dist += v * dt; state.stats.topSpeed = Math.max(state.stats.topSpeed, Math.abs(carFwd(c)) * 3.6); }
-  if (c.spec.kart) { const h = player.human; h.legL.rotation.x = h.legR.rotation.x = -1.45; h.kneeL.rotation.x = h.kneeR.rotation.x = 0.35; h.armL.rotation.x = h.armR.rotation.x = -1.0; h.elbowL.rotation.x = h.elbowR.rotation.x = -0.5; }
+  if (c.spec.surf) { const h = player.human; h.legL.rotation.x = 0.25; h.legR.rotation.x = -0.25; h.kneeL.rotation.x = h.kneeR.rotation.x = 0.45; h.armL.rotation.x = h.armR.rotation.x = 0; h.armL.rotation.z = 1.1; h.armR.rotation.z = -1.1; }
+  else if (c.spec.kart) { const h = player.human; h.legL.rotation.x = h.legR.rotation.x = -1.45; h.kneeL.rotation.x = h.kneeR.rotation.x = 0.35; h.armL.rotation.x = h.armR.rotation.x = -1.0; h.elbowL.rotation.x = h.elbowR.rotation.x = -0.5; }
   else if (c.spec.bike || c.spec.jet) { const h = player.human; h.legL.rotation.x = h.legR.rotation.x = -1.3; h.armL.rotation.x = h.armR.rotation.x = -1.15; h.legL.rotation.z = 0.25; h.legR.rotation.z = -0.25; h.kneeL.rotation.x = h.kneeR.rotation.x = 1.5; h.elbowL.rotation.x = h.elbowR.rotation.x = -0.3; }
   // tire smoke
   if ((c.drift > 4 || (input.hand && carSpeed(c) > 8 && !c.spec.boat)) && !c.air) {
@@ -2606,7 +2607,7 @@ function updateWeather(dt) {
   state.cloud = damp(state.cloud, state.cloudTarget, 0.1, dt); state.fog = damp(state.fog, state.fogTarget, 0.08, dt);
   state.rain = damp(state.rain, state.rainTarget, 0.12, dt);
   const rain = state.rain;
-  rainLines.visible = rain > 0.02 && !state.interior && !state.metro;
+  rainLines.visible = rain > 0.02 && !state.interior && !state.metro && !isWinter();
   if (rainLines.visible) {
     const cx = camera.position.x, cy = camera.position.y, cz = camera.position.z, n = Math.floor(RAIN_N * rain * (QUALITY === 'low' ? 0.5 : 1));
     for (let i = 0; i < n; i++) {
@@ -2682,7 +2683,7 @@ function updateSky(dt) {
   envTimer += dt;
   if (envTimer > (QUALITY === 'low' ? 25 : QUALITY === 'medium' ? 6 : 3)) { envTimer = 0; if (envRT) envRT.dispose(); envRT = pmrem.fromScene(envScene, 0.02); scene.environment = envRT.texture; }
   const hh = Math.floor(state.time), mm = Math.floor((state.time - hh) * 60);
-  $('clock').textContent = (WEATHERS[state.weather] ? WEATHERS[state.weather].icon + ' ' : '') + String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0');
+  $('clock').textContent = seasonIcon() + ' ' + (WEATHERS[state.weather] ? WEATHERS[state.weather].icon + ' ' : '') + String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0');
 }
 
 // ============================================================ CAMERA
@@ -2801,7 +2802,7 @@ function initInput() {
   };
   btn('bFire', 'TFire'); btn('bJump', 'TJump'); btn('bGas', 'TGas'); btn('bBrake', 'TBrake'); btn('bHand', 'THand'); btn('bUp', 'TUp'); btn('bDown', 'TDown'); btn('bGear', 'TGear'); btn('bDive', 'TDive');
   btn('bEnter', 'TEnter', enterCar);
-  btn('bWeapon', 'TW', () => nextWeapon()); btn('bRadio', 'TR', toggleRadio); btn('bAct', 'TA', interact); btn('bHover', 'THov', toggleHover); btn('bNitro', 'TNitro');
+  btn('bWeapon', 'TW', () => nextWeapon()); btn('bSnow', 'TSnow', () => playerThrow()); btn('bRadio', 'TR', toggleRadio); btn('bAct', 'TA', interact); btn('bHover', 'THov', toggleHover); btn('bNitro', 'TNitro');
   $('bRadio').textContent = ['📻', '🔈', '🔇'][state.soundMode];
 }
 function readInput() {
@@ -3144,7 +3145,7 @@ function upgradeTrees(tI, cI) {
   const make = (list, mats) => {
     const t = new THREE.InstancedMesh(CT.trunk, barkMat, list.length), c = new THREE.InstancedMesh(CT.cards, cardMat, list.length), k = new THREE.InstancedMesh(CT.core, coreMat, list.length);
     list.forEach((p, i) => { mats(i, m4, col, p); t.setMatrixAt(i, m4); c.setMatrixAt(i, m4); k.setMatrixAt(i, m4); c.setColorAt(i, col); k.setColorAt(i, col); });
-    t.castShadow = c.castShadow = k.castShadow = true; c.receiveShadow = k.receiveShadow = true; scene.add(t, c, k);
+    t.castShadow = c.castShadow = k.castShadow = true; c.receiveShadow = k.receiveShadow = true; scene.add(t, c, k); registerTreeTint(c); registerTreeTint(k);
   };
   // park / garden trees keep the placement, rotation, scale and tint already chosen
   make(TREES, (i, m, c) => { cI.getMatrixAt(i, m); cI.getColorAt(i, c); c.offsetHSL(0, 0, -0.08); c.lerp(new THREE.Color(1, 1, 1), 0.35); });
@@ -5026,7 +5027,7 @@ function buildTreesAndStreet() {
     tI.setMatrixAt(i, m4); cI.setMatrixAt(i, m4); cI.setColorAt(i, new THREE.Color().setHSL(R(0.2, 0.3), R(0.35, 0.55), R(0.5, 0.75)));
   });
   tI.castShadow = cI.castShadow = sh; cI.receiveShadow = sh; scene.add(tI, cI);
-  if (QUALITY !== 'low') upgradeTrees(tI, cI);
+  if (QUALITY !== 'low') upgradeTrees(tI, cI); else registerTreeTint(cI);
 
   // ---- traffic lights (one per approach)
   const pole = merge([new THREE.CylinderGeometry(0.1, 0.13, 6.2, 8).translate(0, 3.1, 0), new THREE.BoxGeometry(5.2, 0.14, 0.14).translate(-2.6, 6.0, 0), new THREE.BoxGeometry(0.45, 1.25, 0.35).translate(-4.8, 5.55, 0), new THREE.BoxGeometry(0.6, 1.4, 0.04).translate(-4.8, 5.55, -0.19)]);
@@ -5231,6 +5232,7 @@ function shopItems(type) {
   if (type === 'grill') return grillItems();
   if (type === 'academy') return academyItems();
   if (type === 'city') return cityItems();
+  if (type === 'season') return seasonItems();
   if (type === 'drag') return dragItems();
   if (type === 'pets') return petShopItems();
   if (type === 'fuel') return fuelItems();
@@ -5271,6 +5273,7 @@ function shopItems(type) {
     { sec: 'Performans' },
     { name: `⚙ MOTOR ${lvl('Motor', 'engine')}`, desc: '+%20 azami hız ve hızlanma', price: 1500 * (c.up.engine + 1), dis: c.up.engine >= MAX_UP ? 'MAKS' : null, buy: () => { c.up.engine++; c.owned = true; } },
     { name: `🛞 FREN & YOL TUTUŞU ${lvl('Fren', 'grip')}`, desc: '+%20 fren gücü ve tutuş', price: 1000 * (c.up.grip + 1), dis: c.up.grip >= MAX_UP ? 'MAKS' : null, buy: () => { c.up.grip++; c.owned = true; } },
+    { name: '❄ KIŞ LASTİĞİ', desc: 'Karlı ve buzlu yolda kaymazsın · kışın olmazsa olmaz', price: 800, dis: c.up.winter ? 'TAKILI' : c.spec.boat || c.spec.plane || c.spec.heli ? 'UYGUN DEĞİL' : null, buy: () => { c.up.winter = true; c.owned = true; } },
     { name: '🛡 GÖVDE ZIRHI', desc: 'Araç hasarı yarıya iner', price: 2000, dis: c.up.armor ? 'TAKILI' : c.spec.bike ? 'YOK' : null, buy: () => { c.up.armor = 1; c.owned = true; } },
     { sec: 'Boya' }];
   for (const [n, hex] of PAINTS) it.push({ name: `<i class="sw" style="background:${hex}"></i>${n}`, desc: 'Metalik boya', price: 250, buy: () => { c.paintM = paintMat(hex); if (!c.dead) c.paint.material = c.paintM; c.owned = true; } });
@@ -5317,7 +5320,7 @@ function saveGame() {
     localStorage.setItem(SAVE_KEY, JSON.stringify({
       money: Math.round(state.money), ammo: state.ammo.map(a => a === Infinity ? -1 : a), ownedW: state.ownedW,
       owned: cars.filter(c => c.owned && !c.dead && !c.delivery && !c.home).map(c => [c.kind, c.paintM.color.getHexString(THREE.SRGBColorSpace), c.up, c.fav ? 1 : 0]), soundMode: state.soundMode,
-      props: state.props, spawnProp: state.spawnProp, stats: state.stats, ach: state.ach, turf: state.turf, packages: state.packages, stuntsDone: state.stuntsDone, story: state.story, look: state.look, docs: state.docs, chute: state.chute, rep: state.rep || 0, inv: state.inv || {}, bmGold: !!state.bmGold, station: state.station || 0, hoverOwned: !!state.hoverOwned, lastWords: state.lastWords || '', jobs: state.jobs || {}, bestDrift: state.bestDrift || 0, biz: state.biz || null, pet: state.pet || null, petFood: state.petFood || 0, petBall: !!state.petBall, petBowls: state.petBowls || null, life7: state.life7 || null, dragBest: state.dragBest || 0, jail: state.jail ? { left: Math.ceil(state.jail.left), bail: state.jail.bail, w: state.jail.w, reason: state.jail.reason } : null, homes: state.homes || {}, spouseHomes: state.spouseHomes || {}, spouse: state.spouse || null, joint: state.joint || null, family: !!state.family, baby: state.baby || null, bag: state.bag || {}, food: Math.round(state.food ?? 100), water: Math.round(state.water ?? 100), life2: state.life2 || null, life3: state.life3 || null, life4: state.life4 || null, life5: state.life5 || null, life6: state.life6 || null
+      props: state.props, spawnProp: state.spawnProp, stats: state.stats, ach: state.ach, turf: state.turf, packages: state.packages, stuntsDone: state.stuntsDone, story: state.story, look: state.look, docs: state.docs, chute: state.chute, rep: state.rep || 0, inv: state.inv || {}, bmGold: !!state.bmGold, station: state.station || 0, hoverOwned: !!state.hoverOwned, lastWords: state.lastWords || '', jobs: state.jobs || {}, bestDrift: state.bestDrift || 0, biz: state.biz || null, pet: state.pet || null, petFood: state.petFood || 0, petBall: !!state.petBall, petBowls: state.petBowls || null, life7: state.life7 || null, dragBest: state.dragBest || 0, jail: state.jail ? { left: Math.ceil(state.jail.left), bail: state.jail.bail, w: state.jail.w, reason: state.jail.reason } : null, homes: state.homes || {}, spouseHomes: state.spouseHomes || {}, spouse: state.spouse || null, joint: state.joint || null, family: !!state.family, baby: state.baby || null, bag: state.bag || {}, food: Math.round(state.food ?? 100), water: Math.round(state.water ?? 100), life2: state.life2 || null, life3: state.life3 || null, life4: state.life4 || null, life5: state.life5 || null, life6: state.life6 || null, life8: state.life8 || null
     }));
     accountSaved();
   } catch (e) { }
@@ -5332,7 +5335,7 @@ function loadGame() {
     state.props = d.props || {}; state.spawnProp = d.spawnProp || null; state.ach = d.ach || {}; Object.assign(state.stats, d.stats || {});
     state.turf = d.turf || {}; state.packages = d.packages || {}; state.stuntsDone = d.stuntsDone || {};
     state.story = d.story || 0; state.look = d.look || null; state.docs = d.docs || {}; state.chute = d.chute || 0;
-    state.rep = d.rep || 0; state.inv = d.inv || {}; state.bmGold = !!d.bmGold; state.station = d.station || 0; state.hoverOwned = !!d.hoverOwned; state.lastWords = d.lastWords || ''; state.jail = d.jail || null; state.jobs = d.jobs || {}; state.bestDrift = d.bestDrift || 0; state.pet = d.pet && BREEDS[d.pet.breed] ? d.pet : null; state.petFood = d.petFood || 0; state.petBall = !!d.petBall; state.petBowls = d.petBowls || null; state.life7 = d.life7 || null; state.biz = d.biz && BIZ_TYPES[d.biz.type] ? d.biz : null; state.dragBest = d.dragBest || 0; state.life2 = d.life2 || null; state.life3 = d.life3 || null; state.life4 = d.life4 || null; state.life5 = d.life5 || null; state.life6 = d.life6 || null;
+    state.rep = d.rep || 0; state.inv = d.inv || {}; state.bmGold = !!d.bmGold; state.station = d.station || 0; state.hoverOwned = !!d.hoverOwned; state.lastWords = d.lastWords || ''; state.jail = d.jail || null; state.jobs = d.jobs || {}; state.bestDrift = d.bestDrift || 0; state.pet = d.pet && BREEDS[d.pet.breed] ? d.pet : null; state.petFood = d.petFood || 0; state.petBall = !!d.petBall; state.petBowls = d.petBowls || null; state.life7 = d.life7 || null; state.biz = d.biz && BIZ_TYPES[d.biz.type] ? d.biz : null; state.dragBest = d.dragBest || 0; state.life2 = d.life2 || null; state.life3 = d.life3 || null; state.life4 = d.life4 || null; state.life5 = d.life5 || null; state.life6 = d.life6 || null; state.life8 = d.life8 || null;
     state.homes = d.homes || {}; state.bag = d.bag || {}; state.spouseHomes = d.spouseHomes || {}; state.spouse = d.spouse || null; state.joint = d.joint || { bal: 0, ts: 0 }; state.family = !!d.family; state.baby = d.baby || null; state.food = d.food ?? 100; state.water = d.water ?? 100;
     return d;
   } catch (e) { return null; }
@@ -5721,7 +5724,7 @@ function renderPhone(app) {
   const head = (title, col) => `<div class="phHead" style="background:${col}"><button class="phBack" data-app="home">‹</button><b>${title}</b><span>${money}</span></div>`;
   let h = '';
   if (app === 'home') {
-    h = `<div class="phWall"><div class="phTime">${clockStr()}</div><div class="phDate">VISTA BAY · ${money}</div>
+    h = `<div class="phWall"><div class="phTime">${clockStr()}</div><div class="phDate">VISTA BAY · ${seasonLabel()} · ${money}</div>
       <div class="phGrid">${APPS.map(([id, ic, n, col]) => `<button class="phApp" data-app="${id}"><i style="background:${col}">${ic}</i><span>${n}</span></button>`).join('')}</div></div>`;
   } else if (app === 'valet') {
     const list = ownedCars();
@@ -6734,6 +6737,13 @@ function updateContextButtons() {
 CAR_SPECS.jetski = { W: 1.0, wr: 0.3, max: 31, acc: 22, boat: true, jet: true, cr: 0.9, co: 0.8 };
 CAR_SPECS.lyacht = { W: 4.6, wr: 0.3, max: 15, acc: 3.4, boat: true, big: true, cr: 4.5, co: 4 };
 function createWatercraft(kind, color, x, z, h, home = true) {
+  if (kind === 'surf') {
+    const s = CAR_SPECS.surf, group = new THREE.Group(); group.rotation.order = 'YXZ'; const inner = new THREE.Group(); group.add(inner);
+    const paintM = paintMat(color), paint = new THREE.Mesh(new THREE.CapsuleGeometry(0.3, 1.9, 4, 10).rotateX(Math.PI / 2).scale(1, 0.12, 1).translate(0, 0.1, 0), paintM); paint.castShadow = true;
+    inner.add(paint, new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.02, 1.6).translate(0, 0.14, 0), M.trim), new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.18, 0.12).translate(0, 0.0, -1.0), M.trim));
+    group.position.set(x, -0.2, z); group.rotation.y = h; scene.add(group);
+    const c = baseVehicle(group, inner, paint, paintM, kind, s, h, { home: home ? [x, z, h] : null }); c.health = 60; cars.push(initCar(c)); return c;
+  }
   const s = CAR_SPECS[kind], group = new THREE.Group(); group.rotation.order = 'YXZ';
   const inner = new THREE.Group(); group.add(inner);
   const paintM = paintMat(color), k = kind === 'jetski' ? 0.42 : 2.1;
@@ -10772,6 +10782,369 @@ function cityPhoneHtml(head) {
 function buildM34() { buildCityHall(); }
 function m34MapDots(dot) { if (CITYC.hall) dot(CITYC.hall.x, CITYC.hall.z, '#ffd23a', 5, false); if (CITYC.fest) dot(CITYC.fest.x, CITYC.fest.z, '#ff60d0', 7, false); }
 
+// ============================================================ 🗓 SEASONS: calendar from real time (same for every player), tree colours, snow cover, snowfall,
+// falling leaves, rainbow, seasonal props (Christmas tree, autumn market, spring bunting, summer ice cream & surf), snowball fights, icy roads
+const L8 = () => state.life8 || (state.life8 = { snowHits: 0, snowWins: 0, surfBest: 0, iceCreams: 0, marketBuys: 0, seasonsSeen: [] });
+const SEASONS = [
+  { k: 'spring', n: 'İlkbahar', i: '🌸', news: 'Bahar geldi! Ağaçlar çiçek açtı, şehirde bahar festivali süsleri var.' },
+  { k: 'summer', n: 'Yaz', i: '☀️', news: 'Yaz başladı! Sahilde sörf kiralama, su parkuru yarışı, dondurma ve gece havai fişekleri.' },
+  { k: 'autumn', n: 'Sonbahar', i: '🍂', news: 'Sonbahar geldi! Yapraklar sarardı, merkez parkta açık hava pazarı kuruldu.' },
+  { k: 'winter', n: 'Kış', i: '❄️', news: 'Kış geldi! Kar yağıyor, yollar buzlu: kış lastiği tak. Merkez parkta yılbaşı ağacı ve kartopu savaşı!' },
+];
+const DAY_MS = 960000, SEASON_DAYS = 7;   // one game day = 16 real minutes · a season lasts 7 game days (~2 hours)
+const SEASON = { cur: -1, override: -1, snow: 0, tint: [], props: {}, snowPts: null, leafPts: null, rainbow: null, rbT: 0, wasRain: false, fwT: 0, balls: [], throwCd: 0, fight: null, surfRace: null };
+const calDay = () => Math.floor(Date.now() / DAY_MS);
+const autoSeason = () => Math.floor(calDay() / SEASON_DAYS) % 4;
+const seasonNow = () => SEASON.override >= 0 ? SEASON.override : autoSeason();
+const seasonIcon = () => SEASONS[seasonNow()].i;
+const isWinter = () => seasonNow() === 3;
+function seasonLabel() { return `${SEASONS[seasonNow()].i} ${SEASONS[seasonNow()].n}${SEASON.override >= 0 ? ' (admin)' : ` · ${calDay() % SEASON_DAYS + 1}. gün`}`; }
+
+// ---------------- snow cover: every static Standard material gets a "snow on upward faces" term (one uniform, no extra draw calls)
+const SNOWU = { amt: { value: 0 }, up: { value: new THREE.Vector3(0, 1, 0) }, leaf: { value: 0 } };
+function snowPatch(mat, k = 1) {
+  if (!mat || mat.userData.snowPatched || !(mat.isMeshStandardMaterial)) return;
+  if (mat.transparent || mat.opacity < 1 || mat === M.human) return;
+  mat.userData.snowPatched = true;
+  const prev = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey && mat.customProgramCacheKey !== THREE.Material.prototype.customProgramCacheKey ? mat.customProgramCacheKey.bind(mat) : null;
+  mat.onBeforeCompile = (sh, r) => {
+    if (prev) prev.call(mat, sh, r);
+    sh.uniforms.uSnow = SNOWU.amt; sh.uniforms.uSnowUp = SNOWU.up; sh.uniforms.uSnowK = { value: k }; sh.uniforms.uLeafAmt = SNOWU.leaf; sh.uniforms.uLeafK = { value: mat.userData.leaf ? 1 : 0 };
+    // leaves: rebuild the colour from the texture's brightness × the per-tree season colour (green textures can't be tinted orange by multiplying)
+    sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n#if defined(USE_INSTANCING_COLOR) || defined(USE_COLOR)\n  if (uLeafK > 0.5 && uLeafAmt > 0.0) { vec3 tx = diffuseColor.rgb / max(vColor.rgb, vec3(0.04)); float lm = dot(tx, vec3(0.3, 0.59, 0.11)); diffuseColor.rgb = mix(diffuseColor.rgb, vColor.rgb * lm * 2.6, uLeafAmt); }\n#endif');
+    sh.fragmentShader = 'uniform float uSnow; uniform vec3 uSnowUp; uniform float uSnowK; uniform float uLeafAmt; uniform float uLeafK;\n' + sh.fragmentShader.replace('#include <normal_fragment_maps>',
+      '#include <normal_fragment_maps>\n  { float sk = uSnow * uSnowK * smoothstep(0.5, 0.85, dot(normal, uSnowUp)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.95, 1.0), sk); }');
+  };
+  mat.customProgramCacheKey = () => 'snow1|' + (mat.userData.leaf ? 'L|' : '') + (prevKey ? prevKey() : '');
+  mat.needsUpdate = true;
+}
+function patchSceneForSnow() {
+  const skip = new Set();
+  const mark = o => o && o.traverse(n => { if (n.material) (Array.isArray(n.material) ? n.material : [n.material]).forEach(m => skip.add(m)); });
+  for (const p of peds) mark(p.h && p.h.g); mark(player.human.g);
+  scene.traverse(o => {
+    if (!o.isMesh || !o.material || o === ocean) return;
+    for (const m of (Array.isArray(o.material) ? o.material : [o.material])) if (!skip.has(m)) snowPatch(m, m === M.road ? 0.55 : m === M.sidewalk ? 0.8 : 1);
+  });
+}
+
+// ---------------- tree colours per season (instance colours of the park & street trees)
+function registerTreeTint(mesh) { if (!mesh || !mesh.instanceColor) return; mesh.material.userData.leaf = true; SEASON.tint.push({ mesh, base: mesh.instanceColor.array.slice() }); }
+function applyTreeTint(s) {
+  const c = new THREE.Color(), t = new THREE.Color();
+  for (const T of SEASON.tint) {
+    const a = T.mesh.instanceColor.array, n = a.length / 3;
+    for (let i = 0; i < n; i++) {
+      c.setRGB(T.base[i * 3], T.base[i * 3 + 1], T.base[i * 3 + 2]); const h = ((i * 2654435761) >>> 0) / 4294967296;
+      if (s === 0) { if (h < 0.4) c.lerp(t.setHSL(0.92 + h * 0.1, 0.55, 0.82), 0.85); else c.offsetHSL(0.02, 0.08, 0.04); }        // blossom pink / fresh green
+      else if (s === 2) c.lerp(t.setHSL(0.03 + h * 0.11, 0.8, 0.5), 0.8);                                                         // orange · red · yellow
+      else if (s === 3) c.lerp(t.setRGB(0.55, 0.5, 0.45), 0.7);                                                                   // bare, greyish (snow comes from the shader)
+      a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b;
+    }
+    T.mesh.instanceColor.needsUpdate = true;
+  }
+}
+
+// ---------------- particles around the camera: snowflakes and falling leaves (one Points object each)
+function makeFallPts(n, size, colorFn) {
+  const pos = new Float32Array(n * 3), col = new Float32Array(n * 3), c = new THREE.Color();
+  for (let i = 0; i < n; i++) { pos[i * 3] = MR(-30, 30); pos[i * 3 + 1] = MR(0, 25); pos[i * 3 + 2] = MR(-30, 30); colorFn(c, i); col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const tex = canvasTex(32, 32, x => { const gr = x.createRadialGradient(16, 16, 0, 16, 16, 16); gr.addColorStop(0, '#fff'); gr.addColorStop(0.6, 'rgba(255,255,255,0.8)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.fillRect(0, 0, 32, 32); });
+  const p = new THREE.Points(g, new THREE.PointsMaterial({ size, map: tex, vertexColors: true, transparent: true, depthWrite: false, sizeAttenuation: true }));
+  p.frustumCulled = false; p.visible = false; scene.add(p); p.userData.n = n; return p;
+}
+function stepFall(P, dt, fall, sway, count) {
+  const a = P.geometry.attributes.position.array, cx = camera.position.x, cy = camera.position.y, cz = camera.position.z, t = state.now;
+  P.geometry.setDrawRange(0, count);
+  for (let i = 0; i < count; i++) {
+    const o = i * 3; let x = a[o], y = a[o + 1] - fall * dt * (0.7 + (i % 7) * 0.08), z = a[o + 2];
+    x += Math.sin(t * 1.3 + i) * sway * dt; z += Math.cos(t * 1.1 + i * 0.7) * sway * dt;
+    if (y < cy - 6) { y = cy + MR(10, 24); x = cx + MR(-30, 30); z = cz + MR(-30, 30); }
+    if (x - cx > 30) x -= 60; else if (x - cx < -30) x += 60; if (z - cz > 30) z -= 60; else if (z - cz < -30) z += 60;
+    a[o] = x; a[o + 1] = y; a[o + 2] = z;
+  }
+  P.geometry.attributes.position.needsUpdate = true;
+}
+
+// ---------------- rainbow after rain (spring & summer)
+function makeRainbow() {
+  const m = new THREE.Mesh(new THREE.RingGeometry(520, 600, 96, 1, 0, Math.PI), new THREE.ShaderMaterial({
+    uniforms: { uA: { value: 0 } }, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    vertexShader: 'varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+    fragmentShader: `uniform float uA; varying vec2 vP;
+      vec3 hue(float h){ return clamp(abs(mod(h*6.0+vec3(0.0,4.0,2.0),6.0)-3.0)-1.0, 0.0, 1.0); }
+      void main(){ float r = (length(vP) - 520.0) / 80.0; float edge = smoothstep(0.0, 0.12, r) * smoothstep(1.0, 0.88, r); float fade = smoothstep(0.0, 120.0, vP.y);
+        gl_FragColor = vec4(hue(0.8 - r * 0.8) * 0.55, edge * fade * uA * 0.55); }`
+  }));
+  m.visible = false; m.frustumCulled = false; scene.add(m); return m;
+}
+
+// ---------------- fireworks (summer nights over the bay; also used by events)
+function spawnFirework(x, y, z, big) {
+  const col = new THREE.Color().setHSL(Math.random(), 1, 0.6), n = big ? 70 : 40;
+  for (let k = 0; k < n; k++) { const a = Math.random() * Math.PI * 2, e = Math.random() * Math.PI - Math.PI / 2, s = MR(9, 17); FX.add.spawn(x, y, z, Math.cos(a) * Math.cos(e) * s, Math.sin(e) * s, Math.sin(a) * Math.cos(e) * s, MR(1.2, 2), 0.6, 0, col.r * 1.5, col.g * 1.5, col.b * 1.5, 1, 5); }
+}
+
+// ---------------- seasonal props, built when their season starts and removed afterwards
+const parkC = () => blocks[3][3];
+function propBox(g, w, h, d, x, y, z, col, mat) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat || new THREE.MeshStandardMaterial({ color: col, roughness: 0.7 })); m.position.set(x, y + h / 2, z); g.add(m); return m; }
+function buildXmasTree() {
+  const b = parkC(), x = b.cx - 18, z = b.cz + 16, y = groundY(x, z), g = new THREE.Group(); g.position.set(x, y, z);
+  const green = new THREE.MeshStandardMaterial({ color: 0x1e5a2e, roughness: 0.85 });
+  g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.7, 2.4, 10).translate(0, 1.2, 0), new THREE.MeshStandardMaterial({ color: 0x5a3a24 })));
+  for (let i = 0; i < 5; i++) g.add(new THREE.Mesh(new THREE.ConeGeometry(5.6 - i * 1.0, 4.2, 14).translate(0, 3.6 + i * 2.5, 0), green));
+  const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.9), new THREE.MeshBasicMaterial({ color: 0xffd23a })); star.position.y = 17.4; g.add(star);
+  const lights = new THREE.InstancedMesh(new THREE.SphereGeometry(0.16, 6, 4), new THREE.MeshBasicMaterial({ color: 0xffffff }), 140), m4 = new THREE.Matrix4(), c = new THREE.Color();
+  for (let i = 0; i < 140; i++) { const hgt = 2 + (i / 140) * 14, r = Math.max(0.6, 5.4 - hgt * 0.33), a = i * 2.4; m4.makeTranslation(Math.cos(a) * r, hgt, Math.sin(a) * r); lights.setMatrixAt(i, m4); lights.setColorAt(i, c.setHSL((i % 5) / 5, 1, 0.6)); }
+  g.add(lights);
+  const orn = new THREE.InstancedMesh(new THREE.SphereGeometry(0.3, 8, 6), new THREE.MeshStandardMaterial({ roughness: 0.15, metalness: 0.7 }), 40);
+  for (let i = 0; i < 40; i++) { const hgt = 2.5 + Math.random() * 12, r = Math.max(0.6, 5.2 - hgt * 0.33), a = Math.random() * 6.28; m4.makeTranslation(Math.cos(a) * r, hgt, Math.sin(a) * r); orn.setMatrixAt(i, m4); orn.setColorAt(i, c.setHSL([0, 0.12, 0.6, 0.33][i % 4], 0.9, 0.5)); }
+  g.add(orn);
+  for (let i = 0; i < 6; i++) { const a = i * 1.05; propBox(g, 1.1, 0.8, 1.1, Math.cos(a) * 3.4, 0, Math.sin(a) * 3.4, [0xd8202a, 0x1f6ad8, 0xffd23a, 0x2aa84a][i % 4]); }
+  scene.add(g); addSolidBox(x, z, 2, 2, y + 18, 'xmas');
+  return { g, lights, star, dispose: () => { scene.remove(g); const L = blocks[3][3].bld, i = L.findIndex(o => o.xmas); if (i >= 0) L.splice(i, 1); } };
+}
+function stall(g, x, z, rot, col, title, sub) {
+  const s = new THREE.Group(); s.position.set(x, 0, z); s.rotation.y = rot; g.add(s);
+  const wood = new THREE.MeshStandardMaterial({ color: 0x8a6440, roughness: 0.9 });
+  propBox(s, 3, 1, 1.2, 0, 0, 0, 0, wood);
+  for (const sx of [-1.4, 1.4]) propBox(s, 0.1, 2.4, 0.1, sx, 0, -0.5, 0, wood);
+  const aw = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.1, 1.6), new THREE.MeshStandardMaterial({ map: canvasTex(64, 16, c => { for (let i = 0; i < 8; i++) { c.fillStyle = i % 2 ? '#fff' : col; c.fillRect(i * 8, 0, 8, 16); } }) }));
+  aw.position.set(0, 2.45, -0.1); aw.rotation.x = 0.2; s.add(aw);
+  const sg = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.6), new THREE.MeshBasicMaterial({ map: signTexM(256, 60, col, '#ffffff', title, sub) })); sg.position.set(0, 1.7, 0.62); s.add(sg);
+  return s;
+}
+function buildAutumnMarket() {
+  const b = parkC(), x = b.cx + 20, z = b.cz + 22, y = groundY(x, z), g = new THREE.Group(); g.position.set(x, y, z);
+  stall(g, -4, 0, 0, '#c8601a', '🌰 KESTANE', 'Kebap · mısır'); stall(g, 0, -2, 0, '#8a3a1a', '🍎 ELMA ŞEKERİ', 'Tatlılar'); stall(g, 4, 0, 0, '#a07a1a', '🍯 KÖY ÜRÜNLERİ', 'Bal · reçel');
+  for (let i = 0; i < 7; i++) { const p = new THREE.Mesh(new THREE.SphereGeometry(0.35, 10, 8).scale(1, 0.8, 1), new THREE.MeshStandardMaterial({ color: 0xe0701a, roughness: 0.6 })); p.position.set(-5 + i * 1.6, 0.3, 2.2); g.add(p); }
+  scene.add(g);
+  return { g, at: [x, z + 1.6], dispose: () => scene.remove(g) };
+}
+function buildSpringDecor() {
+  const g = new THREE.Group(), tri = [], col = new THREE.Color();
+  for (let i = 2; i <= 6; i++) for (let j = 2; j <= 6; j++) {                       // bunting across the streets around downtown
+    const x = nodeP(i), z = nodeP(j) - CELL / 2, y0 = 7.2;
+    for (let k = 0; k < 14; k++) { const px = x - 9 + k * 1.3, py = y0 - Math.sin(k / 13 * Math.PI) * 1.2; tri.push(colorize(new THREE.ConeGeometry(0.35, 0.7, 3).rotateX(Math.PI).translate(px, py - 0.35, z), '#' + col.setHSL(k / 14, 0.85, 0.6).getHexString())); }
+  }
+  g.add(new THREE.Mesh(merge(tri), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, side: THREE.DoubleSide })));
+  const b = parkC(), fl = [];                                                       // flower beds in the central park
+  for (let i = 0; i < 260; i++) { const a = Math.random() * 6.28, r = 8 + Math.random() * 26, x = b.cx + Math.cos(a) * r, z = b.cz + Math.sin(a) * r; fl.push(colorize(new THREE.SphereGeometry(0.18, 5, 4).translate(x, 0.45, z), '#' + col.setHSL(Math.random(), 0.8, 0.62).getHexString())); }
+  g.add(new THREE.Mesh(merge(fl), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 })));
+  const arch = new THREE.Mesh(new THREE.TorusGeometry(4, 0.35, 8, 24, Math.PI).translate(b.cx, 0.3, b.cz - BLOCK / 2 + 3), new THREE.MeshStandardMaterial({ color: 0xff80c0, roughness: 0.6 })); g.add(arch);
+  const sg = new THREE.Mesh(new THREE.PlaneGeometry(5, 0.9), new THREE.MeshBasicMaterial({ map: signTexM(384, 70, '#ff80c0', '#ffffff', '🌸 BAHAR FESTİVALİ'), side: THREE.DoubleSide })); sg.position.set(b.cx, 4.6, b.cz - BLOCK / 2 + 3); g.add(sg);
+  scene.add(g);
+  return { g, dispose: () => scene.remove(g) };
+}
+function buildSummerStuff() {
+  const g = new THREE.Group(); scene.add(g);
+  const ice = [[BEACH_X0 + 75, -118], [BEACH_X0 + 30, 96]].map(([x, z]) => { const s = stall(g, x, z, -Math.PI / 2, '#ff6aa8', '🍦 DONDURMA', 'Külah $6'); s.position.y = groundY(x, z); return [x - 1.4, z]; });
+  const sx = SHORE_X - 6, sz = -90, sy = groundY(sx, sz);
+  const surf = stall(g, sx, sz, -Math.PI / 2, '#1f8ad8', '🏄 SÖRF & SU PARKURU', 'Kiralık sörf $30'); surf.position.y = sy;
+  for (let i = 0; i < 5; i++) { const b2 = new THREE.Mesh(new THREE.CapsuleGeometry(0.25, 2, 4, 8).scale(1, 1, 0.25), new THREE.MeshStandardMaterial({ color: new THREE.Color().setHSL(i / 5, 0.8, 0.55) })); b2.position.set(sx + 1.4, sy + 1.2, sz - 3 + i * 0.6); b2.rotation.z = 0.25; g.add(b2); }
+  return { g, ice, surf: [sx - 1.6, sz], dispose: () => scene.remove(g) };
+}
+function setSeasonProps(s) {
+  const P = SEASON.props, want = { xmas: s === 3, market: s === 2, spring: s === 0, summer: s === 1 }, make = { xmas: buildXmasTree, market: buildAutumnMarket, spring: buildSpringDecor, summer: buildSummerStuff };
+  for (const k in want) { if (want[k] && !P[k]) P[k] = make[k](); else if (!want[k] && P[k]) { P[k].dispose(); P[k] = null; } }
+}
+function applySeason(s, announce) {
+  SEASON.cur = s; applyTreeTint(s); SNOWU.leaf.value = s === 1 ? 0 : 1; setSeasonProps(s);
+  const L = L8(); if (!L.seasonsSeen.includes(SEASONS[s].k)) L.seasonsSeen.push(SEASONS[s].k);
+  if (announce) { showBig(`${SEASONS[s].i} ${SEASONS[s].n.toUpperCase()}`, ['#ff80c0', '#ffd23a', '#e0701a', '#bfe4ff'][s], 4, SEASONS[s].news); breakingNews(`${SEASONS[s].i} ${SEASONS[s].news}`, false); }
+}
+// icy roads: cars slide in winter unless they have winter tyres
+function iceGrip(c) { if (SEASON.snow < 0.3 || c.spec.boat || c.spec.plane || c.spec.heli) return 1; return c.up && c.up.winter ? 0.9 : 1 - 0.5 * SEASON.snow; }
+
+// ---------------- ❄ snowballs: G / ❄ button — make 3, then throw; hits on people and players; snowball fight arena in the central park
+function snowballMesh() { return new THREE.Mesh(SEASON.ballGeo || (SEASON.ballGeo = new THREE.SphereGeometry(0.13, 8, 6)), SEASON.ballMat || (SEASON.ballMat = new THREE.MeshStandardMaterial({ color: 0xf4f8ff, roughness: 0.6 }))); }
+function throwSnowball(x, y, z, vx, vy, vz, mine, from) {
+  const m = snowballMesh(); m.position.set(x, y, z); scene.add(m);
+  SEASON.balls.push({ m, vx, vy, vz, mine, from, t: 0 });
+}
+function playerThrow() {
+  if (!isWinter() || state.inCar || state.interior || state.dead || SEASON.throwCd > 0) return;
+  if (!(state.snowballs > 0)) { state.snowballs = 3; SEASON.throwCd = 0.8; floatText('❄ 3 kar topu yaptın · G / ❄ ile at'); AudioSys.tone(300, 0.15, 0.05, 'triangle'); return; }
+  state.snowballs--; SEASON.throwCd = 0.45;
+  const a = camYaw + Math.PI, p = Math.max(-0.2, Math.min(0.6, camPitch * 0.6)), s = 19, x = player.pos.x + Math.sin(a) * 0.5, z = player.pos.z + Math.cos(a) * 0.5, y = player.pos.y + 1.5;
+  const vx = Math.sin(a) * s, vz = Math.cos(a) * s, vy = 1.6 + p * 9;
+  player.yaw = a; throwSnowball(x, y, z, vx, vy, vz, true, MP.myId || 'me');
+  if (MP.on) mpSend({ t: 'snowball', p: [x, y, z].map(v => Math.round(v * 100) / 100), v: [vx, vy, vz].map(v => Math.round(v * 100) / 100) });
+  AudioSys.tone(500, 0.08, 0.05, 'triangle');
+}
+function frostHit(by) {
+  let el = $('frost'); if (!el) { el = document.createElement('div'); el.id = 'frost'; el.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:30;background:radial-gradient(ellipse at center,rgba(255,255,255,0) 40%,rgba(220,240,255,0.85) 100%);opacity:0;transition:opacity .6s'; document.body.appendChild(el); }
+  el.style.transition = 'none'; el.style.opacity = '1'; void el.offsetWidth; el.style.transition = 'opacity 1.4s'; el.style.opacity = '0';
+  floatText(by ? `❄ ${by} sana kar topu attı!` : '❄ Kar topu yedin!'); AudioSys.tone(220, 0.1, 0.08, 'triangle');
+  if (SEASON.fight) SEASON.fight.taken++;
+}
+function updateSnowballs(dt) {
+  SEASON.throwCd = Math.max(0, SEASON.throwCd - dt);
+  for (let i = SEASON.balls.length - 1; i >= 0; i--) {
+    const B = SEASON.balls[i], p = B.m.position; B.t += dt; B.vy -= 9.8 * dt;
+    p.x += B.vx * dt; p.y += B.vy * dt; p.z += B.vz * dt;
+    let hit = p.y < groundY(p.x, p.z) || B.t > 4 || insideBuilding(p.x, p.y, p.z);
+    if (!hit && B.mine) {
+      for (const q of peds) { if (q.dead || !q.h || !q.h.g.visible) continue; if (Math.hypot(q.x - p.x, q.z - p.z) < 0.6 && p.y < groundY(q.x, q.z) + 2) { hit = true; q.fleeT = 3; L8().snowHits++; floatText('❄ İsabet!'); break; } }
+      if (!hit && SEASON.fight) for (const k of SEASON.fight.kids) if (!k.down && Math.hypot(k.x - p.x, k.z - p.z) < 0.75 && p.y < k.y + 1.7) { hit = true; k.down = 1.2; SEASON.fight.score++; AudioSys.tone(880, 0.08, 0.08, 'sine'); break; }
+      if (!hit && MP.on) for (const r of MP.remotes.values()) if (Math.hypot(r.x - p.x, r.z - p.z) < 0.6 && p.y < (r.y || 0) + 2) { hit = true; mpSend({ t: 'snowhit', to: r.id }); L8().snowHits++; if (SEASON.fight) SEASON.fight.score++; floatText(`❄ ${r.info.name} vuruldu!`); break; }
+    }
+    if (!hit && !B.mine && Math.hypot(player.pos.x - p.x, player.pos.z - p.z) < 0.6 && p.y > player.pos.y && p.y < player.pos.y + 2) { hit = true; if (B.from === 'kid') frostHit(null); }
+    if (hit) { for (let k = 0; k < 6; k++) FX.norm.spawn(p.x, p.y, p.z, MR(-1.5, 1.5), MR(0, 2), MR(-1.5, 1.5), 0.4, 0.15, 0.6, 0.95, 0.97, 1, 0.9, 6); scene.remove(B.m); SEASON.balls.splice(i, 1); }
+  }
+  if (!SEASON.fight) {
+    const b = parkC(), ax = b.cx - 16, az = b.cz - 18;
+    if (isWinter() && !state.inCar && !state.interact && !state.dead && Math.hypot(player.pos.x - ax, player.pos.z - az) < 2) state.interact = { label: '❄ KARTOPU SAVAŞI · 90 sn · çocuklara isabet et, kendini koru', fn: startSnowFight };
+  } else updateSnowFight(dt);
+}
+function startSnowFight() {
+  const b = parkC(), ax = b.cx - 16, az = b.cz - 18, kids = [];
+  for (let i = 0; i < 6; i++) { const h = makeHuman({ ...randLook(), skin: pick(['#f0c8a0', '#c58c60', '#e8b890']) }); h.g.scale.setScalar(0.72); const a = i / 6 * Math.PI * 2; kids.push({ h, x: ax + Math.cos(a) * 9, z: az + Math.sin(a) * 9, y: groundY(ax, az), t: MR(1, 3), down: 0, tx: ax, tz: az }); }
+  SEASON.fight = { t: 90, score: 0, taken: 0, kids, ax, az };
+  state.snowballs = Math.max(state.snowballs || 0, 6);
+  showBig('❄ KARTOPU SAVAŞI', '#bfe4ff', 3, 'G / ❄ ile at · topun bitince tekrar bas (yeni top yapar)');
+  if (MP.on) mpSend({ t: 'snowfight', x: ax, z: az });
+}
+function updateSnowFight(dt) {
+  const F = SEASON.fight; F.t -= dt;
+  for (const k of F.kids) {
+    if (k.down > 0) { k.down -= dt; k.h.g.rotation.x = -0.6; } else k.h.g.rotation.x = 0;
+    k.t -= dt;
+    if (Math.hypot(k.tx - k.x, k.tz - k.z) < 0.5) { const a = Math.random() * 6.28, r = MR(5, 11); k.tx = F.ax + Math.cos(a) * r; k.tz = F.az + Math.sin(a) * r; }
+    const dx = k.tx - k.x, dz = k.tz - k.z, d = Math.hypot(dx, dz) || 1, sp = k.down > 0 ? 0 : 3.2;
+    k.x += dx / d * sp * dt; k.z += dz / d * sp * dt;
+    k.h.g.position.set(k.x, k.y, k.z); k.h.g.rotation.y = Math.atan2(player.pos.x - k.x, player.pos.z - k.z); animHuman(k.h, sp, dt, false);
+    if (k.t <= 0 && k.down <= 0) {
+      k.t = MR(1.6, 3.2); const tx = player.pos.x - k.x, tz = player.pos.z - k.z, D = Math.hypot(tx, tz);
+      if (D < 22) { const T = D / 14 + 0.1, err = MR(-1.2, 1.2); throwSnowball(k.x, k.y + 1.2, k.z, (tx + err) / T, (player.pos.y + 1.2 - (k.y + 1.2)) / T + 4.9 * T, (tz + err) / T, false, 'kid'); }
+    }
+  }
+  $('mission').style.display = 'block'; $('mission').style.borderLeftColor = '#bfe4ff';
+  $('mission').textContent = `❄ Kartopu savaşı · ⏱ ${Math.ceil(F.t)} sn · 🎯 ${F.score} isabet · 🥶 ${F.taken} yedin · topun ${state.snowballs || 0}`;
+  if (F.t <= 0 || Math.hypot(player.pos.x - F.ax, player.pos.z - F.az) > 45 || state.inCar) {
+    for (const k of F.kids) disposeHuman(k.h);
+    SEASON.fight = null; $('mission').style.display = 'none';
+    const pts = F.score * 2 - F.taken, win = pts >= 10, prize = Math.max(0, pts) * 25;
+    if (prize) earn(prize, '❄ Kartopu savaşı');
+    if (win) { L8().snowWins++; addRep(2, 'kartopu'); }
+    showBig(win ? '❄ KARTOPU ŞAMPİYONU!' : '❄ SAVAŞ BİTTİ', win ? '#ffd23a' : '#bfe4ff', 3.5, `${F.score} isabet · ${F.taken} yedin${prize ? ' · +$' + prize : ''}`); saveGame();
+  }
+}
+
+// ---------------- 🏄 summer: surfboard rental, water course race, ice cream
+CAR_SPECS.surf = { W: 0.7, wr: 0.2, max: 12, acc: 7, boat: true, jet: true, surf: true, cr: 0.6, co: 0.6 };
+const SURF_BUOYS = [[WATERLINE + 45, -120], [WATERLINE + 120, -170], [WATERLINE + 200, -110], [WATERLINE + 190, -20], [WATERLINE + 110, 10], [WATERLINE + 40, -60]];
+function rentSurf() {
+  const P = SEASON.props.summer; if (!P) return;
+  if (state.money < 30) { floatText('💸 $30 gerekli'); return; }
+  state.money -= 30; state.shownMoney = state.money; ledger('🏄 Sörf kiralama', -30);
+  const c = createWatercraft('surf', pick(['#ff6a3a', '#1f8ad8', '#ffd23a', '#2aa84a']), WATERLINE + 6, P.surf[1], Math.PI / 2, false); c.delivery = true; c.rental = true;
+  enterCarDirect(c); floatText('🏄 Sörf tahtası senin · dalgalarda süzül');
+}
+function startSurfRace() {
+  if (SEASON.surfRace) return;
+  if (!state.inCar || !state.inCar.spec.boat) { floatText('🏄 Yarış için sörf ya da jet-ski ile başla (iskeleden jet-ski de olur)'); return; }
+  const g = new THREE.Group(); scene.add(g);
+  const rings = SURF_BUOYS.map(([x, z], i) => { const m = new THREE.Mesh(new THREE.TorusGeometry(5, 0.35, 8, 28), new THREE.MeshBasicMaterial({ color: i ? 0xffc020 : 0x40ff80 })); m.position.set(x, 2.5, z); m.rotation.y = Math.PI / 2; g.add(m); const bu = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.6, 1.4, 10), new THREE.MeshStandardMaterial({ color: 0xff5a1a })); bu.position.set(x, 0, z + 5.5); g.add(bu); return m; });
+  SEASON.surfRace = { g, rings, i: 0, t: 0, car: state.inCar };
+  showBig('🌊 SU PARKURU', '#40c0ff', 3, '6 şamandıra halkasından geç · süre tutuluyor');
+}
+function updateSurfRace(dt) {
+  const R = SEASON.surfRace; if (!R) return;
+  R.t += dt; const c = state.inCar, [x, z] = SURF_BUOYS[R.i];
+  R.rings.forEach((m, i) => { m.material.color.setHex(i === R.i ? 0x40ff80 : 0xffc020); m.visible = i >= R.i; });
+  const end = msg => { scene.remove(R.g); SEASON.surfRace = null; $('mission').style.display = 'none'; if (msg) floatText(msg); };
+  if (c !== R.car) return end('🌊 Parkurdan ayrıldın');
+  if (R.t > 240) return end('🌊 Süre doldu');
+  if (Math.hypot(c.group.position.x - x, c.group.position.z - z) < 7) {
+    R.i++; AudioSys.pickup();
+    if (R.i >= SURF_BUOYS.length) {
+      if (R.t < 30) { end('⚠ Parkur geçersiz · halkalar arasında kestirme yaptın'); return; }   // the real course takes ~45 s at best
+      const L = L8(), t = R.t, rec = !L.surfBest || t < L.surfBest, medal = t < 70 ? '🥇' : t < 100 ? '🥈' : '🥉', prize = t < 70 ? 600 : t < 100 ? 350 : 150;
+      if (rec) L.surfBest = t; earn(prize, '🌊 Su parkuru'); end(null);
+      showBig(`${medal} PARKUR TAMAM`, '#40c0ff', 4, `${t.toFixed(1)} sn${rec ? ' · 🏆 rekor' : ''} · +$${prize}`); saveGame(); return;
+    }
+  }
+  $('mission').style.display = 'block'; $('mission').style.borderLeftColor = '#40c0ff';
+  $('mission').textContent = `🌊 Su parkuru · halka ${R.i + 1}/${SURF_BUOYS.length} · ${Math.round(Math.hypot(c.group.position.x - x, c.group.position.z - z))} m · ⏱ ${R.t.toFixed(1)} sn`;
+}
+function seasonItems() {
+  const k = SEASON.shop, it = [];
+  if (k === 'ice') {
+    it.push({ sec: '🍦 Külah dondurma · serinletir · 🍔 +10 💧 +8 ❤ +4' });
+    for (const [n, i] of [['Vanilyalı', '🍦'], ['Çikolatalı', '🍫'], ['Çilekli', '🍓'], ['Limonlu', '🍋'], ['Maraş usulü', '🥄']]) it.push({ name: `${i} ${n}`, desc: 'Sıcak günlerin kurtarıcısı', price: 6, buy: () => { state.food = Math.min(100, (state.food ?? 100) + 10); state.water = Math.min(100, (state.water ?? 100) + 8); state.health = Math.min(100, state.health + 4); L8().iceCreams++; floatText(`${i} Mmm… ${n.toLowerCase()} dondurma`); } });
+  } else if (k === 'surf') {
+    it.push({ sec: `🏄 Sörf & su parkuru · rekorun ${L8().surfBest ? L8().surfBest.toFixed(1) + ' sn' : '-'} · 🥇 <70 sn · 🥈 <100 sn` });
+    it.push({ name: '🏄 Sörf tahtası kirala', desc: 'Kıyıdan suya bırakılır · ayakta süzülürsün', price: 30, close: true, buy: rentSurf });
+    it.push({ name: '🌊 Su parkuru yarışı', desc: 'Sörf ya da jet-ski üstündeyken başlat · 6 halka', price: 0, btn: 'BAŞLA', close: true, dis: SEASON.surfRace ? 'SÜRÜYOR' : null, buy: startSurfRace });
+  } else if (k === 'market') {
+    it.push({ sec: '🍂 Sonbahar pazarı · taze ve sıcak' });
+    for (const [n, i, p, f, w] of [['Kestane kebap', '🌰', 4, 12, 0], ['Közde mısır', '🌽', 5, 14, 0], ['Elma şekeri', '🍎', 3, 8, 2], ['Sıcak sahlep', '🥛', 4, 6, 14], ['Köy balı', '🍯', 12, 18, 0], ['Balkabağı tatlısı', '🎃', 8, 20, 0]]) it.push({ name: `${i} ${n}`, desc: `🍔 +${f}${w ? ' · 💧 +' + w : ''}`, price: p, buy: () => { state.food = Math.min(100, (state.food ?? 100) + f); state.water = Math.min(100, (state.water ?? 100) + w); L8().marketBuys++; floatText(`${i} ${n} · afiyet olsun`); } });
+  }
+  return it;
+}
+function openSeasonShop(k, title) { SEASON.shop = k; openShop('season'); $('shopTitle').textContent = title; }
+
+function buildM35() {
+  SEASON.snowPts = makeFallPts(QUALITY === 'low' ? 900 : 2200, 0.32, c => c.setRGB(1, 1, 1));
+  SEASON.leafPts = makeFallPts(400, 0.38, (c, i) => c.setHSL(0.03 + (i % 9) / 9 * 0.1, 0.85, 0.48));
+  SEASON.rainbow = makeRainbow();
+  patchSceneForSnow();
+  addM35Ach();
+}
+function updateM35(dt) {
+  const s = seasonNow();
+  if (s !== SEASON.cur) applySeason(s, SEASON.cur >= 0);
+  const winter = s === 3, inside = state.interior || state.metro;
+  // snow cover builds up in winter and melts afterwards
+  SEASON.snow = damp(SEASON.snow, winter ? 1 : 0, winter ? 0.08 : 0.15, dt); SNOWU.amt.value = SEASON.snow;
+  SNOWU.up.value.set(0, 1, 0).transformDirection(camera.matrixWorldInverse);
+  // snowfall (heavier in bad weather) and falling leaves
+  const snowN = winter && !inside ? Math.floor(SEASON.snowPts.userData.n * (state.rain > 0.1 ? 1 : 0.4)) : 0;
+  SEASON.snowPts.visible = snowN > 0; if (snowN) stepFall(SEASON.snowPts, dt, 2.2, 1.2, snowN);
+  const leafN = s === 2 && !inside ? 260 : 0;
+  SEASON.leafPts.visible = leafN > 0; if (leafN) stepFall(SEASON.leafPts, dt, 1.1, 2.6, leafN);
+  // rainbow when rain clears in spring / summer
+  const raining = state.rain > 0.25;
+  if (SEASON.wasRain && !raining && (s === 0 || s === 1) && state.time > 7 && state.time < 18.5) { SEASON.rbT = 90; floatText('🌈 Gökkuşağı çıktı!'); }
+  SEASON.wasRain = raining;
+  const RB = SEASON.rainbow; SEASON.rbT = Math.max(0, SEASON.rbT - dt);
+  const ra = smooth(0, 10, SEASON.rbT) * (inside ? 0 : 1); RB.visible = ra > 0.01;
+  if (RB.visible) { RB.material.uniforms.uA.value = ra; const ax = -sunDir.x, az = -sunDir.z, l = Math.hypot(ax, az) || 1; RB.position.set(camera.position.x + ax / l * 1400, -60, camera.position.z + az / l * 1400); RB.lookAt(camera.position.x, -60, camera.position.z); }
+  // Christmas tree lights twinkle; summer fireworks over the bay at night
+  const X = SEASON.props.xmas; if (X && frame % 6 === 0) { const c = new THREE.Color(); for (let i = 0; i < 140; i++) X.lights.setColorAt(i, c.setHSL(((i + Math.floor(state.now * 3)) % 5) / 5, 1, 0.45 + 0.3 * Math.sin(state.now * 4 + i))); X.lights.instanceColor.needsUpdate = true; X.star.rotation.y += 0.05; }
+  if (s === 1 && (state.time > 21 || state.time < 0.5) && !inside && Math.hypot(camera.position.x - WATERLINE, camera.position.z) < 900) { SEASON.fwT -= dt; if (SEASON.fwT <= 0) { SEASON.fwT = MR(0.7, 1.6); spawnFirework(WATERLINE + MR(60, 160), MR(55, 90), MR(-120, 120), Math.random() < 0.3); } }
+  // shops & stands
+  if (!state.inCar && !state.dead && !state.interact && !inside) {
+    const near = (p, r = 2) => p && Math.hypot(player.pos.x - p[0], player.pos.z - p[1]) < r;
+    const S = SEASON.props.summer, A = SEASON.props.market;
+    if (S && S.ice.some(p => near(p))) state.interact = { label: '🍦 DONDURMA · $6', fn: () => openSeasonShop('ice', '🍦 DONDURMACI') };
+    else if (S && near(S.surf)) state.interact = { label: '🏄 SÖRF KİRALA · SU PARKURU', fn: () => openSeasonShop('surf', '🏄 SÖRF & SU PARKURU') };
+    else if (A && near(A.at, 4)) state.interact = { label: '🍂 SONBAHAR PAZARI', fn: () => openSeasonShop('market', '🍂 SONBAHAR PAZARI') };
+  }
+  if (state.inCar && state.inCar.spec.boat && SEASON.props.summer && !SEASON.surfRace && !state.interact && Math.hypot(player.pos.x - SEASON.props.summer.surf[0], player.pos.z - SEASON.props.summer.surf[1]) < 30) state.interact = { label: '🌊 SU PARKURU YARIŞINI BAŞLAT', fn: startSurfRace };
+  updateSurfRace(dt);
+  updateSnowballs(dt);
+  if (keys.KeyG && !SEASON.gDown) playerThrow(); SEASON.gDown = !!keys.KeyG;
+  const sb = $('bSnow'); if (sb) sb.style.display = winter && !state.inCar && !inside && isTouch ? 'flex' : 'none';
+}
+function handleSeason(d) {
+  const r = MP.remotes.get(d.id);
+  if (d.t === 'snowball') { if (r && Math.hypot(r.x - player.pos.x, r.z - player.pos.z) < 150) throwSnowball(d.p[0], d.p[1], d.p[2], d.v[0], d.v[1], d.v[2], false, d.id); return true; }
+  if (d.t === 'snowhit') { frostHit(r ? r.info.name : null); return true; }
+  if (d.t === 'snowfight') { if (r && isWinter()) floatText(`❄ ${r.info.name} merkez parkta kartopu savaşı başlattı!`); return true; }
+  return false;
+}
+function addM35Ach() {
+  ACHIEVEMENTS.push(
+    { id: 'seasons4', name: 'Dört Mevsim', desc: 'Dört mevsimin hepsini yaşa', reward: 1000, test: () => L8().seasonsSeen.length >= 4 },
+    { id: 'snow50', name: 'Kartopu Ustası', desc: '50 kar topu isabeti', reward: 500, test: () => L8().snowHits >= 50 },
+    { id: 'snowwin', name: 'Kış Savaşçısı', desc: 'Kartopu savaşını kazan', reward: 400, test: () => L8().snowWins >= 1 },
+    { id: 'surfgold', name: 'Dalga Kralı', desc: 'Su parkurunu 70 sn altında bitir', reward: 800, test: () => L8().surfBest > 0 && L8().surfBest < 70 },
+    { id: 'icecream', name: 'Dondurma Sever', desc: '10 dondurma ye', reward: 150, test: () => L8().iceCreams >= 10 });
+}
+
 // ============================================================ COMPANIES: taxi firm, haulage, restaurant — premises, employees, pricing, ads, hourly P&L, rivals
 const BIZ_TYPES = {
   taxi: { n: 'Taksi Şirketi', icon: '🚕', unit: 'Taksi', unitCost: 8000, caps: [4, 8, 14], role: 'Şoför', wage: 60, rev: 270, upkeep: 20, perStaff: 1, price: 30000, rival: { name: 'Sarı Kaplan Taksi', rating: 55, units: 6 } },
@@ -11241,7 +11614,7 @@ function hostRecv(id, d) {
   if (d.t === 'hello') {
     const r = ensureRemote(id, d.info);
     const players = [{ id: 'h', info: myInfo() }]; for (const [rid, rr] of MP.remotes) if (rid !== id) players.push({ id: rid, info: rr.info });
-    wireSend(MP.conns.get(id), { t: 'welcome', id, players, time: state.time, weather: state.weather, code: MP.code, ...worldManifest() });
+    wireSend(MP.conns.get(id), { t: 'welcome', id, players, time: state.time, weather: state.weather, season: SEASON.override, code: MP.code, ...worldManifest() });
     mpBroadcast({ t: 'join', id, info: r.info }, id);
     hostVerify(id, d.tk, d.info);
     mpFeed(`🟢 ${r.info.name} katıldı`); AudioSys.tone(880, 0.12, 0.12, 'sine');
@@ -11351,6 +11724,7 @@ function clientRecv(d) {
   applyPacket(d);
 }
 function applyWorld(d) {
+  if (typeof d.season === 'number') SEASON.override = d.season;
   if (typeof d.time === 'number' && Math.abs(wrapA((d.time - state.time) / 24 * Math.PI * 2)) > 0.03) state.time = d.time;
   if (d.weather && d.weather !== state.weather && WEATHERS[d.weather]) setWeather(d.weather, false);
 }
@@ -11455,6 +11829,7 @@ function applyPacket(d) {
   if (handleJobs2(d)) return;
   if (handleFun(d)) return;
   if (handleCity(d)) return;
+  if (handleSeason(d)) return;
   if (handleStage2(d)) return;
   const r = MP.remotes.get(d.id); if (!r) return;
   if (d.t === 'st') { d.rt = mpNow(); r.snaps.push(d); if (r.snaps.length > 30) r.snaps.shift(); return; }
@@ -11552,7 +11927,8 @@ function updateRemotes(dt) {
       if (c.rotor) { c.rotorA += 30 * dt; c.rotor.rotation.y = c.rotorA; c.tailRotor.rotation.x = c.rotorA * 1.6; }
       if (c.props) { c.propA = (c.propA || 0) + 50 * dt; for (const pr of c.props) pr.rotation.z = c.propA; }
       if (c.gearG) c.gearG.visible = s.gr !== 0;
-      if (c.spec.kart) { if (h.g.parent !== gp) { gp.add(h.g); h.g.position.set(0, -0.12, -0.2); h.g.rotation.set(0, 0, 0); } h.g.visible = true; h.legL.rotation.x = h.legR.rotation.x = -1.45; h.kneeL.rotation.x = h.kneeR.rotation.x = 0.35; h.armL.rotation.x = h.armR.rotation.x = -1.0; }
+      if (c.spec.surf) { if (h.g.parent !== gp) { gp.add(h.g); h.g.position.set(0, 0.15, 0); h.g.rotation.set(0, Math.PI / 2, 0); } h.g.visible = true; h.armL.rotation.z = 1.1; h.armR.rotation.z = -1.1; h.kneeL.rotation.x = h.kneeR.rotation.x = 0.45; }
+      else if (c.spec.kart) { if (h.g.parent !== gp) { gp.add(h.g); h.g.position.set(0, -0.12, -0.2); h.g.rotation.set(0, 0, 0); } h.g.visible = true; h.legL.rotation.x = h.legR.rotation.x = -1.45; h.kneeL.rotation.x = h.kneeR.rotation.x = 0.35; h.armL.rotation.x = h.armR.rotation.x = -1.0; }
       else if (c.spec.bike || c.spec.jet) { if (h.g.parent !== gp) { gp.add(h.g); h.g.position.set(0, 0.45, -0.28); h.g.rotation.set(0.32, 0, 0); } h.g.visible = true; h.legL.rotation.x = h.legR.rotation.x = -1.3; h.kneeL.rotation.x = h.kneeR.rotation.x = 1.5; h.armL.rotation.x = h.armR.rotation.x = -1.15; }
       else h.g.visible = false;
     } else {
@@ -11594,7 +11970,7 @@ function mpUpdate(rdt) {
   if (MP.acc >= MP_TICK) { MP.acc = Math.min(MP.acc - MP_TICK, MP_TICK); if (MP.host) { const o = myState(); o.id = 'h'; hostKeepState('h', o); hostRelayStates(); } else mpSend(myState()); }
   if (!MP.host && MP.myId && !MP.migrating && MP.lastHostT && performance.now() - MP.lastHostT > 9000 && !document.hidden) mpLost('Oda sahibi yanıt vermiyor');
   if (MP.host && MP.remotes.size) hostStreamWorld(rdt);
-  if (MP.host) { MP.worldT += rdt; if (MP.worldT > 5) { MP.worldT = 0; mpBroadcast({ t: 'world', time: state.time, weather: state.weather }); } }
+  if (MP.host) { MP.worldT += rdt; if (MP.worldT > 5) { MP.worldT = 0; mpBroadcast({ t: 'world', time: state.time, weather: state.weather, season: SEASON.override }); } }
   updateRemotes(rdt);
   if (state.emote) { state.emote.t += rdt; if (state.emote.t > 3.5 || player.speed > 1 || state.inCar) state.emote = null; }
 }
@@ -12848,14 +13224,15 @@ function hostAdmin(d) {
     case 'kick': if (t && t !== 'h') kickPlayer(t, 'Admin seni odadan attı'); break;
     case 'ban': if (t && t !== 'h') { const r = MP.remotes.get(t), a = ACC.verified.get(t); if (a && a.user) ACC.sessionBans.add('u:' + a.user.toLowerCase()); if (r) ACC.sessionBans.add('n:' + r.info.name.toLowerCase()); kickPlayer(t, 'Admin seni yasakladı'); } break;
     case 'tp': case 'money': case 'weapons': case 'veh': case 'heal': toTarget({ cmd: d.cmd, x: d.x, y: d.y, z: d.z, amt: Math.max(0, Math.min(1e8, Math.round(+d.amt || 0))), kind: CAR_SPECS[d.kind] && !CAR_SPECS[d.kind].plane ? d.kind : 'super' }); break;
-    case 'weather': if (WEATHERS[d.w]) { setWeather(d.w, true); if (MP.on) mpBroadcast({ t: 'world', time: state.time, weather: state.weather }); } break;
-    case 'time': state.time = clamp(+d.h, 0, 23.99); if (MP.on) mpBroadcast({ t: 'world', time: state.time, weather: state.weather }); break;
+    case 'season': SEASON.override = +d.s; if (MP.on) mpBroadcast({ t: 'world', time: state.time, weather: state.weather, season: SEASON.override }); break;
+    case 'weather': if (WEATHERS[d.w]) { setWeather(d.w, true); if (MP.on) mpBroadcast({ t: 'world', time: state.time, weather: state.weather, season: SEASON.override }); } break;
+    case 'time': state.time = clamp(+d.h, 0, 23.99); if (MP.on) mpBroadcast({ t: 'world', time: state.time, weather: state.weather, season: SEASON.override }); break;
     case 'event':
       if (d.k === 'race' || d.k === 'chase') { if (!SEV.cur) startStreetEvent(d.k); }
       else if (d.k === 'truck') state.eventT = 0;
       else if (d.k === 'dm' || d.k === 'ctf') { if (MP.on) hostStartMode(d.k, d.x ?? player.pos.x, d.z ?? player.pos.z); }
       else if (d.k === 'night') {
-        state.time = 23.2; if (MP.on) mpBroadcast({ t: 'world', time: state.time, weather: state.weather });
+        state.time = 23.2; if (MP.on) mpBroadcast({ t: 'world', time: state.time, weather: state.weather, season: SEASON.override });
         if (!SEV.cur) startStreetEvent('race'); state.eventT = 0;
         const msg = { t: 'admx', cmd: 'night' }; showBig('🌙 GECE ETKİNLİĞİ', '#a060ff', 4, 'Sokak yarışı + zırhlı kamyon · iyi eğlenceler!'); if (MP.on) mpSend(msg);
       }
@@ -12905,6 +13282,7 @@ async function renderAdmin() {
   p.innerHTML = `<div class="admBox"><div class="admHead"><b>🛡 ADMİN PANELİ</b><small>${esc(ACC.user)}${MP.on ? ' · ' + (MP.host ? 'oda sahibi' : 'oda: ' + MP.code) : ''}</small><button data-adm="close">✕</button></div>
     <div class="admSec">Güçler</div><div class="admGrid">${tg('god', '🛡 Tanrı modu')}${tg('richMode', '💰 Sınırsız para')}${tg('fly', '🕊 Uçma / duvardan geçme')}<button data-adm="self:weapons">🔫 Tüm silahlar</button><button data-adm="self:veh">🚗 Süper araç</button><button data-adm="self:wanted">⭐ Aranmayı sil</button></div>
     <div class="admSec">Hava durumu</div><div class="admGrid">${Object.keys(WEATHERS).map(w => `<button data-adm="weather:${w}" class="${state.weather === w ? 'on' : ''}">${WEATHERS[w].icon} ${WEATHERS[w].name}</button>`).join('')}</div>
+    <div class="admSec">Mevsim · ${seasonLabel()}</div><div class="admGrid">${SEASONS.map((S, i) => `<button data-adm="season:${i}" class="${SEASON.override === i ? 'on' : ''}">${S.i} ${S.n}</button>`).join('')}<button data-adm="season:-1" class="${SEASON.override < 0 ? 'on' : ''}">🗓 Takvime göre</button></div>
     <div class="admSec">Saat</div><div class="admGrid">${ADM_TIMES.map(([h, l]) => `<button data-adm="time:${h}">${l}</button>`).join('')}</div>
     <div class="admSec">Etkinlikler</div><div class="admGrid"><button data-adm="event:race">🏁 Sokak yarışı</button><button data-adm="event:chase">🚨 Kovalamaca</button><button data-adm="event:truck">💰 Zırhlı kamyon</button><button data-adm="event:dm" ${MP.on ? '' : 'disabled'}>⚔ Deathmatch</button><button data-adm="event:ctf" ${MP.on ? '' : 'disabled'}>💰 Altın Çanta</button><button data-adm="event:night">🌙 Gece etkinliği</button></div>
     <div class="admSec">Oyuncular</div>${players}
@@ -12926,6 +13304,7 @@ async function admClick(v) {
     case 'tg': if (a === 'fly') toggleFly(); else { state[a] = !state[a]; floatText(`${a === 'god' ? '🛡 Tanrı modu' : '💰 Sınırsız para'} ${state[a] ? 'AÇIK' : 'KAPALI'}`); } break;
     case 'self': if (a === 'wanted') { state.heat = 0; state.wanted = 0; } else applyAdmEffect({ cmd: a, kind: 'super' }); break;
     case 'weather': admCmd('weather', null, { w: a }); break;
+    case 'season': admCmd('season', null, { s: +a }); break;
     case 'time': admCmd('time', null, { h: +a }); break;
     case 'event': admCmd('event', null, { k: a, x: player.pos.x, z: player.pos.z }); break;
     case 'goto': if (r) { if (state.inCar) exitCar(true); player.pos.set(r.x + 2, r.y, r.z + 2); player.vy = 0; floatText(`🛡 ${r.info.name} yanına ışınlandın`); } break;
@@ -13930,7 +14309,7 @@ function loop(now) {
   updateBiz(dt);
   updateM27(dt);
   updateM28(dt);
-  updateM29(dt); updateM30(dt); updateM32(dt); updateM33(dt); updateCity(dt);
+  updateM29(dt); updateM30(dt); updateM32(dt); updateM33(dt); updateCity(dt); updateM35(dt);
   updateSurrender();
   updatePrisonOutside();
   document.body.classList.toggle('inHome', state.interior === 'home');

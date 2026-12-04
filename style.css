@@ -418,3 +418,4 @@ body.photo #bTasks,body.photo #bFw,body.talking #bTasks,body.talking #bFw{displa
 #offlineBadge{font:600 13px Rajdhani,sans-serif;margin:-4px 0 10px;text-align:center;min-height:0}
 #offlineBadge.ready{color:#8de8a0}
 #offlineBadge.off{color:#ffd27a}
+#bSnow{right:calc(104px + var(--sr,0px));bottom:138px;width:58px;height:58px;font-size:26px;background:#bfe4ff44;border-color:#e0f2ff}
