@@ -12314,7 +12314,7 @@ function updateCable(dt) {
   const far = Math.hypot(camera.position.x - HILL.x, camera.position.z - (HILL.z + 100)) > 900;
   const wind = state.weather === 'storm' ? 0.12 : state.weather === 'rain' ? 0.05 : 0.02;
   CABLE.cabins.forEach((C, k) => {
-    C.g.visible = !far; const s = cabinS(k), p = cablePoint(s), v = CABLE.slow(s) ? 0.7 : CABLE.v, acc = (v - C.lastV) / Math.max(dt, 1e-3); C.lastV = v;
+    C.g.visible = !far; const s = cabinS(k), p = cablePoint(s), v0 = CABLE.slow(s) ? 0.7 : CABLE.v, v = damp(C.lastV || v0, v0, 1.5, dt), acc = clamp((v - (C.lastV || v)) / Math.max(dt, 1e-3), -1.2, 1.2); C.lastV = v;   // grip speed changes are eased, like a detachable gondola
     C.x = p.x; C.y = p.y; C.z = p.z; C.s = s;
     // pendulum: along the track (from acceleration) and sideways (wind gusts)
     const Lp = 3.6; C.w += (-9.8 / Lp * Math.sin(C.phi) - 0.6 * C.w - acc / Lp * Math.cos(C.phi) * p.dz) * dt; C.phi = clamp(C.phi + C.w * dt, -0.5, 0.5);

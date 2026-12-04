@@ -146,6 +146,22 @@ Saha girişindeki halkadan E ile antrenman ya da maç seçilir. Maçta **ATEŞ**
 - **⚡ Elektrikli spor araç** ($38.000, Vista Tekno ya da galeri): sessiz, en yüksek ivme; ~6,5 km batarya. Bitince yavaş moda geçer. Şehirde 3 **⚡ süper şarj** istasyonu (haritada mavi): yanında dur, E ile şarj et. Batarya seviyesi kaydedilir.
 - **🏆 6 yeni başarım**: Nadir Hasat, Ev Aşçısı, Pazarcı, FPV Pilotu, Şehir Gezgini, Sıfır Emisyon.
 
+## 🏔 Doğa Parkı, 🚡 teleferik & ⛴ araçlı feribot
+- **🌲 Vista Doğa Parkı**: şehrin kuzeyinde 50 m'lik gerçek bir tepe (üstünde yürünür, araçla çıkılır, drone ile uçulur); çam ormanı ve zirveye çıkan patika.
+- **🔭 Gözlem kulesi**: zirvede 24 m'lik kule; terasta ATEŞ basılı tutunca dürbün. Gece manzarası itibar verir.
+- **🚡 Teleferik** ($8): Kuzey Kapı istasyonundan (şehrin kuzey ucu) Doğa Parkı istasyonuna; çift hat, 2 direk, 6 cam kabin. Kabinler istasyonlarda yavaşlar (binmek için), halatın hız değişimine ve rüzgara göre sallanır; online'da herkes aynı kabinleri görür. Direkler, istasyonlar ve kabinler katıdır (drone kabine çarpar).
+- **⛴ Araçlı feribot**: şehir iskelesinin ucundan Palmiye Adası'na çift başlı feribot (her ~4,5 dakikada bir tur, gerçek saate göre). İskelenin ucunda bekle: yaya $10, aracınla $40. Yolculukta araçtan inip güvertede gezebilirsin; varınca araçla birlikte karaya çıkarsın.
+
+## 🏛 Şehir Müzesi, ⛏ hazine avı & 🎨 sanat
+- **🏛 Vista Bay Şehir Müzesi** (batı ucu, spor kompleksi ile country club'ın yanında): 12 vitrinli sütunlu salon, bağış masası, sanat atölyesi ve açık artırma salonu.
+- **⛏ 12 gizli eser**: Doğa Parkı ormanında fosiller (T-Rex kafatası, dev amonit, mamut dişi), tepedeki iki mağarada (pterodaktil, kaşif pusulası), Sis Adası harabelerinde (bronz miğfer, mozaik), deniz dibindeki batıkların yanında (Roma sikkesi, amfora, korsan sandığı, altın kadeh, mücevher kutusu; dalman gerekir). Yakınına gelince parıltı görürsün, 4 sn kazı yaparsın.
+- **Bağış**: eseri **ilk bağışlayanın adı vitrinin plaketine kalıcı olarak yazılır** (hesap sunucusunda, herkes görür) ve eserin tam değeri ödenir; sonradan bağışlayanlar %30 alır. Misafirken bağışlar sadece cihazda görünür.
+- **🎨 Tuval**: müze atölyesinde ya da evine koyduğun **🎨 şövalede** (dekorasyon → Şövale): fırça boyutları, 16 renk, silgi, boya kovası, geri al. Kaydettiğin tablolar (en fazla 6) evinde **Tablo** dekorasyonunda seçilip duvara asılır.
+- **🔨 Açık artırma** (hesap gerekir): tablonu 30 dakikalık açık artırmaya koy; diğer oyuncular teklif verir (geçilen teklif iade edilir, son dakika teklifi süreyi uzatır). Bitince para satıcıya, tablo kazananın koleksiyonuna geçer ("Ödemelerimi al").
+- **🏆 6 yeni başarım**: Arkeolog, Müze Kurucusu, Hayırsever, Ressam, Bulutların Üstünde, Ada Yolcusu.
+
+> **Cloudflare güncellemesi**: müze ve açık artırma için `cloudflare/worker.js` yeni halini Worker'a yapıştırıp Deploy et (tablolar museum, art, credits kendiliğinden oluşur).
+
 ## 🏠 Gerçek Hayat (Life RP)
 - **🔑 Ev satın alma**: şehirde 7 satılık ev var (Merkez/Midtown'da 🏢 Rezidans daireleri $18.000, Banliyö'de 🏡 evler $30.000). Kapının üstünde **SATILIK** tabelası, mini haritada kırmızı nokta (senin evin yeşil), telefonda 🏠 Emlak → konum işaretle. Ev, yatak + buzdolabı + koltukla teslim edilir
 - **⬆ Ev geliştirme**: **1+1 Daire** (10×8 m, 16 mobilya) → **Dublex** (14×11 m, merdivenli 2 kat, 32 mobilya, $30.000) → **Lüks Villa** (20×15 m, 2 kat, mermer zemin, deniz manzaralı cam cephe, kapalı havuz, 55 mobilya, $75.000)
