@@ -425,3 +425,9 @@ body.photo #bTasks,body.photo #bFw,body.talking #bTasks,body.talking #bFw{displa
 #bgPower b{position:absolute;top:-2px;bottom:-2px;width:4px;margin-left:-2px;background:#fff;box-shadow:0 0 6px #fff}
 body.indrone .btn.heli{display:flex}
 body.indrone #bFire,body.indrone #bWeapon,body.indrone #bJump{display:none}
+#artBox{position:fixed;inset:0;z-index:70;background:#000a;display:flex;align-items:center;justify-content:center;font-family:Rajdhani,sans-serif}
+#artBox .artPanel{background:#16181e;border:2px solid #ff80c0;border-radius:16px;padding:10px;width:min(96vw,560px);max-height:96vh;display:flex;flex-direction:column;gap:8px}
+#artBox .artTop{display:flex;align-items:center;gap:10px;color:#fff}#artBox .artTop span{flex:1;color:#ffffff88;font-size:13px}
+#artBox canvas{width:100%;aspect-ratio:4/3;max-height:58vh;object-fit:contain;background:#fff;border-radius:8px;touch-action:none;cursor:crosshair}
+#artBox .artPal{display:flex;flex-wrap:wrap;gap:6px}#artBox .artPal i{width:26px;height:26px;border-radius:50%;border:2px solid #0006;cursor:pointer}#artBox .artPal i.on{border-color:#fff;transform:scale(1.15)}
+#artBox .artTools{display:flex;flex-wrap:wrap;gap:6px}#artBox button{background:#2a2e3a;color:#fff;border:0;border-radius:8px;padding:8px 10px;font:700 14px Rajdhani,sans-serif;cursor:pointer}#artBox button.on{background:#ff80c0;color:#111}#artBox button.save{background:#2a8a4a}

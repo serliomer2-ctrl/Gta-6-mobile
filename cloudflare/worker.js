@@ -7,6 +7,7 @@
 //   Secret             TICKET_SECRET    (zorunlu — uzun rastgele bir metin)
 //   Değişken           ADMIN_USER       (isteğe bağlı, varsayılan "admin")
 //   Değişken           ALLOWED_ORIGINS  (isteğe bağlı, örn "https://vista.serli.net", varsayılan "*")
+//   Değişken           ART_AUCTION_MIN  (isteğe bağlı, tablo açık artırma süresi dakika, varsayılan 30)
 //   Değişken           CITY_CYCLE_HOURS (isteğe bağlı, belediye seçim döngüsü, varsayılan 48 saat)
 const TOKEN_TTL = 30 * 24 * 3600 * 1000, TICKET_TTL = 15 * 60 * 1000, MAX_SAVE = 256 * 1024, PBKDF2_ITER = 20000;
 const NAME_RE = /^[a-zA-Z0-9_ğüşıöçĞÜŞİÖÇ]{3,14}$/;
@@ -36,6 +37,9 @@ async function schema(db) {
     db.prepare('CREATE TABLE IF NOT EXISTS city (k TEXT PRIMARY KEY, v TEXT)'),
     db.prepare('CREATE TABLE IF NOT EXISTS cands (cycle INTEGER, k TEXT, name TEXT, slogan TEXT, t INTEGER, PRIMARY KEY (cycle, k))'),
     db.prepare('CREATE TABLE IF NOT EXISTS votes (cycle INTEGER, k TEXT, cand TEXT, PRIMARY KEY (cycle, k))'),
+    db.prepare('CREATE TABLE IF NOT EXISTS museum (id TEXT PRIMARY KEY, k TEXT, name TEXT, t INTEGER)'),
+    db.prepare('CREATE TABLE IF NOT EXISTS art (id INTEGER PRIMARY KEY AUTOINCREMENT, k TEXT, seller TEXT, title TEXT, img TEXT, start INTEGER, bid INTEGER DEFAULT 0, bk TEXT, bidder TEXT, ends INTEGER, settled INTEGER DEFAULT 0, owner TEXT, collected INTEGER DEFAULT 1)'),
+    db.prepare('CREATE TABLE IF NOT EXISTS credits (k TEXT PRIMARY KEY, amount INTEGER)'),
   ]);
   schemaReady = true;
 }
@@ -273,6 +277,72 @@ const cityRoutes = {
   },
 };
 Object.assign(routes, cityRoutes);
+// ---------------- 🏛 museum donations & 🎨 painting auctions (same rules as server/server.js)
+const ARTIFACT_IDS = ['trex', 'amonit', 'mamut', 'pterodaktil', 'sikke', 'amfora', 'migfer', 'mozaik', 'sandik', 'kadeh', 'mucevher', 'pusula'];
+const artLen = env => (+env.ART_AUCTION_MIN || 30) * 60000;
+const artPublic = o => ({ id: o.id, seller: o.seller, title: o.title, start: o.start, bid: o.bid, bidder: o.bidder, ends: o.ends, settled: !!o.settled });
+async function addCredit(db, k, amt) { await db.prepare('INSERT INTO credits (k, amount) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET amount = amount + excluded.amount').bind(k, amt).run(); }
+async function settleArt(db) {
+  const now = Date.now(), { results } = await db.prepare('SELECT * FROM art WHERE settled = 0 AND ends <= ?').bind(now).all();
+  for (const o of results) {
+    if (o.bk) { await addCredit(db, o.k, o.bid); await db.prepare('UPDATE art SET settled = 1, owner = ?, collected = 0 WHERE id = ?').bind(o.bk, o.id).run(); }
+    else await db.prepare('UPDATE art SET settled = 1, owner = ?, collected = 0 WHERE id = ?').bind(o.k, o.id).run();
+  }
+}
+async function museumItems(db) { const { results } = await db.prepare('SELECT id, name, t FROM museum').all(); const o = {}; for (const r of results) o[r.id] = { name: r.name, t: r.t }; return o; }
+const artRoutes = {
+  'GET /api/museum': async (req, env, db) => [200, { items: await museumItems(db) }],
+  'POST /api/museum/donate': async (req, env, db) => {
+    const a = await userFromReq(req, db); if (!a) return [401, { error: 'Bağış için giriş yap' }];
+    if (limited(req, 'museum', 20, a.key)) return [429, { error: 'Çok sık' }];
+    const { id } = await body(req, 256); if (!ARTIFACT_IDS.includes(id)) return [400, { error: 'Bilinmeyen eser' }];
+    const ins = await db.prepare('INSERT OR IGNORE INTO museum (id, k, name, t) VALUES (?, ?, ?, ?)').bind(id, a.key, a.u.name || a.key, Date.now()).run();
+    const items = await museumItems(db);
+    return [200, { first: !!(ins.meta && ins.meta.changes), by: items[id] && items[id].name, items }];
+  },
+  'GET /api/art': async (req, env, db) => { await settleArt(db); const now = Date.now(), { results } = await db.prepare('SELECT id, seller, title, start, bid, bidder, ends, settled FROM art WHERE ends > ? ORDER BY ends').bind(now - 3600000).all(); return [200, { now, list: results.map(artPublic) }]; },
+  'GET /api/art/img': async (req, env, db) => { const id = +new URL(req.url).searchParams.get('id'), o = await db.prepare('SELECT img FROM art WHERE id = ?').bind(id).first(); return o ? [200, { id, img: o.img }] : [404, { error: 'yok' }]; },
+  'POST /api/art/list': async (req, env, db) => {
+    const a = await userFromReq(req, db); if (!a) return [401, { error: 'Açık artırma için giriş yap' }];
+    if (limited(req, 'artlist', 6, a.key)) return [429, { error: 'Çok sık' }];
+    const { title, img, start } = await body(req, 90000), now = Date.now();
+    if (typeof img !== 'string' || !/^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(img) || img.length > 80000) return [400, { error: 'Geçersiz resim' }];
+    const act = await db.prepare('SELECT COUNT(*) AS n FROM art WHERE k = ? AND ends > ?').bind(a.key, now).first(); if (act && act.n >= 3) return [400, { error: 'Aynı anda en fazla 3 tablo' }];
+    const o = { k: a.key, seller: a.u.name || a.key, title: cleanText(title, 40) || 'İsimsiz', img, start: Math.max(50, Math.min(1e6, Math.round(+start) || 100)), ends: now + artLen(env) };
+    const r = await db.prepare('INSERT INTO art (k, seller, title, img, start, bid, ends, settled, collected) VALUES (?, ?, ?, ?, ?, 0, ?, 0, 1)').bind(o.k, o.seller, o.title, o.img, o.start, o.ends).run();
+    o.id = r.meta && r.meta.last_row_id; o.bid = 0; o.bidder = null; o.settled = 0;
+    await db.prepare('DELETE FROM art WHERE settled = 1 AND collected = 1 AND ends < ?').bind(now - 7 * 86400000).run();
+    return [200, { item: artPublic(o) }];
+  },
+  'POST /api/art/bid': async (req, env, db) => {
+    const a = await userFromReq(req, db); if (!a) return [401, { error: 'Teklif için giriş yap' }];
+    if (limited(req, 'artbid', 30, a.key)) return [429, { error: 'Çok sık' }];
+    await settleArt(db);
+    const { id, amount } = await body(req, 512), amt = Math.round(+amount), o = await db.prepare('SELECT * FROM art WHERE id = ?').bind(Math.floor(+id)).first();
+    if (!o || o.ends <= Date.now()) return [400, { error: 'Açık artırma bitti' }];
+    if (o.k === a.key) return [400, { error: 'Kendi tablona teklif veremezsin' }];
+    const min = o.bid ? Math.ceil(o.bid * 1.05) : o.start; if (!(amt >= min) || amt > 1e8) return [400, { error: `En az $${min}` }];
+    // only succeeds if nobody else bid in between
+    const up = await db.prepare('UPDATE art SET bid = ?, bk = ?, bidder = ?, ends = MAX(ends, ?) WHERE id = ? AND bid = ?').bind(amt, a.key, a.u.name || a.key, Date.now() + Math.min(60000, artLen(env) / 6), o.id, o.bid).run();
+    if (!(up.meta && up.meta.changes)) return [409, { error: 'Bu arada başka teklif geldi, tekrar dene' }];
+    if (o.bk) await addCredit(db, o.bk, o.bid);
+    const n = await db.prepare('SELECT id, seller, title, start, bid, bidder, ends, settled FROM art WHERE id = ?').bind(o.id).first();
+    return [200, { item: artPublic(n) }];
+  },
+  'GET /api/art/me': async (req, env, db) => {
+    const a = await userFromReq(req, db); if (!a) return [401, { error: 'Giriş yap' }]; await settleArt(db);
+    const c = await db.prepare('SELECT amount FROM credits WHERE k = ?').bind(a.key).first(), { results } = await db.prepare('SELECT id, title FROM art WHERE owner = ? AND collected = 0').bind(a.key).all();
+    return [200, { credits: c ? c.amount : 0, pending: results }];
+  },
+  'POST /api/art/claim': async (req, env, db) => {
+    const a = await userFromReq(req, db); if (!a) return [401, { error: 'Giriş yap' }]; await settleArt(db);
+    const c = await db.prepare('SELECT amount FROM credits WHERE k = ?').bind(a.key).first(); await db.prepare('DELETE FROM credits WHERE k = ?').bind(a.key).run();
+    const { results } = await db.prepare('SELECT id, title, img, k FROM art WHERE owner = ? AND collected = 0').bind(a.key).all();
+    await db.prepare('UPDATE art SET collected = 1 WHERE owner = ? AND collected = 0').bind(a.key).run();
+    return [200, { credits: c ? c.amount : 0, items: results.map(o => ({ id: o.id, title: o.title, img: o.img, sold: o.k !== a.key })) }];
+  },
+};
+Object.assign(routes, artRoutes);
 function corsHeaders(req, env) {
   const o = req.headers.get('Origin'), list = String(env.ALLOWED_ORIGINS || '*').split(',').map(s => s.trim());
   const allow = list.includes('*') ? (o || '*') : (o && list.includes(o) ? o : list[0]);

@@ -12,6 +12,7 @@
 //   TICKET_SECRET     HMAC secret for room tickets (default: random per start)
 //   ALLOWED_ORIGINS   comma separated CORS origins (default "*")
 //   STATIC_DIR        folder with index.html (default: repository root); set to "" to disable
+//   ART_AUCTION_MS    painting auction length (default 30 min; only change it for testing)
 //   CITY_CYCLE_MS     length of one mayor election cycle (default 48 h; only change it for testing)
 'use strict';
 const http = require('http');
@@ -142,6 +143,22 @@ function cityView(a) {
     me: a ? { candidate: list.some(c => c.k === a.key), voted: votes[a.key] ? (list.find(c => c.k === votes[a.key]) || {}).name || true : null, mayor: !!(S.mayor && S.mayor.k === a.key), taxReadyIn: Math.max(0, (S.taxT || 0) + CITY.taxCd - Date.now()), festReadyIn: Math.max(0, (S.festT || 0) + CITY.festCd - Date.now()) } : null,
   };
 }
+// ---------------- 🏛 museum & 🎨 painting auctions
+const ARTIFACT_IDS = ['trex', 'amonit', 'mamut', 'pterodaktil', 'sikke', 'amfora', 'migfer', 'mozaik', 'sandik', 'kadeh', 'mucevher', 'pusula'];
+const ART_LEN = +process.env.ART_AUCTION_MS || 30 * 60 * 1000;
+db.museum = db.museum || {}; db.art = db.art || []; db.artSeq = db.artSeq || 0; db.credits = db.credits || {};
+const museumPublic = () => Object.fromEntries(Object.entries(db.museum).map(([id, o]) => [id, { name: o.name, t: o.t }]));
+const artPublic = o => ({ id: o.id, seller: o.seller, title: o.title, start: o.start, bid: o.bid, bidder: o.bidder, ends: o.ends, settled: o.settled });
+function settleArt() {
+  const now = Date.now(); let ch = false;
+  for (const o of db.art) if (!o.settled && o.ends <= now) {
+    o.settled = true; ch = true;
+    if (o.bk) { db.credits[o.k] = (db.credits[o.k] || 0) + o.bid; o.owner = o.bk; }      // sold: money to the seller, painting to the winner
+    else o.owner = o.k;                                                                   // unsold: back to the painter
+    o.collected = false;
+  }
+  if (ch) persist();
+}
 const routes = {
   'GET /api/health': async () => [200, { ok: true, name: 'vista-bay', users: Object.keys(db.users).length }],
   'POST /api/register': async (req) => {
@@ -266,6 +283,52 @@ const routes = {
     if (user === '' || user == null) { S.mayor = null; persist(); return [200, cityView(a)]; }
     if (!u) return [404, { error: 'Böyle bir hesap yok' }];
     S.mayor = { k, name: u.name || k, since: Date.now(), votes: 0, total: 0, appointed: true }; S.tax = CITY.defTax; persist(); return [200, cityView(a)];
+  },
+  // ---------------- 🏛 museum donations (first donor's name stays on the showcase) · 🎨 painting auctions
+  'GET /api/museum': async () => [200, { items: museumPublic() }],
+  'POST /api/museum/donate': async (req) => {
+    const a = userFromReq(req); if (!a) return [401, { error: 'Bağış için giriş yap' }];
+    if (limited(req, 'museum', 20, a.key)) return [429, { error: 'Çok sık' }];
+    const { id } = await body(req, 256);
+    if (!ARTIFACT_IDS.includes(id)) return [400, { error: 'Bilinmeyen eser' }];
+    if (db.museum[id]) return [200, { first: false, by: db.museum[id].name, items: museumPublic() }];
+    db.museum[id] = { name: a.u.name || a.key, k: a.key, t: Date.now() }; persist();
+    return [200, { first: true, items: museumPublic() }];
+  },
+  'GET /api/art': async () => { settleArt(); const now = Date.now(); return [200, { now, list: db.art.filter(o => o.ends > now - 3600000).map(artPublic) }]; },
+  'GET /api/art/img': async (req) => { const id = +new URL(req.url, 'http://x').searchParams.get('id'), o = db.art.find(q => q.id === id); return o ? [200, { id, img: o.img }] : [404, { error: 'yok' }]; },
+  'POST /api/art/list': async (req) => {
+    const a = userFromReq(req); if (!a) return [401, { error: 'Açık artırma için giriş yap' }];
+    if (limited(req, 'artlist', 6, a.key)) return [429, { error: 'Çok sık' }];
+    settleArt();
+    const { title, img, start } = await body(req, 90000), now = Date.now();
+    if (typeof img !== 'string' || !/^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(img) || img.length > 80000) return [400, { error: 'Geçersiz resim' }];
+    if (db.art.filter(o => o.k === a.key && o.ends > now).length >= 3) return [400, { error: 'Aynı anda en fazla 3 tablo' }];
+    const o = { id: ++db.artSeq, k: a.key, seller: a.u.name || a.key, title: cleanText(title, 40) || 'İsimsiz', img, start: Math.max(50, Math.min(1e6, Math.round(+start) || 100)), bid: 0, bk: null, bidder: null, ends: now + ART_LEN, settled: false, owner: null, collected: true };
+    db.art.push(o); db.art = db.art.filter(q => !q.settled || q.ends > now - 7 * 86400000 || !q.collected); persist();
+    return [200, { item: artPublic(o) }];
+  },
+  'POST /api/art/bid': async (req) => {
+    const a = userFromReq(req); if (!a) return [401, { error: 'Teklif için giriş yap' }];
+    if (limited(req, 'artbid', 30, a.key)) return [429, { error: 'Çok sık' }];
+    settleArt();
+    const { id, amount } = await body(req, 512), o = db.art.find(q => q.id === +id), amt = Math.round(+amount);
+    if (!o || o.ends <= Date.now()) return [400, { error: 'Açık artırma bitti' }];
+    if (o.k === a.key) return [400, { error: 'Kendi tablona teklif veremezsin' }];
+    const min = o.bid ? Math.ceil(o.bid * 1.05) : o.start; if (!(amt >= min) || amt > 1e8) return [400, { error: `En az $${min}` }];
+    if (o.bk) db.credits[o.bk] = (db.credits[o.bk] || 0) + o.bid;              // the outbid player gets the money back
+    o.bid = amt; o.bk = a.key; o.bidder = a.u.name || a.key; const ext = Math.min(60000, ART_LEN / 6); if (o.ends - Date.now() < ext) o.ends = Date.now() + ext;   // last-minute bids extend
+    persist(); return [200, { item: artPublic(o) }];
+  },
+  'GET /api/art/me': async (req) => {
+    const a = userFromReq(req); if (!a) return [401, { error: 'Giriş yap' }]; settleArt();
+    return [200, { credits: db.credits[a.key] || 0, pending: db.art.filter(o => o.owner === a.key && !o.collected).map(o => ({ id: o.id, title: o.title })) }];
+  },
+  'POST /api/art/claim': async (req) => {
+    const a = userFromReq(req); if (!a) return [401, { error: 'Giriş yap' }]; settleArt();
+    const credits = db.credits[a.key] || 0; delete db.credits[a.key];
+    const items = db.art.filter(o => o.owner === a.key && !o.collected).map(o => { o.collected = true; return { id: o.id, title: o.title, img: o.img, sold: o.k !== a.key }; });
+    persist(); return [200, { credits, items }];
   },
   // ---------------- admin
   'GET /api/admin/users': async (req) => {

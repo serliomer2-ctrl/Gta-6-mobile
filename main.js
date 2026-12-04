@@ -20,6 +20,10 @@ const SHORE_X = BEACH_X0 + 110;          // sand begins to slope here
 const WATERLINE = SHORE_X + 5.4;         // visual shoreline
 const BOUNDS = { x0: -HALF - 70, x1: WATERLINE + 2, z0: -HALF - 70, z1: HALF + 70 };
 const DX = [1, 0, -1, 0], DZ = [0, 1, 0, -1];
+// 🏔 nature park hill north of the city (real terrain)
+const HILL = { x: -120, z: -575, R: 160, H: 50 };
+BOUNDS.z0 = -760;                                           // the world now reaches the nature park
+function hillHeight(x, z) { const d = Math.hypot(x - HILL.x, z - HILL.z); return d >= HILL.R ? 0 : HILL.H * (Math.cos(Math.PI * d / HILL.R) + 1) / 2 + Math.sin(x * 0.08) * Math.sin(z * 0.07) * 0.8 * (1 - d / HILL.R); }
 const TIME_SPEED = 24 / 960;             // 16 minute day
 const nodeP = i => OFF + i * CELL;
 const $ = id => document.getElementById(id);
@@ -401,7 +405,7 @@ function init() {
   buildM27();
   buildM28();
   buildM29();
-  buildM30(); buildM32(); buildM33(); buildM34(); buildM36(); buildM37(); buildM38(); buildM35();
+  buildM30(); buildM32(); buildM33(); buildM34(); buildM36(); buildM37(); buildM38(); buildM39(); buildFerry(); buildM41(); buildM35();
   markWorld();
   initOnlineUI();
   initStage2UI();
@@ -808,6 +812,7 @@ function blockAt(x, z) {
 function groundY(x, z) {
   if (x > WATERLINE + 150) { const I = islandAt(x, z, 25); if (I) return Math.max(islandGround(I, x, z), sandHeight(x)); }
   let g = x > SHORE_X ? sandHeight(x) : (blockAt(x, z) ? 0.25 : 0);
+  if (z < -365) { const hh = hillHeight(x, z); if (hh > g) g = hh; }
   { const r = rampHeight(x, z); if (r > g) g = r; }
   if (x > BEACH_X0 && onDock(x, z)) g = Math.max(g, DOCK.y);
   return g;
@@ -1700,6 +1705,7 @@ function spawnPlayer() {
 }
 function enterCar() {
   if (state.drone) { landDrone('🛸 Drone indi'); return; }
+  if (CABLE.ride || state.towerView) return;
   if (state.cabin || state.sky || state.metro || state.ferris || state.coaster) return;
   if (state.passenger) { exitPassenger(); return; }
   if (state.inCar) { exitCar(false); return; }
@@ -2703,7 +2709,7 @@ function updateCamera(dt) {
   camYaw -= input.lookDX * settings.sens; camPitch = clamp(camPitch + input.lookDY * settings.sens, -0.35, 1.25);
   if (input.lookDX || input.lookDY) state.lastLookInput = state.now;
   input.lookDX = input.lookDY = 0;
-  let dist = state.interior ? 3 : (state.passenger || (state.metro && state.metro.phase === 'ride')) ? 9 : (state.ferris && state.ferris.phase === 'ride') ? 11 : (state.coaster && state.coaster.phase !== 'wait') ? 7 : 4.6;
+  let dist = state.interior ? 3 : (state.passenger || (state.metro && state.metro.phase === 'ride')) ? 9 : (state.ferris && state.ferris.phase === 'ride') ? 11 : (state.coaster && state.coaster.phase !== 'wait') ? 7 : CABLE.ride ? 8 : 4.6;
   if (c) {
     const sp = carSpeed(c);
     dist = (c.spec.plane ? (c.spec.len > 10 ? 24 : 17) : c.spec.heli ? 15 : c.spec.bus ? 15 : c.spec.boat ? (c.spec.big ? 22 : c.spec.jet ? 6 : 10) : c.spec.bike ? 5.6 : 8.2) + Math.min(sp, 50) * 0.06;
@@ -2894,7 +2900,7 @@ function drawMinimap() {
   if (JOB.wp && !state.interior) dot(JOB.wp.x, JOB.wp.z, '#ffd23a', 10, true);
   if (!state.interior) for (const Pm of BIZ.prem) { const o = premOwner(Pm); dot(Pm.d.x, Pm.d.z, o ? (o.me ? '#7dff9a' : o.color) : '#40a0ff', o && o.me ? 8 : 6, !!(o && o.me)); }
   if (!state.interior && PET.shelter) dot(PET.shelter.x, PET.shelter.z, '#40c060', 7, false);
-  m27MapDots(dot); m28MapDots(dot); m29MapDots(dot); m30MapDots(dot); if (!state.interior) { m32MapDots(dot); m33MapDots(dot); m34MapDots(dot); m36MapDots(dot); m38MapDots(dot); }
+  m27MapDots(dot); m28MapDots(dot); m29MapDots(dot); m30MapDots(dot); if (!state.interior) { m32MapDots(dot); m33MapDots(dot); m34MapDots(dot); m36MapDots(dot); m38MapDots(dot); m39MapDots(dot); m40MapDots(dot); m41MapDots(dot); }
   if (!state.interior && DRAG.ring) { dot(DRAG.ring[0], DRAG.ring[1], '#ffd040', 7, false); dot(CLUB.x, CLUB.z, '#ff40c0', 7, false); }
   if (!state.interior && CAS.door) dot(CAS.door.x, CAS.door.z, '#ffd040', 8, false);
   if (!state.interior && JOB.center) { dot(JOB.center.x, JOB.center.z, '#2a8aff', 7, false); if (JOB.hospital) dot(JOB.hospital.x, JOB.hospital.z, '#ff3040', 7, false); }
@@ -5248,6 +5254,8 @@ function shopItems(type) {
   if (type === 'sport') return sportItems();
   if (type === 'stall') return stallItems();
   if (type === 'tech') return techItems();
+  if (type === 'museum') return museumItems();
+  if (type === 'auction') return auctionItems();
   if (type === 'srace') return raceItems();
   if (type === 'drag') return dragItems();
   if (type === 'pets') return petShopItems();
@@ -5336,7 +5344,7 @@ function saveGame() {
     localStorage.setItem(SAVE_KEY, JSON.stringify({
       money: Math.round(state.money), ammo: state.ammo.map(a => a === Infinity ? -1 : a), ownedW: state.ownedW,
       owned: cars.filter(c => c.owned && !c.dead && !c.delivery && !c.home).map(c => [c.kind, c.paintM.color.getHexString(THREE.SRGBColorSpace), c.up, c.fav ? 1 : 0]), soundMode: state.soundMode,
-      props: state.props, spawnProp: state.spawnProp, stats: state.stats, ach: state.ach, turf: state.turf, packages: state.packages, stuntsDone: state.stuntsDone, story: state.story, look: state.look, docs: state.docs, chute: state.chute, rep: state.rep || 0, inv: state.inv || {}, bmGold: !!state.bmGold, station: state.station || 0, hoverOwned: !!state.hoverOwned, lastWords: state.lastWords || '', jobs: state.jobs || {}, bestDrift: state.bestDrift || 0, biz: state.biz || null, pet: state.pet || null, petFood: state.petFood || 0, petBall: !!state.petBall, petBowls: state.petBowls || null, life7: state.life7 || null, dragBest: state.dragBest || 0, jail: state.jail ? { left: Math.ceil(state.jail.left), bail: state.jail.bail, w: state.jail.w, reason: state.jail.reason } : null, homes: state.homes || {}, spouseHomes: state.spouseHomes || {}, spouse: state.spouse || null, joint: state.joint || null, family: !!state.family, baby: state.baby || null, bag: state.bag || {}, food: Math.round(state.food ?? 100), water: Math.round(state.water ?? 100), life2: state.life2 || null, life3: state.life3 || null, life4: state.life4 || null, life5: state.life5 || null, life6: state.life6 || null, life8: state.life8 || null, life9: state.life9 || null, life10: state.life10 || null, life11: state.life11 || null, stall: state.stall || null
+      props: state.props, spawnProp: state.spawnProp, stats: state.stats, ach: state.ach, turf: state.turf, packages: state.packages, stuntsDone: state.stuntsDone, story: state.story, look: state.look, docs: state.docs, chute: state.chute, rep: state.rep || 0, inv: state.inv || {}, bmGold: !!state.bmGold, station: state.station || 0, hoverOwned: !!state.hoverOwned, lastWords: state.lastWords || '', jobs: state.jobs || {}, bestDrift: state.bestDrift || 0, biz: state.biz || null, pet: state.pet || null, petFood: state.petFood || 0, petBall: !!state.petBall, petBowls: state.petBowls || null, life7: state.life7 || null, dragBest: state.dragBest || 0, jail: state.jail ? { left: Math.ceil(state.jail.left), bail: state.jail.bail, w: state.jail.w, reason: state.jail.reason } : null, homes: state.homes || {}, spouseHomes: state.spouseHomes || {}, spouse: state.spouse || null, joint: state.joint || null, family: !!state.family, baby: state.baby || null, bag: state.bag || {}, food: Math.round(state.food ?? 100), water: Math.round(state.water ?? 100), life2: state.life2 || null, life3: state.life3 || null, life4: state.life4 || null, life5: state.life5 || null, life6: state.life6 || null, life8: state.life8 || null, life9: state.life9 || null, life10: state.life10 || null, life11: state.life11 || null, stall: state.stall || null, life12: state.life12 || null, paintings: state.paintings || []
     }));
     accountSaved();
   } catch (e) { }
@@ -5351,7 +5359,7 @@ function loadGame() {
     state.props = d.props || {}; state.spawnProp = d.spawnProp || null; state.ach = d.ach || {}; Object.assign(state.stats, d.stats || {});
     state.turf = d.turf || {}; state.packages = d.packages || {}; state.stuntsDone = d.stuntsDone || {};
     state.story = d.story || 0; state.look = d.look || null; state.docs = d.docs || {}; state.chute = d.chute || 0;
-    state.rep = d.rep || 0; state.inv = d.inv || {}; state.bmGold = !!d.bmGold; state.station = d.station || 0; state.hoverOwned = !!d.hoverOwned; state.lastWords = d.lastWords || ''; state.jail = d.jail || null; state.jobs = d.jobs || {}; state.bestDrift = d.bestDrift || 0; state.pet = d.pet && BREEDS[d.pet.breed] ? d.pet : null; state.petFood = d.petFood || 0; state.petBall = !!d.petBall; state.petBowls = d.petBowls || null; state.life7 = d.life7 || null; state.biz = d.biz && BIZ_TYPES[d.biz.type] ? d.biz : null; state.dragBest = d.dragBest || 0; state.life2 = d.life2 || null; state.life3 = d.life3 || null; state.life4 = d.life4 || null; state.life5 = d.life5 || null; state.life6 = d.life6 || null; state.life8 = d.life8 || null; state.life9 = d.life9 || null; state.life10 = d.life10 || null; state.life11 = d.life11 || null; state.stall = d.stall && d.stall.until > Date.now() ? d.stall : null;
+    state.rep = d.rep || 0; state.inv = d.inv || {}; state.bmGold = !!d.bmGold; state.station = d.station || 0; state.hoverOwned = !!d.hoverOwned; state.lastWords = d.lastWords || ''; state.jail = d.jail || null; state.jobs = d.jobs || {}; state.bestDrift = d.bestDrift || 0; state.pet = d.pet && BREEDS[d.pet.breed] ? d.pet : null; state.petFood = d.petFood || 0; state.petBall = !!d.petBall; state.petBowls = d.petBowls || null; state.life7 = d.life7 || null; state.biz = d.biz && BIZ_TYPES[d.biz.type] ? d.biz : null; state.dragBest = d.dragBest || 0; state.life2 = d.life2 || null; state.life3 = d.life3 || null; state.life4 = d.life4 || null; state.life5 = d.life5 || null; state.life6 = d.life6 || null; state.life8 = d.life8 || null; state.life9 = d.life9 || null; state.life10 = d.life10 || null; state.life11 = d.life11 || null; state.stall = d.stall && d.stall.until > Date.now() ? d.stall : null; state.life12 = d.life12 || null; state.paintings = Array.isArray(d.paintings) ? d.paintings.slice(0, 6) : [];
     state.homes = d.homes || {}; state.bag = d.bag || {}; state.spouseHomes = d.spouseHomes || {}; state.spouse = d.spouse || null; state.joint = d.joint || { bal: 0, ts: 0 }; state.family = !!d.family; state.baby = d.baby || null; state.food = d.food ?? 100; state.water = d.water ?? 100;
     return d;
   } catch (e) { return null; }
@@ -8313,6 +8321,7 @@ function furnMesh(F) {
     case 'table': B(0, 0.72, 0, 1.9, 0.06, 1.0, c); for (const [x, z] of [[-0.85, -0.42], [0.85, -0.42], [-0.85, 0.42], [0.85, 0.42]]) B(x, 0, z, 0.07, 0.72, 0.07, c); for (const [x, z] of [[-0.45, -0.75], [0.45, -0.75], [-0.45, 0.75], [0.45, 0.75]]) { B(x, 0.42, z, 0.45, 0.05, 0.45, c); B(x, 0, z, 0.05, 0.42, 0.05, c); B(x, 0.45, z + (z > 0 ? 0.2 : -0.2), 0.45, 0.5, 0.05, c); } break;
     case 'coffee': B(0, 0.36, 0, 1.2, 0.06, 0.65, c); for (const [x, z] of [[-0.52, -0.25], [0.52, -0.25], [-0.52, 0.25], [0.52, 0.25]]) B(x, 0, z, 0.05, 0.36, 0.05, '#1a1a1a'); B(0.25, 0.42, 0, 0.18, 0.14, 0.18, '#c83a3a'); break;
     case 'lamp': Cy(0, 0, 0, 0.2, 0.04, '#1a1a1a'); Cy(0, 0.04, 0, 0.025, 1.35, '#2a2a2a'); GL.push(C(new THREE.CylinderGeometry(0.16, 0.24, 0.32, 14, 1, true).translate(0, 1.55, 0), c)); break;
+    case 'easel': B(-0.32, 0, 0, 0.05, 1.7, 0.05, c); B(0.32, 0, 0, 0.05, 1.7, 0.05, c); B(0, 0, -0.35, 0.05, 1.6, 0.05, c); B(0, 0.75, 0.04, 0.8, 0.6, 0.04, '#f4f4f0'); B(0, 0.7, 0.07, 0.8, 0.04, 0.12, c); break;
     case 'painting': { B(0, -0.47, 0, 1.3, 0.94, 0.05, '#3a2618'); const pm = new THREE.Mesh(new THREE.PlaneGeometry(1.16, 0.8), new THREE.MeshBasicMaterial({ map: paintingTex(c), color: 0xbbbbbb })); pm.position.set(0, 0, 0.03); g.add(pm); break; }
     case 'plant': Cy(0, 0, 0, 0.22, 0.45, '#b05a3a', 0.17); P.push(C(new THREE.IcosahedronGeometry(0.4, 1).scale(1, 1.3, 1).translate(0, 0.95, 0), c)); break;
     case 'rug': B(0, 0, 0, 2.6, 0.02, 1.8, c); B(0, 0.005, 0, 2.2, 0.02, 1.4, '#e8dcc0'); B(0, 0.01, 0, 1.6, 0.02, 0.9, c); break;
@@ -8502,6 +8511,7 @@ function updateHomeInside(dt, I) {
   else if (F.k === 'bed') state.interact = { label: '🛏 UYU & KAYDET', fn: () => { state.health = 100; state.time = (state.time + 8) % 24; state.lastHour = Math.floor(state.time); state.food = Math.max(10, state.food - 10); state.water = Math.max(10, state.water - 15); saveGame(); showBig('İYİ UYUDUN', '#7dff9a', 2.5, '8 saat geçti · can doldu · kaydedildi'); } };
   else if (F.k === 'tv') state.interact = { label: F.on ? '📺 TV\'Yİ KAPAT' : '📺 TV AÇ · VISTA HABER', fn: () => { F.on = !F.on; const g = I.furnMeshes.find(m => m.userData.F === F); if (g && g.userData.screen) { g.userData.screen.material = F.on ? new THREE.MeshBasicMaterial() : FURN_GLOW; } if (F.on && typeof NEWS !== 'undefined' && NEWS.last.length) floatText('📺 ' + NEWS.last[0].m.slice(0, 80)); saveGame(); } };
   else if (F.k === 'lamp') state.interact = { label: F.on === false ? '💡 LAMBAYI AÇ' : '💡 LAMBAYI KAPAT', fn: () => { F.on = F.on === false; rebuildFurniture(I); saveGame(); } };
+  else if (F.k === 'easel') state.interact = { label: '🎨 RESİM YAP · şöveledeki tuval', fn: () => openArt('home') };
   else if (F.k === 'wardrobe') state.interact = { label: '👕 GARDIROP · kıyafet değiştir', fn: () => openShop('clothes') };
   else if (F.k === 'kitchen' && Object.keys(myHome(I.home).fridge).length) state.interact = { label: '🍳 YEMEK PİŞİR · buzdolabından', fn: () => { const own = myHome(I.home), k = ['meat', 'chicken', 'eggs', 'sausage'].find(q => own.fridge[q]); if (!k) { floatText('🍳 Pişirecek et/yumurta yok'); return; } eatItem(k, own.fridge); state.food = Math.min(100, state.food + 15); floatText('🍳 Sıcak yemek · ekstra +15 tokluk'); refreshFridge(); } };
 }
@@ -12112,13 +12122,14 @@ function updateDronePilot(dt) {
   player.human.g.position.copy(player.pos); player.human.g.rotation.set(0, player.yaw, 0); animHuman(player.human, 0, dt, false); player.human.armL.rotation.x = player.human.armR.rotation.x = -1.1;
   const k = keys, up = (k.Space || k.TUp ? 1 : 0) - (k.KeyC || k.ShiftLeft || k.TDown ? 1 : 0);
   const fx = Math.sin(D.yaw), fz = Math.cos(D.yaw), rx = -fz, rz = fx, mx = input.mx, my = input.my;
-  const tvx = (fx * my + rx * -mx) * 16, tvz = (fz * my + rz * -mx) * 16, tvy = up * 6, a = 1 - Math.exp(-3 * dt);
+  const tvx = (fx * my + rx * mx) * 16, tvz = (fz * my + rz * mx) * 16, tvy = up * 6, a = 1 - Math.exp(-3 * dt);
   D.vx += (tvx - D.vx) * a; D.vz += (tvz - D.vz) * a; D.vy += (tvy - D.vy) * a;
   const ox = D.x, oy = D.y, oz = D.z; D.x += D.vx * dt; D.y += D.vy * dt; D.z += D.vz * dt;
   const gy = groundY(D.x, D.z) + 0.3; if (D.y < gy) { D.y = gy; D.vy = Math.max(0, D.vy); }
   D.y = Math.min(D.y, 140);
   if (insideBuilding(D.x, D.y, D.z)) { D.x = ox; D.y = oy; D.z = oz; const s = Math.hypot(D.vx, D.vz); if (s > 6) { D.bat -= 6; state.shake = 0.4; AudioSys.crash(0.3); floatText('💥 Drone çarptı!'); } D.vx *= -0.3; D.vz *= -0.3; }
   else { const r = collide(D.x, D.z, 0.35, D.y); D.x = r.x; D.z = r.z; }
+  for (const C of CABLE.cabins) if (Math.abs(D.x - C.x) < 1.4 && Math.abs(D.z - C.z) < 1.4 && D.y < C.y - 1.3 && D.y > C.y - 4) { D.x = ox; D.y = oy; D.z = oz; D.vx *= -0.4; D.vz *= -0.4; D.bat -= 3; state.shake = 0.3; AudioSys.crash(0.2); floatText('💥 Teleferik kabinine çarptın'); }
   // battery & signal range
   D.bat -= dt / D.life * 100;
   const far = Math.hypot(D.x - player.pos.x, D.z - player.pos.z);
@@ -12204,6 +12215,477 @@ function addM38Ach() {
     { id: 'scoot10', name: 'Şehir Gezgini', desc: '10 scooter sürüşü yap', reward: 300, test: () => L11().scooterRides >= 10 },
     { id: 'evkm', name: 'Sıfır Emisyon', desc: 'Elektrikli araçla 20 km yol yap', reward: 700, test: () => L11().evKm >= 20 });
 }
+
+// ============================================================ 🏔 NATURE PARK HILL (north of the city) · 🔭 observation tower · 🚡 cable car
+// The hill is real terrain (groundY), so you can walk, drive and fly over it. The cable car runs on a real-time loop like the ferris wheel.
+const L12 = () => state.life12 || (state.life12 = { cable: 0, tower: 0, found: {}, donated: {}, ferry: 0, paints: 0, auctions: 0 });
+const CABLE = { len: 0, segs: [], cabins: [], tab: null, P: 0, n: 6, v: 4.2, ride: null };
+function buildHill() {
+  const N = QUALITY === 'low' ? 48 : 96, g = new THREE.PlaneGeometry(HILL.R * 2 + 20, HILL.R * 2 + 20, N, N).rotateX(-Math.PI / 2), p = g.attributes.position, col = [];
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i) + HILL.x, z = p.getZ(i) + HILL.z, h = hillHeight(x, z); p.setY(i, h + 0.02); const t = h / HILL.H; col.push(0.28 + t * 0.06, 0.48 - t * 0.06, 0.22); }
+  g.translate(HILL.x, 0, HILL.z); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
+  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, map: noiseTex('#ffffff', ['#e8e8e8', '#f4f4f4', '#dcdcdc'], 128, 2500, 1, 3), roughness: 1 }));
+  m.material.map.repeat.set(30, 30); m.receiveShadow = true; scene.add(m);
+  // pine forest (one instanced mesh), kept off the trail, the summit and the cable line
+  const r = mulberry32(9911), pts = [];
+  for (let k = 0; k < 900 && pts.length < (QUALITY === 'low' ? 120 : 260); k++) {
+    const a = r() * Math.PI * 2, d = 25 + r() * (HILL.R - 30), x = HILL.x + Math.cos(a) * d, z = HILL.z + Math.sin(a) * d;
+    if (Math.abs(x - HILL.x) < 12 || Math.hypot(x - HILL.x, z - HILL.z) < 28) continue;      // cable corridor & summit
+    pts.push([x, hillHeight(x, z), z, 0.8 + r() * 0.6]);
+  }
+  const pine = merge([colorize(new THREE.CylinderGeometry(0.2, 0.3, 2.2, 6).translate(0, 1.1, 0), '#5a3e2a'), colorize(new THREE.ConeGeometry(2.2, 4.2, 8).translate(0, 3.6, 0), '#2a5a32'), colorize(new THREE.ConeGeometry(1.7, 3.4, 8).translate(0, 5.6, 0), '#2e6a38'), colorize(new THREE.ConeGeometry(1.1, 2.6, 8).translate(0, 7.4, 0), '#347a40')]);
+  const im = new THREE.InstancedMesh(pine, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), pts.length), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+  pts.forEach(([x, y, z, s], i) => im.setMatrixAt(i, m4.compose(new THREE.Vector3(x, y - 0.2, z), q.setFromAxisAngle(up, i), new THREE.Vector3(s, s, s))));
+  im.castShadow = QUALITY !== 'low'; scene.add(im); CABLE.pines = pts;
+  // gravel trail from the city edge to the summit (zig-zag)
+  const trail = [], tp = [[-150, -380], [-170, -440], [-135, -480], [-160, -520], [-128, -548]];
+  for (let i = 0; i < tp.length - 1; i++) { const [x0, z0] = tp[i], [x1, z1] = tp[i + 1], n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 3); for (let k = 0; k < n; k++) { const t = k / n, x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t; trail.push(new THREE.BoxGeometry(2.6, 0.05, 3.3).rotateY(Math.atan2(x1 - x0, z1 - z0)).translate(x, hillHeight(x, z) + 0.06, z)); } }
+  scene.add(new THREE.Mesh(merge(trail), new THREE.MeshStandardMaterial({ color: 0xb8a888, roughness: 1 })));
+  const sg = new THREE.Mesh(new THREE.PlaneGeometry(6, 1.2), new THREE.MeshBasicMaterial({ map: signTexM(384, 76, '#2a5a32', '#ffffff', '🌲 VİSTA DOĞA PARKI', 'Yürüyüş yolu · gözlem kulesi · teleferik') })); sg.position.set(-150, 3, -376); sg.rotation.y = Math.PI; scene.add(sg);
+  scene.add(new THREE.Mesh(new THREE.BoxGeometry(0.15, 3.6, 0.15).translate(-152.8, 1.8, -376), M.trim), new THREE.Mesh(new THREE.BoxGeometry(0.15, 3.6, 0.15).translate(-147.2, 1.8, -376), M.trim));
+}
+function buildTower() {
+  const x = HILL.x + 6, z = HILL.z - 4, y = hillHeight(x, z), H = 24, g = new THREE.Group(), steel = new THREE.MeshStandardMaterial({ color: 0x8a5a3a, roughness: 0.6, metalness: 0.3 }), parts = [];
+  for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) parts.push(new THREE.CylinderGeometry(0.22, 0.32, H, 6).translate(a * 2.6, H / 2, b * 2.6));
+  for (let h = 3; h < H; h += 4) for (const [a, b, rot] of [[0, -2.6, 0], [0, 2.6, 0], [-2.6, 0, Math.PI / 2], [2.6, 0, Math.PI / 2]]) parts.push(new THREE.BoxGeometry(5.4, 0.15, 0.15).rotateY(rot).translate(a, h, b));
+  parts.push(new THREE.BoxGeometry(7.4, 0.35, 7.4).translate(0, H, 0), new THREE.CylinderGeometry(0.08, 0.08, 1.2, 4).translate(3.6, H + 0.6, 3.6), new THREE.CylinderGeometry(0.08, 0.08, 1.2, 4).translate(-3.6, H + 0.6, 3.6), new THREE.CylinderGeometry(0.08, 0.08, 1.2, 4).translate(3.6, H + 0.6, -3.6), new THREE.CylinderGeometry(0.08, 0.08, 1.2, 4).translate(-3.6, H + 0.6, -3.6), new THREE.ConeGeometry(5.4, 2.4, 4).rotateY(Math.PI / 4).translate(0, H + 3.6, 0));
+  for (const s of [-1, 1]) parts.push(new THREE.BoxGeometry(7.4, 0.08, 0.08).translate(0, H + 1.15, s * 3.6), new THREE.BoxGeometry(0.08, 0.08, 7.4).translate(s * 3.6, H + 1.15, 0));
+  for (let k = 0; k < 4; k++) parts.push(new THREE.CylinderGeometry(0.06, 0.06, 2.4).translate(k < 2 ? -3.6 : 3.6, H + 2.4, k % 2 ? 3.6 : -3.6));
+  g.add(new THREE.Mesh(merge(parts), steel)); g.position.set(x, y, z); scene.add(g);
+  for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) addSolidBox(x + a * 2.6, z + b * 2.6, 0.7, 0.7, y + H, 'tower');
+  CABLE.tower = { x, z, y, H, base: [x - 4.2, z] };
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.0, 1.35, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffd23a, transparent: true, opacity: 0.85, depthWrite: false })); ring.position.set(x - 4.2, y + 0.1, z); scene.add(ring);
+}
+// ---------------- 🚡 cable car: up line on x-3, down line on x+3; detachable cabins slow down in the stations
+function buildCable() {
+  const X = HILL.x, A = { z: -390 }, B = { z: HILL.z + 48 }, gA = hillHeight(X, A.z), gB = hillHeight(X, B.z);
+  const pyl = [-440, -480].map(z => ({ z, top: Math.max(hillHeight(X, z) + 14, 0) }));
+  const ptsUp = [[A.z, gA + 3.95], ...pyl.map(p => [p.z, p.top]), [B.z, gB + 3.95]];
+  CABLE.stations = [{ z: A.z, g: gA, name: 'Kuzey Kapı' }, { z: B.z, g: gB, name: 'Doğa Parkı' }];
+  // loop path: up line (x-3) A→B, bull wheel, down line (x+3) B→A, bull wheel
+  const path = [], side = [-3, 3];
+  for (const [z, y] of ptsUp) path.push([X + side[0], y, z]);
+  for (let i = ptsUp.length - 1; i >= 0; i--) path.push([X + side[1], ptsUp[i][1], ptsUp[i][0]]);
+  let L = 0; CABLE.segs = [];
+  for (let i = 0; i < path.length; i++) { const a = path[i], b = path[(i + 1) % path.length], l = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]); CABLE.segs.push({ a, b, l, s0: L }); L += l; }
+  CABLE.len = L;
+  // time table: slow (0.7 m/s) within 6 m of a station, full speed elsewhere → cabins can be boarded
+  const stS = [0, CABLE.segs[ptsUp.length - 2].s0 + CABLE.segs[ptsUp.length - 2].l, CABLE.segs[ptsUp.length - 1].s0 + CABLE.segs[ptsUp.length - 1].l, L];
+  const slow = s => stS.some(q => Math.abs(s - q) < 7) || s < 7 || s > L - 7;
+  const tab = [[0, 0]]; let s = 0, t = 0; while (s < L) { const v = slow(s) ? 0.7 : CABLE.v; s += v * 0.05; t += 0.05; tab.push([t, Math.min(s, L)]); }
+  CABLE.tab = tab; CABLE.P = t; CABLE.slow = slow; CABLE.upEnd = stS[1];
+  // cables, pylons, stations
+  const steel = new THREE.MeshStandardMaterial({ color: 0x6a6e76, metalness: 0.7, roughness: 0.35 }), cab = [];
+  for (const sg of CABLE.segs) { const [ax, ay, az] = sg.a, [bx, by, bz] = sg.b, mx = (ax + bx) / 2, my = (ay + by) / 2, mz = (az + bz) / 2, d = new THREE.Vector3(bx - ax, by - ay, bz - az); const c = new THREE.CylinderGeometry(0.05, 0.05, d.length(), 5); c.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())); c.translate(mx, my, mz); cab.push(c); }
+  scene.add(new THREE.Mesh(merge(cab), new THREE.MeshBasicMaterial({ color: 0x2a2a2e })));
+  const pp = [];
+  for (const p of pyl) { const g = hillHeight(X, p.z); pp.push(new THREE.BoxGeometry(1.2, p.top - g + 0.6, 1.2).translate(X, g + (p.top - g) / 2, p.z), new THREE.BoxGeometry(8, 0.5, 0.8).translate(X, p.top + 0.3, p.z)); addSolidBox(X, p.z, 1.4, 1.4, p.top, 'pylon'); }
+  for (const S of CABLE.stations) {
+    pp.push(new THREE.BoxGeometry(12, 0.35, 14).translate(X, S.g + 5.2, S.z), new THREE.CylinderGeometry(3, 3, 0.4, 24).translate(X, S.g + 4.3, S.z + (S.z < -450 ? 4 : -4)));
+    for (const [a, b] of [[-5.5, -6.5], [5.5, -6.5], [-5.5, 6.5], [5.5, 6.5]]) { pp.push(new THREE.BoxGeometry(0.4, 5.2, 0.4).translate(X + a, S.g + 2.6, S.z + b)); addSolidBox(X + a, S.z + b, 0.5, 0.5, S.g + 5.2, 'station'); }
+    pp.push(new THREE.BoxGeometry(11, 0.3, 13).translate(X, S.g + 0.15, S.z));
+  }
+  scene.add(new THREE.Mesh(merge(pp), steel));
+  for (const S of CABLE.stations) {
+    const sg = new THREE.Mesh(new THREE.PlaneGeometry(5, 1), new THREE.MeshBasicMaterial({ map: signTexM(320, 64, '#c8202a', '#ffffff', `🚡 ${S.name.toUpperCase()}`), side: THREE.DoubleSide })); sg.position.set(X, S.g + 6, S.z + (S.z < -450 ? -7.05 : 7.05)); scene.add(sg);
+    S.ring = [X - 6.5, S.z]; const ring = new THREE.Mesh(new THREE.RingGeometry(1.0, 1.35, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xc8202a, transparent: true, opacity: 0.85, depthWrite: false })); ring.position.set(X - 6.5, S.g + 0.35, S.z); scene.add(ring);
+  }
+  // cabins: glass gondolas hanging 3.6 m below the grip, swinging on a pendulum
+  for (let k = 0; k < CABLE.n; k++) {
+    const g = new THREE.Group(), body = new THREE.Group(); g.add(body); body.position.y = 0;
+    body.add(new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.6).translate(0, -0.8, 0), steel));
+    body.add(new THREE.Mesh(new RoundedBoxGeometry(2.2, 2.1, 2.2, 2, 0.25).translate(0, -2.65, 0), new THREE.MeshStandardMaterial({ color: 0x9ad0f0, transparent: true, opacity: 0.35, roughness: 0.05, metalness: 0.3 })));
+    body.add(new THREE.Mesh(merge([new THREE.BoxGeometry(2.25, 0.25, 2.25).translate(0, -3.65, 0), new THREE.BoxGeometry(2.25, 0.2, 2.25).translate(0, -1.6, 0)]), new THREE.MeshStandardMaterial({ color: [0xc8202a, 0xffd23a, 0x1f6ad8][k % 3], roughness: 0.5 })));
+    g.add(body); scene.add(g); CABLE.cabins.push({ g, body, phi: 0, w: 0, psi: 0, wv: 0, lastV: 0, x: 0, y: 0, z: 0 });
+  }
+}
+function cablePoint(s) {
+  s = ((s % CABLE.len) + CABLE.len) % CABLE.len;
+  for (const sg of CABLE.segs) if (s <= sg.s0 + sg.l) { const t = (s - sg.s0) / sg.l, [ax, ay, az] = sg.a, [bx, by, bz] = sg.b; return { x: ax + (bx - ax) * t, y: ay + (by - ay) * t, z: az + (bz - az) * t, dz: Math.sign(bz - az) || 1 }; }
+  const a = CABLE.segs[0].a; return { x: a[0], y: a[1], z: a[2], dz: 1 };
+}
+function cabinS(k, now = Date.now() / 1000) {
+  const T = CABLE.tab, tt = ((now + k * CABLE.P / CABLE.n) % CABLE.P + CABLE.P) % CABLE.P; let lo = 0, hi = T.length - 1;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (T[m][0] < tt) lo = m; else hi = m; }
+  const a = T[lo], b = T[hi], f = (tt - a[0]) / Math.max(1e-6, b[0] - a[0]); return a[1] + (b[1] - a[1]) * f;
+}
+function updateCable(dt) {
+  if (!CABLE.len) return;
+  const far = Math.hypot(camera.position.x - HILL.x, camera.position.z - (HILL.z + 100)) > 900;
+  const wind = state.weather === 'storm' ? 0.12 : state.weather === 'rain' ? 0.05 : 0.02;
+  CABLE.cabins.forEach((C, k) => {
+    C.g.visible = !far; const s = cabinS(k), p = cablePoint(s), v = CABLE.slow(s) ? 0.7 : CABLE.v, acc = (v - C.lastV) / Math.max(dt, 1e-3); C.lastV = v;
+    C.x = p.x; C.y = p.y; C.z = p.z; C.s = s;
+    // pendulum: along the track (from acceleration) and sideways (wind gusts)
+    const Lp = 3.6; C.w += (-9.8 / Lp * Math.sin(C.phi) - 0.6 * C.w - acc / Lp * Math.cos(C.phi) * p.dz) * dt; C.phi = clamp(C.phi + C.w * dt, -0.5, 0.5);
+    C.wv += (-9.8 / Lp * Math.sin(C.psi) - 0.5 * C.wv + Math.sin(state.now * 0.7 + k) * wind * 9.8 / Lp) * dt; C.psi = clamp(C.psi + C.wv * dt, -0.3, 0.3);
+    if (!far) { C.g.position.set(p.x, p.y, p.z); C.body.rotation.set(C.phi, 0, C.psi); }
+  });
+  // boarding at either station
+  const R = CABLE.ride;
+  if (!R && !state.inCar && !state.dead && !state.interact) for (const [i, S] of CABLE.stations.entries()) {
+    if (Math.hypot(player.pos.x - S.ring[0], player.pos.z - S.ring[1]) > 2) continue;
+    const C = CABLE.cabins.find(c => Math.abs(c.z - S.z) < 6 && CABLE.slow(c.s) && ((i === 0) === (c.x < HILL.x)));
+    state.interact = C ? { label: `🚡 KABİNE BİN · $8 · ${i === 0 ? 'Doğa Parkı\'na çık' : 'şehre in'}`, fn: () => boardCable(C, i) } : { label: `🚡 TELEFERİK · kabin bekleniyor · her ${Math.round(CABLE.P / CABLE.n)} sn'de bir`, fn: null };
+    break;
+  }
+}
+function boardCable(C, from) {
+  if (state.money < 8) { floatText('💸 $8 gerekli'); return; }
+  state.money -= 8; state.shownMoney = state.money; ledger('🚡 Teleferik', -8);
+  CABLE.ride = { C, from, t: 0, left: false }; C.body.add(player.human.g); player.human.g.position.set(0.4, -3.52, 0.3); player.human.g.rotation.set(0, from === 0 ? 0 : Math.PI, 0);
+  L12().cable++; AudioSys.door(); floatText('🚡 Kapılar kapandı · manzaranın tadını çıkar');
+}
+function updateCableRider(dt) {
+  const R = CABLE.ride, C = R.C; R.t += dt;
+  const wp = new THREE.Vector3(); player.human.g.getWorldPosition(wp); player.pos.set(wp.x, wp.y, wp.z); player.vy = 0;
+  animHuman(player.human, 0, dt, false);
+  if (R.t > 8 && CABLE.slow(C.s) && !R.left) {                   // arrived at the other station
+    const S = CABLE.stations.reduce((a, b) => Math.abs(b.z - C.z) < Math.abs(a.z - C.z) ? b : a);
+    if (Math.abs(S.z - C.z) < 6 && CABLE.stations.indexOf(S) !== R.from) { endCable(S); return; }
+  }
+  state.interact = { label: `🚡 ${Math.round(C.y - hillHeight(C.x, C.z) - 3.6)} m yükseklik${CABLE.slow(C.s) ? '' : ' · ' + Math.round(Math.abs(CABLE.stations[1 - R.from].z - C.z)) + ' m kaldı'}`, fn: null };
+}
+function endCable(S) {
+  CABLE.ride = null; scene.add(player.human.g); player.human.g.rotation.set(0, 0, 0);
+  player.pos.set(S.ring[0], S.g + 0.35, S.ring[1] + (S.z < -450 ? -4 : 4)); player.vy = 0; player.onGround = true;
+  showBig(`🚡 ${S.name.toUpperCase()}`, '#c8202a', 2.2, S.z < -450 ? 'Gözlem kulesi zirvede · patikada fosil ara' : 'Şehre geri döndün');
+}
+// ---------------- 🔭 observation deck
+function updateTower(dt) {
+  const T = CABLE.tower; if (!T) return;
+  if (state.towerView) {
+    const V = state.towerView; V.t += dt;
+    player.pos.set(T.x + Math.sin(V.a) * 2.5, T.y + T.H + 0.2, T.z + Math.cos(V.a) * 2.5); player.vy = 0;
+    player.human.g.position.copy(player.pos); player.human.g.rotation.set(0, camYaw + Math.PI, 0); animHuman(player.human, 0, dt, false);
+    camera.fov = damp(camera.fov, input.fire ? 22 : 60, 5, dt); camera.updateProjectionMatrix();
+    state.interact = { label: `🔭 Gözlem terası · ${Math.round(T.y + T.H)} m · ATEŞ basılı: dürbün · E: aşağı in`, fn: () => { state.towerView = null; player.pos.set(T.base[0], T.y + 0.2, T.base[1]); camera.fov = 60; camera.updateProjectionMatrix(); } };
+    return;
+  }
+  if (!state.inCar && !state.interact && !state.dead && Math.hypot(player.pos.x - T.base[0], player.pos.z - T.base[1]) < 1.8) state.interact = { label: '🔭 GÖZLEM KULESİ · merdivenle terasa çık', fn: () => { state.towerView = { t: 0, a: Math.random() * 6.28 }; L12().tower++; if (state.time > 19 || state.time < 6) addRep(1, 'gece manzarası'); } };
+}
+function buildM39() { buildHill(); buildTower(); buildCable(); }
+function m39MapDots(dot) { dot(HILL.x, -390, '#c8202a', 5, false); dot(HILL.x + 6, HILL.z - 4, '#ffd23a', 5, false); }
+
+// ============================================================ ⛴ CAR FERRY: city pier ⇄ Palmiye Adası (double-ended ship, real-time timetable shared by everyone)
+// Walk on board or drive your car onto the deck; during the crossing you can walk around the deck.
+const FERRY = { A: { x: DOCK.x1 + 24, z: DOCK.z }, B: { x: 958, z: -650 }, dock: 40, v: 11, deckY: DOCK.y, L: 46, W: 13, g: null, ride: null };
+FERRY.dist = Math.hypot(FERRY.B.x - FERRY.A.x, FERRY.B.z - FERRY.A.z); FERRY.T = FERRY.dist / FERRY.v * 1.25; FERRY.P = 2 * (FERRY.dock + FERRY.T);
+FERRY.yaw = Math.atan2(FERRY.B.x - FERRY.A.x, FERRY.B.z - FERRY.A.z);
+FERRY.landA = [DOCK.x1 - 3, DOCK.z]; FERRY.landB = [FERRY.B.x + Math.sin(FERRY.yaw) * (FERRY.L / 2 + 14), FERRY.B.z + Math.cos(FERRY.yaw) * (FERRY.L / 2 + 14)];
+function ferryState(now = Date.now() / 1000) {
+  const F = FERRY, t = ((now % F.P) + F.P) % F.P;
+  if (t < F.dock) return { at: 0, k: 0, left: F.dock - t };
+  if (t < F.dock + F.T) { const f = (t - F.dock) / F.T; return { at: -1, k: f * f * (3 - 2 * f), to: 1, eta: F.dock + F.T - t }; }
+  if (t < 2 * F.dock + F.T) return { at: 1, k: 1, left: 2 * F.dock + F.T - t };
+  const f = (t - 2 * F.dock - F.T) / F.T; return { at: -1, k: 1 - f * f * (3 - 2 * f), to: 0, eta: F.P - t };
+}
+function buildFerry() {
+  const g = new THREE.Group(), F = FERRY, white = new THREE.MeshStandardMaterial({ color: 0xf4f4f0, roughness: 0.5 }), blue = new THREE.MeshStandardMaterial({ color: 0x1f4a8a, roughness: 0.5 }), deckM = new THREE.MeshStandardMaterial({ color: 0x4a4e56, roughness: 0.9 });
+  g.add(new THREE.Mesh(new THREE.BoxGeometry(F.W, 3.2, F.L).translate(0, F.deckY - 1.75, 0), blue));                               // hull
+  g.add(new THREE.Mesh(new THREE.BoxGeometry(F.W - 0.4, 0.3, F.L - 0.4).translate(0, F.deckY - 0.12, 0), deckM));                  // car deck
+  g.add(new THREE.Mesh(new THREE.BoxGeometry(F.W + 0.1, 0.5, F.L + 0.1).translate(0, F.deckY - 0.55, 0), new THREE.MeshStandardMaterial({ color: 0xd8202a })));
+  for (const s of [-1, 1]) {
+    g.add(new THREE.Mesh(new THREE.BoxGeometry(2.2, 5.5, F.L * 0.62).translate(s * (F.W / 2 - 1.1), F.deckY + 2.75, 0), white));    // side superstructures
+    g.add(new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.0, F.L * 0.6).translate(s * (F.W / 2 - 2.25), F.deckY + 3.4, 0), new THREE.MeshStandardMaterial({ color: 0x1a2a3a, roughness: 0.1 })));
+    g.add(new THREE.Mesh(new THREE.BoxGeometry(F.W, 0.25, 3).rotateX(s * -0.25).translate(0, F.deckY + 0.3, s * (F.L / 2 + 1.2)), deckM));   // ramps (lowered)
+  }
+  g.add(new THREE.Mesh(new THREE.BoxGeometry(F.W, 2.4, 6).translate(0, F.deckY + 6.7, 0), white));                                  // bridge across the deck
+  g.add(new THREE.Mesh(new THREE.BoxGeometry(F.W - 0.2, 0.8, 5.8).translate(0, F.deckY + 7.1, 0), new THREE.MeshStandardMaterial({ color: 0x1a2a3a, roughness: 0.1 })));
+  for (const s of [-1, 1]) g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.9, 3, 12).translate(s * (F.W / 2 - 1.1), F.deckY + 6.8, s * 6), new THREE.MeshStandardMaterial({ color: 0xffd23a })));
+  const nm = new THREE.Mesh(new THREE.PlaneGeometry(6, 1), new THREE.MeshBasicMaterial({ map: signTexM(384, 64, '#1f4a8a', '#ffffff', '⛴ VISTA DENİZYOLLARI'), side: THREE.DoubleSide })); nm.position.set(F.W / 2 + 0.06, F.deckY + 1.2, 0); nm.rotation.y = Math.PI / 2; g.add(nm);
+  g.traverse(o => { if (o.isMesh) o.castShadow = QUALITY !== 'low'; });
+  scene.add(g); F.g = g;
+  // waiting areas: pier end (city) and a concrete landing on the island
+  const sgA = new THREE.Mesh(new THREE.PlaneGeometry(3, 0.8), new THREE.MeshBasicMaterial({ map: signTexM(256, 64, '#1f4a8a', '#ffffff', '⛴ FERİBOT', 'Palmiye Adası') })); sgA.position.set(DOCK.x1 - 6, DOCK.y + 2.6, DOCK.z + DOCK.w / 2 + 0.1); scene.add(sgA);
+  scene.add(new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.4, 0.12).translate(DOCK.x1 - 6, DOCK.y + 1.2, DOCK.z + DOCK.w / 2 + 0.1), M.trim));
+  const [bx, bz] = FERRY.landB, by = groundY(bx, bz);
+  const pad = new THREE.Mesh(new THREE.BoxGeometry(14, 0.4, 16).rotateY(FERRY.yaw).translate(bx, by + 0.05, bz), new THREE.MeshStandardMaterial({ color: 0x9a9a96, roughness: 0.9 })); scene.add(pad);
+  const sgB = new THREE.Mesh(new THREE.PlaneGeometry(3, 0.8), new THREE.MeshBasicMaterial({ map: signTexM(256, 64, '#1f4a8a', '#ffffff', '⛴ FERİBOT', 'Vista Bay şehir') , side: THREE.DoubleSide })); sgB.position.set(bx, by + 2.6, bz); sgB.rotation.y = FERRY.yaw; scene.add(sgB);
+}
+function ferryPose(S) { const F = FERRY; return { x: F.A.x + (F.B.x - F.A.x) * S.k, z: F.A.z + (F.B.z - F.A.z) * S.k, y: Math.sin(state.now * 0.8) * 0.12 * (S.at < 0 ? 1 : 0.3) }; }
+// deck local (lx across, lz along) → world
+function deckToWorld(lx, lz, P) { const c = Math.cos(FERRY.yaw), s = Math.sin(FERRY.yaw); return [P.x + lx * c + lz * s, P.z - lx * s + lz * c]; }
+function worldToDeck(x, z, P) { const c = Math.cos(FERRY.yaw), s = Math.sin(FERRY.yaw), dx = x - P.x, dz = z - P.z; return [dx * c - dz * s, dx * s + dz * c]; }
+function updateFerry(dt) {
+  const F = FERRY; if (!F.g) return;
+  const S = ferryState(), P = ferryPose(S); F.S = S; F.Pose = P;
+  F.g.position.set(P.x, P.y, P.z); F.g.rotation.y = F.yaw; F.g.rotation.z = Math.sin(state.now * 0.6) * 0.01;
+  if (S.at < 0 && Math.hypot(camera.position.x - P.x, camera.position.z - P.z) < 300 && Math.random() < dt * 20) { const [wx, wz] = deckToWorld(MR(-6, 6), (S.to ? -1 : 1) * (F.L / 2 + 1), P); FX.norm.spawn(wx, 0.2, wz, MR(-1, 1), MR(0.5, 1.5), MR(-1, 1), 1.2, 0.8, 2, 0.95, 0.97, 1, 0.7, 2); }
+  if (F.ride) return;
+  // boarding prompts at the pier end / island landing while the ferry is docked there
+  if (state.dead || state.interact) return;
+  const me = state.inCar ? state.inCar.group.position : player.pos;
+  for (const side of [0, 1]) {
+    const [lx, lz] = side ? F.landB : F.landA; if (Math.hypot(me.x - lx, me.z - lz) > (state.inCar ? 7 : 4)) continue;
+    const c = state.inCar, okCar = c && !c.spec.boat && !c.spec.plane && !c.spec.heli && !c.spec.kart;
+    if (S.at === side) state.interact = { label: `⛴ FERİBOTA ${c ? 'ARACINLA ' : ''}BİN · $${c ? 40 : 10} · ${Math.ceil(S.left)} sn sonra kalkıyor`, fn: () => { if (c && !okCar) { floatText('⛴ Bu araç feribota alınmıyor'); return; } boardFerry(side, c); } };
+    else state.interact = { label: `⛴ Feribot ${S.at === -1 ? (S.to === side ? `yolda · ${Math.ceil(S.eta)} sn` : `karşı kıyıya gidiyor · ~${Math.ceil(S.eta + F.dock + F.T)} sn`) : `karşıda · ~${Math.ceil(S.left + F.T)} sn`}`, fn: null };
+    return;
+  }
+}
+function boardFerry(side, car) {
+  const fee = car ? 40 : 10; if (state.money < fee) { floatText(`💸 $${fee} gerekli`); return; }
+  state.money -= fee; state.shownMoney = state.money; ledger('⛴ Feribot bileti', -fee);
+  const dir = side === 0 ? -1 : 1;           // board at the end that faces the shore
+  FERRY.ride = { side, car, lx: car ? 2.5 : 0, lz: dir * (FERRY.L / 2 - (car ? 6 : 3)), started: false };
+  if (car) { car.vx = car.vz = 0; }
+  L12().ferry++; AudioSys.tone(220, 0.8, 0.15, 'sawtooth'); AudioSys.tone(180, 1.2, 0.15, 'sawtooth', 1, 0.9);
+  floatText(car ? '⛴ Aracın güvertede · yolculukta inip güvertede gezebilirsin' : '⛴ Güvertedesin · keyfini çıkar');
+}
+function updateFerryRider(dt) {
+  const F = FERRY, R = F.ride, S = F.S || ferryState(), P = F.Pose || ferryPose(S);
+  if (!R.started && S.at === -1) { R.started = true; floatText('⛴ Feribot kalktı'); }
+  // arrived on the other side → everyone and every car rolls off onto the landing
+  if (R.started && S.at >= 0) { const [x, z] = S.at ? F.landB : F.landA, c = state.inCar; F.ride = null;
+    if (c) { c.group.position.set(x, groundY(x, z) + 0.05, z); c.y = c.group.position.y; c.h = S.at ? F.yaw : F.yaw + Math.PI; c.vx = c.vz = 0; player.pos.copy(c.group.position); }
+    else { player.pos.set(x, groundY(x, z) + 0.1, z); player.vy = 0; player.onGround = true; }
+    showBig(S.at ? '🏝 PALMİYE ADASI' : '🏙 VISTA BAY', '#40c0ff', 2.5, 'Feribot yanaştı · iyi yolculuklar'); return; }
+  const c = state.inCar;
+  if (c && c === R.car) {           // stays parked on the deck
+    const [x, z] = deckToWorld(R.lx, R.lz, P); c.group.position.set(x, F.deckY + P.y + 0.05, z); c.y = c.group.position.y; c.h = F.yaw; c.group.rotation.set(0, c.h, 0); c.vx = c.vz = 0; player.pos.copy(c.group.position);
+    state.interact = { label: `⛴ ${S.at === -1 ? `Varışa ${Math.ceil(S.eta)} sn` : `Kalkışa ${Math.ceil(S.left)} sn`} · F: araçtan in, güvertede gez`, fn: null };
+    return;
+  }
+  if (!c && R.car && R.car.group) { const [x, z] = deckToWorld(R.lx, R.lz, P); R.car.group.position.set(x, F.deckY + P.y + 0.05, z); R.car.y = R.car.group.position.y; R.car.h = F.yaw; R.car.group.rotation.set(0, F.yaw, 0); R.car.vx = R.car.vz = 0; }
+  // walking on deck (local coordinates, clamped to the deck)
+  if (R.wx === undefined) { const [lx, lz] = R.car ? [R.lx - 2.8, R.lz] : [R.lx, R.lz]; R.wx = lx; R.wz = lz; }
+  const a = camYaw + Math.PI, mx = input.mx, my = input.my, sp = (input.sprint ? 5.5 : 2.6) * Math.min(1, Math.hypot(mx, my));
+  const wdx = -Math.sin(camYaw) * my + Math.cos(camYaw) * mx, wdz = -Math.cos(camYaw) * my - Math.sin(camYaw) * mx;
+  const ldx = wdx * Math.cos(F.yaw) - wdz * Math.sin(F.yaw), ldz = wdx * Math.sin(F.yaw) + wdz * Math.cos(F.yaw), ll = Math.hypot(ldx, ldz);
+  if (ll > 0.05) { R.wx += ldx / ll * sp * dt; R.wz += ldz / ll * sp * dt; player.yaw = Math.atan2(wdx, wdz); }
+  R.wx = clamp(R.wx, -F.W / 2 + 0.6, F.W / 2 - 0.6); R.wz = clamp(R.wz, -F.L / 2 + 0.6, F.L / 2 - 0.6);
+  if (Math.abs(R.wx) > F.W / 2 - 2.4 && Math.abs(R.wz) < F.L * 0.31) R.wx = Math.sign(R.wx) * (F.W / 2 - 2.4);          // superstructures
+  const [x, z] = deckToWorld(R.wx, R.wz, P); player.pos.set(x, F.deckY + P.y, z); player.vy = 0;
+  player.human.g.visible = true; player.human.g.position.copy(player.pos); player.human.g.rotation.set(0, player.yaw, 0); animHuman(player.human, ll > 0.05 ? sp : 0, dt, false);
+  const nearCar = R.car && Math.hypot(R.wx - R.lx, R.wz - R.lz) < 3;
+  state.interact = nearCar ? { label: '🚗 Aracına bin', fn: () => { enterCarDirect(R.car); R.wx = undefined; } } : { label: `⛴ ${S.at === -1 ? `${S.to ? 'Palmiye Adası' : 'Vista Bay'} · varışa ${Math.ceil(S.eta)} sn` : `Kalkışa ${Math.ceil(S.left)} sn · E: iskeleye in`}`, fn: S.at >= 0 && !R.car ? () => { const [lx, lz] = S.at ? F.landB : F.landA; F.ride = null; player.pos.set(lx, groundY(lx, lz) + 0.1, lz); floatText('⛴ Feribottan indin · bilet iade edilmez'); } : null };
+}
+function m40MapDots(dot) { const P = FERRY.Pose; if (P) dot(P.x, P.z, '#1f8ad8', 5, false); dot(FERRY.landA[0], FERRY.landA[1], '#1f8ad8', 3, false); }
+
+// ============================================================ 🏛 VISTA BAY CITY MUSEUM · ⛏ treasure hunt · 🎨 art studio & painting auctions
+const ARTIFACTS = [
+  { id: 'trex', n: '🦖 T-Rex kafatası', where: 'hill', at: [-178, -612], val: 8000, kind: 'fossil' },
+  { id: 'amonit', n: '🐚 Dev amonit', where: 'hill', at: [-58, -640], val: 2500, kind: 'fossil' },
+  { id: 'mamut', n: '🦣 Mamut dişi', where: 'hill', at: [-82, -505], val: 4000, kind: 'fossil' },
+  { id: 'pterodaktil', n: '🦅 Pterodaktil fosili', where: 'cave', at: [-238, -560], val: 6000, kind: 'fossil' },
+  { id: 'pusula', n: '🧭 Kayıp kaşifin pusulası', where: 'cave', at: [-14, -592], val: 3000, kind: 'relic' },
+  { id: 'migfer', n: '⛑ Bronz savaşçı miğferi', where: 'isle', at: [1745, -205], val: 5000, kind: 'relic' },
+  { id: 'mozaik', n: '🖼 Antik mozaik parçası', where: 'isle', at: [1790, -262], val: 4500, kind: 'relic' },
+  { id: 'sikke', n: '🪙 Roma sikkesi', where: 'wreck', w: 0, val: 2000, kind: 'relic' },
+  { id: 'amfora', n: '🏺 Amfora', where: 'wreck', w: 1, val: 3000, kind: 'relic' },
+  { id: 'sandik', n: '🏴‍☠️ Korsan hazine sandığı', where: 'wreck', w: 2, val: 9000, kind: 'treasure' },
+  { id: 'kadeh', n: '🏆 Altın kadeh', where: 'wreck', w: 3, val: 6000, kind: 'treasure' },
+  { id: 'mucevher', n: '💎 Mücevher kutusu', where: 'wreck', w: 4 % WRECKS.length, val: 7000, kind: 'treasure' },
+];
+const MUS = { x: -404, z: 52, items: {}, cases: [], fetchT: 0, art: [], artImg: new Map(), artT: 0, studio: null };
+const artifactPos = A => A.where === 'wreck' ? [WRECKS[A.w].x + 6, WRECKS[A.w].z + 3] : A.at;
+function artifactMesh(A) {
+  const g = new THREE.Group(), C = (geo, col, m = {}) => { const o = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: col, roughness: 0.5, ...m })); g.add(o); return o; };
+  if (A.id === 'trex') { C(new THREE.BoxGeometry(0.9, 0.5, 0.6).translate(0, 0.25, 0), 0xd8cca8); C(new THREE.BoxGeometry(0.8, 0.12, 0.5).translate(0.1, 0.02, 0), 0xc8bc98); for (let i = 0; i < 6; i++) C(new THREE.ConeGeometry(0.04, 0.12, 4).rotateX(Math.PI).translate(-0.3 + i * 0.12, 0.02, 0.24), 0xf4f0e0); }
+  else if (A.id === 'amonit') C(new THREE.TorusGeometry(0.28, 0.12, 8, 20), 0xb89a6a).rotation.x = Math.PI / 2;
+  else if (A.id === 'mamut') C(new THREE.TorusGeometry(0.5, 0.07, 6, 16, Math.PI * 0.8).rotateZ(0.6), 0xf0e8d0);
+  else if (A.id === 'pterodaktil') { C(new THREE.BoxGeometry(1.2, 0.05, 0.7), 0x9a8a6a); for (let i = 0; i < 5; i++) C(new THREE.BoxGeometry(0.5, 0.02, 0.02).rotateY(i * 0.3 - 0.6).translate(0.1, 0.04, 0), 0xe8e0c8); }
+  else if (A.id === 'pusula') { C(new THREE.CylinderGeometry(0.2, 0.2, 0.06, 16), 0xb08a3a, { metalness: 0.7 }); C(new THREE.BoxGeometry(0.02, 0.01, 0.3).translate(0, 0.04, 0), 0xd8202a); }
+  else if (A.id === 'migfer') { C(new THREE.SphereGeometry(0.3, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), 0xb07a3a, { metalness: 0.8, roughness: 0.3 }); C(new THREE.BoxGeometry(0.06, 0.25, 0.4).translate(0, 0.35, 0), 0xd8202a); }
+  else if (A.id === 'mozaik') { for (let i = 0; i < 16; i++) C(new THREE.BoxGeometry(0.12, 0.04, 0.12).translate(-0.21 + (i % 4) * 0.14, 0, -0.21 + Math.floor(i / 4) * 0.14), [0x1f6ad8, 0xffd23a, 0xd8202a, 0xf4f4f0][(i * 7) % 4]); }
+  else if (A.id === 'sikke') { for (let i = 0; i < 5; i++) C(new THREE.CylinderGeometry(0.08, 0.08, 0.015, 14).translate(i * 0.05 - 0.1, i * 0.016, 0), 0xe8c040, { metalness: 0.9, roughness: 0.25 }); }
+  else if (A.id === 'amfora') { C(new THREE.LatheGeometry([[0.02, 0], [0.18, 0.1], [0.24, 0.35], [0.16, 0.65], [0.07, 0.75], [0.09, 0.85]].map(([a, b]) => new THREE.Vector2(a, b)), 14), 0xb8603a, { side: THREE.DoubleSide }); }
+  else if (A.id === 'sandik') { C(new THREE.BoxGeometry(0.8, 0.45, 0.5).translate(0, 0.22, 0), 0x6a4020); C(new THREE.CylinderGeometry(0.25, 0.25, 0.8, 12, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).translate(0, 0.45, 0), 0x6a4020); C(new THREE.BoxGeometry(0.82, 0.06, 0.52).translate(0, 0.3, 0), 0xe8c040, { metalness: 0.8 }); }
+  else if (A.id === 'kadeh') { C(new THREE.LatheGeometry([[0.0, 0], [0.12, 0], [0.03, 0.05], [0.03, 0.2], [0.15, 0.3], [0.13, 0.45]].map(([a, b]) => new THREE.Vector2(a, b)), 16), 0xe8c040, { metalness: 0.9, roughness: 0.2, side: THREE.DoubleSide }); }
+  else if (A.id === 'mucevher') { C(new THREE.BoxGeometry(0.4, 0.22, 0.3).translate(0, 0.11, 0), 0x5a1a3a); for (let i = 0; i < 4; i++) C(new THREE.OctahedronGeometry(0.05).translate(-0.12 + i * 0.08, 0.26, 0), [0x40d0ff, 0xff4080, 0x40ff80, 0xffffff][i], { metalness: 0.3, roughness: 0.05, emissive: 0x222222 }); }
+  return g;
+}
+// ---------------- the museum pavilion on the west edge (next to the country club)
+function buildMuseum() {
+  const { x, z } = MUS, y = groundY(x, z), W = 22, D = 38, g = new THREE.Group(), stone = new THREE.MeshStandardMaterial({ color: 0xeee8da, roughness: 0.7 }), parts = [];
+  parts.push(new THREE.BoxGeometry(W + 2, 0.6, D + 2).translate(0, 0.3, 0), new THREE.BoxGeometry(W + 2, 0.8, D + 2).translate(0, 9.4, 0), new THREE.ConeGeometry(Math.hypot(W, D) / 2 + 1, 3, 4).rotateY(Math.PI / 4).scale(W / D * 1.15, 1, 1).translate(0, 11.3, 0));
+  for (let i = 0; i < 6; i++) for (const s of [-1, 1]) { const cz = -D / 2 + 2 + i * (D - 4) / 5; parts.push(new THREE.CylinderGeometry(0.5, 0.55, 8.6, 12).translate(s * (W / 2 - 0.2), 4.9, cz)); addSolidBox(x + s * (W / 2 - 0.2), z + cz, 1.1, 1.1, y + 9, 'museum'); }
+  parts.push(new THREE.BoxGeometry(0.4, 8.6, D).translate(-W / 2 - 0.4, 4.9, 0)); addSolid(x - W / 2 - 0.6, x - W / 2 - 0.2, z - D / 2, z + D / 2, y + 9, 'museum');    // back wall
+  g.add(new THREE.Mesh(merge(parts), stone));
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(14, 1.4), new THREE.MeshBasicMaterial({ map: signTexM(640, 64, '#3a2a10', '#ffd23a', '🏛 VİSTA BAY ŞEHİR MÜZESİ') })); sign.position.set(W / 2 + 1.05, 9.4, 0); sign.rotation.y = Math.PI / 2; g.add(sign);
+  g.position.set(x, y, z); scene.add(g);
+  // 12 showcases in two rows
+  const glass = new THREE.MeshStandardMaterial({ color: 0xcfe8ff, transparent: true, opacity: 0.22, roughness: 0.05 }), ped = new THREE.MeshStandardMaterial({ color: 0x2a2a30, roughness: 0.5 });
+  ARTIFACTS.forEach((A, i) => {
+    const cx = x + (i % 2 ? 3 : -4), cz = z - D / 2 + 4 + Math.floor(i / 2) * 6, cy = y + 0.6;
+    const p = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.0, 1.6).translate(cx, cy + 0.5, cz), ped); scene.add(p);
+    const gl = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.2, 1.5).translate(cx, cy + 1.6, cz), glass); scene.add(gl);
+    const m = artifactMesh(A); m.position.set(cx, cy + 1.05, cz); m.visible = false; scene.add(m);
+    const plaque = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.42), new THREE.MeshBasicMaterial({ map: plaqueTex(A, null) })); plaque.position.set(cx + 0.81, cy + 0.55, cz); plaque.rotation.y = Math.PI / 2; scene.add(plaque);
+    addSolidBox(cx, cz, 1.7, 1.7, cy + 2.3, 'case');
+    MUS.cases.push({ A, x: cx + 1.5, z: cz, m, plaque, by: undefined });
+  });
+  MUS.desk = [x + 6, z - D / 2 + 3]; MUS.studio = [x + 6, z + 4]; MUS.auction = [x + 6, z + D / 2 - 4];
+  for (const [px, pz, col, t1, t2] of [[...MUS.desk, '#3a2a10', '🏛 BAĞIŞ MASASI', 'Bulduğun eserleri bağışla'], [...MUS.studio, '#5a1a6a', '🎨 SANAT ATÖLYESİ', 'Kendi tablonu çiz'], [...MUS.auction, '#1a3a5a', '🔨 AÇIK ARTIRMA', 'Tablolar alınır, satılır']]) {
+    const s = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.7), new THREE.MeshBasicMaterial({ map: signTexM(256, 68, col, '#ffffff', t1, t2), side: THREE.DoubleSide })); s.position.set(px - 1.2, y + 2.4, pz); s.rotation.y = Math.PI / 2; scene.add(s);
+    scene.add(new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.0, 2).translate(px - 1.2, y + 1.1, pz), new THREE.MeshStandardMaterial({ color: 0x6a4a2a }))); addSolidBox(px - 1.2, pz, 1, 2.1, y + 1.6, 'desk');
+  }
+  // an easel in the studio corner
+  const ez = MUS.studio[1] + 2.4; scene.add(new THREE.Mesh(merge([new THREE.BoxGeometry(0.06, 1.8, 0.06).rotateX(0.15).translate(MUS.studio[0] - 1.2, y + 1.5, ez - 0.3), new THREE.BoxGeometry(0.06, 1.8, 0.06).rotateX(-0.15).translate(MUS.studio[0] - 1.2, y + 1.5, ez + 0.3), new THREE.BoxGeometry(0.04, 0.9, 1.2).translate(MUS.studio[0] - 1.15, y + 1.8, ez)]), new THREE.MeshStandardMaterial({ color: 0x8a6440 })));
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.0, 1.35, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffd23a, transparent: true, opacity: 0.85, depthWrite: false })); ring.position.set(x + W / 2 + 3, y + 0.06, z); scene.add(ring);
+  // dig sites: small sparkling mounds (caves get a rock arch)
+  for (const A of ARTIFACTS) {
+    const [ax, az] = artifactPos(A);
+    if (A.where === 'cave') { const ry = hillHeight(ax, az), rocks = []; for (let i = 0; i < 14; i++) { const a = i / 13 * Math.PI; rocks.push(new THREE.DodecahedronGeometry(1.4 + (i % 3) * 0.3, 0).translate(ax + Math.cos(a) * 3.2, ry + Math.sin(a) * 3.4, az)); } rocks.push(new THREE.BoxGeometry(5.6, 4, 3).translate(ax, ry + 1.5, az - 2.2)); scene.add(new THREE.Mesh(merge(rocks), new THREE.MeshStandardMaterial({ color: 0x6a6a64, roughness: 1, flatShading: true }))); const dark = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 3.4), new THREE.MeshBasicMaterial({ color: 0x050505 })); dark.position.set(ax, ry + 1.7, az - 0.65); scene.add(dark); }
+  }
+}
+function plaqueTex(A, by) { return canvasTex(256, 72, g => { g.fillStyle = '#1a1a1e'; g.fillRect(0, 0, 256, 72); g.strokeStyle = '#c8a040'; g.lineWidth = 3; g.strokeRect(3, 3, 250, 66); g.fillStyle = '#f4e8c8'; g.font = 'bold 18px Arial'; g.textAlign = 'center'; g.fillText(A.n.replace(/^\S+ /, ''), 128, 28); g.font = '15px Arial'; g.fillStyle = by ? '#ffd23a' : '#888'; g.fillText(by ? `Bağışlayan: ${by}` : 'Bu vitrin bağış bekliyor', 128, 54); }); }
+function applyMuseumItems(items) {
+  MUS.items = items || {};
+  const L = L12();
+  for (const C of MUS.cases) {
+    const it = MUS.items[C.A.id], by = it ? it.name : L.donated[C.A.id] ? (MP.on ? MP.name : 'Sen') + (ACC.ok ? '' : ' (yerel)') : null;
+    C.m.visible = !!by; if (by !== C.by) { C.by = by; C.plaque.material.map.dispose(); C.plaque.material.map = plaqueTex(C.A, by); }
+  }
+}
+async function fetchMuseum() { if (!ACC.ok) { applyMuseumItems({}); return; } try { const d = await api('/museum'); applyMuseumItems(d.items); } catch (e) { applyMuseumItems(MUS.items); } }
+async function donateArtifact(A) {
+  const L = L12(); if (!L.found[A.id] || L.donated[A.id]) return;
+  let first = true, by = null;
+  if (ACC.ok && loggedIn()) { try { const d = await api('/museum/donate', { id: A.id }); first = d.first; by = d.by; applyMuseumItems(d.items); } catch (e) { floatText('🏛 ' + e.message); return; } }
+  else if (ACC.ok && !loggedIn()) { floatText('🏛 Adının vitrine yazılması için hesabınla giriş yap · yerel olarak bağışlandı'); }
+  L.donated[A.id] = true; const prize = first ? A.val : Math.round(A.val * 0.3);
+  earn(prize, '🏛 Müze bağışı'); addRep(first ? 5 : 2, 'müze');
+  showBig(first ? '🏛 VİTRİNE ADIN YAZILDI!' : '🏛 BAĞIŞ İÇİN TEŞEKKÜRLER', '#ffd23a', 4, `${A.n} · +$${prize}${first ? '' : ` · bu eseri ilk ${by || 'başka biri'} bağışlamıştı`}`);
+  if (MP.on) mpSend({ t: 'museum' }); applyMuseumItems(MUS.items); saveGame();
+}
+function museumItems() {
+  const L = L12(), it = [{ sec: `🏛 Bulduğun ${Object.keys(L.found).length}/12 · bağışladığın ${Object.keys(L.donated).length} · vitrine adını ilk bağışlayan yazdırır (hesap gerekir)` }];
+  for (const A of ARTIFACTS) {
+    const f = L.found[A.id], d = L.donated[A.id], by = MUS.items[A.id] && MUS.items[A.id].name;
+    it.push({ name: `${A.n}${by ? ` · 🏷 ${by}` : ''}`, desc: d ? 'Bağışladın · teşekkürler' : f ? `Bağışla: ${by ? `$${Math.round(A.val * 0.3)} (vitrin dolu)` : `$${A.val} + vitrine adın`}` : `İpucu: ${{ hill: 'Doğa Parkı tepesinin ormanında', cave: 'tepedeki mağaralardan birinde', isle: 'Sis Adası harabelerinde', wreck: 'bir batığın yanında, deniz dibinde (dal)' }[A.where]}`, price: 0, btn: 'BAĞIŞLA', dis: d ? '✔' : f ? null : 'BULUNMADI', close: true, buy: () => donateArtifact(A) });
+  }
+  return it;
+}
+function updateDigSites(dt) {
+  const L = L12();
+  for (const A of ARTIFACTS) {
+    if (L.found[A.id]) continue;
+    const [x, z] = artifactPos(A), d = Math.hypot(player.pos.x - x, player.pos.z - z);
+    if (d > 60) continue;
+    const under = A.where === 'wreck', y = under ? -6 : groundY(x, z) + 0.3;
+    if (Math.random() < dt * (under ? 3 : 5)) FX.add.spawn(x + MR(-0.4, 0.4), y + MR(0, 0.5), z + MR(-0.4, 0.4), 0, MR(0.3, 0.8), 0, 0.8, 0.12, 0, 1, 0.9, 0.4, 1, 0);
+    if (d < 2.6 && !state.inCar && !state.interact && (!under || (state.swim && state.swim.under))) {
+      const D = MUS.dig; state.interact = D && D.id === A.id ? { label: `⛏ Kazıyorsun… ${Math.min(100, Math.round(D.t / 4 * 100))}%`, fn: null } : { label: under ? '🤿 BATIĞI ARAŞTIR' : '⛏ KAZI YAP · burada bir şey parlıyor', fn: () => { MUS.dig = { id: A.id, t: 0 }; } };
+      if (D && D.id === A.id) { D.t += dt; if (Math.random() < dt * 6) AudioSys.tone(300 + Math.random() * 200, 0.05, 0.05, 'square'); if (D.t >= 4) { MUS.dig = null; L.found[A.id] = true; showBig(`${A.n.split(' ')[0]} BULDUN!`, '#ffd23a', 4, `${A.n.replace(/^\S+ /, '')} · Vista Bay Şehir Müzesi'ne bağışla`); AudioSys.success(); saveGame(); } }
+      return;
+    }
+    if (MUS.dig && MUS.dig.id === A.id && d > 3) MUS.dig = null;
+  }
+}
+
+// ---------------- 🎨 drawing canvas (mouse & touch): brush sizes, 16 colours, eraser, undo, clear, save
+const ART_W = 384, ART_H = 288, PALETTE = ['#111111', '#ffffff', '#d8202a', '#ff8a1a', '#ffd23a', '#2aa84a', '#1f8ad8', '#1f3a8a', '#8a3ad8', '#ff80c0', '#8a5a3a', '#c8c8c8', '#5ac8f0', '#a0e060', '#f0c8a0', '#404048'];
+function openArt(where) {
+  if (document.getElementById('artBox')) return;
+  try { document.exitPointerLock && document.exitPointerLock(); } catch (e) { }
+  const box = document.createElement('div'); box.id = 'artBox';
+  box.innerHTML = `<div class="artPanel"><div class="artTop"><b>🎨 Tuval</b><span id="artInfo"></span><button data-a="close">✕</button></div>
+    <canvas id="artCv" width="${ART_W}" height="${ART_H}"></canvas>
+    <div class="artPal">${PALETTE.map((c, i) => `<i data-c="${c}" style="background:${c}" class="${i ? '' : 'on'}"></i>`).join('')}</div>
+    <div class="artTools"><button data-s="3">•</button><button data-s="8" class="on">●</button><button data-s="16">⬤</button><button data-s="32">⬤⬤</button><button data-a="erase">🧽 Silgi</button><button data-a="fill">🪣 Boya</button><button data-a="undo">↶ Geri al</button><button data-a="clear">🗑</button><button data-a="save" class="save">💾 Kaydet</button></div></div>`;
+  document.body.appendChild(box); state.dialog = true;
+  const cv = box.querySelector('#artCv'), g = cv.getContext('2d'); g.fillStyle = '#ffffff'; g.fillRect(0, 0, ART_W, ART_H); g.lineCap = g.lineJoin = 'round';
+  const S = { col: PALETTE[0], size: 8, erase: false, fill: false, undo: [], down: false, lx: 0, ly: 0 };
+  const snap = () => { S.undo.push(g.getImageData(0, 0, ART_W, ART_H)); if (S.undo.length > 25) S.undo.shift(); };
+  const pos = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * ART_W, (e.clientY - r.top) / r.height * ART_H]; };
+  const line = (x0, y0, x1, y1) => { g.strokeStyle = S.erase ? '#ffffff' : S.col; g.lineWidth = S.size; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); };
+  cv.addEventListener('pointerdown', e => { e.preventDefault(); cv.setPointerCapture(e.pointerId); const [x, y] = pos(e); snap(); if (S.fill) { floodFill(g, Math.floor(x), Math.floor(y), S.col); return; } S.down = true; S.lx = x; S.ly = y; line(x, y, x + 0.01, y); });
+  cv.addEventListener('pointermove', e => { if (!S.down) return; e.preventDefault(); const [x, y] = pos(e); line(S.lx, S.ly, x, y); S.lx = x; S.ly = y; });
+  const up = () => { S.down = false; }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  box.addEventListener('click', e => {
+    const t = e.target.closest('[data-c],[data-s],[data-a]'); if (!t) return;
+    if (t.dataset.c) { S.col = t.dataset.c; S.erase = false; box.querySelectorAll('[data-c]').forEach(o => o.classList.toggle('on', o === t)); }
+    if (t.dataset.s) { S.size = +t.dataset.s; box.querySelectorAll('[data-s]').forEach(o => o.classList.toggle('on', o === t)); }
+    const a = t.dataset.a;
+    if (a === 'erase') { S.erase = !S.erase; S.fill = false; t.classList.toggle('on', S.erase); }
+    if (a === 'fill') { S.fill = !S.fill; S.erase = false; t.classList.toggle('on', S.fill); }
+    if (a === 'undo' && S.undo.length) g.putImageData(S.undo.pop(), 0, 0);
+    if (a === 'clear') { snap(); g.fillStyle = '#ffffff'; g.fillRect(0, 0, ART_W, ART_H); }
+    if (a === 'save') { const title = (prompt('Tablonun adı', 'Vista Bay manzarası') || '').replace(/[<>]/g, '').trim().slice(0, 40); if (!title) return; savePainting(cv, title); }
+    if (a === 'close') { box.remove(); state.dialog = false; }
+  });
+  $('artInfo').textContent = where === 'home' ? 'Evindeki şövale' : 'Müze atölyesi';
+}
+function floodFill(g, x, y, hex) {
+  const img = g.getImageData(0, 0, ART_W, ART_H), d = img.data, i0 = (y * ART_W + x) * 4, tr = d[i0], tg = d[i0 + 1], tb = d[i0 + 2];
+  const c = new THREE.Color(hex), r = Math.round(c.r * 255), gg = Math.round(c.g * 255), b = Math.round(c.b * 255); if (tr === r && tg === gg && tb === b) return;
+  const st = [[x, y]], same = i => Math.abs(d[i] - tr) < 24 && Math.abs(d[i + 1] - tg) < 24 && Math.abs(d[i + 2] - tb) < 24;
+  while (st.length) { const [px, py] = st.pop(); if (px < 0 || py < 0 || px >= ART_W || py >= ART_H) continue; const i = (py * ART_W + px) * 4; if (!same(i)) continue; d[i] = r; d[i + 1] = gg; d[i + 2] = b; d[i + 3] = 255; st.push([px + 1, py], [px - 1, py], [px, py + 1], [px, py - 1]); }
+  g.putImageData(img, 0, 0);
+}
+function savePainting(cv, title) {
+  const s = document.createElement('canvas'); s.width = 192; s.height = 144; s.getContext('2d').drawImage(cv, 0, 0, 192, 144);
+  const data = s.toDataURL('image/jpeg', 0.62), P = state.paintings || (state.paintings = []);
+  if (P.length >= 6) { floatText('🎨 En fazla 6 tablon olabilir · birini sat ya da sil'); return; }
+  P.push({ id: Date.now().toString(36), title, data }); L12().paints++; saveGame();
+  showBig('🎨 TABLO KAYDEDİLDİ', '#ff80c0', 2.5, `"${title}" · evinin duvarına asabilir (dekorasyon → Tablo) ya da müzede açık artırmaya koyabilirsin`);
+}
+// own paintings become wall paintings in the home decor shop
+const _paintingTex = paintingTex;
+paintingTex = function (c) {
+  if (typeof c === 'string' && c.startsWith('art:')) {
+    if (PAINT_TEX[c]) return PAINT_TEX[c];
+    const P = (state.paintings || []).find(p => 'art:' + p.id === c), tex = PAINT_TEX[c] = canvasTex(256, 176, g => { g.fillStyle = '#eeeeee'; g.fillRect(0, 0, 256, 176); });
+    if (P) { const img = new Image(); img.onload = () => { tex.image.getContext('2d').drawImage(img, 0, 0, 256, 176); tex.needsUpdate = true; }; img.src = P.data; }
+    return tex;
+  }
+  return _paintingTex(c);
+};
+{ const base = FURN.painting.cols; Object.defineProperty(FURN.painting, 'cols', { get: () => [...base, ...(state.paintings || []).map(p => 'art:' + p.id)] }); }
+FURN.easel = { n: 'Şövale (resim yap)', i: '🎨', p: 300, w: 0.9, d: 0.7, h: 1.8, cols: ['#8a6440', '#2a2a2e'] };
+
+// ---------------- 🔨 auctions (account server)
+async function fetchArt() { if (!ACC.ok) return; try { const d = await api('/art'); MUS.art = d.list || []; MUS.artNow = d.now - Date.now(); for (const o of MUS.art) if (!MUS.artImg.has(o.id)) { MUS.artImg.set(o.id, null); api('/art/img?id=' + o.id).then(r => { MUS.artImg.set(o.id, r.img); if (state.shopOpen === 'auction') renderShop(); }).catch(() => { }); } } catch (e) { } }
+async function claimArt(quiet) {
+  if (!ACC.ok || !loggedIn()) return;
+  try {
+    const me = await api('/art/me'); if (!me.credits && !me.pending.length) { if (!quiet) floatText('🔨 Bekleyen ödeme ya da tablo yok'); return; }
+    const r = await api('/art/claim', {}); const P = state.paintings || (state.paintings = []);
+    if (r.credits) { state.money += r.credits; state.shownMoney = state.money; ledger('🔨 Açık artırma', r.credits); }
+    for (const it of r.items) if (P.length < 6) P.push({ id: 'a' + it.id, title: it.title, data: it.img });
+    showBig('🔨 AÇIK ARTIRMA', '#ffd23a', 3, `${r.credits ? `+$${r.credits}` : ''}${r.items.length ? ` · ${r.items.length} tablo koleksiyonuna eklendi` : ''}`); saveGame();
+  } catch (e) { if (!quiet) floatText('🔨 ' + e.message); }
+}
+function auctionItems() {
+  const it = [];
+  if (!ACC.ok) return [{ sec: '☁ Açık artırma hesap sunucusu ister' }];
+  if (!loggedIn()) it.push({ sec: '👤 Teklif vermek ve tablo satmak için hesabınla giriş yap' });
+  it.push({ name: '💰 Ödemelerimi ve kazandığım tabloları al', desc: 'Satılan tabloların parası, geçilen tekliflerin iadesi ve kazandığın tablolar', price: 0, btn: 'AL', buy: () => claimArt(false) });
+  const now = Date.now() + (MUS.artNow || 0), act = MUS.art.filter(o => o.ends > now && !o.settled);
+  it.push({ sec: act.length ? `🔨 Açık artırmadaki tablolar (${act.length}) · süre bitince en yüksek teklif kazanır` : '🔨 Şu an açık artırmada tablo yok' });
+  for (const o of act) { const min = o.bid ? Math.ceil(o.bid * 1.05) : o.start, img = MUS.artImg.get(o.id);
+    it.push({ name: `${img ? `<img src="${img}" style="width:72px;height:54px;object-fit:cover;border-radius:6px;vertical-align:middle;margin-right:8px">` : '🖼 '}"${esc(o.title)}" · ${esc(o.seller)}`, desc: `${o.bid ? `En yüksek $${o.bid} (${esc(o.bidder)})` : `Başlangıç $${o.start}`} · ${Math.max(0, Math.ceil((o.ends - now) / 60000))} dk kaldı`, price: min, btn: `$${min}`, dis: !loggedIn() ? 'GİRİŞ' : null, buy: () => { api('/art/bid', { id: o.id, amount: min }).then(r => { floatText(`🔨 Teklifin $${min} · geçilirsen paran iade edilir`); Object.assign(o, r.item); renderShop(); }).catch(e => { state.money += min; state.shownMoney = state.money; ledger('🔨 Teklif iadesi', min); floatText('🔨 ' + e.message); renderShop(); }); } }); }
+  const P = state.paintings || [];
+  if (P.length) it.push({ sec: '🎨 Tablonu açık artırmaya koy (30 dk)' });
+  for (const p of P) for (const start of [200, 1000]) it.push({ name: `<img src="${p.data}" style="width:72px;height:54px;object-fit:cover;border-radius:6px;vertical-align:middle;margin-right:8px">"${esc(p.title)}"`, desc: `Başlangıç fiyatı $${start}`, price: 0, btn: 'SAT', dis: !loggedIn() ? 'GİRİŞ' : null, buy: () => api('/art/list', { title: p.title, img: p.data, start }).then(() => { state.paintings = P.filter(q => q !== p); L12().auctions++; saveGame(); floatText('🔨 Tablon açık artırmada'); fetchArt().then(() => renderShop()); }).catch(e => floatText('🔨 ' + e.message)) });
+  return it;
+}
+function updateMuseum(dt) {
+  const near = Math.hypot(player.pos.x - MUS.x, player.pos.z - MUS.z) < 120;
+  MUS.fetchT -= dt; if (near && MUS.fetchT <= 0) { MUS.fetchT = 60; fetchMuseum(); }
+  updateDigSites(dt);
+  for (const C of MUS.cases) if (C.m.visible) C.m.rotation.y += dt * 0.5;
+  if (state.inCar || state.interact || state.dead || !near) return;
+  const at = p => Math.hypot(player.pos.x - p[0], player.pos.z - p[1]) < 1.8;
+  if (at(MUS.desk)) state.interact = { label: '🏛 BAĞIŞ MASASI · bulduğun eserler', fn: () => { openShop('museum'); $('shopTitle').textContent = '🏛 ŞEHİR MÜZESİ'; } };
+  else if (at(MUS.studio)) state.interact = { label: '🎨 SANAT ATÖLYESİ · tuvale resim yap', fn: () => openArt('museum') };
+  else if (at(MUS.auction)) state.interact = { label: '🔨 AÇIK ARTIRMA SALONU', fn: () => { openShop('auction'); $('shopTitle').textContent = '🔨 AÇIK ARTIRMA'; fetchArt().then(() => renderShop()); claimArt(true); } };
+  else for (const C of MUS.cases) if (Math.hypot(player.pos.x - C.x, player.pos.z - C.z) < 1.4) { state.interact = { label: `${C.A.n} · ${C.by ? 'bağışlayan: ' + C.by : 'vitrin boş · eseri bulup bağışla'}`, fn: null }; break; }
+}
+function handleMuseum(d) { if (d.t === 'museum') { MUS.fetchT = Math.min(MUS.fetchT, 1); return true; } return false; }
+function addM41Ach() {
+  ACHIEVEMENTS.push(
+    { id: 'arch1', name: 'Arkeolog', desc: 'İlk antik eseri bul', reward: 300, test: () => Object.keys(L12().found).length >= 1 },
+    { id: 'arch12', name: 'Müze Kurucusu', desc: '12 eserin hepsini bul', reward: 5000, test: () => Object.keys(L12().found).length >= 12 },
+    { id: 'donor', name: 'Hayırsever', desc: 'Müzeye 3 eser bağışla', reward: 1000, test: () => Object.keys(L12().donated).length >= 3 },
+    { id: 'artist', name: 'Ressam', desc: 'Bir tablo çiz', reward: 200, test: () => L12().paints >= 1 },
+    { id: 'cable', name: 'Bulutların Üstünde', desc: 'Teleferiğe bin', reward: 200, test: () => L12().cable >= 1 },
+    { id: 'ferry', name: 'Ada Yolcusu', desc: 'Feribotla adaya geç', reward: 300, test: () => L12().ferry >= 1 });
+}
+function buildM41() { buildMuseum(); addM41Ach(); }
+function m41MapDots(dot) { dot(MUS.x, MUS.z, '#ffd23a', 6, false); }
 
 // ============================================================ COMPANIES: taxi firm, haulage, restaurant — premises, employees, pricing, ads, hourly P&L, rivals
 const BIZ_TYPES = {
@@ -12894,6 +13376,7 @@ function applyPacket(d) {
   if (handleSports2(d)) return;
   if (handleFarm(d)) return;
   if (handleTech(d)) return;
+  if (handleMuseum(d)) return;
   if (handleStage2(d)) return;
   const r = MP.remotes.get(d.id); if (!r) return;
   if (d.t === 'st') { d.rt = mpNow(); r.snaps.push(d); if (r.snaps.length > 30) r.snaps.shift(); return; }
@@ -15316,7 +15799,7 @@ function loop(now) {
   updateSky(dt);
   if (state.dead) { state.deadTimer -= dt; if (state.deadTimer <= 0) respawn(); }
   else {
-    if (state.fly && !state.inCar && isAdmin()) updateFly(dt); else if (state.cabin && !state.cabin.jumped) updateCabin(dt); else if (state.sky) updateSkydive(dt); else if (state.passenger) updatePassenger(dt); else if (state.ferris) updateFerrisPlayer(dt); else if (state.coaster) updateCoasterPlayer(dt); else if (state.drone) updateDronePilot(dt); else if (state.metro) updateMetroPlayer(dt); else if (state.inCar) updatePlayerCar(dt); else updatePlayerFoot(dt);
+    if (state.fly && !state.inCar && isAdmin()) updateFly(dt); else if (state.cabin && !state.cabin.jumped) updateCabin(dt); else if (state.sky) updateSkydive(dt); else if (state.passenger) updatePassenger(dt); else if (state.ferris) updateFerrisPlayer(dt); else if (state.coaster) updateCoasterPlayer(dt); else if (state.drone) updateDronePilot(dt); else if (CABLE.ride) updateCableRider(dt); else if (state.towerView) { } else if (FERRY.ride) updateFerryRider(dt); else if (state.metro) updateMetroPlayer(dt); else if (state.inCar) updatePlayerCar(dt); else updatePlayerFoot(dt);
     if (input.fire) fire();
   }
   if (state.fireCd > 0) state.fireCd -= dt;
@@ -15375,7 +15858,7 @@ function loop(now) {
   updateBiz(dt);
   updateM27(dt);
   updateM28(dt);
-  updateM29(dt); updateM30(dt); updateM32(dt); updateM33(dt); updateCity(dt); updateM35(dt); updateM36(dt); updateM37(dt); updateTech(dt);
+  updateM29(dt); updateM30(dt); updateM32(dt); updateM33(dt); updateCity(dt); updateM35(dt); updateM36(dt); updateM37(dt); updateTech(dt); updateCable(dt); updateTower(dt); updateFerry(dt); updateMuseum(dt);
   updateSurrender();
   updatePrisonOutside();
   document.body.classList.toggle('inHome', state.interior === 'home');
