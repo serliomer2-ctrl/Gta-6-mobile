@@ -132,6 +132,20 @@ Saha girişindeki halkadan E ile antrenman ya da maç seçilir. Maçta **ATEŞ**
 - **🏃 Sahil Maratonu & 🚴 Bisiklet Yarışı** (sahilin kuzey ucundaki mavi kemer): sahil şeridi boyunca 7 kontrol noktası, git-dön. Maraton koşarak (kondisyonu da artırır), bisiklet yarışı kiralık yol bisikletiyle iki tur. 4 yapay zeka rakip; online arkadaşlar aynı yarışa katılabilir.
 - **🏆 6 yeni başarım**: Sokakların Kralı, Halı Saha Yıldızı, Kortun Hakimi, Par Altı, Maratoncu, Keskin Nişancı.
 
+## 🌱 Çiftçilik, bahçecilik & 🧺 Çiftçi Pazarı
+- **Yeni ürünler**: 🍓 çilek, 🌻 ayçiçeği, 🪻 lavanta; **nadir**: 🌺 safran (tohumu sadece sonbaharda) ve 🎃 altın kabak (tohumu dört oyun gününden birinde tezgâhta). Büyüme aşamaları görünür: 🌱 filiz → 🌿 gelişiyor → 🌼 çiçek → 🍅 ürün → 🧺 olgun.
+- **🪣 Sulama kabı** (bahçe tezgâhında $25, 6 sulamalık): sulamak için gerekli. Bahçe tezgâhındaki musluktan ya da evinin önündeki musluktan doldurulur. Sulanan parsel 3 dk boyunca 2× hızlı büyür.
+- **🏡 Ev bahçesi**: sahibi olduğun müstakil evin önünde 2 parsel; hasat doğrudan evinin **buzdolabına** gider (yer yoksa sepete). Hobi bahçesindeki ürünleri tezgâhtan poşetine koyup buzdolabına da dizebilirsin.
+- **👩‍🍳 Mutfak** (buzdolabı menüsü): çoban salatası, mısır çorbası, havuçlu kek, çilekli pasta, karpuz & peynir, safranlı tavuk pilavı, altın kabak tatlısı. Aşçılık yeteneği tarifleri daha doyurucu yapar ve pişirdikçe artar.
+- **🧺 Çiftçi Pazarı** (merkez parkın kuzeyi, 4 tezgah): $50'a bir oyun günü tezgah kirala, ürünlerini fiyat çarpanıyla (×1 / ×1,3 / ×1,6) koy. Sen oyundayken müşteriler fiyatına göre alır; online oyuncular da tezgahına gelip doğrudan senden satın alır (para ve ürün anında el değiştirir).
+
+## 📱 Teknoloji: drone, scooter, elektrikli araç
+- **📱 Vista Tekno** (şehir merkezi) ve telefonda yeni **📱 Tekno** uygulaması.
+- **🛸 FPV kameralı drone** ($2.500): telefondan "Uçur". Karakterin kumandayla yerinde durur, kamera drone'a geçer. PC: WASD ilerle, fare bak, Boşluk/C yüksel/alçal, E indir. Mobil: joystick + ekranı kaydırarak bakış + ▲▼ düğmeleri, 🚗 indir. Binalara çarpar; 2,5 dk batarya (uzun ömürlü batarya ile 4 dk), 380 m menzil. **🏁 Drone yarışı**: şehir merkezinde 8 halka, süreye göre ödül. Online'da diğer oyuncuların drone'ları da görünür.
+- **🛴 Elektrikli scooter**: kaldırımlarda 12 scooter. Telefondan en yakınını bul, yanında E (ya da telefonda "Kilidi aç"): açılış $1 + dakikası $0,5; inince sürüş biter ve scooter orada kilitlenir. Ayakta sürülür.
+- **⚡ Elektrikli spor araç** ($38.000, Vista Tekno ya da galeri): sessiz, en yüksek ivme; ~6,5 km batarya. Bitince yavaş moda geçer. Şehirde 3 **⚡ süper şarj** istasyonu (haritada mavi): yanında dur, E ile şarj et. Batarya seviyesi kaydedilir.
+- **🏆 6 yeni başarım**: Nadir Hasat, Ev Aşçısı, Pazarcı, FPV Pilotu, Şehir Gezgini, Sıfır Emisyon.
+
 ## 🏠 Gerçek Hayat (Life RP)
 - **🔑 Ev satın alma**: şehirde 7 satılık ev var (Merkez/Midtown'da 🏢 Rezidans daireleri $18.000, Banliyö'de 🏡 evler $30.000). Kapının üstünde **SATILIK** tabelası, mini haritada kırmızı nokta (senin evin yeşil), telefonda 🏠 Emlak → konum işaretle. Ev, yatak + buzdolabı + koltukla teslim edilir
 - **⬆ Ev geliştirme**: **1+1 Daire** (10×8 m, 16 mobilya) → **Dublex** (14×11 m, merdivenli 2 kat, 32 mobilya, $30.000) → **Lüks Villa** (20×15 m, 2 kat, mermer zemin, deniz manzaralı cam cephe, kapalı havuz, 55 mobilya, $75.000)

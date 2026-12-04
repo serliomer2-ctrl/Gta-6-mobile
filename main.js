@@ -401,7 +401,7 @@ function init() {
   buildM27();
   buildM28();
   buildM29();
-  buildM30(); buildM32(); buildM33(); buildM34(); buildM36(); buildM35();
+  buildM30(); buildM32(); buildM33(); buildM34(); buildM36(); buildM37(); buildM38(); buildM35();
   markWorld();
   initOnlineUI();
   initStage2UI();
@@ -1597,7 +1597,7 @@ const carFwd = c => c.vx * Math.sin(c.h) + c.vz * Math.cos(c.h);
 
 function carPhysics(c, dt, throttle, steerIn, hand) {
   const s = c.spec, sin = Math.sin(c.h), cos = Math.cos(c.h), up = c.up || { engine: 0, grip: 0 };
-  const sMax = s.max * (1 + 0.2 * up.engine) * (up.turbo ? 1.12 : 1) * (c.nitroOn ? 1.22 : 1), sAcc = s.acc * (1 + 0.15 * up.engine) * (up.turbo ? 1.18 : 1) * (c.nitroOn ? 1.6 : 1), brk = 1 + 0.2 * up.grip;
+  const sMax = evLimit(c) * s.max * (1 + 0.2 * up.engine) * (up.turbo ? 1.12 : 1) * (c.nitroOn ? 1.22 : 1), sAcc = s.acc * (1 + 0.15 * up.engine) * (up.turbo ? 1.18 : 1) * (c.nitroOn ? 1.6 : 1), brk = 1 + 0.2 * up.grip;
   let vF = c.vx * sin + c.vz * cos, vL = c.vx * -cos + c.vz * sin;
   const grounded = !c.air;
   if (grounded) {
@@ -1699,13 +1699,14 @@ function spawnPlayer() {
   createCar('bike', '#00c8e0', nodeP(4) + 10, nodeP(4) + 4, Math.PI * 0.5, 'free');
 }
 function enterCar() {
+  if (state.drone) { landDrone('🛸 Drone indi'); return; }
   if (state.cabin || state.sky || state.metro || state.ferris || state.coaster) return;
   if (state.passenger) { exitPassenger(); return; }
   if (state.inCar) { exitCar(false); return; }
   if (MP.on && !state.interior) { const rv = nearRemoteVehicle(4.5); if (rv) { let nl = 1e9; for (const c of cars) if (c.active && !c.dead) nl = Math.min(nl, Math.hypot(c.group.position.x - player.pos.x, c.group.position.z - player.pos.z)); if (Math.hypot(rv.x - player.pos.x, rv.z - player.pos.z) < nl) { enterAsPassenger(rv); return; } } }
   if (babyBlocks('drive')) return;
   let best = null, bd = 5;
-  for (const c of cars) { if (!c.active || c.dead || c.evSlot !== undefined || c.netEv !== undefined || c.netTruck || c.polMirror !== undefined || c.polHeli || c.rb || c.bmVan || c.broken || (c.mayorCar && !amMayor())) continue; const d = Math.hypot(c.group.position.x - player.pos.x, c.group.position.z - player.pos.z); if (d < bd) { bd = d; best = c; } }
+  for (const c of cars) { if (!c.active || c.dead || c.evSlot !== undefined || c.netEv !== undefined || c.netTruck || c.polMirror !== undefined || c.polHeli || c.rb || c.bmVan || c.broken || c.locked || (c.mayorCar && !amMayor())) continue; const d = Math.hypot(c.group.position.x - player.pos.x, c.group.position.z - player.pos.z); if (d < bd) { bd = d; best = c; } }
   if (!best) return;
   if (best.display) { floatText('Bu araç satılık — galeriden al!'); return; }
   const netCar = best.mode === 'net';
@@ -1718,7 +1719,7 @@ function enterCar() {
   if (best.ai) best.ai = null;
   best.mode = 'player'; best.driver = true; state.inCar = best; if (state.swim) endSwim();
   if (netCar) netCarClaim(best);
-  if (best.spec.bike || best.spec.jet || best.spec.kart) { best.group.add(player.human.g); if (best.spec.surf) { player.human.g.position.set(0, 0.15, 0); player.human.g.rotation.set(0, Math.PI / 2, 0); } else if (best.spec.kart) { player.human.g.position.set(0, -0.12, -0.2); player.human.g.rotation.set(0, 0, 0); } else { player.human.g.position.set(0, 0.45, -0.28); player.human.g.rotation.set(0.32, 0, 0); } }
+  if (best.spec.bike || best.spec.jet || best.spec.kart) { best.group.add(player.human.g); if (best.spec.surf) { player.human.g.position.set(0, 0.15, 0); player.human.g.rotation.set(0, Math.PI / 2, 0); } else if (best.spec.scooter) { player.human.g.position.set(0, 0.17, -0.1); player.human.g.rotation.set(0, 0, 0); } else if (best.spec.kart) { player.human.g.position.set(0, -0.12, -0.2); player.human.g.rotation.set(0, 0, 0); } else { player.human.g.position.set(0, 0.45, -0.28); player.human.g.rotation.set(0.32, 0, 0); } }
   else player.human.g.visible = false;
   if (state.soundMode === 0) floatText('📻 VISTA FM 101.4');
   document.body.classList.add('incar'); document.body.classList.toggle('inheli', !!(best.spec.heli || best.spec.plane)); document.body.classList.toggle('inplane', !!best.spec.plane); setFlightButtons(best);
@@ -1816,7 +1817,8 @@ function updatePlayerCar(dt) {
   updateStunt(c, state.realDt);
   player.pos.copy(c.group.position);
   { const v = carSpeed(c); state.stats.dist += v * dt; state.stats.topSpeed = Math.max(state.stats.topSpeed, Math.abs(carFwd(c)) * 3.6); }
-  if (c.spec.surf) { const h = player.human; h.legL.rotation.x = 0.25; h.legR.rotation.x = -0.25; h.kneeL.rotation.x = h.kneeR.rotation.x = 0.45; h.armL.rotation.x = h.armR.rotation.x = 0; h.armL.rotation.z = 1.1; h.armR.rotation.z = -1.1; }
+  if (c.spec.scooter) { const h = player.human; h.legL.rotation.x = 0.15; h.legR.rotation.x = -0.15; h.kneeL.rotation.x = h.kneeR.rotation.x = 0.1; h.armL.rotation.x = h.armR.rotation.x = -1.0; h.elbowL.rotation.x = h.elbowR.rotation.x = -0.3; h.armL.rotation.z = h.armR.rotation.z = 0; }
+  else if (c.spec.surf) { const h = player.human; h.legL.rotation.x = 0.25; h.legR.rotation.x = -0.25; h.kneeL.rotation.x = h.kneeR.rotation.x = 0.45; h.armL.rotation.x = h.armR.rotation.x = 0; h.armL.rotation.z = 1.1; h.armR.rotation.z = -1.1; }
   else if (c.spec.kart) { const h = player.human; h.legL.rotation.x = h.legR.rotation.x = -1.45; h.kneeL.rotation.x = h.kneeR.rotation.x = 0.35; h.armL.rotation.x = h.armR.rotation.x = -1.0; h.elbowL.rotation.x = h.elbowR.rotation.x = -0.5; }
   else if (c.spec.bike || c.spec.jet) { const h = player.human; h.legL.rotation.x = h.legR.rotation.x = -1.3; h.armL.rotation.x = h.armR.rotation.x = -1.15; h.legL.rotation.z = 0.25; h.legR.rotation.z = -0.25; h.kneeL.rotation.x = h.kneeR.rotation.x = 1.5; h.elbowL.rotation.x = h.elbowR.rotation.x = -0.3; }
   // tire smoke
@@ -2689,6 +2691,7 @@ function updateSky(dt) {
 
 // ============================================================ CAMERA
 function updateCamera(dt) {
+  if (state.drone && droneCamera(dt)) return;
   if (state.cabin && cabinCamera(dt)) return;
   if (state.stunt && state.stunt.cam) {
     const sc = state.stunt.car, sp = sc.group.position;
@@ -2891,7 +2894,7 @@ function drawMinimap() {
   if (JOB.wp && !state.interior) dot(JOB.wp.x, JOB.wp.z, '#ffd23a', 10, true);
   if (!state.interior) for (const Pm of BIZ.prem) { const o = premOwner(Pm); dot(Pm.d.x, Pm.d.z, o ? (o.me ? '#7dff9a' : o.color) : '#40a0ff', o && o.me ? 8 : 6, !!(o && o.me)); }
   if (!state.interior && PET.shelter) dot(PET.shelter.x, PET.shelter.z, '#40c060', 7, false);
-  m27MapDots(dot); m28MapDots(dot); m29MapDots(dot); m30MapDots(dot); if (!state.interior) { m32MapDots(dot); m33MapDots(dot); m34MapDots(dot); m36MapDots(dot); }
+  m27MapDots(dot); m28MapDots(dot); m29MapDots(dot); m30MapDots(dot); if (!state.interior) { m32MapDots(dot); m33MapDots(dot); m34MapDots(dot); m36MapDots(dot); m38MapDots(dot); }
   if (!state.interior && DRAG.ring) { dot(DRAG.ring[0], DRAG.ring[1], '#ffd040', 7, false); dot(CLUB.x, CLUB.z, '#ff40c0', 7, false); }
   if (!state.interior && CAS.door) dot(CAS.door.x, CAS.door.z, '#ffd040', 8, false);
   if (!state.interior && JOB.center) { dot(JOB.center.x, JOB.center.z, '#2a8aff', 7, false); if (JOB.hospital) dot(JOB.hospital.x, JOB.hospital.z, '#ff3040', 7, false); }
@@ -3015,6 +3018,8 @@ const AudioSys = {
   update(dt, policeDist) {
     if (!this.ctx) return; const t = this.ctx.currentTime, c = state.inCar;
     if (c && c.spec.heli) { const pw = c.power; this.eo.frequency.setTargetAtTime(18 + pw * 16, t, 0.1); this.eo2.frequency.setTargetAtTime(9 + pw * 8, t, 0.1); this.ef.frequency.setTargetAtTime(350 + pw * 450, t, 0.1); this.eg.gain.setTargetAtTime(0.17 * pw, t, 0.1); }
+    else if (c && c.spec.silent) { const sp = Math.abs(carFwd(c)); this.eo.frequency.setTargetAtTime(260 + sp * 16, t, 0.05); this.eo2.frequency.setTargetAtTime(130 + sp * 8, t, 0.05); this.eg.gain.setTargetAtTime(c.spec.scooter ? 0.01 + sp * 0.002 : 0.02 + sp * 0.0008, t, 0.1); }
+    else if (c && c.spec.pedal) this.eg.gain.setTargetAtTime(0, t, 0.15);
     else if (c) { const bk = c.spec.bike ? 1.6 : c.spec.boat ? 1.3 : 1, sp = Math.abs(carFwd(c)) * bk, gear = sp / c.spec.max * 5, rpm = 0.3 + (gear % 1) * 0.7 + Math.floor(gear) * 0.08; this.eo.frequency.setTargetAtTime(40 + rpm * 90 + sp, t, 0.05); this.eo2.frequency.setTargetAtTime(20 + rpm * 45 + sp * 0.5, t, 0.05); this.ef.frequency.setTargetAtTime(300 + Math.abs(input.my) * 900 + sp * 15, t, 0.1); this.eg.gain.setTargetAtTime(0.09 + Math.abs(input.my) * 0.06, t, 0.1); }
     else this.eg.gain.setTargetAtTime(0, t, 0.15);
     const sv = state.wanted > 0 ? clamp(1 - policeDist / 150, 0, 1) * 0.12 : 0;
@@ -4213,7 +4218,7 @@ function growPlots() {
   }
 }
 function plotMesh(i) {
-  const G = M29.garden, P = plotState(i), pl = G.plots[i], key = P && P.crop ? P.crop + Math.floor(P.prog * 8) + (P.wet > Date.now() ? 'w' : '') : 'none';
+  const P = plotState(i), pl = anyPlot(i), key = P && P.crop ? P.crop + Math.floor(P.prog * 8) + (P.wet > Date.now() ? 'w' : '') : 'none';
   const old = M29.plotMeshes[i]; if (old && old.key === key) return;
   if (old) { scene.remove(old.m); old.m.traverse(o => o.geometry && o.geometry.dispose()); }
   const g = new THREE.Group(); M29.plotMeshes[i] = { m: g, key }; scene.add(g);
@@ -4221,6 +4226,7 @@ function plotMesh(i) {
   const C = CROPS[P.crop], s = 0.15 + P.prog * 0.85, parts = [];
   for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) {
     const x = pl.x - 1.5 + c, z = pl.z - 1 + r;
+    if (cropPlant(parts, P.crop, P.prog, x, z, 0.55)) continue;
     if (P.crop === 'misir') parts.push(colorize(new THREE.CylinderGeometry(0.03, 0.05, 1.8 * s, 5).translate(x, 0.55 + 0.9 * s, z), '#4a8a2a'));
     else if (P.crop === 'karpuz') parts.push(colorize(new THREE.IcosahedronGeometry(0.25 * s, 0).scale(1.6, 0.4, 1.6).translate(x, 0.6, z), '#3a8a2a'));
     else parts.push(colorize(new THREE.IcosahedronGeometry(0.28 * s, 0).scale(1, 1.3, 1).translate(x, 0.55 + 0.3 * s, z), P.crop === 'havuc' ? '#5aa83a' : '#3a8a2a'));
@@ -4247,16 +4253,21 @@ function updateGarden(dt) {
     if (!P.crop) { state.interact = { label: '🌱 TOHUM EK', fn: () => { M29.curPlot = pl.i; openShop('seeds'); } }; return; }
     if (P.prog >= 1) { state.interact = { label: `🧺 HASAT ET · ${CROPS[P.crop].n}`, fn: () => { const C = CROPS[P.crop]; L.produce[P.crop] = (L.produce[P.crop] || 0) + C.yield; L.harvests++; floatText(`🧺 +${C.yield} ${C.n}`); AudioSys.pickup(); P.crop = null; P.prog = 0; saveGame(); } }; return; }
     const wet = (P.wet || 0) > Date.now();
-    state.interact = { label: `${CROPS[P.crop].n} · %${Math.floor(P.prog * 100)}${wet ? ' · 💧 sulandı' : ' · E: 💧 SULA (2× hızlı büyür)'}`, fn: wet ? null : () => { P.wet = Date.now() + 180000; floatText('💧 Sulandı · 3 dk hızlı büyüme'); AudioSys.tone(400, 0.4, 0.08, 'sine', 0.5); saveGame(); } };
+    state.interact = { label: `${CROPS[P.crop].n} · ${cropStage(P.prog)} %${Math.floor(P.prog * 100)}${wet ? ' · 💧 sulandı' : ' · E: 💧 SULA (2× hızlı büyür)'}`, fn: wet ? null : () => waterPlot(P) };
     return;
   }
 }
 function seedItems() {
   const i = M29.curPlot, L = L4(), P = L.plots[i]; if (!P) return [];
-  return [{ sec: 'Tohumlar · gerçek zamanlı büyür (sen oyunda yokken de, yavaşça) · sulamak hızlandırır' }, ...Object.entries(CROPS).map(([k, C]) => ({ name: `${C.n}`, desc: `${C.min} dk · ${C.yield} ürün · tanesi $${C.val}`, price: C.seed, close: true, buy: () => { P.crop = k; P.prog = 0; P.last = Date.now(); P.wet = 0; floatText(`🌱 ${C.n} ekildi · sulamayı unutma`); } }))];
+  return [{ sec: 'Tohumlar · gerçek zamanlı büyür (sen oyunda yokken de, yavaşça) · sulamak hızlandırır' }, ...Object.entries(CROPS).filter(([k]) => seedAvailable(k)).map(([k, C]) => ({ name: `${C.n}`, desc: `${C.min} dk · ${C.yield} ürün · tanesi $${C.val}${C.rare ? ' · ✨ nadir · bugün tezgâhta' : ''}`, price: C.seed, close: true, buy: () => { P.crop = k; P.prog = 0; P.last = Date.now(); P.wet = 0; floatText(`🌱 ${C.n} ekildi · sulamayı unutma`); } }))];
 }
 function farmItems() {
-  const L = L4(), it = [], tot = Object.entries(L.produce).reduce((a, [k, n]) => a + n * CROPS[k].val, 0);
+  const L = L4(), it = [], L0 = L10();
+  it.push({ name: '🪣 Sulama kabı', desc: L0.canOwned ? `Kabda ${L0.water}/6 su` : 'Parselleri sulamak için gerekli · 6 sulamalık', price: 25, dis: L0.canOwned ? 'VAR' : null, buy: () => { L0.canOwned = true; L0.water = 6; } });
+  if (L0.canOwned) it.push({ name: '🚰 Musluktan doldur', desc: `${L0.water}/6`, price: 0, btn: 'DOLDUR', dis: L0.water >= 6 ? 'DOLU' : null, buy: refillCan });
+  const edible = Object.entries(L.produce).filter(([k, n]) => n > 0 && CROP_GROC[k]);
+  if (edible.length) it.push({ name: '🛍 Ürünleri poşetine koy', desc: 'Evde buzdolabına dizip tariflerde kullanırsın', price: 0, btn: 'KOY', buy: () => { for (const [k, n] of edible) { const room = BAG_CAP - cnt(state.bag), m = Math.min(room, n); if (m <= 0) break; state.bag[CROP_GROC[k]] = (state.bag[CROP_GROC[k]] || 0) + m; L.produce[k] -= m; } floatText('🛍 Ürünler poşette'); } });
+  const tot = Object.entries(L.produce).reduce((a, [k, n]) => a + n * CROPS[k].val, 0);
   it.push({ sec: `🧺 Ürünlerin: ${Object.entries(L.produce).filter(([, n]) => n).map(([k, n]) => `${CROPS[k].n} ×${n}`).join(' · ') || 'yok'}` });
   it.push({ name: '💰 Hepsini sat', desc: 'Bahçe tezgâhına sat', price: 0, btn: tot ? `+$${tot}` : 'BOŞ', dis: tot ? null : 'BOŞ', buy: () => { earn(tot, '🌱 Bahçe ürünleri'); L.produce = {}; } });
   for (const [k, n] of Object.entries(L.produce)) if (n) it.push({ name: `😋 ${CROPS[k].n} ye`, desc: `Açlık +${CROPS[k].food}`, price: 0, btn: 'YE', buy: () => { L.produce[k]--; state.food = Math.min(100, (state.food ?? 100) + CROPS[k].food); } });
@@ -5235,6 +5246,8 @@ function shopItems(type) {
   if (type === 'city') return cityItems();
   if (type === 'season') return seasonItems();
   if (type === 'sport') return sportItems();
+  if (type === 'stall') return stallItems();
+  if (type === 'tech') return techItems();
   if (type === 'srace') return raceItems();
   if (type === 'drag') return dragItems();
   if (type === 'pets') return petShopItems();
@@ -5323,7 +5336,7 @@ function saveGame() {
     localStorage.setItem(SAVE_KEY, JSON.stringify({
       money: Math.round(state.money), ammo: state.ammo.map(a => a === Infinity ? -1 : a), ownedW: state.ownedW,
       owned: cars.filter(c => c.owned && !c.dead && !c.delivery && !c.home).map(c => [c.kind, c.paintM.color.getHexString(THREE.SRGBColorSpace), c.up, c.fav ? 1 : 0]), soundMode: state.soundMode,
-      props: state.props, spawnProp: state.spawnProp, stats: state.stats, ach: state.ach, turf: state.turf, packages: state.packages, stuntsDone: state.stuntsDone, story: state.story, look: state.look, docs: state.docs, chute: state.chute, rep: state.rep || 0, inv: state.inv || {}, bmGold: !!state.bmGold, station: state.station || 0, hoverOwned: !!state.hoverOwned, lastWords: state.lastWords || '', jobs: state.jobs || {}, bestDrift: state.bestDrift || 0, biz: state.biz || null, pet: state.pet || null, petFood: state.petFood || 0, petBall: !!state.petBall, petBowls: state.petBowls || null, life7: state.life7 || null, dragBest: state.dragBest || 0, jail: state.jail ? { left: Math.ceil(state.jail.left), bail: state.jail.bail, w: state.jail.w, reason: state.jail.reason } : null, homes: state.homes || {}, spouseHomes: state.spouseHomes || {}, spouse: state.spouse || null, joint: state.joint || null, family: !!state.family, baby: state.baby || null, bag: state.bag || {}, food: Math.round(state.food ?? 100), water: Math.round(state.water ?? 100), life2: state.life2 || null, life3: state.life3 || null, life4: state.life4 || null, life5: state.life5 || null, life6: state.life6 || null, life8: state.life8 || null, life9: state.life9 || null
+      props: state.props, spawnProp: state.spawnProp, stats: state.stats, ach: state.ach, turf: state.turf, packages: state.packages, stuntsDone: state.stuntsDone, story: state.story, look: state.look, docs: state.docs, chute: state.chute, rep: state.rep || 0, inv: state.inv || {}, bmGold: !!state.bmGold, station: state.station || 0, hoverOwned: !!state.hoverOwned, lastWords: state.lastWords || '', jobs: state.jobs || {}, bestDrift: state.bestDrift || 0, biz: state.biz || null, pet: state.pet || null, petFood: state.petFood || 0, petBall: !!state.petBall, petBowls: state.petBowls || null, life7: state.life7 || null, dragBest: state.dragBest || 0, jail: state.jail ? { left: Math.ceil(state.jail.left), bail: state.jail.bail, w: state.jail.w, reason: state.jail.reason } : null, homes: state.homes || {}, spouseHomes: state.spouseHomes || {}, spouse: state.spouse || null, joint: state.joint || null, family: !!state.family, baby: state.baby || null, bag: state.bag || {}, food: Math.round(state.food ?? 100), water: Math.round(state.water ?? 100), life2: state.life2 || null, life3: state.life3 || null, life4: state.life4 || null, life5: state.life5 || null, life6: state.life6 || null, life8: state.life8 || null, life9: state.life9 || null, life10: state.life10 || null, life11: state.life11 || null, stall: state.stall || null
     }));
     accountSaved();
   } catch (e) { }
@@ -5338,7 +5351,7 @@ function loadGame() {
     state.props = d.props || {}; state.spawnProp = d.spawnProp || null; state.ach = d.ach || {}; Object.assign(state.stats, d.stats || {});
     state.turf = d.turf || {}; state.packages = d.packages || {}; state.stuntsDone = d.stuntsDone || {};
     state.story = d.story || 0; state.look = d.look || null; state.docs = d.docs || {}; state.chute = d.chute || 0;
-    state.rep = d.rep || 0; state.inv = d.inv || {}; state.bmGold = !!d.bmGold; state.station = d.station || 0; state.hoverOwned = !!d.hoverOwned; state.lastWords = d.lastWords || ''; state.jail = d.jail || null; state.jobs = d.jobs || {}; state.bestDrift = d.bestDrift || 0; state.pet = d.pet && BREEDS[d.pet.breed] ? d.pet : null; state.petFood = d.petFood || 0; state.petBall = !!d.petBall; state.petBowls = d.petBowls || null; state.life7 = d.life7 || null; state.biz = d.biz && BIZ_TYPES[d.biz.type] ? d.biz : null; state.dragBest = d.dragBest || 0; state.life2 = d.life2 || null; state.life3 = d.life3 || null; state.life4 = d.life4 || null; state.life5 = d.life5 || null; state.life6 = d.life6 || null; state.life8 = d.life8 || null; state.life9 = d.life9 || null;
+    state.rep = d.rep || 0; state.inv = d.inv || {}; state.bmGold = !!d.bmGold; state.station = d.station || 0; state.hoverOwned = !!d.hoverOwned; state.lastWords = d.lastWords || ''; state.jail = d.jail || null; state.jobs = d.jobs || {}; state.bestDrift = d.bestDrift || 0; state.pet = d.pet && BREEDS[d.pet.breed] ? d.pet : null; state.petFood = d.petFood || 0; state.petBall = !!d.petBall; state.petBowls = d.petBowls || null; state.life7 = d.life7 || null; state.biz = d.biz && BIZ_TYPES[d.biz.type] ? d.biz : null; state.dragBest = d.dragBest || 0; state.life2 = d.life2 || null; state.life3 = d.life3 || null; state.life4 = d.life4 || null; state.life5 = d.life5 || null; state.life6 = d.life6 || null; state.life8 = d.life8 || null; state.life9 = d.life9 || null; state.life10 = d.life10 || null; state.life11 = d.life11 || null; state.stall = d.stall && d.stall.until > Date.now() ? d.stall : null;
     state.homes = d.homes || {}; state.bag = d.bag || {}; state.spouseHomes = d.spouseHomes || {}; state.spouse = d.spouse || null; state.joint = d.joint || { bal: 0, ts: 0 }; state.family = !!d.family; state.baby = d.baby || null; state.food = d.food ?? 100; state.water = d.water ?? 100;
     return d;
   } catch (e) { return null; }
@@ -5704,7 +5717,7 @@ function cleanupRico(m) {
 }
 
 // ============================================================ SMARTPHONE UI
-const APPS = [['valet', '🚗', 'Vale', '#1e6ad8'], ['bank', '🏦', 'Banka', '#1a9a50'], ['contracts', '🎯', 'Kontrat', '#c8283a'], ['props', '🏠', 'Emlak', '#d88a10'], ['world', '🗺', 'Dünya', '#6a3ac8'], ['wallet', '🪪', 'Cüzdan', '#3a5a8a'], ['photo', '📷', 'Foto', '#3a3a48'], ['vg', '📸', 'VistaGram', '#c13584'], ['news', '📰', 'Haberler', '#b01822'], ['family', '👪', 'Aile', '#c8508a'], ['jobs', '💼', 'Meslek', '#1a5a9a'], ['pets', '🐾', 'Evcil', '#2a6a3a'], ['biz', '🏢', 'Şirket', '#3a4a8a'], ['city', '🏛', 'Belediye', '#7a5a1a'], ['settings', '⚙️', 'Ayarlar', '#5a5f6a']];
+const APPS = [['valet', '🚗', 'Vale', '#1e6ad8'], ['bank', '🏦', 'Banka', '#1a9a50'], ['contracts', '🎯', 'Kontrat', '#c8283a'], ['props', '🏠', 'Emlak', '#d88a10'], ['world', '🗺', 'Dünya', '#6a3ac8'], ['wallet', '🪪', 'Cüzdan', '#3a5a8a'], ['photo', '📷', 'Foto', '#3a3a48'], ['vg', '📸', 'VistaGram', '#c13584'], ['news', '📰', 'Haberler', '#b01822'], ['family', '👪', 'Aile', '#c8508a'], ['jobs', '💼', 'Meslek', '#1a5a9a'], ['pets', '🐾', 'Evcil', '#2a6a3a'], ['biz', '🏢', 'Şirket', '#3a4a8a'], ['city', '🏛', 'Belediye', '#7a5a1a'], ['tech', '📱', 'Tekno', '#0a4a7a'], ['settings', '⚙️', 'Ayarlar', '#5a5f6a']];
 function togglePhone() { if (state.phoneOpen) closePhone(); else openPhone(); }
 function openPhone() {
   if (state.shopOpen || state.dead || state.dialog || state.photo) return;
@@ -5773,6 +5786,8 @@ function renderPhone(app) {
     h = walletHtml(head);
   } else if (app === 'biz') {
     h = bizPhoneHtml(head);
+  } else if (app === 'tech') {
+    h = techPhoneHtml(head);
   } else if (app === 'city') {
     h = cityPhoneHtml(head); if (ACC.ok && !CITYC.unsupported) cityFetch('/city');
   } else if (app === 'pets') {
@@ -5817,6 +5832,7 @@ function initPhone() {
     else if (d.jstart) { closePhone(); if (state.inCar) exitCar(false); startJob(d.jstart, true); }
     else if (d.jend) { endJob(true); closePhone(); }
     else if (d.mech) { closePhone(); requestMechanic(); }
+    else if ((d.drone || d.scoot || d.charger) && techPhoneClick(d)) { }
     else if (d.hall) { state.waypoint = { x: CITYC.hall.x, z: CITYC.hall.z, label: 'Belediye' }; floatText('📍 Belediye işaretlendi'); closePhone(); }
     else if (d.jgps) { state.waypoint = { x: JOB.center.x, z: JOB.center.z, label: 'İş Kurumu' }; floatText('📍 İş Kurumu işaretlendi'); closePhone(); }
     else if (d.will) { closePhone(); willModal(); }
@@ -8470,6 +8486,7 @@ function fridgeItems() {
   const bagN = cnt(state.bag);
   it.push({ name: '🛍 ➜ 🧊 Poşeti buzdolabına diz', desc: bagN ? Object.entries(state.bag).map(([k, n]) => GROCERY[k].i + '×' + n).join(' ') : 'Poşetin boş · önce markete uğra', price: 0, btn: 'DİZ', dis: bagN ? null : 'BOŞ', buy: () => { for (const k in state.bag) { const n = Math.min(state.bag[k], FRIDGE_CAP - cnt(own.fridge)); if (n <= 0) break; own.fridge[k] = (own.fridge[k] || 0) + n; state.bag[k] -= n; if (!state.bag[k]) delete state.bag[k]; } floatText('🧊 Ürünler buzdolabına dizildi'); refreshFridge(); } });
   for (const k in own.fridge) { const G = GROCERY[k]; it.push({ name: `${G.i} ${G.n} ×${own.fridge[k]}`, desc: `🍔 +${G.f} · 💧 ${G.w >= 0 ? '+' : ''}${G.w}`, price: 0, btn: G.w > G.f ? 'İÇ' : 'YE', buy: () => { eatItem(k, own.fridge); refreshFridge(); } }); }
+  it.push(...recipeItems(own));
   if (Object.keys(own.fridge).length) it.push({ sec: 'Yanına al' }, { name: '🧊 ➜ 🛍 Birkaç atıştırmalığı poşete al', desc: 'Dışarıda acıkınca B / 🍔 ile ye', price: 0, btn: 'AL', buy: () => { let n = 0; for (const k in own.fridge) { while (own.fridge[k] > 0 && n < 4 && cnt(state.bag) < BAG_CAP) { own.fridge[k]--; state.bag[k] = (state.bag[k] || 0) + 1; n++; } if (!own.fridge[k]) delete own.fridge[k]; } refreshFridge(); } });
   return it;
 }
@@ -11755,6 +11772,439 @@ function buildM36() { buildSports(); buildGolf(); buildRaceStart(); addM36Ach();
 function updateM36(dt) { updateSports(dt); updateGolf(dt); updateRace(dt); }
 function m36MapDots(dot) { dot(SPORT_X, -225, '#ff8a2a', 6, false); dot(GOLF.gate ? GOLF.gate[0] : -378, -62, '#40d060', 5, false); if (SRACE.gate) dot(SRACE.gate[0], SRACE.gate[1], '#1f8ad8', 5, false); }
 
+// ============================================================ 🌱 FARMING 2: new & rare crops, growth stages, watering can, backyard plots at your house,
+// fridge & kitchen recipes, 🧺 Farmers' Market with your own stall (NPC customers + other players buy from it)
+const L10 = () => state.life10 || (state.life10 = { canOwned: false, water: 0, dishes: 0, stallSold: 0, stallEarn: 0, rare: 0 });
+Object.assign(CROPS, {
+  cilek: { n: '🍓 Çilek', seed: 14, min: 4, yield: 5, val: 14, food: 6, col: '#e0203a' },
+  aycicegi: { n: '🌻 Ayçiçeği', seed: 9, min: 5, yield: 2, val: 30, food: 10, col: '#f2c21a' },
+  lavanta: { n: '🪻 Lavanta', seed: 20, min: 6, yield: 3, val: 45, food: 0, col: '#8a5ad8' },
+  safran: { n: '🌺 Safran (nadir)', seed: 90, min: 9, yield: 2, val: 260, food: 0, col: '#a03ad8', rare: 'autumn' },
+  altinkabak: { n: '🎃 Altın Kabak (nadir)', seed: 150, min: 12, yield: 1, val: 650, food: 50, col: '#e8b020', rare: 'luck' },
+});
+// crops ↔ fridge/grocery keys
+const CROP_GROC = { domates: 'tomato', karpuz: 'melon', misir: 'corn', biber: 'pepper', havuc: 'carrot', cilek: 'strawberry', aycicegi: 'seeds', altinkabak: 'pumpkin', safran: 'saffron' };
+Object.assign(GROCERY, {
+  corn: { n: 'Mısır', i: '🌽', cat: 'farm', p: 4, f: 14, w: 0 }, pepper: { n: 'Biber', i: '🌶', cat: 'farm', p: 3, f: 6, w: 2 }, carrot: { n: 'Havuç', i: '🥕', cat: 'farm', p: 2, f: 8, w: 2 },
+  strawberry: { n: 'Çilek', i: '🍓', cat: 'farm', p: 4, f: 6, w: 3 }, seeds: { n: 'Ayçekirdeği', i: '🌻', cat: 'farm', p: 3, f: 8, w: -2 }, pumpkin: { n: 'Altın kabak', i: '🎃', cat: 'farm', p: 60, f: 30, w: 4 }, saffron: { n: 'Safran', i: '🌺', cat: 'farm', p: 40, f: 2, w: 0 },
+});
+const RECIPES = [
+  { n: '🥗 Çoban salatası', need: { tomato: 2, pepper: 1 }, f: 35, w: 10, hp: 10 },
+  { n: '🌽 Mısır çorbası', need: { corn: 2, milk: 1 }, f: 40, w: 15, hp: 8 },
+  { n: '🥕 Havuçlu kek', need: { carrot: 2, eggs: 1 }, f: 35, w: 0, hp: 10 },
+  { n: '🍓 Çilekli pasta', need: { strawberry: 3, milk: 1, eggs: 1 }, f: 45, w: 5, hp: 15 },
+  { n: '🍉 Karpuz & peynir', need: { melon: 1, cheese: 1 }, f: 30, w: 30, hp: 8 },
+  { n: '🍛 Safranlı tavuk pilavı', need: { saffron: 1, chicken: 1 }, f: 60, w: 0, hp: 25 },
+  { n: '🎃 Altın kabak tatlısı', need: { pumpkin: 1 }, f: 55, w: 5, hp: 30 },
+];
+const cropStage = p => p >= 1 ? '🧺 olgun' : p >= 0.7 ? '🍅 ürün veriyor' : p >= 0.45 ? '🌼 çiçek açtı' : p >= 0.2 ? '🌿 gelişiyor' : '🌱 filiz';
+function seedAvailable(k) {
+  const C = CROPS[k]; if (!C.rare) return true;
+  if (C.rare === 'autumn') return seasonNow() === 2;
+  return ((calDay() * 2654435761) >>> 0) % 4 === 0;            // golden pumpkin seeds: on sale about one game day in four
+}
+// extra crop visuals (called from plotMesh for every plant)
+function cropPlant(parts, k, prog, x, z, y) {
+  const s = 0.15 + prog * 0.85, C = CROPS[k];
+  if (k === 'cilek') { parts.push(colorize(new THREE.IcosahedronGeometry(0.24 * s, 0).scale(1.3, 0.6, 1.3).translate(x, y + 0.12 * s, z), '#3a8a2a')); if (prog > 0.45 && prog < 0.7) parts.push(colorize(new THREE.SphereGeometry(0.05, 5, 4).translate(x + 0.1, y + 0.2, z), '#ffffff')); if (prog >= 0.7) for (let f = 0; f < 3; f++) parts.push(colorize(new THREE.ConeGeometry(0.05, 0.09, 6).rotateX(Math.PI).translate(x + Math.cos(f * 2.1) * 0.18, y + 0.1, z + Math.sin(f * 2.1) * 0.18), C.col)); return true; }
+  if (k === 'aycicegi') { const h = 2.2 * s; parts.push(colorize(new THREE.CylinderGeometry(0.03, 0.05, h, 5).translate(x, y + h / 2, z), '#4a8a2a'), colorize(new THREE.IcosahedronGeometry(0.15 * s, 0).scale(1.6, 0.4, 1).translate(x, y + h * 0.5, z), '#3a8a2a')); if (prog > 0.45) { const r = 0.12 + prog * 0.18; parts.push(colorize(new THREE.CylinderGeometry(r, r, 0.05, 12).rotateX(Math.PI / 2).translate(x, y + h, z + 0.05), C.col), colorize(new THREE.CylinderGeometry(r * 0.5, r * 0.5, 0.07, 10).rotateX(Math.PI / 2).translate(x, y + h, z + 0.07), '#5a3a1a')); } return true; }
+  if (k === 'lavanta') { parts.push(colorize(new THREE.IcosahedronGeometry(0.26 * s, 0).scale(1, 0.8, 1).translate(x, y + 0.2 * s, z), '#6a8a5a')); if (prog > 0.45) for (let f = 0; f < 4; f++) parts.push(colorize(new THREE.ConeGeometry(0.035, 0.22, 5).translate(x + Math.cos(f * 1.6) * 0.12, y + 0.35 * s + 0.1, z + Math.sin(f * 1.6) * 0.12), C.col)); return true; }
+  if (k === 'safran') { parts.push(colorize(new THREE.ConeGeometry(0.05, 0.3 * s, 4).translate(x, y + 0.15 * s, z), '#4a8a2a')); if (prog > 0.6) for (let f = 0; f < 6; f++) parts.push(colorize(new THREE.ConeGeometry(0.03, 0.12, 4).rotateZ(0.8).rotateY(f * 1.05).translate(x, y + 0.3, z), C.col)); if (prog >= 0.7) parts.push(colorize(new THREE.CylinderGeometry(0.008, 0.008, 0.1).translate(x, y + 0.36, z), '#e8301a')); return true; }
+  if (k === 'altinkabak') { parts.push(colorize(new THREE.IcosahedronGeometry(0.28 * s, 0).scale(1.7, 0.35, 1.7).translate(x, y + 0.05, z), '#3a8a2a')); if (prog >= 0.7 && (Math.round(x * 3 + z * 7) % 4 === 0)) parts.push(colorize(new THREE.SphereGeometry(0.3 + prog * 0.15, 10, 8).scale(1.2, 0.85, 1.2).translate(x, y + 0.28, z), C.col)); return true; }
+  if (prog > 0.45 && prog < 0.7 && (k === 'domates' || k === 'biber')) { parts.push(colorize(new THREE.SphereGeometry(0.04, 5, 4).translate(x + 0.12, y + 0.35 * s, z), '#fff6a0')); }
+  return false;
+}
+
+// ---------------- 💧 watering can (needed for watering; refill at taps)
+function waterPlot(P) {
+  const L = L10();
+  if (!L.canOwned) { floatText('🪣 Sulama kabı gerekli · bahçe tezgâhından ($25)'); return false; }
+  if (L.water <= 0) { floatText('🪣 Kabın boş · musluktan doldur (bahçe tezgâhı ya da evinin önü)'); return false; }
+  L.water--; P.wet = Date.now() + 180000; AudioSys.tone(400, 0.4, 0.08, 'sine');
+  for (let i = 0; i < 14; i++) FX.norm.spawn(player.pos.x + Math.sin(player.yaw) * 1.2 + MR(-0.3, 0.3), player.pos.y + 1, player.pos.z + Math.cos(player.yaw) * 1.2 + MR(-0.3, 0.3), MR(-0.4, 0.4), MR(-2, -0.5), MR(-0.4, 0.4), 0.5, 0.08, 0, 0.4, 0.6, 1, 0.8, 3);
+  floatText(`💧 Sulandı · 3 dk hızlı büyüme · kabda ${L.water}/6`); saveGame(); return true;
+}
+const refillCan = () => { const L = L10(); if (!L.canOwned) { floatText('🪣 Önce sulama kabı al ($25, bahçe tezgâhı)'); return; } L.water = 6; floatText('🚰 Sulama kabı doldu · 6/6'); AudioSys.tone(300, 0.5, 0.06, 'sine'); };
+
+// ---------------- 🏡 backyard plots: two beds in front of every house you own (detached houses)
+const HOME_PLOTS = [];       // { i: 'h12_0', H, x, z }
+function buildHomePlots() {
+  const soil = new THREE.MeshStandardMaterial({ color: 0x4a3222, roughness: 1 }), wood = new THREE.MeshStandardMaterial({ color: 0x8a6440, roughness: 0.9 });
+  for (const H of LIFE.homes) {
+    if (H.kind !== 'home') continue;
+    const d = H.door, sx = d.nz, sz = -d.nx; let made = 0;
+    for (const off of [5.5, -5.5, 8.5, -8.5, 11.5, -11.5]) {
+      if (made >= 2) break;
+      const x = d.x + d.nx * 2.2 + sx * off, z = d.z + d.nz * 2.2 + sz * off;
+      if (!blockAt(x, z) || collide(x, z, 2.5, 0.5).hit || HOME_PLOTS.some(p => Math.hypot(p.x - x, p.z - z) < 5) || DOORS.some(o => o !== d && Math.hypot(o.x - x, o.z - z) < 3)) continue;
+      const y = groundY(x, z);
+      scene.add(new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.3, 3.4).translate(x, y + 0.15, z), soil));
+      scene.add(new THREE.Mesh(merge([new THREE.BoxGeometry(4.4, 0.35, 0.12).translate(x, y + 0.2, z - 1.75), new THREE.BoxGeometry(4.4, 0.35, 0.12).translate(x, y + 0.2, z + 1.75), new THREE.BoxGeometry(0.12, 0.35, 3.6).translate(x - 2.15, y + 0.2, z), new THREE.BoxGeometry(0.12, 0.35, 3.6).translate(x + 2.15, y + 0.2, z)]), wood));
+      HOME_PLOTS.push({ i: `${H.id}_${made}`, H, x, z, y }); made++;
+    }
+    if (made) { const tx = d.x + d.nx * 1.4 + sx * 1.6, tz = d.z + d.nz * 1.4 + sz * 1.6; scene.add(new THREE.Mesh(merge([new THREE.CylinderGeometry(0.05, 0.05, 0.8).translate(tx, groundY(tx, tz) + 0.4, tz), new THREE.BoxGeometry(0.25, 0.06, 0.06).translate(tx + 0.1, groundY(tx, tz) + 0.78, tz)]), new THREE.MeshStandardMaterial({ color: 0x9aa0a8, metalness: 0.7, roughness: 0.3 }))); H.tap = [tx, tz]; }
+  }
+}
+const homePlotOf = i => HOME_PLOTS.find(p => p.i === i);
+function updateHomePlots(dt) {
+  if (state.interact || state.inCar || state.interior || state.dead || MG.on) return;
+  for (const H of LIFE.homes) if (H.tap && myHome(H) && Math.hypot(player.pos.x - H.tap[0], player.pos.z - H.tap[1]) < 1.3) { state.interact = { label: `🚰 MUSLUK · sulama kabını doldur (${L10().water}/6)`, fn: refillCan }; return; }
+  for (const pl of HOME_PLOTS) {
+    if (Math.abs(player.pos.x - pl.x) > 2.6 || Math.abs(player.pos.z - pl.z) > 2.2) continue;
+    if (!myHome(pl.H)) { state.interact = { label: '🏡 Bu bahçe ev sahibine ait · evi satın alırsan ekebilirsin', fn: null }; return; }
+    const L = L4(); const P = L.plots[pl.i] || (L.plots[pl.i] = { crop: null, prog: 0 });
+    if (!P.crop) { state.interact = { label: '🌱 TOHUM EK · ev bahçen', fn: () => { M29.curPlot = pl.i; openShop('seeds'); } }; return; }
+    if (P.prog >= 1) { state.interact = { label: `🧺 HASAT ET · ${CROPS[P.crop].n} → buzdolabına`, fn: () => harvestHome(pl, P) }; return; }
+    const wet = (P.wet || 0) > Date.now();
+    state.interact = { label: `${CROPS[P.crop].n} · ${cropStage(P.prog)} %${Math.floor(P.prog * 100)}${wet ? ' · 💧 sulandı' : ' · E: 💧 SULA'}`, fn: wet ? null : () => waterPlot(P) };
+    return;
+  }
+}
+function harvestHome(pl, P) {
+  const C = CROPS[P.crop], own = myHome(pl.H), g = CROP_GROC[P.crop], L = L4();
+  let toFridge = 0;
+  if (g && own) { const room = FRIDGE_CAP - cnt(own.fridge); toFridge = Math.min(room, C.yield); if (toFridge) own.fridge[g] = (own.fridge[g] || 0) + toFridge; }
+  const rest = C.yield - toFridge; if (rest) L.produce[P.crop] = (L.produce[P.crop] || 0) + rest;
+  if (C.rare) L10().rare++;
+  L.harvests++; floatText(`🧺 +${C.yield} ${C.n}${toFridge ? ` · 🧊 ${toFridge} buzdolabına` : ''}${rest ? ` · ${rest} sepete` : ''}`); AudioSys.pickup();
+  P.crop = null; P.prog = 0; saveGame();
+}
+// home plots share the garden's growth + drawing code; plotMesh/updateGarden look them up here
+function anyPlot(i) { const G = M29.garden; return (G && G.plots[i]) || homePlotOf(i); }
+
+// ---------------- 👩‍🍳 kitchen recipes (from the fridge)
+function recipeItems(own) {
+  const it = [{ sec: `👩‍🍳 Mutfak · tarifler (malzemeler buzdolabından) · aşçılık ${Math.round(L7().cook || 0)} → +%${Math.round((cookMul() - 1) * 100)} doyurucu` }];
+  for (const R of RECIPES) {
+    const ok = Object.entries(R.need).every(([k, n]) => (own.fridge[k] || 0) >= n);
+    it.push({ name: R.n, desc: Object.entries(R.need).map(([k, n]) => `${GROCERY[k].i}${n > 1 ? '×' + n : ''} ${GROCERY[k].n}`).join(' + ') + ` → 🍔 +${Math.round(R.f * cookMul())}${R.w ? ' 💧 +' + R.w : ''} ❤ +${R.hp}`, price: 0, btn: 'PİŞİR', dis: ok ? null : 'MALZEME', buy: () => {
+      for (const [k, n] of Object.entries(R.need)) { own.fridge[k] -= n; if (own.fridge[k] <= 0) delete own.fridge[k]; }
+      state.food = Math.min(100, (state.food ?? 100) + R.f * cookMul()); state.water = Math.min(100, (state.water ?? 100) + R.w); state.health = Math.min(100, state.health + R.hp);
+      addSkill('cook', 1.5); L10().dishes++; showBig(R.n.toUpperCase(), '#ffb020', 2.2, 'Ev yapımı · afiyet olsun'); refreshFridge();
+    } });
+  }
+  return it;
+}
+
+// ---------------- 🧺 Farmers' Market: 4 stalls in the central park; rent one and sell your harvest
+const FM = { stalls: [], mine: -1, sellT: 25, listT: 0, remote: new Map(), at: -1 };
+function buildFarmersMarket() {
+  const b = blocks[3][3], z = b.cz - 26;
+  for (let i = 0; i < 4; i++) {
+    const x = b.cx + 6 + i * 6.5, y = groundY(x, z), g = new THREE.Group(); g.position.set(x, y, z); scene.add(g);
+    const s = stall(g, 0, 0, 0, '#2a8a3a', '🧺 ÇİFTÇİ PAZARI', `Tezgah ${i + 1}`);
+    const crates = new THREE.Group(); g.add(crates);
+    addSolidBox(x, z, 3.2, 1.4, y + 1.1, 'stall');
+    FM.stalls.push({ i, x, z: z + 1.6, g, crates, sign: s.children.find(o => o.material && o.material.map && o.geometry.parameters && o.geometry.parameters.width === 2.6) });
+  }
+}
+function stallSign(S, owner) { if (!S.sign) return; S.sign.material.map.dispose(); S.sign.material.map = signTexM(256, 60, owner ? '#c86a10' : '#2a8a3a', '#ffffff', owner ? `🧺 ${owner}` : '🧺 ÇİFTÇİ PAZARI', owner ? 'Taze ürünler' : `Tezgah ${S.i + 1} · boş`); }
+function stallCrates(S, items) {
+  while (S.crates.children.length) S.crates.remove(S.crates.children[0]);
+  let n = 0; for (const k in items) { if (!items[k].n) continue; const C = CROPS[k], m = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.25, 0.4), new THREE.MeshStandardMaterial({ color: C ? C.col : 0x888888 })); m.position.set(-1.1 + (n % 4) * 0.72, 1.12, -0.1); S.crates.add(m); n++; }
+}
+function myStall() { const st = state.stall; return st && st.until > Date.now() ? st : null; }
+function stallItems() {
+  const i = FM.at, S = FM.stalls[i], mine = myStall(), it = [];
+  const R = FM.remote.get(i);
+  if (R && (!mine || mine.i !== i)) {
+    it.push({ sec: `🧺 ${R.name} tezgahı · taze ürünler` });
+    for (const [k, o] of Object.entries(R.items)) if (o.n > 0) it.push({ name: `${CROPS[k].n} ×${o.n}`, desc: `Tanesi $${o.price}`, price: o.price, buy: () => { mpSend({ t: 'fm_buy', to: R.id, i, k, price: o.price }); FM.pending = { k, price: o.price }; floatText('🧺 Satıcıya iletildi…'); } });
+    return it;
+  }
+  if (!mine) {
+    if (R) return [{ sec: 'Bu tezgah dolu' }];
+    it.push({ sec: 'Tezgah kirala · 1 oyun günü (16 dk) · sen oyundayken müşteriler fiyatına göre alışveriş yapar, online oyuncular da tezgahından alabilir' });
+    it.push({ name: '🧺 Bu tezgahı kirala', desc: 'Ürünlerini koy, fiyatını sen belirle', price: 50, close: true, buy: () => { state.stall = { i, until: Date.now() + DAY_MS, items: {} }; stallSign(S, MP.on ? MP.name : 'Senin tezgahın'); fmBroadcast(); floatText('🧺 Tezgah senin · ürün koymak için tekrar E'); } });
+    return it;
+  }
+  const L = L4();
+  it.push({ sec: `🧺 Tezgahın · ${Math.ceil((mine.until - Date.now()) / 60000)} dk kaldı · satılan ${L10().stallSold} · kazanç $${L10().stallEarn}` });
+  for (const [k, o] of Object.entries(mine.items)) if (o.n > 0) it.push({ name: `${CROPS[k].n} ×${o.n} · $${o.price}`, desc: 'Tezgahtan geri al', price: 0, btn: 'GERİ AL', buy: () => { L.produce[k] = (L.produce[k] || 0) + o.n; o.n = 0; stallCrates(S, mine.items); fmBroadcast(); } });
+  it.push({ sec: 'Sepetinden tezgaha koy · fiyat çarpanı: ucuz (×1) hızlı satar, pahalı (×1,6) yavaş' });
+  for (const [k, n] of Object.entries(L.produce)) if (n > 0) for (const [m, lbl] of [[1, 'normal'], [1.3, 'kârlı'], [1.6, 'pahalı']]) it.push({ name: `${CROPS[k].n} ×${n} · ${lbl}`, desc: `Tanesi $${Math.round(CROPS[k].val * m)}`, price: 0, btn: 'KOY', buy: () => { const o = mine.items[k] || (mine.items[k] = { n: 0, price: 0 }); o.n += L.produce[k]; o.price = Math.round(CROPS[k].val * m); L.produce[k] = 0; stallCrates(S, mine.items); fmBroadcast(); } });
+  it.push({ name: '🏁 Tezgahı kapat', desc: 'Kalan ürünler sepetine döner', price: 0, btn: 'KAPAT', close: true, buy: closeStall });
+  return it;
+}
+function closeStall() {
+  const st = state.stall; if (!st) return; const L = L4();
+  for (const [k, o] of Object.entries(st.items)) if (o.n > 0) L.produce[k] = (L.produce[k] || 0) + o.n;
+  const S = FM.stalls[st.i]; state.stall = null; if (S) { stallSign(S, null); stallCrates(S, {}); }
+  if (MP.on) mpSend({ t: 'fm_list', i: st.i, items: null });
+}
+function fmBroadcast() { const st = myStall(); if (MP.on && st) mpSend({ t: 'fm_list', i: st.i, items: st.items, name: MP.name }); FM.listT = 15; }
+function updateFarmersMarket(dt) {
+  const st = state.stall;
+  if (st && st.until <= Date.now()) { closeStall(); floatText('🧺 Tezgah süren doldu · kalan ürünler sepetine döndü'); }
+  const mine = myStall();
+  if (mine) {
+    FM.listT -= dt; if (FM.listT <= 0) fmBroadcast();
+    FM.sellT -= dt;
+    if (FM.sellT <= 0) {           // an NPC customer drops by
+      FM.sellT = MR(14, 26);
+      const keys2 = Object.keys(mine.items).filter(k => mine.items[k].n > 0);
+      if (keys2.length) { const k = pick(keys2), o = mine.items[k], ratio = o.price / CROPS[k].val; if (Math.random() < 0.75 / (ratio * ratio)) { o.n--; earn(o.price, '🧺 Pazar satışı'); L10().stallSold++; L10().stallEarn += o.price; floatText(`🧺 Bir müşteri ${CROPS[k].n} aldı · +$${o.price}`); stallCrates(FM.stalls[mine.i], mine.items); fmBroadcast(); } }
+    }
+  }
+  if (state.interact || state.inCar || state.dead || state.interior) return;
+  for (const S of FM.stalls) if (Math.hypot(player.pos.x - S.x, player.pos.z - S.z) < 1.8) { const R = FM.remote.get(S.i); state.interact = { label: mine && mine.i === S.i ? '🧺 TEZGAHIN · ürün koy / fiyat' : R ? `🧺 ${R.name} TEZGAHI · alışveriş` : `🧺 ÇİFTÇİ PAZARI · tezgah ${S.i + 1}`, fn: () => { FM.at = S.i; openShop('stall'); $('shopTitle').textContent = '🧺 ÇİFTÇİ PAZARI'; } }; return; }
+}
+function handleFarm(d) {
+  const r = MP.remotes.get(d.id);
+  switch (d.t) {
+    case 'fm_list': { const S = FM.stalls[d.i]; if (!S || !r) return true; if (!d.items) { FM.remote.delete(d.i); stallSign(S, null); stallCrates(S, {}); } else { FM.remote.set(d.i, { id: d.id, name: d.name || r.info.name, items: d.items, t: Date.now() }); stallSign(S, d.name || r.info.name); stallCrates(S, d.items); } return true; }
+    case 'fm_buy': {
+      const st = myStall(), o = st && st.i === d.i && st.items[d.k];
+      if (o && o.n > 0 && o.price === d.price) { o.n--; earn(o.price, '🧺 Pazar satışı (oyuncu)'); L10().stallSold++; L10().stallEarn += o.price; floatText(`🧺 ${nameOf(d.id)} ${CROPS[d.k].n} aldı · +$${o.price}`); stallCrates(FM.stalls[st.i], st.items); fmBroadcast(); mpSend({ t: 'fm_ok', to: d.id, k: d.k, price: d.price }); }
+      else mpSend({ t: 'fm_no', to: d.id, price: d.price });
+      return true;
+    }
+    case 'fm_ok': { const L = L4(); L.produce[d.k] = (L.produce[d.k] || 0) + 1; floatText(`🧺 ${CROPS[d.k].n} sepetinde`); FM.pending = null; saveGame(); return true; }
+    case 'fm_no': { state.money += d.price; state.shownMoney = state.money; ledger('🧺 Pazar iadesi', d.price); floatText('🧺 Ürün tükenmiş · paran iade edildi'); FM.pending = null; return true; }
+  }
+  return false;
+}
+function buildM37() { buildHomePlots(); buildFarmersMarket(); addM37Ach(); }
+function updateM37(dt) { updateHomePlots(dt); updateFarmersMarket(dt); if (frame % 60 === 0) for (const pl of HOME_PLOTS) if (Math.hypot(camera.position.x - pl.x, camera.position.z - pl.z) < 200) plotMesh(pl.i); }
+function addM37Ach() {
+  ACHIEVEMENTS.push(
+    { id: 'rare', name: 'Nadir Hasat', desc: 'Nadir bir bitki hasat et', reward: 800, test: () => L10().rare >= 1 },
+    { id: 'chef5', name: 'Ev Aşçısı', desc: 'Mutfakta 5 tarif pişir', reward: 400, test: () => L10().dishes >= 5 },
+    { id: 'market20', name: 'Pazarcı', desc: 'Tezgahında 20 ürün sat', reward: 600, test: () => L10().stallSold >= 20 });
+}
+
+// ============================================================ 📱 TECHNOLOGY: Vista Tekno store · 🛸 FPV camera drone (+ ring race) · 🛴 rental e-scooters · ⚡ electric sports cars & superchargers
+const L11 = () => state.life11 || (state.life11 = { drone: false, bat2: false, droneBest: 0, droneFlights: 0, scooterRides: 0, scooterKm: 0, evKm: 0, charges: 0 });
+const TECH = { store: null, chargers: [], scooters: [], remoteDrones: new Map(), ride: null, charging: null, droneMesh: null };
+
+// ---------------- 🛴 e-scooter model (stand-up, small wheels, silent)
+CAR_SPECS.scooter = { W: 0.5, wr: 0.11, wx: 0.42, max: 8.5, acc: 6, bike: true, scooter: true, silent: true, cr: 0.45, co: 0.45 };
+let scooterGeo = null;
+function createScooter(color, x, z, h, mode) {
+  const s = CAR_SPECS.scooter, r = s.wr;
+  if (!scooterGeo) scooterGeo = {
+    paint: merge([new THREE.BoxGeometry(0.16, 0.06, 0.78).translate(0, 0.14, 0), new THREE.CylinderGeometry(0.025, 0.025, 0.95).rotateX(-0.12).translate(0, 0.6, 0.4)]),
+    trim: merge([colorize(new THREE.BoxGeometry(0.46, 0.03, 0.03).translate(0, 1.07, 0.46), '#111'), colorize(new THREE.BoxGeometry(0.08, 0.05, 0.03).translate(0, 0.95, 0.46), '#40e0ff'), colorize(new THREE.BoxGeometry(0.03, 0.06, 0.2).translate(0, 0.12, -0.42), '#111')]),
+    wheel: merge([colorize(new THREE.CylinderGeometry(r, r, 0.05, 14).rotateZ(Math.PI / 2), '#141414'), colorize(new THREE.CylinderGeometry(r * 0.5, r * 0.5, 0.06, 8).rotateZ(Math.PI / 2), '#c8ccd2')])
+  };
+  const G = scooterGeo, group = new THREE.Group(); group.rotation.order = 'YXZ'; const inner = new THREE.Group(); group.add(inner);
+  const paintM = paintMat(color), paint = new THREE.Mesh(G.paint, paintM); inner.add(paint, new THREE.Mesh(G.trim, M.trim));
+  const spinners = [], fronts = [];
+  for (const wz of [s.wx, -s.wx]) { const piv = new THREE.Group(); piv.position.set(0, r, wz); const sp = new THREE.Group(); piv.add(sp); sp.add(new THREE.Mesh(G.wheel, M.wheel)); inner.add(piv); spinners.push(sp); if (wz > 0) fronts.push(piv); }
+  group.position.set(x, groundY(x, z), z); group.rotation.y = h; scene.add(group);
+  const car = { group, inner, paint, paintM, spinners, fronts, siren: null, kind: 'scooter', spec: s, h, vx: 0, vz: 0, y: group.position.y, vy: 0, air: false, steer: 0, spin: 0, mode, health: 40, driver: false, active: true, ai: null, stuck: 0, reverseT: 0, smokeT: 0, police: false, pathT: 0, path: null, shootT: 2, idleT: 0, dead: false, honk: 0 };
+  cars.push(initCar(car)); return car;
+}
+function placeScooters() {
+  const r = mulberry32(5150), spots = [];
+  for (let k = 0; k < 400 && spots.length < 12; k++) {
+    const b = blocks[2 + Math.floor(r() * 4)][2 + Math.floor(r() * 4)], hs = BLOCK / 2 - 1.2, t = (r() - 0.5) * 2 * (hs - 6), side = Math.floor(r() * 4);
+    const [x, z] = side === 0 ? [b.cx + t, b.cz - hs] : side === 1 ? [b.cx + t, b.cz + hs] : side === 2 ? [b.cx - hs, b.cz + t] : [b.cx + hs, b.cz + t];
+    if (collide(x, z, 0.8, 0.5).hit || spots.some(([a, c]) => Math.hypot(a - x, c - z) < 40) || DOORS.some(d => Math.hypot(d.x - x, d.z - z) < 3)) continue;
+    spots.push([x, z, side < 2 ? Math.PI / 2 : 0]);
+  }
+  for (const [x, z, h] of spots) { const c = createScooter('#18c8a8', x, z, h, 'free'); c.delivery = true; c.locked = true; c.scooter = true; TECH.scooters.push(c); }
+}
+const SCOOT_UNLOCK = 1, SCOOT_MIN = 0.5;
+function nearestScooter(maxD = 1e9) { let best = null, bd = maxD; for (const c of TECH.scooters) { if (!c.locked || c.dead) continue; const d = Math.hypot(c.group.position.x - player.pos.x, c.group.position.z - player.pos.z); if (d < bd) { bd = d; best = c; } } return best; }
+function unlockScooter(c) {
+  if (!c || !c.locked || state.inCar) return;
+  if (state.money < SCOOT_UNLOCK + SCOOT_MIN) { floatText('💸 Bakiye yetersiz'); return; }
+  state.money -= SCOOT_UNLOCK; state.shownMoney = state.money; ledger('🛴 Scooter açılış', -SCOOT_UNLOCK);
+  c.locked = false; TECH.ride = { c, t0: state.now, paid: 0, dist: 0, lx: c.group.position.x, lz: c.group.position.z };
+  enterCarDirect(c); AudioSys.tone(1200, 0.08, 0.1, 'sine'); AudioSys.tone(1600, 0.1, 0.1, 'sine', 1, 0.1);
+  floatText(`🛴 Kilit açıldı · dakikası $${SCOOT_MIN} · inince sürüş biter`);
+}
+function updateScooterRide(dt) {
+  const R = TECH.ride; if (!R) return;
+  const p = R.c.group.position; R.dist += Math.hypot(p.x - R.lx, p.z - R.lz); R.lx = p.x; R.lz = p.z;
+  const mins = Math.ceil((state.now - R.t0) / 60), due = mins * SCOOT_MIN;
+  if (due > R.paid) { const pay = due - R.paid; state.money -= pay; state.shownMoney = state.money; R.paid = due; ledger('🛴 Scooter dakika', -pay); }
+  if (state.inCar !== R.c) {                    // ride over: lock it where it was parked
+    R.c.locked = true; R.c.vx = R.c.vz = 0; TECH.ride = null; const L = L11(); L.scooterRides++; L.scooterKm += R.dist / 1000;
+    floatText(`🛴 Sürüş bitti · ${mins} dk · ${(R.dist / 1000).toFixed(2)} km · $${(SCOOT_UNLOCK + R.paid).toFixed(1)}`); saveGame();
+  }
+}
+// ---------------- ⚡ electric sports car: instant torque, silent, battery & superchargers
+CAR_SPECS.ev = { ...CAR_SPECS.super, max: 68, acc: 40, ev: true, silent: true };
+CAR_ITEMS.push(['ev', '⚡ Elektrikli Spor (EV)', 38000]);
+const _createCarBase = createCar;
+createCar = function (kind, color, x, z, h, mode) {
+  if (kind === 'scooter') return createScooter(color, x, z, h, mode);
+  const c = _createCarBase(kind, color, x, z, h, mode);
+  if (kind === 'ev') {
+    const glow = new THREE.MeshBasicMaterial({ color: 0x40d0ff });
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.04, 0.05).translate(0, 0.62, 2.32), glow), under = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.02, 3.8).translate(0, 0.12, 0), new THREE.MeshBasicMaterial({ color: 0x2080ff, transparent: true, opacity: 0.35 }));
+    c.group.add(strip, under); if (c.up && c.up.charge === undefined) c.up.charge = 100;
+  }
+  return c;
+};
+const evLimit = c => c.spec.ev && (c.up && c.up.charge !== undefined ? c.up.charge : 100) < 1 ? 0.12 : 1;
+function buildChargers() {
+  const spots = [[nodeP(4) + 12.5, nodeP(4) + 18], [nodeP(2) + 12.5, nodeP(5) - 20], [nodeP(6) - 12.5, nodeP(2) + 22]];
+  for (const [x, z] of spots) {
+    const y = groundY(x, z), g = new THREE.Group(); g.position.set(x, y, z);
+    g.add(new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.9, 0.35).translate(0, 0.95, 0), new THREE.MeshStandardMaterial({ color: 0xf2f4f6, roughness: 0.3 })));
+    const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.5), new THREE.MeshBasicMaterial({ color: 0x40d0ff })); scr.position.set(0.26, 1.35, 0); scr.rotation.y = Math.PI / 2; g.add(scr);
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.5), new THREE.MeshBasicMaterial({ map: signTexM(192, 60, '#0a3a6a', '#40d0ff', '⚡ SÜPER ŞARJ') })); sign.position.set(0.26, 2.3, 0); sign.rotation.y = Math.PI / 2; g.add(sign);
+    g.rotation.y = x > 0 ? Math.PI : 0; scene.add(g); addSolidBox(x, z, 0.6, 0.6, y + 2, 'pole');
+    TECH.chargers.push({ x, z, scr });
+  }
+}
+function updateEV(dt) {
+  const c = state.inCar;
+  if (c && c.spec.ev) {
+    const sp = Math.abs(carFwd(c)); if (c.up.charge === undefined) c.up.charge = 100;
+    if (!TECH.charging) { const used = sp * dt / 6500 * 100 * (1 + Math.max(0, sp - 30) / 40); c.up.charge = Math.max(0, c.up.charge - used); L11().evKm += sp * dt / 1000; }
+    const ch = c.up.charge; if (ch < 20 && !c.evWarn) { c.evWarn = true; floatText('🔋 Batarya %20 · en yakın süper şarj telefonda (📱 Tekno)'); } if (ch > 30) c.evWarn = false;
+    let el = $('evHud'); if (!el) { el = document.createElement('div'); el.id = 'evHud'; el.style.cssText = 'position:fixed;left:50%;bottom:8px;transform:translateX(-50%);font:700 14px Rajdhani,sans-serif;color:#40d0ff;text-shadow:0 1px 2px #000;z-index:20'; document.body.appendChild(el); }
+    el.style.display = 'block'; el.textContent = `⚡ ${Math.round(ch)}%${ch < 1 ? ' · BATARYA BİTTİ · yavaş mod' : ''}`;
+    const st = TECH.chargers.find(o => Math.hypot(o.x - c.group.position.x, o.z - c.group.position.z) < 6);
+    if (TECH.charging) {
+      const C2 = TECH.charging; if (!st || sp > 1) { TECH.charging = null; floatText('⚡ Şarj durdu'); }
+      else { c.up.charge = Math.min(100, c.up.charge + dt * 9); if (c.up.charge >= 100) { TECH.charging = null; L11().charges++; floatText('⚡ Batarya %100'); AudioSys.success(); saveGame(); } }
+    } else if (st && sp < 1 && c.up.charge < 99 && !state.interact) {
+      const cost = Math.ceil((100 - c.up.charge) * 0.12);
+      state.interact = { label: `⚡ SÜPER ŞARJ · %${Math.round(c.up.charge)} → %100 · $${cost}`, fn: () => { if (state.money < cost) { floatText('💸 Paran yetmiyor'); return; } state.money -= cost; state.shownMoney = state.money; ledger('⚡ Şarj', -cost); TECH.charging = { st }; AudioSys.tone(500, 0.6, 0.08, 'sine'); } };
+    }
+  } else { const el = $('evHud'); if (el) el.style.display = 'none'; TECH.charging = null; }
+  for (const s of TECH.chargers) s.scr.material.color.setHSL(0.55, 1, TECH.charging && TECH.charging.st === s ? 0.4 + Math.sin(state.now * 6) * 0.2 : 0.55);
+}
+
+// ---------------- 🛸 FPV camera drone
+function droneMeshMake(col = 0x222428) {
+  const g = new THREE.Group(), body = new THREE.MeshStandardMaterial({ color: col, roughness: 0.4, metalness: 0.4 });
+  g.add(new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.1, 0.32), body));
+  for (const [a, b] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+    g.add(new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.03, 0.3).rotateY(Math.atan2(a, b)).translate(a * 0.17, 0, b * 0.17), body));
+    const pr = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.01, 12), new THREE.MeshBasicMaterial({ color: 0xaaaaaa, transparent: true, opacity: 0.35 })); pr.position.set(a * 0.26, 0.06, b * 0.26); g.add(pr);
+  }
+  const led = new THREE.Mesh(new THREE.SphereGeometry(0.03, 6, 4), new THREE.MeshBasicMaterial({ color: 0x40ff60 })); led.position.set(0, 0, 0.17); g.add(led);
+  scene.add(g); return g;
+}
+const DRONE_RINGS = [[0, 9, -92], [0, 16, -10], [0, 11, 88], [88, 20, 90], [178, 26, 92], [182, 13, 4], [180, 22, -88], [92, 32, -92]];
+function launchDrone() {
+  const L = L11(); if (!L.drone) { floatText('🛸 Önce Vista Tekno\'dan drone al'); return; }
+  if (state.inCar || state.interior || state.dead || state.drone) return;
+  const a = player.yaw, x = player.pos.x + Math.sin(a) * 1.2, z = player.pos.z + Math.cos(a) * 1.2;
+  state.drone = { x, y: player.pos.y + 1.2, z, vx: 0, vy: 0, vz: 0, yaw: a, pitch: 0, bat: 100, life: L.bat2 ? 240 : 150, race: null, t: 0 };
+  if (!TECH.droneMesh) TECH.droneMesh = droneMeshMake(); TECH.droneMesh.visible = false;
+  document.body.classList.add('indrone'); L.droneFlights++;
+  showBig('🛸 DRONE HAVADA', '#40d0ff', 2.5, isTouch ? 'Joystick: ilerle · ekranı kaydır: bak · ▲▼: yüksel/alçal · 🚗: indir' : 'WASD ilerle · fare bak · Boşluk/C yüksel/alçal · E indir');
+}
+function landDrone(msg) {
+  const D = state.drone; if (!D) return; state.drone = null; document.body.classList.remove('indrone');
+  if (D.race) { scene.remove(D.race.g); $('mission').style.display = 'none'; }
+  if (MP.on) mpSend({ t: 'drone', off: 1 });
+  camera.fov = 60; camera.updateProjectionMatrix(); if (msg) floatText(msg);
+}
+function startDroneRace() {
+  const D = state.drone; if (!D) { launchDrone(); if (!state.drone) return; }
+  const g = new THREE.Group(); scene.add(g);
+  const rings = DRONE_RINGS.map(([x, y, z], i) => { const m = new THREE.Mesh(new THREE.TorusGeometry(3.2, 0.18, 8, 32), new THREE.MeshBasicMaterial({ color: i ? 0xffc020 : 0x40ff80 })); m.position.set(x, y, z); const nx = DRONE_RINGS[(i + 1) % DRONE_RINGS.length]; m.rotation.y = Math.atan2(nx[0] - x, nx[2] - z); g.add(m); return m; });
+  state.drone.race = { g, rings, i: 0, t: 0 };
+  const [x, y, z] = DRONE_RINGS[0]; Object.assign(state.drone, { x, y, z: z - 12, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0 });
+  showBig('🏁 DRONE YARIŞI', '#40d0ff', 2.5, '8 halkadan sırayla geç · süre tutuluyor');
+}
+function updateDronePilot(dt) {
+  const D = state.drone, L = L11(); D.t += dt;
+  // the pilot stands still, holding the controller
+  player.human.g.position.copy(player.pos); player.human.g.rotation.set(0, player.yaw, 0); animHuman(player.human, 0, dt, false); player.human.armL.rotation.x = player.human.armR.rotation.x = -1.1;
+  const k = keys, up = (k.Space || k.TUp ? 1 : 0) - (k.KeyC || k.ShiftLeft || k.TDown ? 1 : 0);
+  const fx = Math.sin(D.yaw), fz = Math.cos(D.yaw), rx = -fz, rz = fx, mx = input.mx, my = input.my;
+  const tvx = (fx * my + rx * -mx) * 16, tvz = (fz * my + rz * -mx) * 16, tvy = up * 6, a = 1 - Math.exp(-3 * dt);
+  D.vx += (tvx - D.vx) * a; D.vz += (tvz - D.vz) * a; D.vy += (tvy - D.vy) * a;
+  const ox = D.x, oy = D.y, oz = D.z; D.x += D.vx * dt; D.y += D.vy * dt; D.z += D.vz * dt;
+  const gy = groundY(D.x, D.z) + 0.3; if (D.y < gy) { D.y = gy; D.vy = Math.max(0, D.vy); }
+  D.y = Math.min(D.y, 140);
+  if (insideBuilding(D.x, D.y, D.z)) { D.x = ox; D.y = oy; D.z = oz; const s = Math.hypot(D.vx, D.vz); if (s > 6) { D.bat -= 6; state.shake = 0.4; AudioSys.crash(0.3); floatText('💥 Drone çarptı!'); } D.vx *= -0.3; D.vz *= -0.3; }
+  else { const r = collide(D.x, D.z, 0.35, D.y); D.x = r.x; D.z = r.z; }
+  // battery & signal range
+  D.bat -= dt / D.life * 100;
+  const far = Math.hypot(D.x - player.pos.x, D.z - player.pos.z);
+  if (far > 380) { const d = far || 1; D.x -= (D.x - player.pos.x) / d * 20 * dt; D.z -= (D.z - player.pos.z) / d * 20 * dt; if (!D.warned) { D.warned = true; floatText('📶 Sinyal zayıf · geri dön'); } } else D.warned = false;
+  if (D.bat <= 0) return landDrone('🔋 Drone bataryası bitti · eve döndü');
+  if (state.dead || state.inCar) return landDrone(null);
+  // race
+  const R = D.race;
+  if (R) {
+    R.t += dt; const [x, y, z] = DRONE_RINGS[R.i];
+    R.rings.forEach((m, i) => { m.visible = i >= R.i; m.material.color.setHex(i === R.i ? 0x40ff80 : 0xffc020); });
+    if (Math.hypot(D.x - x, D.y - y, D.z - z) < 3.2) { R.i++; AudioSys.pickup(); if (R.i >= DRONE_RINGS.length) { const t = R.t, rec = !L.droneBest || t < L.droneBest; if (t < 20) { landDrone('⚠ Yarış geçersiz'); return; } if (rec) L.droneBest = t; const prize = t < 50 ? 700 : t < 75 ? 400 : 200; earn(prize, '🛸 Drone yarışı'); scene.remove(R.g); D.race = null; $('mission').style.display = 'none'; showBig('🏁 DRONE YARIŞI BİTTİ', '#40d0ff', 3.5, `${t.toFixed(1)} sn${rec ? ' · 🏆 rekor' : ''} · +$${prize}`); saveGame(); if (MP.on) mpSend({ t: 'drone_rec', time: t }); } }
+    if (R && D.race) { const el = $('mission'); el.style.display = 'block'; el.style.borderLeftColor = '#40d0ff'; el.textContent = `🛸 Halka ${R.i + 1}/${DRONE_RINGS.length} · ${Math.round(Math.hypot(D.x - x, D.y - y, D.z - z))} m · ⏱ ${R.t.toFixed(1)} sn · 🔋 ${Math.round(D.bat)}%`; }
+    if (R.t > 180) { scene.remove(R.g); D.race = null; $('mission').style.display = 'none'; floatText('🛸 Yarış süresi doldu'); }
+  }
+  D.ui = { label: `🛸 Drone · 🔋 ${Math.round(D.bat)}% · ${Math.round(far)} m · ${Math.round(D.y - groundY(D.x, D.z))} m yükseklik · E: indir`, fn: () => landDrone('🛸 Drone indi') };
+  if (MP.on) { TECH.sendT = (TECH.sendT || 0) - dt; if (TECH.sendT <= 0) { TECH.sendT = 0.15; mpSend({ t: 'drone', p: [D.x, D.y, D.z].map(v => Math.round(v * 10) / 10), y: Math.round(D.yaw * 100) / 100 }); } }
+}
+// FPV camera (called first thing in updateCamera)
+function droneCamera(dt) {
+  const D = state.drone; if (!D) return false;
+  D.yaw -= input.lookDX * settings.sens; D.pitch = clamp(D.pitch - input.lookDY * settings.sens, -1.3, 0.9); input.lookDX = input.lookDY = 0;
+  camera.position.set(D.x, D.y, D.z); camera.rotation.order = 'YXZ'; camera.rotation.set(D.pitch, D.yaw + Math.PI, Math.sin(state.now * 9) * 0.004 - (input.mx || 0) * 0.08);
+  camera.fov = damp(camera.fov, 82, 4, dt); camera.updateProjectionMatrix();
+  return true;
+}
+function updateRemoteDrones(dt) {
+  for (const [id, R] of TECH.remoteDrones) {
+    if (!MP.remotes.has(id) || state.now - R.t > 3) { scene.remove(R.m); TECH.remoteDrones.delete(id); continue; }
+    const m = R.m, k = 1 - Math.exp(-8 * dt); m.position.x += (R.p[0] - m.position.x) * k; m.position.y += (R.p[1] - m.position.y) * k; m.position.z += (R.p[2] - m.position.z) * k; m.rotation.y = R.y;
+  }
+}
+// ---------------- the store & phone app
+function buildTechStore() {
+  const d = DOORS.filter(q => freeDoorM(q) && q.blk && q.blk.dist === 'downtown' && !q.bank && !q.academy && !q.cityhall && !q.cine).sort((a, b) => a.id - b.id)[2]; if (!d) return;
+  d.tech = true; TECH.store = d;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 1.3), new THREE.MeshBasicMaterial({ map: signTexM(512, 120, '#0a1a2a', '#40d0ff', '📱 VİSTA TEKNO', 'Drone · elektrikli araç · scooter') }));
+  m.position.set(d.fx + d.nx * 0.15, d.y0 + 3.7, d.fz + d.nz * 0.15); m.rotation.y = Math.atan2(d.nx, d.nz); scene.add(m);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.1, 1.45, 36).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x40d0ff, transparent: true, opacity: 0.85, depthWrite: false })); ring.position.set(d.x, groundY(d.x, d.z) + 0.05, d.z); scene.add(ring);
+}
+function techDoorInteract(d) { if (!d.tech) return false; state.interact = { label: '📱 VİSTA TEKNO · drone & elektrikli araç', fn: () => { openShop('tech'); $('shopTitle').textContent = '📱 VİSTA TEKNO'; } }; return true; }
+function techItems() {
+  const L = L11(), it = [{ sec: `🛸 Drone uçuşu ${L.droneFlights} · rekor ${L.droneBest ? L.droneBest.toFixed(1) + ' sn' : '-'} · 🛴 ${L.scooterRides} sürüş · ⚡ ${L.evKm.toFixed(1)} km elektrikli` }];
+  it.push({ name: '🛸 FPV kameralı drone', desc: 'Telefondan (📱 Tekno) uçur · birinci şahıs kamera · 2,5 dk batarya · 380 m menzil · drone yarışı', price: 2500, dis: L.drone ? 'VAR' : null, buy: () => { L.drone = true; floatText('🛸 Drone senin · telefon → 📱 Tekno → Uçur'); } });
+  it.push({ name: '🔋 Uzun ömürlü drone bataryası', desc: 'Uçuş süresi 4 dakikaya çıkar', price: 800, dis: L.bat2 ? 'VAR' : !L.drone ? 'ÖNCE DRONE' : null, buy: () => { L.bat2 = true; } });
+  it.push({ name: '⚡ Elektrikli spor araç (EV)', desc: `0-100 en hızlı araç · sessiz · ~6,5 km menzil, şehirdeki ${TECH.chargers.length} süper şarjda dolar · galerinin önüne teslim`, price: 38000, close: true, buy: () => buyCar('ev', '⚡ Elektrikli spor araç', dealerSpot(cars.filter(c => c.owned).length), 'galerinin önünde') });
+  it.push({ sec: '🛴 Scooterlar kaldırımlarda · telefondan (📱 Tekno) en yakınını bul, yanında E ile kilidi aç · açılış $1 + dakikası $0,5' });
+  return it;
+}
+function techPhoneHtml(head) {
+  const L = L11(), D = state.drone, sc = nearestScooter(), c = state.inCar;
+  let h = head('📱 Tekno', '#0a4a7a') + '<div class="phBody">';
+  h += `<div class="phSec">🛸 Drone</div>` + (L.drone ? `<div class="phRow"><div><b>${D ? `Havada · 🔋 ${Math.round(D.bat)}%` : 'Hazır'}</b><small>${L.bat2 ? '4 dk' : '2,5 dk'} batarya · rekor ${L.droneBest ? L.droneBest.toFixed(1) + ' sn' : '-'}</small></div><button class="phBtn" data-drone="${D ? 'land' : 'fly'}">${D ? 'İNDİR' : 'UÇUR'}</button></div><div class="phRow"><div><b>🏁 Drone yarışı</b><small>Şehir merkezinde 8 halka</small></div><button class="phBtn" data-drone="race">BAŞLA</button></div>` : `<p class="phNote">Vista Tekno'dan ($2.500) drone alabilirsin.</p>`);
+  h += `<div class="phSec">🛴 Scooter</div><div class="phRow"><div><b>${TECH.ride ? 'Sürüş devam ediyor' : sc ? `En yakın scooter ${Math.round(Math.hypot(sc.group.position.x - player.pos.x, sc.group.position.z - player.pos.z))} m` : 'Yakında scooter yok'}</b><small>Açılış $1 · dakikası $0,5 · inince biter</small></div>${sc && !TECH.ride ? `<button class="phBtn" data-scoot="1">${Math.hypot(sc.group.position.x - player.pos.x, sc.group.position.z - player.pos.z) < 3 ? 'KİLİDİ AÇ' : 'BUL'}</button>` : ''}</div>`;
+  const ev = c && c.spec.ev ? c : cars.find(o => o.owned && o.spec.ev && !o.dead);
+  h += `<div class="phSec">⚡ Elektrikli araç</div>` + (ev ? `<div class="phRow"><div><b>Batarya %${Math.round(ev.up.charge ?? 100)}</b><small>${TECH.chargers.length} süper şarj istasyonu</small></div><button class="phBtn" data-charger="1">EN YAKIN ŞARJ</button></div>` : `<p class="phNote">Vista Tekno ya da galeride elektrikli spor araç satılıyor.</p>`);
+  return h + '</div>';
+}
+function techPhoneClick(d) {
+  if (d.drone === 'fly') { closePhone(); launchDrone(); return true; }
+  if (d.drone === 'land') { closePhone(); landDrone('🛸 Drone indi'); return true; }
+  if (d.drone === 'race') { closePhone(); startDroneRace(); return true; }
+  if (d.scoot) { const sc = nearestScooter(); if (!sc) return true; closePhone(); if (Math.hypot(sc.group.position.x - player.pos.x, sc.group.position.z - player.pos.z) < 3) unlockScooter(sc); else { state.waypoint = { x: sc.group.position.x, z: sc.group.position.z, label: 'Scooter' }; floatText('📍 En yakın scooter işaretlendi'); } return true; }
+  if (d.charger) { const p = state.inCar ? state.inCar.group.position : player.pos, s = TECH.chargers.slice().sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0]; if (s) { state.waypoint = { x: s.x, z: s.z, label: 'Süper şarj' }; floatText('📍 En yakın süper şarj işaretlendi'); } closePhone(); return true; }
+  return false;
+}
+function updateTech(dt) {
+  updateScooterRide(dt); updateEV(dt); updateRemoteDrones(dt);
+  if (state.drone && state.drone.ui) state.interact = state.drone.ui;
+  if (!state.inCar && !state.interact && !state.dead && !state.drone) { const sc = nearestScooter(2.2); if (sc) state.interact = { label: `🛴 SCOOTER · kilidi aç ($1 + dakikası $0,5)`, fn: () => unlockScooter(sc) }; }
+}
+function handleTech(d) {
+  const r = MP.remotes.get(d.id);
+  if (d.t === 'drone') { if (!r) return true; let R = TECH.remoteDrones.get(d.id); if (d.off) { if (R) { scene.remove(R.m); TECH.remoteDrones.delete(d.id); } return true; } if (!R) { R = { m: droneMeshMake(0xd8202a), p: d.p, y: d.y, t: state.now }; R.m.position.set(...d.p); TECH.remoteDrones.set(d.id, R); } R.p = d.p; R.y = d.y; R.t = state.now; return true; }
+  if (d.t === 'drone_rec') { if (r) floatText(`🛸 ${r.info.name} drone yarışını ${d.time.toFixed(1)} sn'de bitirdi`); return true; }
+  return false;
+}
+function buildM38() { buildTechStore(); buildChargers(); placeScooters(); addM38Ach(); }
+function m38MapDots(dot) { if (TECH.store) dot(TECH.store.x, TECH.store.z, '#40d0ff', 5, false); for (const s of TECH.chargers) dot(s.x, s.z, '#40d0ff', 3, false); for (const c of TECH.scooters) if (c.locked && Math.hypot(c.group.position.x - player.pos.x, c.group.position.z - player.pos.z) < 220) dot(c.group.position.x, c.group.position.z, '#18c8a8', 2, false); }
+function addM38Ach() {
+  ACHIEVEMENTS.push(
+    { id: 'pilotfpv', name: 'FPV Pilotu', desc: 'Drone yarışını 50 sn altında bitir', reward: 900, test: () => L11().droneBest > 0 && L11().droneBest < 50 },
+    { id: 'scoot10', name: 'Şehir Gezgini', desc: '10 scooter sürüşü yap', reward: 300, test: () => L11().scooterRides >= 10 },
+    { id: 'evkm', name: 'Sıfır Emisyon', desc: 'Elektrikli araçla 20 km yol yap', reward: 700, test: () => L11().evKm >= 20 });
+}
+
 // ============================================================ COMPANIES: taxi firm, haulage, restaurant — premises, employees, pricing, ads, hourly P&L, rivals
 const BIZ_TYPES = {
   taxi: { n: 'Taksi Şirketi', icon: '🚕', unit: 'Taksi', unitCost: 8000, caps: [4, 8, 14], role: 'Şoför', wage: 60, rev: 270, upkeep: 20, perStaff: 1, price: 30000, rival: { name: 'Sarı Kaplan Taksi', rating: 55, units: 6 } },
@@ -12442,6 +12892,8 @@ function applyPacket(d) {
   if (handleSeason(d)) return;
   if (handleSports(d)) return;
   if (handleSports2(d)) return;
+  if (handleFarm(d)) return;
+  if (handleTech(d)) return;
   if (handleStage2(d)) return;
   const r = MP.remotes.get(d.id); if (!r) return;
   if (d.t === 'st') { d.rt = mpNow(); r.snaps.push(d); if (r.snaps.length > 30) r.snaps.shift(); return; }
@@ -12539,7 +12991,8 @@ function updateRemotes(dt) {
       if (c.rotor) { c.rotorA += 30 * dt; c.rotor.rotation.y = c.rotorA; c.tailRotor.rotation.x = c.rotorA * 1.6; }
       if (c.props) { c.propA = (c.propA || 0) + 50 * dt; for (const pr of c.props) pr.rotation.z = c.propA; }
       if (c.gearG) c.gearG.visible = s.gr !== 0;
-      if (c.spec.surf) { if (h.g.parent !== gp) { gp.add(h.g); h.g.position.set(0, 0.15, 0); h.g.rotation.set(0, Math.PI / 2, 0); } h.g.visible = true; h.armL.rotation.z = 1.1; h.armR.rotation.z = -1.1; h.kneeL.rotation.x = h.kneeR.rotation.x = 0.45; }
+      if (c.spec.scooter) { if (h.g.parent !== gp) { gp.add(h.g); h.g.position.set(0, 0.17, -0.1); h.g.rotation.set(0, 0, 0); } h.g.visible = true; h.armL.rotation.x = h.armR.rotation.x = -1.0; h.kneeL.rotation.x = h.kneeR.rotation.x = 0.1; }
+      else if (c.spec.surf) { if (h.g.parent !== gp) { gp.add(h.g); h.g.position.set(0, 0.15, 0); h.g.rotation.set(0, Math.PI / 2, 0); } h.g.visible = true; h.armL.rotation.z = 1.1; h.armR.rotation.z = -1.1; h.kneeL.rotation.x = h.kneeR.rotation.x = 0.45; }
       else if (c.spec.kart) { if (h.g.parent !== gp) { gp.add(h.g); h.g.position.set(0, -0.12, -0.2); h.g.rotation.set(0, 0, 0); } h.g.visible = true; h.legL.rotation.x = h.legR.rotation.x = -1.45; h.kneeL.rotation.x = h.kneeR.rotation.x = 0.35; h.armL.rotation.x = h.armR.rotation.x = -1.0; }
       else if (c.spec.bike || c.spec.jet) { if (h.g.parent !== gp) { gp.add(h.g); h.g.position.set(0, 0.45, -0.28); h.g.rotation.set(0.32, 0, 0); } h.g.visible = true; h.legL.rotation.x = h.legR.rotation.x = -1.3; h.kneeL.rotation.x = h.kneeR.rotation.x = 1.5; h.armL.rotation.x = h.armR.rotation.x = -1.15; }
       else h.g.visible = false;
@@ -12961,7 +13414,7 @@ function applyHit(res, w, pellet) {
   if (res.kind === 'ped' || res.kind === 'remote') for (let k = 0; k < 5; k++) FX.norm.spawn(res.x, res.y, res.z, MR(-1.5, 1.5), MR(0.5, 2.5), MR(-1.5, 1.5), 0.4, 0.28, 0.2, 0.55, 0.02, 0.02, 0.9, 10);
 }
 function fire() {
-  if ((BG.cur && BG.cur.phase === 'play') || GOLF.cur) return;     // ATEŞ is the shot / swing button in sports
+  if ((BG.cur && BG.cur.phase === 'play') || GOLF.cur || state.drone) return;     // ATEŞ is the shot / swing button in sports
   if (state.inCar && state.inCar.jobCar === 'fire') { sprayWater(); return; }
   if (state.fireCd > 0 || state.dead || state.cabin || state.swim) return;
   if (!state.ownedW[state.weapon] || state.ammo[state.weapon] <= 0) { nextWeapon(); return; }
@@ -14743,7 +15196,7 @@ function updateDoors() {
   const px = player.pos.x, pz = player.pos.z, py = player.pos.y;
   const b = blockAt(px, pz) || (inAirport(px, pz) ? AIRPORT.blk : null); if (!b || !b.doors) return;
   for (const d of b.doors) {
-    if ((d.market || d.home || d.jobs || d.hospital || d.casino || d.shelter || d.biz || d.gym || d.bank || d.academy || d.cityhall) && py < d.y0 + 2 && Math.hypot(px - d.x, pz - d.z) < 1.5 && (academyDoorInteract(d) || cityHallDoorInteract(d) || lifeDoorInteract(d) || jobDoorInteract(d) || casinoDoorInteract(d) || shelterDoorInteract(d) || m27DoorInteract(d) || m28DoorInteract(d) || bizDoorInteract(d))) return;
+    if ((d.market || d.home || d.jobs || d.hospital || d.casino || d.shelter || d.biz || d.gym || d.bank || d.academy || d.cityhall || d.tech) && py < d.y0 + 2 && Math.hypot(px - d.x, pz - d.z) < 1.5 && (academyDoorInteract(d) || cityHallDoorInteract(d) || techDoorInteract(d) || lifeDoorInteract(d) || jobDoorInteract(d) || casinoDoorInteract(d) || shelterDoorInteract(d) || m27DoorInteract(d) || m28DoorInteract(d) || bizDoorInteract(d))) return;
     if (py < d.y0 + 2 && Math.hypot(px - d.x, pz - d.z) < 1.5) { state.interact = { label: `🚪 GİR · ${doorTitle(d)}`, fn: () => enterGeneric(d) }; return; }
     if (d.roof && Math.abs(py - d.roof.y) < 1.2 && Math.hypot(px - d.roof.ix, pz - d.roof.iz) < 1.4) { state.interact = { label: `🚪 MERDİVENDEN İN · ${doorTitle(d)}`, fn: () => enterGeneric(d, true) }; return; }
   }
@@ -14863,7 +15316,7 @@ function loop(now) {
   updateSky(dt);
   if (state.dead) { state.deadTimer -= dt; if (state.deadTimer <= 0) respawn(); }
   else {
-    if (state.fly && !state.inCar && isAdmin()) updateFly(dt); else if (state.cabin && !state.cabin.jumped) updateCabin(dt); else if (state.sky) updateSkydive(dt); else if (state.passenger) updatePassenger(dt); else if (state.ferris) updateFerrisPlayer(dt); else if (state.coaster) updateCoasterPlayer(dt); else if (state.metro) updateMetroPlayer(dt); else if (state.inCar) updatePlayerCar(dt); else updatePlayerFoot(dt);
+    if (state.fly && !state.inCar && isAdmin()) updateFly(dt); else if (state.cabin && !state.cabin.jumped) updateCabin(dt); else if (state.sky) updateSkydive(dt); else if (state.passenger) updatePassenger(dt); else if (state.ferris) updateFerrisPlayer(dt); else if (state.coaster) updateCoasterPlayer(dt); else if (state.drone) updateDronePilot(dt); else if (state.metro) updateMetroPlayer(dt); else if (state.inCar) updatePlayerCar(dt); else updatePlayerFoot(dt);
     if (input.fire) fire();
   }
   if (state.fireCd > 0) state.fireCd -= dt;
@@ -14922,7 +15375,7 @@ function loop(now) {
   updateBiz(dt);
   updateM27(dt);
   updateM28(dt);
-  updateM29(dt); updateM30(dt); updateM32(dt); updateM33(dt); updateCity(dt); updateM35(dt); updateM36(dt);
+  updateM29(dt); updateM30(dt); updateM32(dt); updateM33(dt); updateCity(dt); updateM35(dt); updateM36(dt); updateM37(dt); updateTech(dt);
   updateSurrender();
   updatePrisonOutside();
   document.body.classList.toggle('inHome', state.interior === 'home');
