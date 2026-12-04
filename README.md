@@ -115,6 +115,23 @@ Telefonda "Ana ekrana ekle" ile uygulama gibi de açılabilir.
 - Yeni başkan seçilince, festival başlayınca ve duyuru yapılınca herkese son dakika haberi düşer.
 - Admin, gerekirse `POST /api/admin/city` ile başkan atayabilir ya da görevden alabilir.
 
+## 🗓 Mevsimler & tatil etkinlikleri
+Takvim gerçek saate bağlıdır, online'da herkes aynı mevsimi yaşar: bir oyun günü 16 dk, bir mevsim 7 oyun günü (~2 saat). Saatin yanında mevsim simgesi, telefon ana ekranında mevsim ve gün yazar. Admin panelinden (🛡 → Mevsim) mevsim elle seçilebilir ya da takvime bırakılır; odadaki herkese uygulanır.
+- **🌸 İlkbahar**: ağaçların bir kısmı pembe-beyaz çiçek açar; yağmur dinince gökkuşağı çıkar; şehir merkezinde bayraklı bahar süsleri, merkez parkta çiçek tarhları ve 🌸 Bahar Festivali kemeri.
+- **☀️ Yaz**: sahilde 2 🍦 dondurma tezgahı, 🏄 sörf tahtası kiralama ($30) ve 🌊 **su parkuru yarışı** (sörf ya da jet-skiyle 6 halka; 🥇 70 sn altı). Gece 21:00'den sonra koy üzerinde havai fişek gösterisi.
+- **🍂 Sonbahar**: yapraklar turuncu, kırmızı ve sarıya döner, havada dökülen yapraklar uçuşur; merkez parkta 🍂 açık hava pazarı (kestane, közde mısır, elma şekeri, sahlep, köy balı, balkabağı tatlısı).
+- **❄️ Kış**: kar yağar (kötü havada yoğunlaşır), çatılar, yollar, çimler ve ağaç tepeleri karla kaplanır; yollar buzlanır: **❄ kış lastiği** (garajda $800) yoksa araç kayar. Merkez parkta ışıklı dev 🎄 yılbaşı ağacı. **Kar topu**: G (dokunmatikte ❄) ile 3 kar topu yap, sonra at; yayalara ve online oyunculara isabet ettirebilirsin. Merkez parkta **❄ Kartopu Savaşı** (90 sn, sana karşılık veren 6 çocuk).
+- **🏆 5 yeni başarım**: Dört Mevsim, Kartopu Ustası, Kış Savaşçısı, Dalga Kralı, Dondurma Sever.
+
+## 🏟 Vista Bay Spor Kompleksi (şehrin batı ucu, zengin mahallenin yanı)
+Saha girişindeki halkadan E ile antrenman ya da maç seçilir. Maçta **ATEŞ** şut/vuruş, **X** (dokunmatikte PAS) pas. Online'da maçı açan oyuncu maçın sahibidir: yakındaki herkese davet gider, 10 sn içinde girişten katılanlar takımlara dağılır, boş yerleri yapay zeka doldurur.
+- **🏀 Sokak basketbolu**: gerçek top fiziği (çember, panya, sekme). Topu alınca ATEŞ'i basılı tut, güç barındaki beyaz çizgide bırak (mesafeye göre değişir); üçlük çizgisinin dışı 3 sayı. Rakibin yanında ATEŞ: top çalma. 🎯 60 sn şut antrenmanı, 2v2 ya da 3v3 maç (21 sayı ya da 3 dk).
+- **⚽ Halı saha**: bariyerli saha, kaleler, yapay zeka kaleciler; ATEŞ basılı tut → şut (kaleye bakıyorsan otomatik nişan), X pas. 2v2 ya da 3v3, 3 dk.
+- **🎾 Tenis**: file, çizgiler, sekme. Topa koş, ATEŞ ile vur: topun yüksekliği iyi zamanlamayı, kamera yönü atış yönünü belirler. Yapay zekaya ya da online bir arkadaşa karşı 7 sayıya (2 fark).
+- **⛳ Vista Country Club mini golf** ($40): 6 delik; duvarlar, zikzaklar, dönen yel değirmenleri. Kamerayla nişan al, ATEŞ basılı tut, bırakınca vur. Par 18; par altı bitirene ödül.
+- **🏃 Sahil Maratonu & 🚴 Bisiklet Yarışı** (sahilin kuzey ucundaki mavi kemer): sahil şeridi boyunca 7 kontrol noktası, git-dön. Maraton koşarak (kondisyonu da artırır), bisiklet yarışı kiralık yol bisikletiyle iki tur. 4 yapay zeka rakip; online arkadaşlar aynı yarışa katılabilir.
+- **🏆 6 yeni başarım**: Sokakların Kralı, Halı Saha Yıldızı, Kortun Hakimi, Par Altı, Maratoncu, Keskin Nişancı.
+
 ## 🏠 Gerçek Hayat (Life RP)
 - **🔑 Ev satın alma**: şehirde 7 satılık ev var (Merkez/Midtown'da 🏢 Rezidans daireleri $18.000, Banliyö'de 🏡 evler $30.000). Kapının üstünde **SATILIK** tabelası, mini haritada kırmızı nokta (senin evin yeşil), telefonda 🏠 Emlak → konum işaretle. Ev, yatak + buzdolabı + koltukla teslim edilir
 - **⬆ Ev geliştirme**: **1+1 Daire** (10×8 m, 16 mobilya) → **Dublex** (14×11 m, merdivenli 2 kat, 32 mobilya, $30.000) → **Lüks Villa** (20×15 m, 2 kat, mermer zemin, deniz manzaralı cam cephe, kapalı havuz, 55 mobilya, $75.000)

@@ -401,7 +401,7 @@ function init() {
   buildM27();
   buildM28();
   buildM29();
-  buildM30(); buildM32(); buildM33(); buildM34(); buildM35();
+  buildM30(); buildM32(); buildM33(); buildM34(); buildM36(); buildM35();
   markWorld();
   initOnlineUI();
   initStage2UI();
@@ -1472,6 +1472,7 @@ function createBike(color, x, z, h, mode) {
 function createCar(kind, color, x, z, h, mode) {
   if (kind === 'bike') return createBike(color, x, z, h, mode);
   if (kind === 'kart') return createKart(color, x, z, h, mode);
+  if (kind === 'bicycle') return createBicycle(color, x, z, h, mode);
   const G = carGeos(kind), s = CAR_SPECS[kind];
   const group = new THREE.Group(); group.rotation.order = 'YXZ';
   const inner = new THREE.Group(); inner.rotation.y = -Math.PI / 2; group.add(inner);
@@ -2802,7 +2803,7 @@ function initInput() {
   };
   btn('bFire', 'TFire'); btn('bJump', 'TJump'); btn('bGas', 'TGas'); btn('bBrake', 'TBrake'); btn('bHand', 'THand'); btn('bUp', 'TUp'); btn('bDown', 'TDown'); btn('bGear', 'TGear'); btn('bDive', 'TDive');
   btn('bEnter', 'TEnter', enterCar);
-  btn('bWeapon', 'TW', () => nextWeapon()); btn('bSnow', 'TSnow', () => playerThrow()); btn('bRadio', 'TR', toggleRadio); btn('bAct', 'TA', interact); btn('bHover', 'THov', toggleHover); btn('bNitro', 'TNitro');
+  btn('bWeapon', 'TW', () => nextWeapon()); btn('bSnow', 'TSnow', () => playerThrow()); btn('bPass', 'TPass'); btn('bRadio', 'TR', toggleRadio); btn('bAct', 'TA', interact); btn('bHover', 'THov', toggleHover); btn('bNitro', 'TNitro');
   $('bRadio').textContent = ['📻', '🔈', '🔇'][state.soundMode];
 }
 function readInput() {
@@ -2890,7 +2891,7 @@ function drawMinimap() {
   if (JOB.wp && !state.interior) dot(JOB.wp.x, JOB.wp.z, '#ffd23a', 10, true);
   if (!state.interior) for (const Pm of BIZ.prem) { const o = premOwner(Pm); dot(Pm.d.x, Pm.d.z, o ? (o.me ? '#7dff9a' : o.color) : '#40a0ff', o && o.me ? 8 : 6, !!(o && o.me)); }
   if (!state.interior && PET.shelter) dot(PET.shelter.x, PET.shelter.z, '#40c060', 7, false);
-  m27MapDots(dot); m28MapDots(dot); m29MapDots(dot); m30MapDots(dot); if (!state.interior) { m32MapDots(dot); m33MapDots(dot); m34MapDots(dot); }
+  m27MapDots(dot); m28MapDots(dot); m29MapDots(dot); m30MapDots(dot); if (!state.interior) { m32MapDots(dot); m33MapDots(dot); m34MapDots(dot); m36MapDots(dot); }
   if (!state.interior && DRAG.ring) { dot(DRAG.ring[0], DRAG.ring[1], '#ffd040', 7, false); dot(CLUB.x, CLUB.z, '#ff40c0', 7, false); }
   if (!state.interior && CAS.door) dot(CAS.door.x, CAS.door.z, '#ffd040', 8, false);
   if (!state.interior && JOB.center) { dot(JOB.center.x, JOB.center.z, '#2a8aff', 7, false); if (JOB.hospital) dot(JOB.hospital.x, JOB.hospital.z, '#ff3040', 7, false); }
@@ -5233,6 +5234,8 @@ function shopItems(type) {
   if (type === 'academy') return academyItems();
   if (type === 'city') return cityItems();
   if (type === 'season') return seasonItems();
+  if (type === 'sport') return sportItems();
+  if (type === 'srace') return raceItems();
   if (type === 'drag') return dragItems();
   if (type === 'pets') return petShopItems();
   if (type === 'fuel') return fuelItems();
@@ -5320,7 +5323,7 @@ function saveGame() {
     localStorage.setItem(SAVE_KEY, JSON.stringify({
       money: Math.round(state.money), ammo: state.ammo.map(a => a === Infinity ? -1 : a), ownedW: state.ownedW,
       owned: cars.filter(c => c.owned && !c.dead && !c.delivery && !c.home).map(c => [c.kind, c.paintM.color.getHexString(THREE.SRGBColorSpace), c.up, c.fav ? 1 : 0]), soundMode: state.soundMode,
-      props: state.props, spawnProp: state.spawnProp, stats: state.stats, ach: state.ach, turf: state.turf, packages: state.packages, stuntsDone: state.stuntsDone, story: state.story, look: state.look, docs: state.docs, chute: state.chute, rep: state.rep || 0, inv: state.inv || {}, bmGold: !!state.bmGold, station: state.station || 0, hoverOwned: !!state.hoverOwned, lastWords: state.lastWords || '', jobs: state.jobs || {}, bestDrift: state.bestDrift || 0, biz: state.biz || null, pet: state.pet || null, petFood: state.petFood || 0, petBall: !!state.petBall, petBowls: state.petBowls || null, life7: state.life7 || null, dragBest: state.dragBest || 0, jail: state.jail ? { left: Math.ceil(state.jail.left), bail: state.jail.bail, w: state.jail.w, reason: state.jail.reason } : null, homes: state.homes || {}, spouseHomes: state.spouseHomes || {}, spouse: state.spouse || null, joint: state.joint || null, family: !!state.family, baby: state.baby || null, bag: state.bag || {}, food: Math.round(state.food ?? 100), water: Math.round(state.water ?? 100), life2: state.life2 || null, life3: state.life3 || null, life4: state.life4 || null, life5: state.life5 || null, life6: state.life6 || null, life8: state.life8 || null
+      props: state.props, spawnProp: state.spawnProp, stats: state.stats, ach: state.ach, turf: state.turf, packages: state.packages, stuntsDone: state.stuntsDone, story: state.story, look: state.look, docs: state.docs, chute: state.chute, rep: state.rep || 0, inv: state.inv || {}, bmGold: !!state.bmGold, station: state.station || 0, hoverOwned: !!state.hoverOwned, lastWords: state.lastWords || '', jobs: state.jobs || {}, bestDrift: state.bestDrift || 0, biz: state.biz || null, pet: state.pet || null, petFood: state.petFood || 0, petBall: !!state.petBall, petBowls: state.petBowls || null, life7: state.life7 || null, dragBest: state.dragBest || 0, jail: state.jail ? { left: Math.ceil(state.jail.left), bail: state.jail.bail, w: state.jail.w, reason: state.jail.reason } : null, homes: state.homes || {}, spouseHomes: state.spouseHomes || {}, spouse: state.spouse || null, joint: state.joint || null, family: !!state.family, baby: state.baby || null, bag: state.bag || {}, food: Math.round(state.food ?? 100), water: Math.round(state.water ?? 100), life2: state.life2 || null, life3: state.life3 || null, life4: state.life4 || null, life5: state.life5 || null, life6: state.life6 || null, life8: state.life8 || null, life9: state.life9 || null
     }));
     accountSaved();
   } catch (e) { }
@@ -5335,7 +5338,7 @@ function loadGame() {
     state.props = d.props || {}; state.spawnProp = d.spawnProp || null; state.ach = d.ach || {}; Object.assign(state.stats, d.stats || {});
     state.turf = d.turf || {}; state.packages = d.packages || {}; state.stuntsDone = d.stuntsDone || {};
     state.story = d.story || 0; state.look = d.look || null; state.docs = d.docs || {}; state.chute = d.chute || 0;
-    state.rep = d.rep || 0; state.inv = d.inv || {}; state.bmGold = !!d.bmGold; state.station = d.station || 0; state.hoverOwned = !!d.hoverOwned; state.lastWords = d.lastWords || ''; state.jail = d.jail || null; state.jobs = d.jobs || {}; state.bestDrift = d.bestDrift || 0; state.pet = d.pet && BREEDS[d.pet.breed] ? d.pet : null; state.petFood = d.petFood || 0; state.petBall = !!d.petBall; state.petBowls = d.petBowls || null; state.life7 = d.life7 || null; state.biz = d.biz && BIZ_TYPES[d.biz.type] ? d.biz : null; state.dragBest = d.dragBest || 0; state.life2 = d.life2 || null; state.life3 = d.life3 || null; state.life4 = d.life4 || null; state.life5 = d.life5 || null; state.life6 = d.life6 || null; state.life8 = d.life8 || null;
+    state.rep = d.rep || 0; state.inv = d.inv || {}; state.bmGold = !!d.bmGold; state.station = d.station || 0; state.hoverOwned = !!d.hoverOwned; state.lastWords = d.lastWords || ''; state.jail = d.jail || null; state.jobs = d.jobs || {}; state.bestDrift = d.bestDrift || 0; state.pet = d.pet && BREEDS[d.pet.breed] ? d.pet : null; state.petFood = d.petFood || 0; state.petBall = !!d.petBall; state.petBowls = d.petBowls || null; state.life7 = d.life7 || null; state.biz = d.biz && BIZ_TYPES[d.biz.type] ? d.biz : null; state.dragBest = d.dragBest || 0; state.life2 = d.life2 || null; state.life3 = d.life3 || null; state.life4 = d.life4 || null; state.life5 = d.life5 || null; state.life6 = d.life6 || null; state.life8 = d.life8 || null; state.life9 = d.life9 || null;
     state.homes = d.homes || {}; state.bag = d.bag || {}; state.spouseHomes = d.spouseHomes || {}; state.spouse = d.spouse || null; state.joint = d.joint || { bal: 0, ts: 0 }; state.family = !!d.family; state.baby = d.baby || null; state.food = d.food ?? 100; state.water = d.water ?? 100;
     return d;
   } catch (e) { return null; }
@@ -11145,6 +11148,613 @@ function addM35Ach() {
     { id: 'icecream', name: 'Dondurma Sever', desc: '10 dondurma ye', reward: 150, test: () => L8().iceCreams >= 10 });
 }
 
+// ============================================================ 🏟 VISTA BAY SPORTS COMPLEX (west edge of the city): street basketball · futsal · tennis
+// One engine for the three ball games. The player who opens a match is its authority: it simulates the ball and the AI players and
+// streams them to the others (10/s); other players send their actions (shoot / pass / steal / hit). Empty slots are filled with AI.
+const L9 = () => state.life9 || (state.life9 = { basketW: 0, futsalW: 0, tennisW: 0, matches: 0, golfBest: 0, golfRounds: 0, marathonBest: 0, bikeBest: 0, races: 0, shootBest: 0 });
+const SPORT_X = -399;
+const COURTS = {
+  basket: { n: '🏀 Sokak Basketbolu', cx: SPORT_X, cz: -300, L: 28, W: 15, team: 2, time: 180, win: 21, br: 0.12, color: 0xd8682a },
+  futsal: { n: '⚽ Halı Saha', cx: SPORT_X, cz: -232, L: 40, W: 22, team: 3, time: 180, win: 99, br: 0.11, color: 0xf4f4f4 },
+  tennis: { n: '🎾 Tenis', cx: SPORT_X, cz: -150, L: 23.8, W: 11, team: 1, time: 600, win: 7, br: 0.035, color: 0xd8f040 },
+};
+const TEAM_COL = ['#d8202a', '#1f5ad8'], TEAM_N = ['KIRMIZI', 'MAVİ'];
+const BG = { cur: null, invite: null, built: false, ballMesh: {}, charge: 0, chargeDir: 1, sendT: 0, passDown: false, fireDown: false };
+const hoopPos = (C, team) => ({ x: C.cx, y: 3.05, z: C.cz + (team === 0 ? 1 : -1) * (C.L / 2 - 1.6) });   // the hoop a team ATTACKS
+const goalZ = (C, team) => C.cz + (team === 0 ? 1 : -1) * C.L / 2;
+function inCourt(k, x, z, m = 2) { const C = COURTS[k]; return Math.abs(x - C.cx) < C.W / 2 + m && Math.abs(z - C.cz) < C.L / 2 + m; }
+
+// ---------------- construction
+function courtTex(k) {
+  return canvasTex(256, 448, g => {
+    const W = 256, H = 448;
+    if (k === 'basket') { g.fillStyle = '#1f4a7a'; g.fillRect(0, 0, W, H); g.fillStyle = '#c8683a'; g.fillRect(12, 12, W - 24, H - 24); }
+    else if (k === 'futsal') { for (let i = 0; i < 10; i++) { g.fillStyle = i % 2 ? '#3f8a34' : '#4a9a3c'; g.fillRect(0, i * H / 10, W, H / 10 + 1); } }
+    else { g.fillStyle = '#2a6a4a'; g.fillRect(0, 0, W, H); g.fillStyle = '#3a7ac8'; g.fillRect(24, 24, W - 48, H - 48); }
+    g.strokeStyle = '#fff'; g.lineWidth = 3; const m = k === 'tennis' ? 24 : 12; g.strokeRect(m, m, W - 2 * m, H - 2 * m);
+    g.beginPath(); g.moveTo(m, H / 2); g.lineTo(W - m, H / 2); g.stroke();
+    if (k === 'basket') { g.beginPath(); g.arc(W / 2, H / 2, 30, 0, 7); g.stroke(); for (const s of [0, 1]) { const y = s ? H - 12 : 12, d = s ? -1 : 1; g.strokeRect(W / 2 - 30, s ? H - 12 - 92 : 12, 60, 92); g.beginPath(); g.arc(W / 2, y + d * 26, 108, s ? Math.PI + 0.25 : 0.25, s ? 2 * Math.PI - 0.25 : Math.PI - 0.25); g.stroke(); } }
+    if (k === 'futsal') { g.beginPath(); g.arc(W / 2, H / 2, 36, 0, 7); g.stroke(); for (const s of [0, 1]) g.strokeRect(W / 2 - 50, s ? H - 12 - 60 : 12, 100, 60); }
+    if (k === 'tennis') { for (const x of [m + 26, W - m - 26]) { g.beginPath(); g.moveTo(x, m); g.lineTo(x, H - m); g.stroke(); } for (const y of [H / 2 - 120, H / 2 + 120]) { g.beginPath(); g.moveTo(m + 26, y); g.lineTo(W - m - 26, y); g.stroke(); } g.beginPath(); g.moveTo(W / 2, H / 2 - 120); g.lineTo(W / 2, H / 2 + 120); g.stroke(); }
+  });
+}
+function scoreTex(text) { return canvasTex(256, 64, g => { g.fillStyle = '#101014'; g.fillRect(0, 0, 256, 64); g.fillStyle = '#ffd23a'; g.font = 'bold 30px Arial'; g.textAlign = 'center'; g.fillText(text, 128, 42); }); }
+function buildSports() {
+  const steel = new THREE.MeshStandardMaterial({ color: 0x8a8e96, metalness: 0.6, roughness: 0.4 }), dark = new THREE.MeshStandardMaterial({ color: 0x1a1c20, roughness: 0.6 });
+  for (const k in COURTS) {
+    const C = COURTS[k], y = groundY(C.cx, C.cz), pad = k === 'tennis' ? 4 : 2.5;
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(C.W + pad * 2, C.L + pad * 2).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: courtTex(k), roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -2 }));
+    floor.position.set(C.cx, y + 0.03, C.cz); floor.receiveShadow = true; scene.add(floor);
+    // fence around (solid) with an opening on the city side
+    const fx0 = C.cx - C.W / 2 - pad, fx1 = C.cx + C.W / 2 + pad, fz0 = C.cz - C.L / 2 - pad, fz1 = C.cz + C.L / 2 + pad, fh = k === 'futsal' ? 4 : 3;
+    const fence = [];
+    for (const [x0, x1, z0, z1] of [[fx0, fx1, fz0 - 0.05, fz0 + 0.05], [fx0, fx1, fz1 - 0.05, fz1 + 0.05], [fx0 - 0.05, fx0 + 0.05, fz0, fz1], [fx1 - 0.05, fx1 + 0.05, fz0, C.cz - 3], [fx1 - 0.05, fx1 + 0.05, C.cz + 3, fz1]]) {
+      fence.push(new THREE.BoxGeometry(x1 - x0, fh, z1 - z0).translate((x0 + x1) / 2, y + fh / 2, (z0 + z1) / 2)); addSolid(x0, x1, z0, z1, y + fh, 'fence');
+    }
+    const fm = new THREE.Mesh(merge(fence), new THREE.MeshStandardMaterial({ color: 0x6a7a6a, transparent: true, opacity: 0.35, roughness: 0.6, side: THREE.DoubleSide })); scene.add(fm);
+    if (k === 'basket') for (const t of [0, 1]) {
+      const H = hoopPos(C, t), s = t === 0 ? 1 : -1, g = new THREE.Group();
+      g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 3.9).translate(C.cx, y + 1.95, H.z + s * 1.4), steel));
+      g.add(new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 1.2).translate(C.cx, y + 3.6, H.z + s * 0.85), steel));
+      g.add(new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.05, 0.06).translate(C.cx, y + 3.42, H.z + s * 0.38), new THREE.MeshStandardMaterial({ color: 0xf4f4f4, transparent: true, opacity: 0.85 })));
+      g.add(new THREE.Mesh(new THREE.TorusGeometry(0.23, 0.02, 6, 20).rotateX(Math.PI / 2).translate(H.x, y + H.y, H.z), new THREE.MeshStandardMaterial({ color: 0xff5a1a })));
+      g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.15, 0.4, 12, 1, true).translate(H.x, y + H.y - 0.22, H.z), new THREE.MeshBasicMaterial({ color: 0xffffff, wireframe: true })));
+      scene.add(g); addSolidBox(C.cx, H.z + s * 1.4, 0.35, 0.35, y + 3.9, 'pole');
+    }
+    if (k === 'futsal') for (const t of [0, 1]) {
+      const z = goalZ(C, t), s = t === 0 ? 1 : -1, g = [];
+      for (const x of [-1.5, 1.5]) g.push(new THREE.CylinderGeometry(0.06, 0.06, 2).translate(C.cx + x, y + 1, z));
+      g.push(new THREE.CylinderGeometry(0.06, 0.06, 3).rotateZ(Math.PI / 2).translate(C.cx, y + 2, z));
+      scene.add(new THREE.Mesh(merge(g), new THREE.MeshStandardMaterial({ color: 0xffffff })));
+      const net = new THREE.Mesh(new THREE.BoxGeometry(3, 2, 1.2).translate(C.cx, y + 1, z + s * 0.6), new THREE.MeshBasicMaterial({ color: 0xffffff, wireframe: true, transparent: true, opacity: 0.4 })); scene.add(net);
+    }
+    if (k === 'tennis') {
+      scene.add(new THREE.Mesh(new THREE.BoxGeometry(C.W + 1.8, 0.9, 0.03).translate(C.cx, y + 0.45, C.cz), new THREE.MeshBasicMaterial({ color: 0xffffff, wireframe: true, transparent: true, opacity: 0.55 })));
+      scene.add(new THREE.Mesh(new THREE.BoxGeometry(C.W + 1.8, 0.07, 0.05).translate(C.cx, y + 0.93, C.cz), new THREE.MeshBasicMaterial({ color: 0xffffff })));
+      for (const s of [-1, 1]) scene.add(new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.07).translate(C.cx + s * (C.W / 2 + 0.9), y + 0.53, C.cz), steel));
+    }
+    // scoreboard on a pole by the opening + sign + start ring
+    const sb = new THREE.Mesh(new THREE.PlaneGeometry(4, 1), new THREE.MeshBasicMaterial({ map: scoreTex(C.n.replace(/^\S+ /, '').toUpperCase()) }));
+    sb.position.set(fx1 + 0.2, y + fh + 1.2, C.cz); sb.rotation.y = Math.PI / 2; scene.add(sb); C.board = sb;
+    scene.add(new THREE.Mesh(new THREE.BoxGeometry(0.15, fh + 0.7, 0.15).translate(fx1 + 0.2, y + (fh + 0.7) / 2, C.cz - 2.1), dark), new THREE.Mesh(new THREE.BoxGeometry(0.15, fh + 0.7, 0.15).translate(fx1 + 0.2, y + (fh + 0.7) / 2, C.cz + 2.1), dark));
+    C.gate = [fx1 + 2, C.cz]; C.y = y;
+    const ring = new THREE.Mesh(new THREE.RingGeometry(1.0, 1.35, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: k === 'basket' ? 0xff8a2a : k === 'futsal' ? 0x40d060 : 0xd8f040, transparent: true, opacity: 0.85, depthWrite: false })); ring.position.set(C.gate[0], y + 0.06, C.gate[1]); scene.add(ring);
+    const bm = new THREE.Mesh(new THREE.SphereGeometry(C.br * (k === 'tennis' ? 1.6 : 1), 14, 10), new THREE.MeshStandardMaterial({ map: k === 'tennis' ? null : canvasTex(64, 32, g => { g.fillStyle = k === 'basket' ? '#d8682a' : '#f4f4f4'; g.fillRect(0, 0, 64, 32); g.strokeStyle = k === 'basket' ? '#2a1a10' : '#111'; g.lineWidth = 2; for (let i = 0; i < 4; i++) { g.beginPath(); g.moveTo(i * 16, 0); g.lineTo(i * 16, 32); g.stroke(); } if (k === 'futsal') for (let i = 0; i < 6; i++) { g.fillStyle = '#111'; g.fillRect(4 + i * 10, 6 + (i % 2) * 14, 6, 6); } }), color: k === 'tennis' ? C.color : 0xffffff, roughness: 0.6 }));
+    bm.visible = false; scene.add(bm); BG.ballMesh[k] = bm;
+  }
+  // complex entrance sign facing the road
+  const sg = new THREE.Mesh(new THREE.PlaneGeometry(9, 1.6), new THREE.MeshBasicMaterial({ map: signTexM(512, 92, '#0a2a4a', '#ffd23a', '🏟 VİSTA BAY SPOR KOMPLEKSİ', 'Basketbol · Halı saha · Tenis · Mini golf · Maraton') }));
+  sg.position.set(-372, 4.5, -225); sg.rotation.y = Math.PI / 2; scene.add(sg);
+  for (const z of [-229.5, -220.5]) scene.add(new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 5.4).translate(-372, 2.7, z), dark));
+  BG.built = true;
+}
+function setBoard(k, text) { const C = COURTS[k]; if (!C.board) return; C.board.material.map.dispose(); C.board.material.map = scoreTex(text); }
+
+// ---------------- match lifecycle
+function sportItems() {
+  const k = BG.menu, C = COURTS[k], L = L9(), it = [];
+  if (BG.cur) { it.push({ sec: 'Şu an bir maçtasın' }, { name: '🏳 Maçtan çekil', desc: 'Maç biter', price: 0, btn: 'ÇEKİL', close: true, buy: () => endMatch('quit') }); return it; }
+  const inv = BG.invite && BG.invite.k === k && Date.now() < BG.invite.t0 ? BG.invite : null;
+  if (inv) it.push({ name: `🤝 ${nameOf(inv.from)} maç açtı · katıl`, desc: `${C.n} · ${Math.ceil((inv.t0 - Date.now()) / 1000)} sn içinde başlıyor · boş yerleri yapay zeka doldurur`, price: 0, btn: 'KATIL', close: true, buy: () => joinMatch(inv) });
+  if (k === 'basket') {
+    it.push({ sec: `🏀 Rekorun: 60 sn şut antrenmanı ${L.shootBest} sayı · galibiyet ${L.basketW}` });
+    it.push({ name: '🎯 Şut antrenmanı (60 sn)', desc: 'Tek başına · güç barını doğru noktada bırak · 3 sayılık çizginin dışı 3 puan', price: 0, btn: 'BAŞLA', close: true, buy: () => openMatch(k, 'train') });
+    it.push({ name: '🏀 Maç 2v2', desc: 'Sen + yapay zeka takım arkadaşı vs 2 yapay zeka · 21 sayı ya da 3 dk · galibiyet $350', price: 0, btn: 'BAŞLA', close: true, buy: () => openMatch(k, 'match', 2) });
+    it.push({ name: '🏀 Maç 3v3', desc: 'Online arkadaşların katılabilir · boş yerler yapay zeka · galibiyet $450', price: 0, btn: 'BAŞLA', close: true, buy: () => openMatch(k, 'match', 3) });
+  } else if (k === 'futsal') {
+    it.push({ sec: `⚽ Galibiyetlerin: ${L.futsalW}` });
+    it.push({ name: '⚽ Maç 3v3 (3 dk)', desc: 'Kaleciler yapay zeka · online arkadaşların katılabilir · galibiyet $400', price: 0, btn: 'BAŞLA', close: true, buy: () => openMatch(k, 'match', 3) });
+    it.push({ name: '⚽ Maç 2v2 (3 dk)', desc: 'Daha küçük takımlar, daha çok top · galibiyet $300', price: 0, btn: 'BAŞLA', close: true, buy: () => openMatch(k, 'match', 2) });
+  } else {
+    it.push({ sec: `🎾 Galibiyetlerin: ${L.tennisW} · 7 sayıya oynanır, 2 fark gerekir` });
+    it.push({ name: '🎾 Yapay zekaya karşı', desc: 'Topu karşılamak için yanına koş, ATEŞ ile vur · zamanlama ve yön (kamera) önemli · galibiyet $300', price: 0, btn: 'BAŞLA', close: true, buy: () => openMatch(k, 'match', 1) });
+    if (MP.on) it.push({ name: '🎾 Online 1v1', desc: '10 sn içinde kortta bir arkadaşın katılırsa ona karşı, yoksa yapay zekaya karşı', price: 0, btn: 'AÇ', close: true, buy: () => openMatch(k, 'match', 1) });
+  }
+  return it;
+}
+function newEnt(team, ai, who) {
+  const e = { team, ai, who, x: 0, z: 0, yaw: 0, run: 0, h: null, keeper: false, cd: 0 };
+  if (ai) { e.h = makeHuman({ ...randLook(), shirt: TEAM_COL[team], shorts: true, cap: null }); }
+  return e;
+}
+function openMatch(k, mode, size) {
+  if (state.inCar) exitCar(false);
+  const mid = (Date.now() % 1e9).toString(36), C = COURTS[k];
+  const M = BG.cur = { k, C, mid, mode, size: size || 1, auth: true, ents: [], ball: { x: C.cx, y: 0.5, z: C.cz, vx: 0, vy: 0, vz: 0, owner: -1, last: -1, cd: 0, shotFrom: 0 }, score: [0, 0], t: mode === 'train' ? 60 : C.time, phase: 'lobby', lobbyT: MP.on && MP.remotes.size && mode !== 'train' ? 10 : 0.5, me: 0, humans: [MP.on ? myNetId() : 'me'], pause: 0, serve: 0, bounces: 0, side: -1 };
+  if (M.lobbyT > 1) { mpSend({ t: 'bg_open', mid, k, size: M.size, t0: Date.now() + M.lobbyT * 1000 }); floatText(`🤝 ${C.n} açıldı · çevredeki arkadaşların 10 sn içinde katılabilir`); }
+  M.ents.push(newEnt(0, false, M.humans[0]));
+  setupPlayerPos(M);
+}
+function joinMatch(inv) {
+  if (state.inCar) exitCar(false);
+  mpSend({ t: 'bg_join', to: inv.from, mid: inv.mid });
+  const C = COURTS[inv.k];
+  BG.cur = { k: inv.k, C, mid: inv.mid, mode: 'match', size: inv.size, auth: false, from: inv.from, ents: [], ball: { x: C.cx, y: 0.5, z: C.cz, vx: 0, vy: 0, vz: 0, owner: -1 }, score: [0, 0], t: C.time, phase: 'lobby', me: -1, net: null };
+  BG.invite = null; floatText('🤝 Maça katıldın · başlamasını bekle');
+}
+function fillTeams(M) {
+  // humans already in ents; balance them and fill the rest with AI
+  const per = M.size, humans = M.ents.filter(e => !e.ai);
+  humans.forEach((e, i) => { e.team = M.k === 'tennis' ? i % 2 : i % 2; });
+  for (let t = 0; t < 2; t++) { let n = M.ents.filter(e => e.team === t).length; while (n < per) { M.ents.push(newEnt(t, true, 'ai')); n++; } }
+  if (M.k === 'futsal') for (let t = 0; t < 2; t++) { const k2 = M.ents.find(e => e.team === t && e.ai); if (k2) k2.keeper = true; }
+}
+function kickoff(M, team) {
+  const C = M.C, B = M.ball;
+  M.ents.forEach((e, i) => {
+    const s = e.team === 0 ? -1 : 1, mates = M.ents.filter(o => o.team === e.team), idx = mates.indexOf(e);
+    if (M.k === 'tennis') { e.x = C.cx + (idx ? 2 : 0); e.z = C.cz + s * (C.L / 2 + 0.5); }
+    else if (e.keeper) { e.x = C.cx; e.z = goalZ(C, 1 - e.team) - s * 0.8; }
+    else { e.x = C.cx + (idx - (mates.length - 1) / 2) * 3.2; e.z = C.cz + s * (M.k === 'basket' ? 3 + idx : 4 + idx * 2); }
+  });
+  B.vx = B.vy = B.vz = 0; B.cd = 0.3;
+  if (M.k === 'tennis') { M.serve = team; const srv = M.ents.find(e => e.team === team); B.owner = M.ents.indexOf(srv); B.x = srv.x; B.z = srv.z; B.y = 1; M.bounces = 0; M.side = -1; M.lastHit = -1; }
+  else { const own = M.ents.find(e => e.team === team && !e.keeper) || M.ents.find(e => e.team === team); B.owner = M.ents.indexOf(own); B.x = own.x; B.z = own.z; B.y = 0.5; }
+  M.pause = 1.2;
+  const me = M.ents[M.me]; if (me && !me.ai) { player.pos.set(me.x, M.C.y + 0.05, me.z); player.yaw = me.team === 0 ? 0 : Math.PI; }
+}
+function setupPlayerPos(M) { const C = M.C; player.pos.set(C.gate[0] - 3, C.y + 0.05, C.gate[1]); }
+function startPlay(M) {
+  M.phase = 'play';
+  if (M.mode === 'train') { M.ents[0].team = 0; const C = M.C; M.ball.owner = 0; player.pos.set(C.cx, C.y + 0.05, C.cz + 4); M.pause = 0.5; }
+  else { fillTeams(M); M.me = M.ents.findIndex(e => e.who === (MP.on ? myNetId() : 'me')); kickoff(M, Math.random() < 0.5 ? 0 : 1); }
+  if (MP.on && M.auth && M.mode !== 'train') mpSend({ t: 'bg_start', mid: M.mid, ents: M.ents.map(e => [e.team, e.ai ? 1 : 0, e.who, e.keeper ? 1 : 0]) });
+  showBig(M.C.n.toUpperCase(), '#ffd23a', 2.5, M.mode === 'train' ? '60 saniye · ATEŞ basılı tut, doğru anda bırak' : `Sen ${TEAM_N[M.ents[M.me] ? M.ents[M.me].team : 0]} takımdasın · ATEŞ: şut/vuruş · ${isTouch ? 'PAS düğmesi' : 'X'}: pas`);
+  setBoard(M.k, `${M.score[0]} - ${M.score[1]}`);
+}
+function endMatch(why) {
+  const M = BG.cur; if (!M) return;
+  for (const e of M.ents) if (e.h) disposeHuman(e.h);
+  BG.ballMesh[M.k].visible = false; BG.cur = null; $('mission').style.display = 'none'; const pb = $('bgPower'); if (pb) pb.style.display = 'none'; const pp = $('bPass'); if (pp) pp.style.display = 'none';
+  if (MP.on && M.auth && why !== 'end') mpSend({ t: 'bg_end', mid: M.mid, score: M.score, quit: 1 });
+  setBoard(M.k, M.C.n.replace(/^\S+ /, '').toUpperCase());
+  if (why === 'quit') floatText('🏳 Maçtan çekildin');
+}
+function finishMatch(M) {
+  const L = L9(), me = M.ents[M.me];
+  if (M.mode === 'train') { const rec = M.score[0] > L.shootBest; if (rec) L.shootBest = M.score[0]; const prize = M.score[0] * 10; if (prize) earn(prize, '🏀 Şut antrenmanı'); showBig('🏀 SÜRE BİTTİ', '#ffd23a', 3.5, `${M.score[0]} sayı${rec ? ' · 🏆 rekor' : ''}${prize ? ' · +$' + prize : ''}`); }
+  else {
+    L.matches++;
+    const myTeam = me ? me.team : 0, won = M.score[myTeam] > M.score[1 - myTeam], draw = M.score[0] === M.score[1];
+    const prize = won ? { basket: M.size >= 3 ? 450 : 350, futsal: M.size >= 3 ? 400 : 300, tennis: 300 }[M.k] : draw ? 80 : 50;
+    earn(prize, `${M.C.n.split(' ')[0]} maç`); if (won) { addRep(3, 'maç'); if (M.k === 'basket') L.basketW++; else if (M.k === 'futsal') L.futsalW++; else L.tennisW++; }
+    showBig(won ? '🏆 KAZANDIN!' : draw ? '🤝 BERABERE' : '😓 KAYBETTİN', won ? '#ffd23a' : '#ffffff', 4, `${TEAM_N[0]} ${M.score[0]} - ${M.score[1]} ${TEAM_N[1]} · +$${prize}`);
+    if (MP.on && M.auth) mpSend({ t: 'bg_end', mid: M.mid, score: M.score });
+  }
+  AudioSys.success(); saveGame(); endMatch('end');
+}
+
+// ---------------- physics helpers
+function ballTo(M, e) { const B = M.ball, a = e.yaw; B.x = e.x + Math.sin(a) * 0.55; B.z = e.z + Math.cos(a) * 0.55; }
+function giveBall(M, team, x, z) { const cand = M.ents.filter(e => e.team === team && !e.keeper); const e = cand.reduce((a, b) => Math.hypot(b.x - x, b.z - z) < Math.hypot(a.x - x, a.z - z) ? b : a, cand[0] || M.ents[0]); M.ball.owner = M.ents.indexOf(e); M.ball.cd = 0.4; }
+function shoot(M, i, power, yaw) {
+  const C = M.C, B = M.ball, e = M.ents[i]; if (B.owner !== i) return;
+  B.owner = -1; B.last = i; B.cd = 0.35; const by = C.y;
+  if (M.k === 'basket') {
+    const H = hoopPos(C, e.team), dx = H.x - e.x, dz = H.z - e.z, d = Math.hypot(dx, dz);
+    const ideal = clamp(0.38 + d / 15, 0.4, 0.95), err = power - ideal, T = 0.75 + d * 0.055;
+    B.x = e.x + dx / d * 0.4; B.z = e.z + dz / d * 0.4; B.y = by + 2.1;
+    const noise = (0.003 + Math.abs(err) * 0.16) * (e.ai ? 2.6 : 1);
+    B.vx = (H.x - B.x) / T * (1.024 + err * 0.2) + MR(-1, 1) * noise * d; B.vz = (H.z - B.z) / T * (1.024 + err * 0.2) + MR(-1, 1) * noise * d * 0.5;
+    B.vy = (by + H.y - B.y) / T + 0.5 * 9.8 * T + err * 1.2; B.shotFrom = d;
+  } else if (M.k === 'futsal') {
+    // aim assist: towards the goal if roughly facing it, otherwise where you face
+    const gz = goalZ(C, e.team), gx = C.cx + MR(-1.2, 1.2), ga = Math.atan2(gx - e.x, gz - e.z), a = Math.abs(wrapA(ga - yaw)) < 0.6 ? ga + MR(-0.08, 0.08) * (1 + (e.ai ? 1 : 0)) : yaw;
+    const sp = 9 + power * 17; B.vx = Math.sin(a) * sp; B.vz = Math.cos(a) * sp; B.vy = power * 5.5; B.y = by + 0.2;
+  }
+  if (MP.on && M.auth) mpSend({ t: 'bg_fx', mid: M.mid, a: 'shot' });
+  AudioSys.tone(M.k === 'basket' ? 300 : 180, 0.08, 0.12, 'triangle');
+}
+function pass(M, i) {
+  const B = M.ball, e = M.ents[i]; if (B.owner !== i) return;
+  const mates = M.ents.filter((o, j) => j !== i && o.team === e.team); if (!mates.length) return;
+  const t = mates.reduce((a, b) => { const fa = Math.cos(Math.atan2(a.x - e.x, a.z - e.z) - e.yaw), fb = Math.cos(Math.atan2(b.x - e.x, b.z - e.z) - e.yaw); return fb > fa ? b : a; });
+  const d = Math.hypot(t.x - e.x, t.z - e.z) || 1, sp = M.k === 'basket' ? 11 : 13, T = d / sp;
+  B.owner = -1; B.last = i; B.cd = 0.25; B.vx = (t.x - e.x) / T; B.vz = (t.z - e.z) / T; B.vy = M.k === 'basket' ? 0.5 * 9.8 * T * 0.6 : 0.5; B.y = M.C.y + (M.k === 'basket' ? 1.4 : 0.2);
+  AudioSys.tone(420, 0.05, 0.08, 'triangle');
+}
+function tennisHit(M, i, quality, yaw) {
+  const C = M.C, B = M.ball, e = M.ents[i], s = e.team === 0 ? 1 : -1;      // team 0 plays the -z side and hits towards +z
+  const tx = clamp(C.cx + Math.sin(yaw) * 6 * (e.ai ? MR(0.2, 1) : 1), C.cx - C.W / 2 + 0.6, C.cx + C.W / 2 - 0.6) + (1 - quality) * MR(-2.5, 2.5) * (e.ai ? 1.5 : 1);
+  const tz = C.cz + s * (C.L / 4 + MR(-2, 3.5) + (1 - quality) * MR(-1, 4));
+  const d = Math.hypot(tx - B.x, tz - B.z), sp = 13 + quality * 9, T = d / sp;
+  B.vx = (tx - B.x) / T; B.vz = (tz - B.z) / T; B.vy = (C.y + 0.03 - B.y) / T + 0.5 * 9.8 * T; B.owner = -1; B.last = i; B.cd = 0.3; M.bounces = 0; M.side = e.team; M.lastHit = i;
+  AudioSys.tone(900, 0.04, 0.12, 'square');
+}
+function scorePoint(M, team, pts, msg) {
+  M.score[team] += pts; M.pause = 1.5; AudioSys.cash();
+  setBoard(M.k, `${M.score[0]} - ${M.score[1]}`);
+  floatText(`${msg} · ${TEAM_N[0]} ${M.score[0]} - ${M.score[1]} ${TEAM_N[1]}`);
+  if (MP.on && M.auth) mpSend({ t: 'bg_fx', mid: M.mid, a: 'score', s: M.score, m: msg });
+  const W = M.C.win;
+  if (M.mode !== 'train' && (M.k === 'tennis' ? (M.score[team] >= W && M.score[team] - M.score[1 - team] >= 2) : M.score[team] >= W)) { M.t = 0; return; }
+  if (M.mode === 'train') { M.ball.owner = 0; M.ball.cd = 0.3; return; }
+  M.k === 'tennis' ? kickoff(M, M.serve) : kickoff(M, 1 - team);
+}
+// authority: AI + ball
+function simMatch(M, dt) {
+  const C = M.C, B = M.ball, g = 9.8, y0 = C.y;
+  if (M.pause > 0) { M.pause -= dt; }
+  // positions of humans
+  M.ents.forEach((e, i) => {
+    if (e.ai) return;
+    if (i === M.me) { e.x = player.pos.x; e.z = player.pos.z; e.yaw = player.yaw; }
+    else { const r = MP.remotes.get(e.who); if (r) { e.x = r.x; e.z = r.z; e.yaw = r.r; } }
+  });
+  // AI
+  for (let i = 0; i < M.ents.length; i++) {
+    const e = M.ents[i]; if (!e.ai) continue;
+    let tx = e.x, tz = e.z, sp = 4.8; e.cd -= dt;
+    const owner = B.owner >= 0 ? M.ents[B.owner] : null, atkZ = M.k === 'tennis' ? 0 : (M.k === 'basket' ? hoopPos(C, e.team).z : goalZ(C, e.team));
+    if (M.k === 'tennis') {
+      const s = e.team === 0 ? -1 : 1, mySide = (B.z - C.cz) * s > 0;
+      if (B.owner === i) { tx = e.x; tz = e.z; if (M.pause <= 0 && e.cd <= 0) { B.y = y0 + 1.2; tennisHit(M, i, MR(0.5, 0.9), Math.atan2(MR(-0.4, 0.4), -s)); e.cd = 1; } }
+      else if (B.owner < 0 && M.side !== e.team && mySide) {
+        // move to where the ball will be at hitting height
+        const land = predictLand(M); tx = land.x; tz = clamp(land.z + s * 1.5, C.cz + s * 2, C.cz + s * (C.L / 2 + 2)); sp = 6;
+        if (Math.hypot(B.x - e.x, B.z - e.z) < 1.7 && B.y < y0 + 2.4 && e.cd <= 0 && M.bounces <= 1) { e.cd = 0.5; tennisHit(M, i, MR(0.45, 0.95), Math.atan2(MR(-0.5, 0.5), -s)); }
+      } else { tx = C.cx; tz = C.cz + s * (C.L / 2 - 1); sp = 3; }
+    } else if (e.keeper) {
+      const gz = goalZ(C, 1 - e.team), s = e.team === 0 ? 1 : -1; tx = clamp(B.x, C.cx - 1.4, C.cx + 1.4); tz = gz + s * 0.9; sp = 5.5;
+      if (B.owner < 0 && Math.hypot(B.x - e.x, B.z - e.z) < 1.3 && B.y < y0 + 1.6 && Math.random() < 0.82) { B.owner = i; B.cd = 0.5; floatText('🧤 Kaleci kurtardı!'); }
+      if (B.owner === i && e.cd <= 0 && M.pause <= 0) { e.cd = 1.2; pass(M, i); }
+    } else if (B.owner === i) {
+      // carry towards the target, shoot in range, pass under pressure
+      const d = Math.hypot(C.cx - e.x, atkZ - e.z); tx = C.cx + MR(-0.5, 0.5); tz = atkZ; sp = 4.2;
+      const pressed = M.ents.some(o => o.team !== e.team && Math.hypot(o.x - e.x, o.z - e.z) < 1.6);
+      if (M.pause <= 0 && e.cd <= 0) {
+        if (d < (M.k === 'basket' ? MR(3.5, 7.5) : MR(7, 14))) { e.cd = 1; const ideal = clamp(0.38 + d / 15, 0.4, 0.95); shoot(M, i, M.k === 'basket' ? ideal + MR(-0.12, 0.12) : MR(0.5, 1), Math.atan2(C.cx - e.x, atkZ - e.z)); }
+        else if (pressed && Math.random() < dt * 1.5) { e.cd = 1; pass(M, i); }
+      }
+    } else if (owner && owner.team === e.team) { const s = e.team === 0 ? 1 : -1, mates = M.ents.filter(o => o.team === e.team && !o.keeper), k = mates.indexOf(e); tx = C.cx + (k - 1) * 4; tz = owner.z + s * 3; }
+    else if (owner) { tx = owner.x + (e.x - owner.x) * 0.2; tz = owner.z + (e.team === 0 ? -0.9 : 0.9); sp = 5;
+      if (Math.hypot(owner.x - e.x, owner.z - e.z) < 1.1 && e.cd <= 0 && M.pause <= 0) { e.cd = 1.2; if (Math.random() < (owner.ai ? 0.35 : 0.3)) { B.owner = i; B.cd = 0.5; if (!owner.ai) floatText('😤 Top çalındı!'); } } }
+    else { const mates = M.ents.filter(o => o.team === e.team && !o.keeper && o.ai), near = mates.reduce((a, b) => Math.hypot(b.x - B.x, b.z - B.z) < Math.hypot(a.x - B.x, a.z - B.z) ? b : a, mates[0]); if (near === e) { tx = B.x; tz = B.z; sp = 5.3; } else { tx = C.cx + (e.x > C.cx ? 3 : -3); tz = C.cz + (e.team === 0 ? -2 : 2); } }
+    if (M.pause > 0 && B.owner !== i) sp *= 0.3;
+    const dx = tx - e.x, dz = tz - e.z, d = Math.hypot(dx, dz);
+    if (d > 0.15) { const st = Math.min(d, sp * dt); e.x += dx / d * st; e.z += dz / d * st; e.yaw = wrapA(e.yaw + wrapA(Math.atan2(dx, dz) - e.yaw) * Math.min(1, dt * 8)); e.run = sp; } else { e.run = 0; if (B.owner === i) e.yaw = Math.atan2(C.cx - e.x, atkZ - e.z); }
+    const m = M.k === 'tennis' ? 6 : 0.5; e.x = clamp(e.x, C.cx - C.W / 2 - m, C.cx + C.W / 2 + m); e.z = clamp(e.z, C.cz - C.L / 2 - m, C.cz + C.L / 2 + m);
+  }
+  // ball
+  B.cd = Math.max(0, B.cd - dt);
+  if (B.owner >= 0) {
+    const e = M.ents[B.owner]; ballTo(M, e);
+    B.y = M.k === 'basket' ? y0 + 0.25 + Math.abs(Math.sin(state.now * 7)) * 0.75 : M.k === 'futsal' ? y0 + C.br : y0 + 1.1; B.vx = B.vy = B.vz = 0;
+    return;
+  }
+  const py = B.y; B.vy -= g * dt; B.x += B.vx * dt; B.y += B.vy * dt; B.z += B.vz * dt;
+  if (M.k === 'basket') {
+    for (const t of [0, 1]) {
+      const H = hoopPos(C, t), s = t === 0 ? 1 : -1, by = y0 + H.y, rx = B.x - H.x, rz = B.z - H.z, rd = Math.hypot(rx, rz);
+      if (py > by && B.y <= by && rd < 0.2) { const pts = M.mode === 'train' || B.shotFrom < 6.75 ? 2 : 3; scorePoint(M, M.mode === 'train' ? 0 : t, pts, pts === 3 ? '🏀 ÜÇLÜK!' : '🏀 Basket!'); if (M.mode === 'train') { M.ball.owner = 0; } return; }
+      // rim: distance from ball to the ring circle
+      const cx = H.x + (rd > 1e-4 ? rx / rd : 1) * 0.23, cz = H.z + (rd > 1e-4 ? rz / rd : 0) * 0.23, nx = B.x - cx, ny = B.y - by, nz = B.z - cz, nd = Math.hypot(nx, ny, nz);
+      if (nd < C.br + 0.02) { const vn = (B.vx * nx + B.vy * ny + B.vz * nz) / nd; if (vn < 0) { B.vx -= 1.6 * vn * nx / nd; B.vy -= 1.6 * vn * ny / nd; B.vz -= 1.6 * vn * nz / nd; B.vx *= 0.75; B.vz *= 0.75; AudioSys.tone(600, 0.04, 0.06, 'square'); } }
+      // backboard
+      const bz = H.z + s * 0.38; if ((B.z - bz) * s > -C.br && (B.z - B.vz * dt - bz) * s <= -C.br && Math.abs(B.x - H.x) < 0.9 && B.y > y0 + 2.9 && B.y < y0 + 3.95) { B.vz = -B.vz * 0.6; B.z = bz - s * C.br; }
+    }
+    if (B.y < y0 + C.br) { B.y = y0 + C.br; B.vy = Math.abs(B.vy) > 1 ? -B.vy * 0.62 : 0; B.vx *= 0.9; B.vz *= 0.9; }
+    if (Math.abs(B.x - C.cx) > C.W / 2 + 1.5 || Math.abs(B.z - C.cz) > C.L / 2 + 1.5) { if (M.mode === 'train') M.ball.owner = 0; else giveBall(M, B.last >= 0 ? 1 - M.ents[B.last].team : 0, B.x, B.z); }
+  } else if (M.k === 'futsal') {
+    if (B.y < y0 + C.br) { B.y = y0 + C.br; B.vy = Math.abs(B.vy) > 1.5 ? -B.vy * 0.5 : 0; }
+    if (B.y <= y0 + C.br + 0.01) { const f = Math.exp(-0.9 * dt); B.vx *= f; B.vz *= f; }
+    for (const t of [0, 1]) { const gz = goalZ(C, t), s = t === 0 ? 1 : -1; if ((B.z - gz) * s > 0 && Math.abs(B.x - C.cx) < 1.5 && B.y < y0 + 2) { scorePoint(M, t, 1, '⚽ GOOOL!'); return; } }
+    if (Math.abs(B.x - C.cx) > C.W / 2) { B.x = C.cx + Math.sign(B.x - C.cx) * C.W / 2; B.vx = -B.vx * 0.7; }
+    if (Math.abs(B.z - C.cz) > C.L / 2 && Math.abs(B.x - C.cx) >= 1.5) { B.z = C.cz + Math.sign(B.z - C.cz) * C.L / 2; B.vz = -B.vz * 0.7; }
+  } else {
+    // tennis: net, bounces, out
+    if ((py - y0 > 0) && Math.sign(B.z - C.cz) !== Math.sign(B.z - B.vz * dt - C.cz) && B.y < y0 + 0.95) { scorePoint(M, 1 - M.side, 1, '🎾 Filede kaldı'); return; }
+    if (B.y < y0 + 0.03 && B.vy < 0) {
+      B.y = y0 + 0.03; B.vy = -B.vy * 0.72; B.vx *= 0.85; B.vz *= 0.85; M.bounces++;
+      const inX = Math.abs(B.x - C.cx) <= C.W / 2, onSide = (B.z - C.cz) * (M.side === 0 ? 1 : -1) > 0, inZ = Math.abs(B.z - C.cz) <= C.L / 2;
+      if (M.bounces === 1 && !(inX && inZ && onSide)) { scorePoint(M, 1 - M.side, 1, '🎾 Dışarıda'); return; }
+      if (M.bounces >= 2) { scorePoint(M, M.side, 1, '🎾 Sayı'); return; }
+      AudioSys.tone(500, 0.03, 0.05, 'triangle');
+    }
+    if (Math.hypot(B.x - C.cx, B.z - C.cz) > 40) { scorePoint(M, M.bounces ? M.side : 1 - M.side, 1, '🎾 Sayı'); return; }
+  }
+  // pick-ups (not in tennis)
+  if (M.k !== 'tennis' && B.cd <= 0) for (let i = 0; i < M.ents.length; i++) { const e = M.ents[i]; if (Math.hypot(B.x - e.x, B.z - e.z) < (e.keeper ? 1.2 : 0.9) && B.y < y0 + (M.k === 'basket' ? 1.9 : 0.6)) { B.owner = i; break; } }
+}
+function predictLand(M) { const B = M.ball, y0 = M.C.y; let x = B.x, y = B.y, z = B.z, vx = B.vx, vy = B.vy, vz = B.vz; for (let k = 0; k < 120; k++) { vy -= 9.8 / 30; x += vx / 30; y += vy / 30; z += vz / 30; if (y < y0 + 1.1 && vy < 0) break; } return { x, z }; }
+// local player input
+function sportInput(dt) {
+  const M = BG.cur, me = M.ents[M.me]; if (!me || M.phase !== 'play') return;
+  const fire = input.fire, passK = !!(keys.KeyX || keys.TPass);
+  const B = M.ball, mine = B.owner === M.me;
+  const act = (a, p, yaw) => { if (M.auth) { if (a === 'shoot') shoot(M, M.me, p, yaw); else if (a === 'pass') pass(M, M.me); else if (a === 'hit') { B.y = Math.max(B.y, M.C.y + 0.6); tennisHit(M, M.me, p, yaw); } else if (a === 'steal') trySteal(M, M.me); } else mpSend({ t: 'bg_act', to: M.from, mid: M.mid, a, p, yaw, x: player.pos.x, z: player.pos.z }); };
+  const aimYaw = camYaw + Math.PI;
+  if (M.k === 'tennis') {
+    const near = Math.hypot(B.x - player.pos.x, B.z - player.pos.z), serving = mine && M.serve === me.team;
+    if (fire && !BG.fireDown && (serving || (B.owner < 0 && near < 2 && B.y < M.C.y + 2.6 && M.side !== me.team))) {
+      const q = serving ? 0.85 : clamp(1 - Math.abs(B.y - M.C.y - 1.0) / 1.4, 0.3, 1);
+      act('hit', q, aimYaw); if (!serving && q > 0.8) floatText('🎾 Harika vuruş!');
+    }
+  } else if (mine) {
+    if (fire) { BG.charge += BG.chargeDir * dt / 1.1; if (BG.charge >= 1) { BG.charge = 1; BG.chargeDir = -1; } if (BG.charge <= 0) { BG.charge = 0; BG.chargeDir = 1; } }
+    else if (BG.fireDown) { act('shoot', BG.charge, aimYaw); BG.charge = 0; BG.chargeDir = 1; }
+    if (passK && !BG.passDown) act('pass');
+  } else if (fire && !BG.fireDown) act('steal');
+  BG.fireDown = fire; BG.passDown = passK;
+}
+function trySteal(M, i) {
+  const B = M.ball, e = M.ents[i]; if (B.owner < 0) return; const o = M.ents[B.owner];
+  if (o.team === e.team || Math.hypot(o.x - e.x, o.z - e.z) > 1.5) return;
+  if (Math.random() < 0.45) { B.owner = i; B.cd = 0.5; floatText('🖐 Topu kaptın!'); } else floatText('🖐 Kaçırdın');
+}
+function updateSports(dt) {
+  if (!BG.built) return;
+  // gates
+  if (!BG.cur && !state.inCar && !state.dead && !state.interact) for (const k in COURTS) { const C = COURTS[k]; if (Math.hypot(player.pos.x - C.gate[0], player.pos.z - C.gate[1]) < 1.8) { state.interact = { label: `${C.n} · antrenman / maç`, fn: () => { BG.menu = k; openShop('sport'); $('shopTitle').textContent = C.n.toUpperCase(); } }; break; } }
+  const M = BG.cur; if (!M) return;
+  const C = M.C, bm = BG.ballMesh[M.k];
+  if (M.phase === 'lobby') {
+    if (M.auth) { M.lobbyT -= dt; if (M.lobbyT <= 0) startPlay(M); }
+    $('mission').style.display = 'block'; $('mission').textContent = `${C.n} · ${M.auth ? `başlamaya ${Math.ceil(Math.max(0, M.lobbyT))} sn · ${M.humans.length} oyuncu` : 'maç sahibini bekliyorsun'}`; return;
+  }
+  if (Math.hypot(player.pos.x - C.cx, player.pos.z - C.cz) > Math.max(C.L, C.W) + 25 || state.inCar || state.dead) { endMatch('quit'); return; }
+  sportInput(dt);
+  if (M.auth) {
+    simMatch(M, dt); M.t -= dt;
+    BG.sendT -= dt; if (MP.on && M.mode !== 'train' && BG.sendT <= 0) { BG.sendT = 0.1; const B = M.ball, q = v => Math.round(v * 100) / 100; mpSend({ t: 'bg', mid: M.mid, b: [q(B.x), q(B.y), q(B.z), B.owner], e: M.ents.map(e => e.ai ? [q(e.x), q(e.z), q(e.yaw), Math.round(e.run)] : 0), s: M.score, tl: Math.round(M.t) }); }
+    if (M.t <= 0 && M.phase === 'play') { M.phase = 'over'; finishMatch(M); return; }
+  } else if (M.net) {                     // follower: smooth towards the authority's last state
+    const N = M.net, k = 1 - Math.exp(-12 * dt), B = M.ball;
+    B.x += (N.b[0] - B.x) * k; B.y += (N.b[1] - B.y) * k; B.z += (N.b[2] - B.z) * k; B.owner = N.b[3]; M.score = N.s; M.t = N.tl;
+    M.ents.forEach((e, i) => { const s = N.e[i]; if (!s || !e.ai) return; e.x += (s[0] - e.x) * k; e.z += (s[1] - e.z) * k; e.yaw = s[2]; e.run = s[3]; });
+    if (B.owner === M.me) ballTo(M, { x: player.pos.x, z: player.pos.z, yaw: player.yaw });
+  }
+  // draw
+  bm.visible = true; bm.position.set(M.ball.x, M.ball.y, M.ball.z); bm.rotation.x += dt * 6;
+  for (const e of M.ents) if (e.h) { e.h.g.position.set(e.x, C.y, e.z); e.h.g.rotation.y = e.yaw; animHuman(e.h, e.run, dt, false); }
+  // keep the local player inside the playing area (plus a margin)
+  const mg = M.k === 'tennis' ? 6 : 1.5; player.pos.x = clamp(player.pos.x, C.cx - C.W / 2 - mg, C.cx + C.W / 2 + mg); player.pos.z = clamp(player.pos.z, C.cz - C.L / 2 - mg, C.cz + C.L / 2 + mg);
+  // HUD
+  const mine = M.ball.owner === M.me, el = $('mission'); el.style.display = 'block'; el.style.borderLeftColor = '#ffd23a';
+  el.textContent = M.mode === 'train' ? `🏀 Şut antrenmanı · ${M.score[0]} sayı · ⏱ ${Math.ceil(M.t)} sn` : `${C.n.split(' ')[0]} ${TEAM_N[0]} ${M.score[0]} - ${M.score[1]} ${TEAM_N[1]} · ⏱ ${Math.floor(Math.max(0, M.t) / 60)}:${String(Math.floor(Math.max(0, M.t) % 60)).padStart(2, '0')}${mine ? ' · top sende' : ''}`;
+  let pb = $('bgPower'); if (!pb) { pb = document.createElement('div'); pb.id = 'bgPower'; pb.innerHTML = '<i></i><b></b>'; document.body.appendChild(pb); }
+  const showBar = mine && M.k !== 'tennis'; pb.style.display = showBar ? 'block' : 'none';
+  if (showBar) { pb.querySelector('i').style.width = Math.round(BG.charge * 100) + '%'; const d = M.k === 'basket' ? Math.hypot(hoopPos(C, M.ents[M.me].team).x - player.pos.x, hoopPos(C, M.ents[M.me].team).z - player.pos.z) : 0; pb.querySelector('b').style.left = (M.k === 'basket' ? clamp(0.38 + d / 15, 0.4, 0.95) * 100 : 70) + '%'; }
+  const pp = $('bPass'); if (pp) pp.style.display = isTouch && M.k !== 'tennis' ? 'flex' : 'none';
+}
+function handleSports(d) {
+  const M = BG.cur, r = MP.remotes.get(d.id);
+  switch (d.t) {
+    case 'bg_open': if (r && Math.hypot(r.x - player.pos.x, r.z - player.pos.z) < 150 && !M) { BG.invite = { from: d.id, mid: d.mid, k: d.k, size: d.size, t0: d.t0 }; floatText(`🤝 ${r.info.name} ${COURTS[d.k].n} maçı açtı · sahanın girişinden katıl`); } return true;
+    case 'bg_join': if (M && M.auth && M.mid === d.mid && M.phase === 'lobby' && !M.humans.includes(d.id) && M.ents.filter(e => !e.ai).length < M.size * 2) { M.humans.push(d.id); M.ents.push(newEnt(0, false, d.id)); floatText(`🤝 ${nameOf(d.id)} maça katıldı`); } return true;
+    case 'bg_start': if (M && !M.auth && M.mid === d.mid) { M.ents = d.ents.map(([team, ai, who, kp]) => { const e = newEnt(team, !!ai, who); e.keeper = !!kp; return e; }); M.me = M.ents.findIndex(e => e.who === myNetId()); M.phase = 'play'; showBig(M.C.n.toUpperCase(), '#ffd23a', 2.5, `Sen ${TEAM_N[M.ents[M.me] ? M.ents[M.me].team : 0]} takımdasın`); const me = M.ents[M.me]; if (me) player.pos.set(M.C.cx, M.C.y + 0.05, M.C.cz + (me.team === 0 ? -4 : 4)); } return true;
+    case 'bg': if (M && !M.auth && M.mid === d.mid) M.net = d; return true;
+    case 'bg_act': if (M && M.auth && M.mid === d.mid) { const i = M.ents.findIndex(e => e.who === d.id); if (i < 0) return true; const e = M.ents[i]; e.x = d.x; e.z = d.z; if (d.a === 'shoot') shoot(M, i, clamp(+d.p || 0, 0, 1), +d.yaw || 0); else if (d.a === 'pass') pass(M, i); else if (d.a === 'steal') trySteal(M, i); else if (d.a === 'hit' && M.k === 'tennis' && Math.hypot(M.ball.x - e.x, M.ball.z - e.z) < 2.5) { M.ball.y = Math.max(M.ball.y, M.C.y + 0.6); tennisHit(M, i, clamp(+d.p || 0, 0, 1), +d.yaw || 0); } } return true;
+    case 'bg_fx': if (M && !M.auth && M.mid === d.mid) { if (d.a === 'score') { M.score = d.s; setBoard(M.k, `${d.s[0]} - ${d.s[1]}`); floatText(d.m); AudioSys.cash(); } } return true;
+    case 'bg_end': if (M && !M.auth && M.mid === d.mid) { if (d.quit) { endMatch('end'); floatText('🏳 Maç sahibi maçı bitirdi'); } else { M.score = d.score; finishMatch(M); } } return true;
+  }
+  return false;
+}
+
+// ---------------- ⛳ Vista Country Club mini golf (6 holes next to the rich neighbourhood): aim with the camera, hold ATEŞ for power
+const GOLF = { x0: -424, z0: -80, holes: [], cur: null, built: false, meshes: null };
+const GOLF_HOLES = [
+  // tee [x,z], cup [x,z], par, walls [[x0,x1,z0,z1]...], windmill [x,z] (rotating bar), lane bounds [x0,x1,z0,z1]
+  { lane: [-424, -416, -80, -56], tee: [-420, -77], cup: [-420, -59], par: 2, walls: [] },
+  { lane: [-412, -404, -80, -56], tee: [-408, -77], cup: [-408, -59], par: 3, walls: [[-411, -407, -70, -69], [-409, -404, -64, -63]] },
+  { lane: [-400, -392, -80, -56], tee: [-396, -77], cup: [-396, -59], par: 3, walls: [], mill: [-396, -68] },
+  { lane: [-424, -416, -50, -26], tee: [-420, -47], cup: [-417.5, -28.5], par: 3, walls: [[-424, -419, -38, -37], [-421, -416, -33, -32]] },
+  { lane: [-412, -404, -50, -26], tee: [-408, -47], cup: [-408, -29], par: 3, walls: [[-410, -406, -39, -38]], mill: [-408, -34] },
+  { lane: [-400, -380, -50, -26], tee: [-397, -47], cup: [-383, -29], par: 4, walls: [[-392, -391, -50, -34], [-388, -387, -42, -26]] },
+];
+function buildGolf() {
+  const green = new THREE.MeshStandardMaterial({ color: 0x3aa84a, roughness: 0.75, polygonOffset: true, polygonOffsetFactor: -2 }), wood = new THREE.MeshStandardMaterial({ color: 0x8a6440, roughness: 0.8 }), y = groundY(-410, -55);
+  const gp = [], wp = [], dark = [];
+  GOLF_HOLES.forEach((H, i) => {
+    const [x0, x1, z0, z1] = H.lane; gp.push(new THREE.PlaneGeometry(x1 - x0, z1 - z0).rotateX(-Math.PI / 2).translate((x0 + x1) / 2, y + 0.04, (z0 + z1) / 2));
+    const rim = [[x0 - 0.2, x0, z0, z1], [x1, x1 + 0.2, z0, z1], [x0 - 0.2, x1 + 0.2, z0 - 0.2, z0], [x0 - 0.2, x1 + 0.2, z1, z1 + 0.2]];
+    H.allWalls = [...rim, ...H.walls];
+    for (const [a, b, c, d] of H.allWalls) wp.push(new THREE.BoxGeometry(b - a, 0.3, d - c).translate((a + b) / 2, y + 0.15, (c + d) / 2));
+    dark.push(new THREE.CylinderGeometry(0.11, 0.11, 0.03, 16).translate(H.cup[0], y + 0.05, H.cup[1]));
+    const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.3), new THREE.MeshBasicMaterial({ color: 0xd8202a, side: THREE.DoubleSide })); flag.position.set(H.cup[0] + 0.25, y + 1.3, H.cup[1]); scene.add(flag);
+    scene.add(new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 1.45).translate(H.cup[0], y + 0.72, H.cup[1]), M.trim));
+    const num = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.5), new THREE.MeshBasicMaterial({ map: signTexM(96, 44, '#1a5a2a', '#ffffff', `${i + 1} · PAR ${H.par}`) })); num.position.set(H.tee[0], y + 0.9, H.lane[2] - 0.3); num.rotation.y = Math.PI; scene.add(num);
+    if (H.mill) { const g = new THREE.Group(); g.position.set(H.mill[0], y, H.mill[1]); const tower = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.6, 1.8, 8).translate(1.8, 0.9, 0), new THREE.MeshStandardMaterial({ color: 0xf4f0e6 })); const blade = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.25, 0.2).translate(0, 0.25, 0), wood); g.add(tower, blade); scene.add(g); H.blade = blade; }
+  });
+  scene.add(new THREE.Mesh(merge(gp), green), new THREE.Mesh(merge(wp), wood), new THREE.Mesh(merge(dark), new THREE.MeshBasicMaterial({ color: 0x111111 })));
+  const sg = new THREE.Mesh(new THREE.PlaneGeometry(6, 1.2), new THREE.MeshBasicMaterial({ map: signTexM(384, 76, '#1a5a2a', '#ffd23a', '⛳ VISTA COUNTRY CLUB', 'Mini golf · 6 delik') })); sg.position.set(-376, 3.4, -62); sg.rotation.y = Math.PI / 2; scene.add(sg);
+  scene.add(new THREE.Mesh(new THREE.BoxGeometry(0.15, 3.6, 0.15).translate(-376, 1.8, -64.6), M.trim), new THREE.Mesh(new THREE.BoxGeometry(0.15, 3.6, 0.15).translate(-376, 1.8, -59.4), M.trim));
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.0, 1.35, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x40d060, transparent: true, opacity: 0.85, depthWrite: false })); ring.position.set(-378, y + 0.06, -62); scene.add(ring);
+  GOLF.gate = [-378, -62]; GOLF.y = y;
+  GOLF.ball = new THREE.Mesh(new THREE.SphereGeometry(0.06, 12, 10), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3 })); GOLF.ball.visible = false; scene.add(GOLF.ball);
+  GOLF.aim = new THREE.Mesh(new THREE.PlaneGeometry(0.06, 1).translate(0, 0.5, 0).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7 })); GOLF.aim.visible = false; scene.add(GOLF.aim);
+  GOLF.built = true;
+}
+function startGolf() {
+  if (state.inCar) exitCar(false);
+  GOLF.cur = { hole: 0, strokes: [], s: 0, bx: 0, bz: 0, vx: 0, vz: 0, moving: false, charge: 0, dir: 1, down: false, millA: 0 };
+  golfHole(0); showBig('⛳ MİNİ GOLF', '#40d060', 3, 'Kamerayla nişan al · ATEŞ basılı tut, bırakınca vur');
+}
+function golfHole(i) { const G = GOLF.cur, H = GOLF_HOLES[i]; G.hole = i; G.s = 0; G.bx = H.tee[0]; G.bz = H.tee[1]; G.vx = G.vz = 0; G.moving = false; player.pos.set(H.tee[0], GOLF.y + 0.05, H.tee[1] - 1.2); player.yaw = 0; }
+function golfWallHit(G, H, r) {
+  for (const [a, b, c, d] of H.allWalls) {
+    const cx = clamp(G.bx, a, b), cz = clamp(G.bz, c, d), dx = G.bx - cx, dz = G.bz - cz, dd = Math.hypot(dx, dz);
+    if (dd < r && dd > 1e-6) { const nx = dx / dd, nz = dz / dd, vn = G.vx * nx + G.vz * nz; if (vn < 0) { G.vx -= 2 * vn * nx; G.vz -= 2 * vn * nz; G.vx *= 0.8; G.vz *= 0.8; AudioSys.tone(500, 0.03, 0.05, 'triangle'); } G.bx = cx + nx * r; G.bz = cz + nz * r; }
+  }
+  if (H.mill) {                                  // the windmill blade: a rotating segment
+    const a = GOLF.cur.millA, hx = Math.cos(a) * 1.7, hz = -Math.sin(a) * 1.7, [mx, mz] = H.mill;
+    const ax = mx - hx, az = mz - hz, bx = mx + hx, bz = mz + hz, t = clamp(((G.bx - ax) * (bx - ax) + (G.bz - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2), 0, 1);
+    const px = ax + (bx - ax) * t, pz = az + (bz - az) * t, dx = G.bx - px, dz = G.bz - pz, dd = Math.hypot(dx, dz);
+    if (dd < r + 0.12 && dd > 1e-6) { const nx = dx / dd, nz = dz / dd, vn = G.vx * nx + G.vz * nz; G.vx -= 2 * Math.min(0, vn) * nx - nx * 1.2; G.vz -= 2 * Math.min(0, vn) * nz - nz * 1.2; G.bx = px + nx * (r + 0.13); G.bz = pz + nz * (r + 0.13); }
+  }
+}
+function updateGolf(dt) {
+  if (!GOLF.built) return;
+  if (!GOLF.cur) { if (!state.inCar && !state.interact && !state.dead && Math.hypot(player.pos.x - GOLF.gate[0], player.pos.z - GOLF.gate[1]) < 1.8) state.interact = { label: `⛳ MİNİ GOLF · 6 delik · $40${L9().golfBest ? ' · rekorun ' + L9().golfBest + ' vuruş' : ''}`, fn: () => { if (state.money < 40) { floatText('💸 $40 gerekli'); return; } state.money -= 40; state.shownMoney = state.money; ledger('⛳ Mini golf', -40); startGolf(); } }; return; }
+  const G = GOLF.cur, H = GOLF_HOLES[G.hole], y = GOLF.y;
+  G.millA += dt * 1.6; for (const h of GOLF_HOLES) if (h.blade) h.blade.rotation.y = G.millA;
+  if (state.inCar || state.dead || Math.hypot(player.pos.x - H.tee[0], player.pos.z - H.tee[1]) > 40) { endGolf(false); return; }
+  if (G.moving) {
+    const sub = 4; for (let k = 0; k < sub; k++) { const h = dt / sub; G.bx += G.vx * h; G.bz += G.vz * h; golfWallHit(G, H, 0.06); }
+    const sp = Math.hypot(G.vx, G.vz), f = Math.exp(-1.15 * dt); G.vx *= f; G.vz *= f;
+    const dc = Math.hypot(G.bx - H.cup[0], G.bz - H.cup[1]);
+    if (dc < 0.11 && sp < 3.2) { G.moving = false; G.strokes.push(G.s); const d = G.s - H.par, n = d <= -2 ? 'EAGLE' : d === -1 ? 'BIRDIE' : d === 0 ? 'PAR' : d === 1 ? 'BOGEY' : `+${d}`; showBig(G.s === 1 ? '⛳ DELİKTE TEK VURUŞ!' : `⛳ ${n}`, G.s <= H.par ? '#7dff9a' : '#ffffff', 2.2, `Delik ${G.hole + 1} · ${G.s} vuruş`); AudioSys.success(); if (MP.on) mpSend({ t: 'golf', h: G.hole, s: G.s }); setTimeout(() => { if (GOLF.cur === G) { if (G.hole + 1 < GOLF_HOLES.length) golfHole(G.hole + 1); else endGolf(true); } }, 1600); return; }
+    if (dc < 0.3 && sp < 4) { G.vx += (H.cup[0] - G.bx) * dt * 6; G.vz += (H.cup[1] - G.bz) * dt * 6; }      // lip pulls the ball in
+    if (sp < 0.08) { G.moving = false; G.vx = G.vz = 0; if (G.s >= 8) { G.strokes.push(9); floatText('⛳ En fazla 8 vuruş · sonraki deliğe'); setTimeout(() => { if (GOLF.cur === G) { if (G.hole + 1 < GOLF_HOLES.length) golfHole(G.hole + 1); else endGolf(true); } }, 1000); } }
+  } else {
+    // stand next to the ball, aim with the camera
+    const a = camYaw + Math.PI; player.pos.set(G.bx - Math.sin(a) * 0.7, y + 0.05, G.bz - Math.cos(a) * 0.7); player.yaw = a;
+    if (input.fire) { G.charge += G.dir * dt / 1.2; if (G.charge >= 1) { G.charge = 1; G.dir = -1; } if (G.charge <= 0) { G.charge = 0; G.dir = 1; } }
+    else if (G.down) { const v = 0.8 + G.charge * 24; G.vx = Math.sin(a) * v; G.vz = Math.cos(a) * v; G.moving = true; G.s++; G.charge = 0; G.dir = 1; AudioSys.tone(800, 0.03, 0.1, 'square'); }
+    G.down = input.fire;
+    GOLF.aim.visible = true; GOLF.aim.position.set(G.bx, y + 0.07, G.bz); GOLF.aim.rotation.y = a; GOLF.aim.scale.set(1, 1, 0.6 + G.charge * 3);
+  }
+  if (G.moving) GOLF.aim.visible = false;
+  GOLF.ball.visible = true; GOLF.ball.position.set(G.bx, y + 0.1, G.bz);
+  const tot = G.strokes.reduce((s, v) => s + v, 0), par = GOLF_HOLES.slice(0, G.hole).reduce((s, h) => s + h.par, 0);
+  const el = $('mission'); el.style.display = 'block'; el.style.borderLeftColor = '#40d060';
+  el.textContent = `⛳ Delik ${G.hole + 1}/6 · par ${H.par} · bu delik ${G.s} · toplam ${tot}${G.hole ? ` (${tot - par >= 0 ? '+' : ''}${tot - par})` : ''}${!G.moving ? ` · güç ${Math.round(G.charge * 100)}%` : ''}`;
+}
+function endGolf(done) {
+  const G = GOLF.cur; GOLF.cur = null; GOLF.ball.visible = false; GOLF.aim.visible = false; $('mission').style.display = 'none';
+  if (!done) { floatText('⛳ Oyun yarıda kaldı'); return; }
+  const L = L9(), tot = G.strokes.reduce((s, v) => s + v, 0), par = GOLF_HOLES.reduce((s, h) => s + h.par, 0), rec = !L.golfBest || tot < L.golfBest; L.golfRounds++;
+  if (rec) L.golfBest = tot; const prize = Math.max(0, (par - tot) * 60 + 60);
+  earn(prize, '⛳ Mini golf'); showBig('⛳ TUR BİTTİ', '#40d060', 4, `${tot} vuruş (par ${par}, ${tot - par >= 0 ? '+' : ''}${tot - par})${rec ? ' · 🏆 rekor' : ''} · +$${prize}`);
+  if (MP.on) mpSend({ t: 'golf_fin', s: tot }); saveGame();
+}
+
+// ---------------- 🏃 beach marathon & 🚴 bicycle race (rental road bikes): checkpoints along the promenade, AI rivals
+const RACE_X = BEACH_X0 + 17;
+const RACE_CPS = [-340, -230, -120, -10, 100, 210, 320];
+const SRACE = { cur: null, invite: null };
+CAR_SPECS.bicycle = { W: 0.6, wr: 0.34, wx: 0.62, max: 14, acc: 7, bike: true, pedal: true, cr: 0.5, co: 0.55 };
+let bicycleGeo = null;
+function createBicycle(color, x, z, h, mode) {
+  const s = CAR_SPECS.bicycle, r = s.wr;
+  if (!bicycleGeo) bicycleGeo = {
+    paint: merge([new THREE.CylinderGeometry(0.025, 0.025, 0.9).rotateX(1.2).translate(0, 0.62, 0.05), new THREE.CylinderGeometry(0.025, 0.025, 0.55).translate(0, 0.62, -0.25), new THREE.CylinderGeometry(0.022, 0.022, 0.75).rotateX(-0.6).translate(0, 0.55, 0.38), new THREE.CylinderGeometry(0.02, 0.02, 0.62).rotateX(Math.PI / 2).translate(0, 0.4, -0.38)]),
+    trim: merge([colorize(new THREE.BoxGeometry(0.14, 0.05, 0.26).translate(0, 0.92, -0.28), '#111'), colorize(new THREE.BoxGeometry(0.5, 0.03, 0.03).translate(0, 0.98, 0.52), '#222'), colorize(new THREE.CylinderGeometry(0.07, 0.07, 0.03, 12).rotateZ(Math.PI / 2).translate(0, 0.36, 0), '#555')]),
+    wheel: merge([colorize(new THREE.TorusGeometry(r, 0.025, 6, 24).rotateY(Math.PI / 2), '#141414'), colorize(new THREE.BoxGeometry(0.01, r * 1.9, 0.01), '#c8ccd2'), colorize(new THREE.BoxGeometry(0.01, 0.01, r * 1.9), '#c8ccd2')])
+  };
+  const G = bicycleGeo, group = new THREE.Group(); group.rotation.order = 'YXZ'; const inner = new THREE.Group(); group.add(inner);
+  const paintM = paintMat(color), paint = new THREE.Mesh(G.paint, paintM); inner.add(paint, new THREE.Mesh(G.trim, M.trim));
+  const spinners = [], fronts = [];
+  for (const wz of [s.wx, -s.wx]) { const piv = new THREE.Group(); piv.position.set(0, r, wz); const sp = new THREE.Group(); piv.add(sp); sp.add(new THREE.Mesh(G.wheel, M.wheel)); inner.add(piv); spinners.push(sp); if (wz > 0) fronts.push(piv); }
+  group.position.set(x, groundY(x, z), z); group.rotation.y = h; scene.add(group);
+  const car = { group, inner, paint, paintM, spinners, fronts, siren: null, kind: 'bicycle', spec: s, h, vx: 0, vz: 0, y: group.position.y, vy: 0, air: false, steer: 0, spin: 0, mode, health: 50, driver: false, active: true, ai: null, stuck: 0, reverseT: 0, smokeT: 0, police: false, pathT: 0, path: null, shootT: 2, idleT: 0, dead: false, honk: 0 };
+  cars.push(initCar(car)); return car;
+}
+function buildRaceStart() {
+  const x = RACE_X, z = -356, y = groundY(x, z), g = new THREE.Group();
+  const arch = merge([new THREE.BoxGeometry(0.4, 5, 0.4).translate(-4, 2.5, 0), new THREE.BoxGeometry(0.4, 5, 0.4).translate(4, 2.5, 0), new THREE.BoxGeometry(8.4, 0.8, 0.4).translate(0, 5, 0)]);
+  g.add(new THREE.Mesh(arch, new THREE.MeshStandardMaterial({ color: 0x1f6ad8 })));
+  const sg = new THREE.Mesh(new THREE.PlaneGeometry(8, 0.8), new THREE.MeshBasicMaterial({ map: signTexM(384, 40, '#1f6ad8', '#ffffff', '🏃 MARATON · 🚴 BİSİKLET'), side: THREE.DoubleSide })); sg.position.set(0, 5, 0.22); g.add(sg);
+  g.position.set(x, y, z + 6); scene.add(g);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.0, 1.35, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x1f8ad8, transparent: true, opacity: 0.85, depthWrite: false })); ring.position.set(x - 5, y + 0.06, z); scene.add(ring);
+  for (let i = 0; i < 3; i++) { const b = createBicycle(['#d8202a', '#1f6ad8', '#2aa84a'][i], x - 7.5, z - 2 + i * 1.4, 0, 'free'); b.delivery = true; b.rackBike = true; }
+  SRACE.gate = [x - 5, z]; SRACE.y = y;
+}
+function raceItems() {
+  const L = L9(), it = [{ sec: `Sahil şeridi boyunca ${RACE_CPS.length} kontrol noktası, git-dön · maraton rekoru ${L.marathonBest ? L.marathonBest.toFixed(0) + ' sn' : '-'} · bisiklet rekoru ${L.bikeBest ? L.bikeBest.toFixed(0) + ' sn' : '-'}` }];
+  it.push({ name: '🏃 Sahil Maratonu', desc: 'Koşarak git-dön (~1,4 km) · kondisyon hızını artırır · 4 yapay zeka koşucu · birincilik $500', price: 20, close: true, buy: () => openRace('run') });
+  it.push({ name: '🚴 Bisiklet Yarışı', desc: 'Kiralık yol bisikleti (dahil) · 2 tur git-dön · 4 yapay zeka bisikletçi · birincilik $600', price: 30, close: true, buy: () => openRace('bike') });
+  if (SRACE.invite && Date.now() < SRACE.invite.t0) it.push({ name: `🤝 ${nameOf(SRACE.invite.from)} yarışına katıl`, desc: SRACE.invite.k === 'run' ? 'Maraton' : 'Bisiklet yarışı', price: 0, btn: 'KATIL', close: true, buy: () => openRace(SRACE.invite.k, SRACE.invite) });
+  return it;
+}
+function raceRoute(k) { const out = RACE_CPS.slice(), back = RACE_CPS.slice(0, -1).reverse(), one = [...out, ...back]; return k === 'bike' ? [...one, ...one.slice(1)] : one; }
+function openRace(k, inv) {
+  if (state.inCar) exitCar(false);
+  const t0 = inv ? inv.t0 : Date.now() + (MP.on && MP.remotes.size ? 10000 : 4000), route = raceRoute(k);
+  const rivals = [];
+  for (let i = 0; i < 4; i++) {
+    const h = makeHuman({ ...randLook(), shirt: ['#ff6a1a', '#2aa84a', '#a03ad8', '#ffd23a'][i], shorts: true }); let bike = null;
+    if (k === 'bike') { bike = createBicycle(['#ff6a1a', '#2aa84a', '#a03ad8', '#ffd23a'][i], RACE_X + 2 + i, -350, 0, 'free'); bike.delivery = true; bike.group.add(h.g); h.g.position.set(0, 0.45, -0.28); h.g.rotation.set(0.32, 0, 0); }
+    rivals.push({ h, bike, s: 0, v: (k === 'run' ? 5.4 : 10.2) + i * 0.35 + MR(-0.3, 0.3), x: RACE_X + 2 + i, z: -350, done: 0 });
+  }
+  let mine = null;
+  if (k === 'bike') { mine = createBicycle('#ffffff', RACE_X - 1, -350, 0, 'free'); mine.delivery = true; mine.rental = true; enterCarDirect(mine); }
+  else player.pos.set(RACE_X - 1, SRACE.y + 0.05, -350);
+  SRACE.cur = { k, t0, route, i: 0, rivals, mine, others: new Map(), started: false, rid: inv ? inv.rid : (Date.now() % 1e8).toString(36), g: null };
+  if (MP.on && !inv && MP.remotes.size) { mpSend({ t: 'srace', rid: SRACE.cur.rid, k, t0 }); floatText('🤝 Yarış açıldı · arkadaşların 10 sn içinde katılabilir'); }
+  SRACE.invite = null;
+  const g = new THREE.Group(); scene.add(g); SRACE.cur.g = g;
+  SRACE.cur.rings = RACE_CPS.map(z => { const m = new THREE.Mesh(new THREE.TorusGeometry(4, 0.25, 8, 28), new THREE.MeshBasicMaterial({ color: 0xffc020 })); m.position.set(RACE_X, 3.5, z); g.add(m); return m; });
+}
+function routePoint(route, s) {                // distance s along the route → position
+  let z = route[0], rem = s;
+  for (let i = 1; i < route.length; i++) { const seg = Math.abs(route[i] - route[i - 1]); if (rem <= seg) return route[i - 1] + Math.sign(route[i] - route[i - 1]) * rem; rem -= seg; }
+  return route[route.length - 1];
+}
+const routeLen = route => route.slice(1).reduce((s, z, i) => s + Math.abs(z - route[i]), 0);
+function updateRace(dt) {
+  if (!SRACE.gate) return;
+  if (!SRACE.cur) { if (!state.inCar && !state.interact && !state.dead && Math.hypot(player.pos.x - SRACE.gate[0], player.pos.z - SRACE.gate[1]) < 1.8) state.interact = { label: '🏃 MARATON · 🚴 BİSİKLET YARIŞI', fn: () => { openShop('srace'); $('shopTitle').textContent = '🏃 SAHİL YARIŞLARI'; } }; return; }
+  const R = SRACE.cur, now = Date.now(), L = routeLen(R.route), el = $('mission');
+  el.style.display = 'block'; el.style.borderLeftColor = '#1f8ad8';
+  if (now < R.t0) {
+    if (R.k === 'run') player.pos.set(RACE_X - 1, SRACE.y + 0.05, -350); else if (R.mine) { R.mine.vx = R.mine.vz = 0; R.mine.group.position.set(RACE_X - 1, R.mine.group.position.y, -350); R.mine.h = 0; }
+    el.textContent = `${R.k === 'run' ? '🏃 Maraton' : '🚴 Bisiklet yarışı'} · başlamaya ${Math.ceil((R.t0 - now) / 1000)} sn`;
+    for (const v of R.rivals) { const p = v.bike ? v.bike.group.position : null; if (!v.bike) { v.h.g.position.set(v.x, SRACE.y, v.z); animHuman(v.h, 0, dt, false); } }
+    return;
+  }
+  if (!R.started) { R.started = true; R.start = now; AudioSys.tone(880, 0.3, 0.2, 'square'); floatText('🏁 BAŞLA!'); }
+  const t = (now - R.start) / 1000, mx = state.inCar ? state.inCar.group.position.x : player.pos.x, mz = state.inCar ? state.inCar.group.position.z : player.pos.z;
+  if (R.k === 'bike' && state.inCar !== R.mine) return endRace('🚴 Bisikletten indin · yarış bitti');
+  if (R.k === 'run' && state.inCar) return endRace('🏃 Araca bindin · yarış iptal');
+  if (Math.abs(mx - RACE_X) > 60) return endRace('🏁 Parkurdan çıktın');
+  const tz = R.route[R.i];
+  if (Math.abs(mz - tz) < 4.5 && Math.abs(mx - RACE_X) < 7) { R.i++; AudioSys.pickup(); if (R.i >= R.route.length) return finishRace(t); }
+  R.rings.forEach(m => { m.material.color.setHex(Math.abs(m.position.z - R.route[Math.min(R.i, R.route.length - 1)]) < 1 ? 0x40ff80 : 0xffc020); });
+  // rivals run along the route with a little rubber band
+  let ahead = 0; const myS = (() => { let s = 0; for (let i = 1; i < R.i; i++) s += Math.abs(R.route[i] - R.route[i - 1]); return s + (R.i > 0 && R.i < R.route.length ? Math.abs(mz - R.route[R.i - 1]) : 0); })();
+  for (const v of R.rivals) {
+    if (!v.done) { v.s += v.v * dt * (v.s > myS + 60 ? 0.93 : v.s < myS - 60 ? 1.05 : 1); if (v.s >= L) { v.done = t; } }
+    v.z = routePoint(R.route, Math.min(v.s, L)); const lane = (R.rivals.indexOf(v) - 1.5) * 1.6, dir = Math.sign(routePoint(R.route, Math.min(v.s + 1, L)) - v.z) || 1;
+    if (v.bike) { v.bike.group.position.set(RACE_X + lane, v.bike.group.position.y, v.z); v.bike.h = dir > 0 ? 0 : Math.PI; v.bike.group.rotation.y = v.bike.h; v.bike.spin += v.v * dt / 0.34; for (const sp of v.bike.spinners) sp.rotation.x = v.bike.spin; }
+    else { v.h.g.position.set(RACE_X + lane, SRACE.y, v.z); v.h.g.rotation.y = dir > 0 ? 0 : Math.PI; animHuman(v.h, v.done ? 0 : 6, dt, false); }
+    if (v.s > myS) ahead++;
+  }
+  el.textContent = `${R.k === 'run' ? '🏃 Maraton' : '🚴 Bisiklet'} · kontrol ${R.i}/${R.route.length} · ⏱ ${t.toFixed(0)} sn · ${ahead + 1}. sıradasın${R.others.size ? ' · ' + [...R.others.values()].map(o => o.name + (o.time ? ' 🏁' : '')).join(', ') : ''}`;
+}
+function finishRace(t) {
+  const R = SRACE.cur, L = L9(); let place = 1 + R.rivals.filter(v => v.done && v.done < t).length;
+  for (const o of R.others.values()) if (o.time && o.time < t) place++;
+  const minT = R.k === 'run' ? 120 : 110;
+  if (t < minT) return endRace('⚠ Yarış geçersiz · kontrol noktalarını atladın');
+  const key = R.k === 'run' ? 'marathonBest' : 'bikeBest', rec = !L[key] || t < L[key]; if (rec) L[key] = t; L.races++;
+  const prize = place === 1 ? (R.k === 'run' ? 500 : 600) : place === 2 ? 250 : place === 3 ? 120 : 40;
+  earn(prize, R.k === 'run' ? '🏃 Maraton' : '🚴 Bisiklet yarışı'); if (place === 1) addRep(3, 'yarış');
+  if (R.k === 'run') L2().sta = Math.min(100, L2().sta + 3);
+  if (MP.on) mpSend({ t: 'srace_fin', rid: R.rid, time: t });
+  showBig(place === 1 ? '🏆 BİRİNCİSİN!' : `🏁 ${place}. OLDUN`, place === 1 ? '#ffd23a' : '#ffffff', 4, `${t.toFixed(1)} sn${rec ? ' · 🏆 rekor' : ''} · +$${prize}${R.k === 'run' ? ' · kondisyon +3' : ''}`);
+  AudioSys.success(); saveGame(); endRace(null);
+}
+function endRace(msg) {
+  const R = SRACE.cur; if (!R) return; SRACE.cur = null;
+  scene.remove(R.g); for (const v of R.rivals) { if (v.bike) { scene.remove(v.bike.group); const i = cars.indexOf(v.bike); if (i >= 0) cars.splice(i, 1); } disposeHuman(v.h); }
+  if (R.mine && R.mine !== state.inCar) { scene.remove(R.mine.group); const i = cars.indexOf(R.mine); if (i >= 0) cars.splice(i, 1); }
+  $('mission').style.display = 'none'; if (msg) floatText(msg);
+}
+function handleSports2(d) {
+  const r = MP.remotes.get(d.id);
+  switch (d.t) {
+    case 'srace': if (r && !SRACE.cur && Math.hypot(r.x - player.pos.x, r.z - player.pos.z) < 160) { SRACE.invite = { from: d.id, rid: d.rid, k: d.k, t0: d.t0 }; floatText(`🤝 ${r.info.name} ${d.k === 'run' ? 'maraton' : 'bisiklet yarışı'} açtı · sahil başlangıç kemerinden katıl`); } return true;
+    case 'srace_fin': if (SRACE.cur && SRACE.cur.rid === d.rid) { SRACE.cur.others.set(d.id, { name: nameOf(d.id), time: d.time }); floatText(`🏁 ${nameOf(d.id)} bitirdi · ${d.time.toFixed(1)} sn`); } return true;
+    case 'golf': if (r) floatText(`⛳ ${r.info.name} ${d.h + 1}. deliği ${d.s} vuruşta bitirdi`); return true;
+    case 'golf_fin': if (r) floatText(`⛳ ${r.info.name} mini golf turunu ${d.s} vuruşla bitirdi`); return true;
+  }
+  return false;
+}
+
+function addM36Ach() {
+  ACHIEVEMENTS.push(
+    { id: 'hoops', name: 'Sokakların Kralı', desc: 'Bir basketbol maçı kazan', reward: 500, test: () => L9().basketW >= 1 },
+    { id: 'futsal', name: 'Halı Saha Yıldızı', desc: 'Bir halı saha maçı kazan', reward: 500, test: () => L9().futsalW >= 1 },
+    { id: 'tennis', name: 'Kortun Hakimi', desc: 'Bir tenis maçı kazan', reward: 500, test: () => L9().tennisW >= 1 },
+    { id: 'golfpar', name: 'Par Altı', desc: 'Mini golfü par altında bitir (≤17)', reward: 700, test: () => L9().golfBest > 0 && L9().golfBest <= 17 },
+    { id: 'marathon', name: 'Maratoncu', desc: 'Bir sahil yarışı bitir', reward: 400, test: () => L9().races >= 1 },
+    { id: 'shooter', name: 'Keskin Nişancı', desc: 'Şut antrenmanında 20 sayı yap', reward: 600, test: () => L9().shootBest >= 20 });
+}
+function buildM36() { buildSports(); buildGolf(); buildRaceStart(); addM36Ach(); }
+function updateM36(dt) { updateSports(dt); updateGolf(dt); updateRace(dt); }
+function m36MapDots(dot) { dot(SPORT_X, -225, '#ff8a2a', 6, false); dot(GOLF.gate ? GOLF.gate[0] : -378, -62, '#40d060', 5, false); if (SRACE.gate) dot(SRACE.gate[0], SRACE.gate[1], '#1f8ad8', 5, false); }
+
 // ============================================================ COMPANIES: taxi firm, haulage, restaurant — premises, employees, pricing, ads, hourly P&L, rivals
 const BIZ_TYPES = {
   taxi: { n: 'Taksi Şirketi', icon: '🚕', unit: 'Taksi', unitCost: 8000, caps: [4, 8, 14], role: 'Şoför', wage: 60, rev: 270, upkeep: 20, perStaff: 1, price: 30000, rival: { name: 'Sarı Kaplan Taksi', rating: 55, units: 6 } },
@@ -11830,6 +12440,8 @@ function applyPacket(d) {
   if (handleFun(d)) return;
   if (handleCity(d)) return;
   if (handleSeason(d)) return;
+  if (handleSports(d)) return;
+  if (handleSports2(d)) return;
   if (handleStage2(d)) return;
   const r = MP.remotes.get(d.id); if (!r) return;
   if (d.t === 'st') { d.rt = mpNow(); r.snaps.push(d); if (r.snaps.length > 30) r.snaps.shift(); return; }
@@ -12349,6 +12961,7 @@ function applyHit(res, w, pellet) {
   if (res.kind === 'ped' || res.kind === 'remote') for (let k = 0; k < 5; k++) FX.norm.spawn(res.x, res.y, res.z, MR(-1.5, 1.5), MR(0.5, 2.5), MR(-1.5, 1.5), 0.4, 0.28, 0.2, 0.55, 0.02, 0.02, 0.9, 10);
 }
 function fire() {
+  if ((BG.cur && BG.cur.phase === 'play') || GOLF.cur) return;     // ATEŞ is the shot / swing button in sports
   if (state.inCar && state.inCar.jobCar === 'fire') { sprayWater(); return; }
   if (state.fireCd > 0 || state.dead || state.cabin || state.swim) return;
   if (!state.ownedW[state.weapon] || state.ammo[state.weapon] <= 0) { nextWeapon(); return; }
@@ -14309,7 +14922,7 @@ function loop(now) {
   updateBiz(dt);
   updateM27(dt);
   updateM28(dt);
-  updateM29(dt); updateM30(dt); updateM32(dt); updateM33(dt); updateCity(dt); updateM35(dt);
+  updateM29(dt); updateM30(dt); updateM32(dt); updateM33(dt); updateCity(dt); updateM35(dt); updateM36(dt);
   updateSurrender();
   updatePrisonOutside();
   document.body.classList.toggle('inHome', state.interior === 'home');

@@ -419,3 +419,7 @@ body.photo #bTasks,body.photo #bFw,body.talking #bTasks,body.talking #bFw{displa
 #offlineBadge.ready{color:#8de8a0}
 #offlineBadge.off{color:#ffd27a}
 #bSnow{right:calc(104px + var(--sr,0px));bottom:138px;width:58px;height:58px;font-size:26px;background:#bfe4ff44;border-color:#e0f2ff}
+#bPass{right:calc(130px + var(--sr,0px));bottom:40px;width:70px;height:70px;font-size:17px;background:#40d06044;border-color:#a0ffb0}
+#bgPower{position:fixed;left:50%;bottom:120px;transform:translateX(-50%);width:min(320px,70vw);height:16px;border-radius:8px;background:#0008;border:2px solid #fff8;z-index:25;display:none;overflow:hidden}
+#bgPower i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,#40d060,#ffd23a,#ff4a3a)}
+#bgPower b{position:absolute;top:-2px;bottom:-2px;width:4px;margin-left:-2px;background:#fff;box-shadow:0 0 6px #fff}
