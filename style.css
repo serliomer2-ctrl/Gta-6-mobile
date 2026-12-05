@@ -431,3 +431,17 @@ body.indrone #bFire,body.indrone #bWeapon,body.indrone #bJump{display:none}
 #artBox canvas{width:100%;aspect-ratio:4/3;max-height:58vh;object-fit:contain;background:#fff;border-radius:8px;touch-action:none;cursor:crosshair}
 #artBox .artPal{display:flex;flex-wrap:wrap;gap:6px}#artBox .artPal i{width:26px;height:26px;border-radius:50%;border:2px solid #0006;cursor:pointer}#artBox .artPal i.on{border-color:#fff;transform:scale(1.15)}
 #artBox .artTools{display:flex;flex-wrap:wrap;gap:6px}#artBox button{background:#2a2e3a;color:#fff;border:0;border-radius:8px;padding:8px 10px;font:700 14px Rajdhani,sans-serif;cursor:pointer}#artBox button.on{background:#ff80c0;color:#111}#artBox button.save{background:#2a8a4a}
+#kitBox{position:fixed;inset:0;z-index:70;background:#0009;display:flex;align-items:flex-end;justify-content:center;font-family:Rajdhani,sans-serif;touch-action:manipulation}
+#kitBox .kitPanel{background:#1a1614;border:2px solid #ffb020;border-radius:16px 16px 0 0;padding:10px 12px 14px;width:min(100vw,620px);display:flex;flex-direction:column;gap:10px;color:#fff}
+#kitBox .kitTop{display:flex;align-items:center;gap:10px;font-size:18px}#kitBox .kitTop span{flex:1;color:#ffffff99;font-size:14px}
+#kitBox .kitTop button{background:#3a2e2a;color:#fff;border:0;border-radius:8px;padding:6px 12px;font:700 16px Rajdhani,sans-serif}
+#kitBox .kitSteps{display:flex;align-items:center;gap:4px;flex-wrap:wrap;font-size:26px}#kitBox .kitSteps i{font-style:normal;opacity:.35;padding:2px 4px;border-radius:8px}
+#kitBox .kitSteps i.done{opacity:1;background:#2a6a3a}#kitBox .kitSteps i.cur{opacity:1;outline:2px solid #ffb020}#kitBox .kitSteps b{color:#ffffff55;font-size:16px}
+#kitBox .kitBar{position:relative;height:22px;background:linear-gradient(90deg,#4a7ad8,#d8c040 55%,#3ac060 62%,#3ac060 78%,#e04020 85%,#601008);border-radius:11px}
+#kitBox .kitBar .needle{position:absolute;top:-4px;width:6px;height:30px;margin-left:-3px;background:#fff;border-radius:3px;box-shadow:0 0 6px #000}
+#kitBox .kitAct{background:#ffb020;color:#111;border:0;border-radius:12px;padding:12px;font:800 20px Rajdhani,sans-serif}
+#kitBox .kitGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:8px}
+#kitBox .kitGrid button{background:#2e2824;color:#fff;border:0;border-radius:12px;padding:8px 4px;font-size:28px;display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer}
+#kitBox .kitGrid button small{font:700 12px Rajdhani,sans-serif;color:#ffffffaa}#kitBox .kitGrid button.act{background:#5a3418}#kitBox .kitGrid button:disabled{opacity:.35}
+#kitBox .kitGrid button:active{transform:scale(.94)}
+body.onmoon #hud .weather{display:none}

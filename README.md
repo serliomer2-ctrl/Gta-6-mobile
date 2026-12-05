@@ -162,6 +162,27 @@ Saha girişindeki halkadan E ile antrenman ya da maç seçilir. Maçta **ATEŞ**
 
 > **Cloudflare güncellemesi**: müze ve açık artırma için `cloudflare/worker.js` yeni halini Worker'a yapıştırıp Deploy et (tablolar museum, art, credits kendiliğinden oluşur).
 
+## 🚀 Uzay Merkezi & 🌙 Ay Üssü
+- **🏝 Uzay Adası** (VB900, havalimanından $900 ya da tekne/feribotla): fırlatma rampası, 70 m servis kulesi, iki iticili roket, kontrol merkezi ve bilim antenleri.
+- **🎫 Ay bileti** ($150.000, kontrol merkezi) ya da **📡 bilim görevi**: 10 dakikada 3 anteni (ikisi adada, biri Doğa Parkı zirvesinde) kalibre et, Ay biletini ücretsiz kazan.
+- **🚀 Fırlatma**: kulenin dibinde E → 10 sn geri sayım, ateşleme, kalkış (online'da herkes roketin kalktığını görür) → Ay'a iniş.
+- **🌙 Ay yüzeyi**: siyah gökyüzü, yıldızlar, ufukta Dünya; kraterli 740 m'lik arazi; **yer çekimi 1/6** (zıplayınca uzun süre havada kalırsın, araçlar da süzülür).
+- **🫁 Oksijen**: kubbenin dışında ~6 dakika yeter, kubbede ve ay aracında dolar.
+- **🛞 Ay aracı**: 6 tekerlekli, sessiz elektrikli; garajın yanında 2 tane (her araç gibi W/A/S/D, mobilde joystick).
+- **☄ Göktaşları**: kraterlerde her gün yeniden dağılan 14 göktaşı (kondrit $800, demir $2000, pallasit $6000, Ay kristali $12.000). Topla, Dünya'da kontrol merkezinde ya da **müzede %20 fazlasına** sat.
+- **Dönüş kapsülü**: iniş pistinde E → Uzay Adası'na iniş.
+- **🏆 Başarımlar**: Ay Yürüyüşü, Göktaşı Avcısı, Ay Sürücüsü, Bilim İnsanı.
+
+## 🍔 Restoran & kafe işletmeciliği
+- **☕ Sahil Kafe** (sahilde, $40.000; kahve, tost, pasta, elma suyu) ve **🍔 Merkez Burger & Pizza** (merkez parkın güneyi, $65.000; burger, pizza, patates, kola). Kapıdan ya da mutfak tezgahından satın alınır.
+- **Yönetim** (kapıda E): 📦 toptan malzeme al ya da poşetindeki market ürünlerini ve bahçe hasadını depoya koy; 💲 fiyat (ucuz, normal, pahalı); 👩‍🍳 aşçı ve garson; 🟢 aç / 🔴 kapat.
+- **Müşteriler**: mekan açıkken ve sen oradayken gelip masaya oturur, sipariş balonu gösterir; sabırları azalır (balon kırmızıya döner), çok beklerse kızıp gider ve puanın düşer.
+- **🍳 Mutfak mini oyunu** (tezgahta E): tarifteki malzemelere sırayla bas (ör. burger = ekmek + köfte + 🔥 ızgara + kaşar + domates + ekmek). Pişirme adımlarında ibre yeşil bölgeye gelince **AL!** (çok erken = çiğ, geç = yanık). Yanlış malzeme hata sayılır ve depodan düşer. PC kısayolları: 1–0 malzeme/istasyon, Boşluk = AL, Esc = çık. Mobilde dokunmatik düğmeler.
+- **Servis**: tabakla müşterinin masasına git, E. Ödeme kaliteye, beklemeye ve fiyata göre; memnun müşteri bahşiş bırakır. ⭐ Puan (1–5) her servisle güncellenir ve tabelada görünür; yüksek puan daha çok müşteri getirir.
+- **Pasif gelir**: aşçı (saatlik $8) sen mekandan uzaktayken depodaki malzemeyle sipariş hazırlar, garson ($5) satışları ikiye katlar. Maaş yalnızca mekan açıkken ödenir.
+- **🌐 Online**: açık mekanların tabelası diğer oyunculara görünür. Başka bir oyuncu masaya oturup menüden sipariş verir (ödeme peşin, 3 dakikada gelmezse iade). Sahibin mutfağına "👤 isim" siparişi düşer, sahibi pişirip masaya getirir; misafirin açlığı dolar.
+- Mekanlar, depo, puan ve kazanç kayda (hesaba) yazılır. **🏆** Esnaf, Müdavim Mekanı, 5 Yıldızlı Şef.
+
 ## 🏠 Gerçek Hayat (Life RP)
 - **🔑 Ev satın alma**: şehirde 7 satılık ev var (Merkez/Midtown'da 🏢 Rezidans daireleri $18.000, Banliyö'de 🏡 evler $30.000). Kapının üstünde **SATILIK** tabelası, mini haritada kırmızı nokta (senin evin yeşil), telefonda 🏠 Emlak → konum işaretle. Ev, yatak + buzdolabı + koltukla teslim edilir
 - **⬆ Ev geliştirme**: **1+1 Daire** (10×8 m, 16 mobilya) → **Dublex** (14×11 m, merdivenli 2 kat, 32 mobilya, $30.000) → **Lüks Villa** (20×15 m, 2 kat, mermer zemin, deniz manzaralı cam cephe, kapalı havuz, 55 mobilya, $75.000)
