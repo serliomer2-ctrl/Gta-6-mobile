@@ -445,3 +445,19 @@ body.indrone #bFire,body.indrone #bWeapon,body.indrone #bJump{display:none}
 #kitBox .kitGrid button small{font:700 12px Rajdhani,sans-serif;color:#ffffffaa}#kitBox .kitGrid button.act{background:#5a3418}#kitBox .kitGrid button:disabled{opacity:.35}
 #kitBox .kitGrid button:active{transform:scale(.94)}
 body.onmoon #hud .weather{display:none}
+#cineUI{position:fixed;inset:0;z-index:40;pointer-events:none;font-family:Rajdhani,sans-serif}
+#cineUI .cbar{position:absolute;left:0;right:0;height:7vh;background:#000}#cineUI .cbar.top{top:0}#cineUI .cbar.bot{bottom:0}
+#cineUI .cineTop{position:absolute;top:1.5vh;left:50%;transform:translateX(-50%);color:#fff;font-size:16px;display:flex;align-items:center;gap:8px}
+#cineUI .cineBtns{position:absolute;top:8vh;right:10px;display:flex;flex-direction:column;gap:6px;pointer-events:auto}
+#cineUI button{pointer-events:auto;background:#000a;color:#fff;border:1px solid #ffffff40;border-radius:10px;padding:8px 12px;font:700 14px Rajdhani,sans-serif;text-align:left;cursor:pointer}
+#cineUI button.rec{background:#8a1020}#cineUI button.rec.on{background:#e02030;animation:recBlink 1s infinite}
+@keyframes recBlink{50%{opacity:.6}}
+#cineUI .cineUD{position:absolute;right:10px;bottom:12vh;display:none;flex-direction:column;gap:8px}#cineUI .cineUD button{width:56px;height:56px;font-size:22px;text-align:center}
+body.cinefree #cineUI .cineUD{display:flex}
+#cineUI .cineHint{position:absolute;bottom:8vh;left:50%;transform:translateX(-50%);color:#ffffffaa;font-size:13px;text-align:center;white-space:nowrap;max-width:90vw;overflow:hidden;text-overflow:ellipsis}
+body.cinemode #news,body.cinemode #hud>*:not(#bigMsg):not(#interact),body.cinemode #bPhone,body.cinemode #mpPill,body.cinemode #bChat,body.cinemode #chatFeed,body.cinemode #bFood,body.cinemode #bTasks,body.cinemode #bFw{display:none!important}
+body.cinefree #touch .btn{display:none!important}
+#filmBox{position:fixed;inset:0;z-index:80;background:#000d;display:flex;align-items:center;justify-content:center}
+#filmBox .filmPanel{display:flex;flex-direction:column;gap:10px;width:min(96vw,800px)}#filmBox video{width:100%;border-radius:10px;background:#000}
+#filmBox button,#filmLike{background:#ffd23a;color:#111;border:0;border-radius:10px;padding:10px 14px;font:800 16px Rajdhani,sans-serif;cursor:pointer}
+#filmLike{position:fixed;left:50%;bottom:22vh;transform:translateX(-50%);z-index:60}

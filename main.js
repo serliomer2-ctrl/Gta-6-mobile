@@ -406,7 +406,7 @@ function init() {
   buildM27();
   buildM28();
   buildM29();
-  buildM30(); buildM32(); buildM33(); buildM34(); buildM36(); buildM37(); buildM38(); buildM39(); buildFerry(); buildM41(); buildM42(); buildM43(); buildM35();
+  buildM30(); buildM32(); buildM33(); buildM34(); buildM36(); buildM37(); buildM38(); buildM39(); buildFerry(); buildM41(); buildM42(); buildM43(); addM44Ach(); buildM45(); buildM35();
   markWorld();
   initOnlineUI();
   initStage2UI();
@@ -1137,6 +1137,7 @@ function makeHuman(look) {
   if (look.hat === 'fedora') parts.push(C(new THREE.CylinderGeometry(0.1, 0.118, 0.12, 16).translate(0, 1.92, -0.005), look.hatColor), C(new THREE.CylinderGeometry(0.2, 0.2, 0.012, 20).translate(0, 1.865, -0.005), look.hatColor), C(new THREE.CylinderGeometry(0.119, 0.119, 0.025, 16).translate(0, 1.875, -0.005), '#0a0a0a'));
   else if (look.hat === 'beanie') parts.push(C(new THREE.SphereGeometry(0.132, 16, 8, 0, Math.PI * 2, 0, Math.PI * 0.55).scale(1, 1.15, 1.05).translate(0, 1.8, -0.01), look.hatColor), C(new THREE.CylinderGeometry(0.133, 0.133, 0.045, 16).translate(0, 1.8, -0.01), look.hatColor));
   else if (look.hat === 'crown') parts.push(C(new THREE.CylinderGeometry(0.11, 0.105, 0.07, 16, 1, true).translate(0, 1.89, -0.005), look.hatColor), ...[0, 1, 2, 3, 4, 5].map(k => C(new THREE.ConeGeometry(0.025, 0.07, 6).translate(Math.sin(k * 1.047) * 0.105, 1.955, Math.cos(k * 1.047) * 0.105 - 0.005), look.hatColor)), C(new THREE.SphereGeometry(0.02, 8, 6).translate(0, 1.89, 0.11), '#d01830'));
+  else if (look.hat) { const cp = costumeHatParts(look, C); if (cp) parts.push(...cp); }
   if (look.cap && !look.hat) parts.push(C(new THREE.SphereGeometry(0.128, 16, 8, 0, Math.PI * 2, 0, Math.PI * 0.5).translate(0, 1.83, -0.005), look.cap), C(new THREE.CylinderGeometry(0.11, 0.11, 0.015, 16, 1, false, -Math.PI / 2, Math.PI).scale(1, 1, 1.2).translate(0, 1.835, 0.09), look.cap));
   if (look.backpack) back.push(C(new THREE.CapsuleGeometry(0.15, 0.2, 4, 10).scale(1.15, 1, 0.6).translate(0, 1.3, -0.2), look.backpack), ...[1, -1].map(sx => C(new THREE.BoxGeometry(0.04, 0.4, 0.2).translate(sx * 0.11, 1.38, -0.05), '#1a1a1a')));
   if (look.glasses) parts.push(C(new THREE.BoxGeometry(0.19, 0.012, 0.012).translate(0, 1.818, 0.112), '#0a0a0a'), ...[1, -1].map(s => C(new THREE.CylinderGeometry(0.03, 0.028, 0.01, 14).rotateX(Math.PI / 2).translate(s * 0.042, 1.805, 0.116), '#0c1016')), ...[1, -1].map(s => C(new THREE.BoxGeometry(0.008, 0.008, 0.11).translate(s * 0.092, 1.812, 0.06), '#0a0a0a')));
@@ -2751,6 +2752,7 @@ function initInput() {
     if (e.target && e.target.tagName === 'INPUT' && e.target.id !== 'mpName') return;
     keys[e.code] = true;
     if (state.kitchen) { keys[e.code] = false; kitchenKey(e); return; }
+    if (CINE.on && !state.phoneOpen && !state.shopOpen && cineKey(e)) { keys[e.code] = false; return; }
     if (state.dialog) { if (['Space', 'Enter', 'KeyE', 'Escape'].includes(e.code)) { e.preventDefault(); advanceDialog(); } return; }
     if (state.photo) { if (e.code === 'Escape') endPhoto(); if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); state.photo.shot = true; } return; }
     if ((e.code === 'KeyP' || e.code === 'Tab') && !state.shopOpen) { e.preventDefault(); togglePhone(); return; }
@@ -2904,7 +2906,7 @@ function drawMinimap() {
   if (JOB.wp && !state.interior) dot(JOB.wp.x, JOB.wp.z, '#ffd23a', 10, true);
   if (!state.interior) for (const Pm of BIZ.prem) { const o = premOwner(Pm); dot(Pm.d.x, Pm.d.z, o ? (o.me ? '#7dff9a' : o.color) : '#40a0ff', o && o.me ? 8 : 6, !!(o && o.me)); }
   if (!state.interior && PET.shelter) dot(PET.shelter.x, PET.shelter.z, '#40c060', 7, false);
-  m27MapDots(dot); m28MapDots(dot); m29MapDots(dot); m30MapDots(dot); if (!state.interior) { m32MapDots(dot); m33MapDots(dot); m34MapDots(dot); m36MapDots(dot); m38MapDots(dot); m39MapDots(dot); m40MapDots(dot); m41MapDots(dot); m42MapDots(dot); m43MapDots(dot); }
+  m27MapDots(dot); m28MapDots(dot); m29MapDots(dot); m30MapDots(dot); if (!state.interior) { m32MapDots(dot); m33MapDots(dot); m34MapDots(dot); m36MapDots(dot); m38MapDots(dot); m39MapDots(dot); m40MapDots(dot); m41MapDots(dot); m42MapDots(dot); m43MapDots(dot); m44MapDots(dot); m45MapDots(dot); }
   if (!state.interior && DRAG.ring) { dot(DRAG.ring[0], DRAG.ring[1], '#ffd040', 7, false); dot(CLUB.x, CLUB.z, '#ff40c0', 7, false); }
   if (!state.interior && CAS.door) dot(CAS.door.x, CAS.door.z, '#ffd040', 8, false);
   if (!state.interior && JOB.center) { dot(JOB.center.x, JOB.center.z, '#2a8aff', 7, false); if (JOB.hospital) dot(JOB.hospital.x, JOB.hospital.z, '#ff3040', 7, false); }
@@ -5263,6 +5265,9 @@ function shopItems(type) {
   if (type === 'space') return spaceItems();
   if (type === 'resto') return restoItems();
   if (type === 'rsorder') return rsOrderItems();
+  if (type === 'costume') return costumeItems();
+  if (type === 'studio') return studioItems();
+  if (type === 'cinehall') return hallItems();
   if (type === 'srace') return raceItems();
   if (type === 'drag') return dragItems();
   if (type === 'pets') return petShopItems();
@@ -5351,7 +5356,7 @@ function saveGame() {
     localStorage.setItem(SAVE_KEY, JSON.stringify({
       money: Math.round(state.money), ammo: state.ammo.map(a => a === Infinity ? -1 : a), ownedW: state.ownedW,
       owned: cars.filter(c => c.owned && !c.dead && !c.delivery && !c.home).map(c => [c.kind, c.paintM.color.getHexString(THREE.SRGBColorSpace), c.up, c.fav ? 1 : 0]), soundMode: state.soundMode,
-      props: state.props, spawnProp: state.spawnProp, stats: state.stats, ach: state.ach, turf: state.turf, packages: state.packages, stuntsDone: state.stuntsDone, story: state.story, look: state.look, docs: state.docs, chute: state.chute, rep: state.rep || 0, inv: state.inv || {}, bmGold: !!state.bmGold, station: state.station || 0, hoverOwned: !!state.hoverOwned, lastWords: state.lastWords || '', jobs: state.jobs || {}, bestDrift: state.bestDrift || 0, biz: state.biz || null, pet: state.pet || null, petFood: state.petFood || 0, petBall: !!state.petBall, petBowls: state.petBowls || null, life7: state.life7 || null, dragBest: state.dragBest || 0, jail: state.jail ? { left: Math.ceil(state.jail.left), bail: state.jail.bail, w: state.jail.w, reason: state.jail.reason } : null, homes: state.homes || {}, spouseHomes: state.spouseHomes || {}, spouse: state.spouse || null, joint: state.joint || null, family: !!state.family, baby: state.baby || null, bag: state.bag || {}, food: Math.round(state.food ?? 100), water: Math.round(state.water ?? 100), life2: state.life2 || null, life3: state.life3 || null, life4: state.life4 || null, life5: state.life5 || null, life6: state.life6 || null, life8: state.life8 || null, life9: state.life9 || null, life10: state.life10 || null, life11: state.life11 || null, stall: state.stall || null, life12: state.life12 || null, life13: state.life13 || null, resto: state.resto || null, paintings: state.paintings || []
+      props: state.props, spawnProp: state.spawnProp, stats: state.stats, ach: state.ach, turf: state.turf, packages: state.packages, stuntsDone: state.stuntsDone, story: state.story, look: state.look, docs: state.docs, chute: state.chute, rep: state.rep || 0, inv: state.inv || {}, bmGold: !!state.bmGold, station: state.station || 0, hoverOwned: !!state.hoverOwned, lastWords: state.lastWords || '', jobs: state.jobs || {}, bestDrift: state.bestDrift || 0, biz: state.biz || null, pet: state.pet || null, petFood: state.petFood || 0, petBall: !!state.petBall, petBowls: state.petBowls || null, life7: state.life7 || null, dragBest: state.dragBest || 0, jail: state.jail ? { left: Math.ceil(state.jail.left), bail: state.jail.bail, w: state.jail.w, reason: state.jail.reason } : null, homes: state.homes || {}, spouseHomes: state.spouseHomes || {}, spouse: state.spouse || null, joint: state.joint || null, family: !!state.family, baby: state.baby || null, bag: state.bag || {}, food: Math.round(state.food ?? 100), water: Math.round(state.water ?? 100), life2: state.life2 || null, life3: state.life3 || null, life4: state.life4 || null, life5: state.life5 || null, life6: state.life6 || null, life8: state.life8 || null, life9: state.life9 || null, life10: state.life10 || null, life11: state.life11 || null, stall: state.stall || null, life12: state.life12 || null, life13: state.life13 || null, life14: state.life14 || null, resto: state.resto || null, paintings: state.paintings || []
     }));
     accountSaved();
   } catch (e) { }
@@ -5366,7 +5371,7 @@ function loadGame() {
     state.props = d.props || {}; state.spawnProp = d.spawnProp || null; state.ach = d.ach || {}; Object.assign(state.stats, d.stats || {});
     state.turf = d.turf || {}; state.packages = d.packages || {}; state.stuntsDone = d.stuntsDone || {};
     state.story = d.story || 0; state.look = d.look || null; state.docs = d.docs || {}; state.chute = d.chute || 0;
-    state.rep = d.rep || 0; state.inv = d.inv || {}; state.bmGold = !!d.bmGold; state.station = d.station || 0; state.hoverOwned = !!d.hoverOwned; state.lastWords = d.lastWords || ''; state.jail = d.jail || null; state.jobs = d.jobs || {}; state.bestDrift = d.bestDrift || 0; state.pet = d.pet && BREEDS[d.pet.breed] ? d.pet : null; state.petFood = d.petFood || 0; state.petBall = !!d.petBall; state.petBowls = d.petBowls || null; state.life7 = d.life7 || null; state.biz = d.biz && BIZ_TYPES[d.biz.type] ? d.biz : null; state.dragBest = d.dragBest || 0; state.life2 = d.life2 || null; state.life3 = d.life3 || null; state.life4 = d.life4 || null; state.life5 = d.life5 || null; state.life6 = d.life6 || null; state.life8 = d.life8 || null; state.life9 = d.life9 || null; state.life10 = d.life10 || null; state.life11 = d.life11 || null; state.stall = d.stall && d.stall.until > Date.now() ? d.stall : null; state.life12 = d.life12 || null; state.life13 = d.life13 || null; state.resto = d.resto && typeof d.resto === 'object' ? d.resto : null; state.paintings = Array.isArray(d.paintings) ? d.paintings.slice(0, 6) : [];
+    state.rep = d.rep || 0; state.inv = d.inv || {}; state.bmGold = !!d.bmGold; state.station = d.station || 0; state.hoverOwned = !!d.hoverOwned; state.lastWords = d.lastWords || ''; state.jail = d.jail || null; state.jobs = d.jobs || {}; state.bestDrift = d.bestDrift || 0; state.pet = d.pet && BREEDS[d.pet.breed] ? d.pet : null; state.petFood = d.petFood || 0; state.petBall = !!d.petBall; state.petBowls = d.petBowls || null; state.life7 = d.life7 || null; state.biz = d.biz && BIZ_TYPES[d.biz.type] ? d.biz : null; state.dragBest = d.dragBest || 0; state.life2 = d.life2 || null; state.life3 = d.life3 || null; state.life4 = d.life4 || null; state.life5 = d.life5 || null; state.life6 = d.life6 || null; state.life8 = d.life8 || null; state.life9 = d.life9 || null; state.life10 = d.life10 || null; state.life11 = d.life11 || null; state.stall = d.stall && d.stall.until > Date.now() ? d.stall : null; state.life12 = d.life12 || null; state.life13 = d.life13 || null; state.life14 = d.life14 || null; state.resto = d.resto && typeof d.resto === 'object' ? d.resto : null; state.paintings = Array.isArray(d.paintings) ? d.paintings.slice(0, 6) : [];
     state.homes = d.homes || {}; state.bag = d.bag || {}; state.spouseHomes = d.spouseHomes || {}; state.spouse = d.spouse || null; state.joint = d.joint || { bal: 0, ts: 0 }; state.family = !!d.family; state.baby = d.baby || null; state.food = d.food ?? 100; state.water = d.water ?? 100;
     return d;
   } catch (e) { return null; }
@@ -5732,7 +5737,7 @@ function cleanupRico(m) {
 }
 
 // ============================================================ SMARTPHONE UI
-const APPS = [['valet', '🚗', 'Vale', '#1e6ad8'], ['bank', '🏦', 'Banka', '#1a9a50'], ['contracts', '🎯', 'Kontrat', '#c8283a'], ['props', '🏠', 'Emlak', '#d88a10'], ['world', '🗺', 'Dünya', '#6a3ac8'], ['wallet', '🪪', 'Cüzdan', '#3a5a8a'], ['photo', '📷', 'Foto', '#3a3a48'], ['vg', '📸', 'VistaGram', '#c13584'], ['news', '📰', 'Haberler', '#b01822'], ['family', '👪', 'Aile', '#c8508a'], ['jobs', '💼', 'Meslek', '#1a5a9a'], ['pets', '🐾', 'Evcil', '#2a6a3a'], ['biz', '🏢', 'Şirket', '#3a4a8a'], ['city', '🏛', 'Belediye', '#7a5a1a'], ['tech', '📱', 'Tekno', '#0a4a7a'], ['settings', '⚙️', 'Ayarlar', '#5a5f6a']];
+const APPS = [['valet', '🚗', 'Vale', '#1e6ad8'], ['bank', '🏦', 'Banka', '#1a9a50'], ['contracts', '🎯', 'Kontrat', '#c8283a'], ['props', '🏠', 'Emlak', '#d88a10'], ['world', '🗺', 'Dünya', '#6a3ac8'], ['wallet', '🪪', 'Cüzdan', '#3a5a8a'], ['photo', '📷', 'Foto', '#3a3a48'], ['vg', '📸', 'VistaGram', '#c13584'], ['news', '📰', 'Haberler', '#b01822'], ['family', '👪', 'Aile', '#c8508a'], ['jobs', '💼', 'Meslek', '#1a5a9a'], ['pets', '🐾', 'Evcil', '#2a6a3a'], ['biz', '🏢', 'Şirket', '#3a4a8a'], ['city', '🏛', 'Belediye', '#7a5a1a'], ['tech', '📱', 'Tekno', '#0a4a7a'], ['cine', '🎬', 'Sinema', '#8a1a2a'], ['settings', '⚙️', 'Ayarlar', '#5a5f6a']];
 function togglePhone() { if (state.phoneOpen) closePhone(); else openPhone(); }
 function openPhone() {
   if (state.shopOpen || state.dead || state.dialog || state.photo) return;
@@ -5803,6 +5808,8 @@ function renderPhone(app) {
     h = bizPhoneHtml(head);
   } else if (app === 'tech') {
     h = techPhoneHtml(head);
+  } else if (app === 'cine') {
+    h = cinePhoneHtml(head);
   } else if (app === 'city') {
     h = cityPhoneHtml(head); if (ACC.ok && !CITYC.unsupported) cityFetch('/city');
   } else if (app === 'pets') {
@@ -5847,6 +5854,7 @@ function initPhone() {
     else if (d.jstart) { closePhone(); if (state.inCar) exitCar(false); startJob(d.jstart, true); }
     else if (d.jend) { endJob(true); closePhone(); }
     else if (d.mech) { closePhone(); requestMechanic(); }
+    else if (d.cine && cinePhoneClick(d)) { }
     else if ((d.drone || d.scoot || d.charger) && techPhoneClick(d)) { }
     else if (d.hall) { state.waypoint = { x: CITYC.hall.x, z: CITYC.hall.z, label: 'Belediye' }; floatText('📍 Belediye işaretlendi'); closePhone(); }
     else if (d.jgps) { state.waypoint = { x: JOB.center.x, z: JOB.center.z, label: 'İş Kurumu' }; floatText('📍 İş Kurumu işaretlendi'); closePhone(); }
@@ -9905,7 +9913,9 @@ function updateCasino(dt) {
 // ============================================================ NATURAL DISASTERS: storm & flood, earthquake, wildfire — city-wide rescue missions (host-run, same for everyone)
 const DIS = { cur: null, nextT: 480, meshes: [], water: null, flood: null, mine: 0 };
 const DIS_INFO = {
-  flood: { icon: '🌊', name: 'FIRTINA & SEL', verb: 'kurtarıldı', act: '🛟 KURTAR · basılı tut', hold: 2, news: 'Şiddetli fırtına sahil bölgesini sular altında bıraktı! Mahsur kalan vatandaşlar yardım bekliyor.', end: 'Sel suları çekildi, mahsur kalan herkes kurtarıldı.' },
+  storm: { icon: '🌪', name: 'FIRTINA', verb: 'kurtarıldı', act: '', hold: 2, news: 'Vista Bay\'i şiddetli bir fırtına vurdu! Devrilen ağaçlar yolları kapattı, mahsur kalanlar var. İtfaiye ve kurtarma ekipleri göreve!', end: 'Fırtına dindi: yollar açıldı, mahsur kalan herkes güvende.' },
+  fog: { icon: '🌫', name: 'YOĞUN SİS', verb: 'bulundu', act: '', hold: 2, news: 'Şehri yoğun bir sis kapladı! Doğa Parkı\'nda ve sokaklarda yolunu kaybedenler var, gönüllüler aranıyor.', end: 'Sis dağıldı, kaybolan herkes bulundu.' },
+  flood: { icon: '🌊', name: 'SAHİL TAŞKINI', verb: 'kurtarıldı', act: '🛟 KURTAR · basılı tut', hold: 2, news: 'Fırtına dalgaları sahil bölgesini sular altında bıraktı! Mahsur kalan vatandaşları omzunuzda toplanma alanlarına taşıyın.', end: 'Sel suları çekildi, mahsur kalan herkes kurtarıldı.' },
   quake: { icon: '🏚', name: 'DEPREM', verb: 'enkazdan çıkarıldı', act: '⛏ ENKAZI KAZ · basılı tut', hold: 3.5, news: 'Vista Bay\'de 6,1 büyüklüğünde deprem! Enkaz altında kalanlar var, gönüllüler aranıyor.', end: 'Arama kurtarma çalışmaları tamamlandı, enkaz altındaki herkes kurtarıldı.' },
   wildfire: { icon: '🔥', name: 'ORMAN YANGINI', verb: 'söndürüldü', act: '🧯 SÖNDÜR · basılı tut', hold: 3, news: 'Şehir parklarında orman yangını çıktı ve rüzgârla yayılıyor! Söndürme çalışmalarına katılın.', end: 'Parklardaki yangın tamamen söndürüldü.' },
 };
@@ -9918,7 +9928,7 @@ function floodRect() {
   return DIS.flood = { x0, x1: Math.min(x1, SHORE_X), z0, z1 };
 }
 const inFlood = (x, z) => { const A = DIS.cur; if (!A || A.k !== 'flood' || !DIS.water) return false; const R = floodRect(); return x > R.x0 && x < R.x1 && z > R.z0 && z < R.z1; };
-const floodSlow = () => inFlood(player.pos.x, player.pos.z) && DIS.water.position.y > player.pos.y + 0.2 ? 0.6 : 1;
+const floodSlow = () => (inFlood(player.pos.x, player.pos.z) && DIS.water.position.y > player.pos.y + 0.2 ? 0.6 : 1) * (RESC.carry ? 0.75 : 1);
 function disSpots(k) {
   const out = [], tries = 300;
   for (let t = 0; t < tries && out.length < (k === 'wildfire' ? 5 : 6); t++) {
@@ -9934,8 +9944,8 @@ function disSpots(k) {
 function disEmit(m) { if (MP.on) mpSend(m); onDis(m); }
 function hostStartDis(k) {
   if (DIS.cur || (ANOM && ANOM.cur)) return;
-  k = k || pick(['flood', 'quake', 'wildfire']);
-  disEmit({ t: 'dis', k, start: 1, spots: disSpots(k), left: DIS_LEN });
+  k = k || pick(['flood', 'quake', 'wildfire', 'storm', 'fog']);
+  disEmit({ t: 'dis', k, start: 1, spots: disSpots2(k), left: DIS_LEN });
 }
 function disSprite(txt) {
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: canvasTex(128, 128, g => { g.fillStyle = 'rgba(200,20,20,0.85)'; g.beginPath(); g.arc(64, 64, 58, 0, 7); g.fill(); g.font = '64px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(txt, 64, 70); }), depthTest: false }));
@@ -9958,14 +9968,15 @@ function onDis(d) {
   if (d.start) {
     if (A) endDisLocal();
     const I = DIS_INFO[d.k]; if (!I) return;
-    DIS.cur = { k: d.k, t0: state.now - (DIS_LEN - (d.left || DIS_LEN)), spots: d.spots.map(([x, z], i) => ({ i, x, z, done: false, hold: 0 })), done: 0, part: new Set() };
+    DIS.cur = { k: d.k, t0: state.now - (DIS_LEN - (d.left || DIS_LEN)), spots: d.spots.map(([x, z, ty], i) => ({ i, x, z, ty: ty ? (String(ty).startsWith('tree') ? 'tree' : 'carry') : null, dir: String(ty) === 'tree1' ? 1 : 0, done: false, hold: 0 })), done: 0, part: new Set() };
     DIS.mine = 0;
-    for (const S of DIS.cur.spots) buildSpot(d.k, S);
+    for (const S of DIS.cur.spots) buildSpot2(d.k, S);
     if (d.k === 'flood') {
       const R = floodRect(), w = new THREE.Mesh(new THREE.PlaneGeometry(R.x1 - R.x0, R.z1 - R.z0).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x4a6a5a, transparent: true, opacity: 0.78, roughness: 0.15, metalness: 0.2 }));
       w.position.set((R.x0 + R.x1) / 2, -0.4, (R.z0 + R.z1) / 2); scene.add(w); DIS.water = w;
       if (!MP.on || MP.host) { setWeather('storm', false); state.weatherT = DIS_LEN + 30; }
     }
+    if ((d.k === 'storm' || d.k === 'fog') && (!MP.on || MP.host)) { setWeather(d.k, false); state.weatherT = DIS_LEN + 30; }
     if (d.k === 'quake') { DIS.shakeT = 12; for (let k = 0; k < 6; k++) setTimeout(() => AudioSys.thunder(), k * 700); }
     showBig(`${I.icon} ${I.name}!`, '#ff5030', 4.5, `${DIS.cur.spots.length} kurtarma noktası · haritadaki 🆘 / 🔥 işaretlerine git · E basılı tut`);
     if (typeof breakingNews === 'function') breakingNews(I.news);
@@ -9973,11 +9984,12 @@ function onDis(d) {
     return;
   }
   if (!A) return;
+  if (d.pick != null || d.unpick != null) { onPick(d); return; }
   if (d.upd != null) { const S = A.spots[d.upd]; if (S && !S.done) finishSpot(S, d.by); }
   if (d.add) for (const [x, z] of d.add) { const S = { i: A.spots.length, x, z, done: false, hold: 0 }; A.spots.push(S); buildSpot(A.k, S); if (Math.hypot(x - player.pos.x, z - player.pos.z) < 300) floatText('🔥 Yangın yayılıyor!'); }
   if (d.end) {
     const I = DIS_INFO[A.k], mine = (d.win || []).includes(myNetId()) || (!MP.on && d.end === 'win' && DIS.mine > 0);
-    if (d.end === 'win') { showBig(`✅ ŞEHİR KURTARILDI`, '#7dff9a', 4, mine ? 'Kurtarma ekibine katıldığın için +$1.500 ödül' : I.end); if (mine) { earn(1500, `${I.icon} Afet kahramanı`); addRep(40); } if (typeof breakingNews === 'function') breakingNews(I.end + ' Gönüllülere teşekkürler!'); }
+    if (d.end === 'win') { showBig(`✅ ŞEHİR KURTARILDI`, '#7dff9a', 4, mine ? 'Kurtarma ekibine katıldığın için +$1.500 ödül' : I.end); if (mine) { earn(1500, `${I.icon} Afet kahramanı`); addRep(40); L14().wins++; saveGame(); } if (typeof breakingNews === 'function') breakingNews(I.end + ' Gönüllülere teşekkürler!'); }
     else { showBig(`${I.icon} AFET SONA ERDİ`, '#ffd23a', 3, `${A.spots.filter(s => s.done).length}/${A.spots.length} nokta kurtarıldı`); }
     endDisLocal();
   }
@@ -9988,15 +10000,17 @@ function finishSpot(S, by) {
   if (S.flames) S.flames.visible = false;
   if (S.rubble) S.rubble.scale.set(1, 0.3, 1);
   if (S.h) { S.g.remove(S.h.g); }
-  if (by === myNetId()) { DIS.mine++; earn(400, `${I.icon} Afet kurtarma`); addRep(10); showBig(`${I.icon} +$400`, '#7dff9a', 2, `Vatandaş ${I.verb} · ${A.done}/${A.spots.length}`); AudioSys.success(); }
+  finishTypedSpot(S);
+  if (by === myNetId()) { DIS.mine++; const pay = heroPay(S); earn(pay, `${I.icon} Afet kurtarma`); addRep(S.ty ? 15 : 10); showBig(`${I.icon} +$${pay}${rescueDuty() ? ' · kahraman bonusu' : ''}`, '#7dff9a', 2, `Vatandaş ${I.verb} · ${A.done}/${A.spots.length}`); AudioSys.success(); }
   else { const r = MP.remotes.get(by); if (r) mpFeed(`${I.icon} <b>${esc(r.info.name)}</b> bir noktayı kurtardı (${A.done}/${A.spots.length})`); }
 }
 function endDisLocal() {
+  cleanupRescue();
   for (const g of DIS.meshes) scene.remove(g); DIS.meshes = [];
   if (DIS.water) { const w = DIS.water; DIS.water = null; scene.remove(w); }
   DIS.cur = null; $('disHud').textContent = '';
 }
-function disManifest() { const A = DIS.cur; return A ? { t: 'dis', k: A.k, start: 1, spots: A.spots.map(s => [s.x, s.z]), done: A.spots.filter(s => s.done).map(s => s.i), left: Math.round(DIS_LEN - (state.now - A.t0)) } : null; }
+function disManifest() { const A = DIS.cur; return A ? { t: 'dis', k: A.k, start: 1, spots: A.spots.map(s => [s.x, s.z, s.ty === 'tree' ? 'tree' + (s.dir | 0) : s.ty || 0]), done: A.spots.filter(s => s.done).map(s => s.i), left: Math.round(DIS_LEN - (state.now - A.t0)) } : null; }
 function updateDisasters(dt) {
   const host = !MP.on || MP.host, A = DIS.cur;
   if (host) {
@@ -10025,7 +10039,7 @@ function updateDisasters(dt) {
   }
   // hold E (mobile: the action button) next to a spot
   if (!state.dead && !state.interior) {
-    let near = null; for (const S of A.spots) if (!S.done && Math.hypot(player.pos.x - S.x, player.pos.z - S.z) < (A.k === 'flood' ? 3 : 3.6)) { near = S; break; }
+    let near = null; for (const S of A.spots) if (!S.done && !S.ty && Math.hypot(player.pos.x - S.x, player.pos.z - S.z) < (A.k === 'flood' ? 3 : 3.6)) { near = S; break; }
     if (near) {
       if (state.inCar && !state.interact) state.interact = { label: `${I.icon} Araçtan in ve yardım et`, fn: null };
       else if (!state.inCar) {
@@ -10042,6 +10056,7 @@ function updateDisasters(dt) {
 }
 function handleDis(d) {
   if (d.t === 'dis') { onDis(d); if (d.start && Array.isArray(d.done)) for (const i of d.done) { const S = DIS.cur && DIS.cur.spots[i]; if (S && !S.done) { S.done = true; DIS.cur.done++; if (S.g) scene.remove(S.g); } } return true; }
+  if (d.t === 'dis_pick') { if (MP.host && DIS.cur) { const S = DIS.cur.spots[d.i]; if (S && !S.done) { if (d.un) { if (S.picked === d.id) { mpSend({ t: 'dis', unpick: d.i }); onPick({ unpick: d.i }); } } else if (!S.picked || S.picked === d.id) { mpSend({ t: 'dis', pick: d.i, by: d.id }); onPick({ pick: d.i, by: d.id }); } } } return true; }
   if (d.t === 'dis_done') { if (MP.host && DIS.cur) { const S = DIS.cur.spots[d.i]; if (S && !S.done) { DIS.cur.part.add(d.id); mpSend({ t: 'dis', upd: d.i, by: d.id }); finishSpot(S, d.id); } } return true; }
   return false;
 }
@@ -13130,6 +13145,600 @@ function kitchenKey(e) {
   return true;
 }
 
+// ============================================================ 🌪 DISASTERS 2: storm (fallen trees block roads), heavy fog (lost people), coastal flood (carry people to safety)
+// Spots now carry a type: 'tree' = cut with a chainsaw (rescue jobs) or lift with a truck crane, 'carry' = pick the person up and bring them
+// to an emergency shelter (hospital or the park tents). Host-run like the original disasters, synced for everyone.
+const L14 = () => state.life14 || (state.life14 = { trees: 0, carried: 0, wins: 0, heroPay: 0, films: [], shows: 0, views: 0, likes: 0, filmPay: 0, takes: 0 });
+const RESC = { carry: null, shelters: [], shelterMeshes: [], sawT: 0 };
+const RESCUE_JOBS = ['fire', 'ambulance', 'tow'];
+const rescueDuty = () => RESCUE_JOBS.includes(JOB.cur);
+function removeSolid(o) {
+  if (!o) return; let i = SOLIDS.indexOf(o); if (i >= 0) SOLIDS.splice(i, 1);
+  for (const row of blocks) for (const b of row) { i = b.bld.indexOf(o); if (i >= 0) b.bld.splice(i, 1); }
+}
+// random point on a city road, plus the road direction (0 = road runs along z, 1 = along x)
+function roadSpot() {
+  for (let t = 0; t < 60; t++) {
+    const along = Math.random() < 0.5, i = 1 + Math.floor(Math.random() * (N - 1)), j = Math.floor(Math.random() * N), off = nodeP(j) + CELL / 2 + MR(-22, 22);
+    const x = along ? off : nodeP(i), z = along ? nodeP(i) : off;
+    if (blockAt(x, z) || collide(x, z, 1.5, 0.5).hit) continue;
+    return [r1(x), r1(z), along ? 1 : 0];
+  }
+  return null;
+}
+function disSpots2(k) {
+  if (k !== 'storm' && k !== 'fog' && k !== 'flood') return disSpots(k);
+  const out = [], far = (x, z) => out.every(o => Math.hypot(o[0] - x, o[1] - z) > 40);
+  if (k === 'storm') for (let t = 0; t < 80 && out.length < 5; t++) { const r = roadSpot(); if (r && far(r[0], r[1])) out.push([r[0], r[1], 'tree' + r[2]]); }
+  if (k === 'fog') for (let t = 0; t < 80 && out.filter(o => o[3]).length < 3; t++) { const a = Math.random() * 6.28, d = MR(35, HILL.R - 25), x = r1(HILL.x + Math.cos(a) * d), z = r1(HILL.z + Math.sin(a) * d); if (!collide(x, z, 1, groundY(x, z) + 0.5).hit && far(x, z)) out.push([x, z, 'carry', 1]); }
+  const base = disSpots(k), need = k === 'storm' ? 3 : k === 'fog' ? 3 : 6;
+  for (const [x, z] of base) { if (out.filter(o => o[2] === 'carry' && !o[3]).length >= need) break; if (far(x, z)) out.push([x, z, 'carry']); }
+  if (k !== 'storm' || base.length < 2) for (let t = 0; t < 200 && out.filter(o => o[2] === 'carry' && !o[3]).length < need; t++) { const s = randomSidewalk(); if (k !== 'flood' && far(s[0], s[1]) && !collide(s[0], s[1], 1.2, 0.5).hit) out.push([r1(s[0]), r1(s[1]), 'carry']); }
+  return out.map(o => o.slice(0, 3));
+}
+// ---------------- meshes for typed spots
+function treeMesh(S) {
+  const g = new THREE.Group(), bark = new THREE.MeshStandardMaterial({ color: 0x5a3a22, roughness: 0.95 }), leaf = new THREE.MeshStandardMaterial({ color: 0x3a6a2a, roughness: 0.9 });
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.48, 15, 9).rotateZ(Math.PI / 2).translate(0, 0.45, 0), bark); trunk.castShadow = true; g.add(trunk);
+  const crown = new THREE.Group(); for (let i = 0; i < 6; i++) { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(MR(1.3, 2.1), 0), leaf); m.position.set(6 + MR(-1, 2.5), MR(0.6, 1.8), MR(-1.8, 1.8)); m.castShadow = true; crown.add(m); }
+  const br = []; for (let i = 0; i < 5; i++) br.push(new THREE.CylinderGeometry(0.06, 0.12, MR(1.6, 3)).rotateZ(MR(0.6, 1.4) * (i % 2 ? 1 : -1)).rotateX(MR(-0.8, 0.8)).translate(MR(1, 6), 0.9, MR(-0.8, 0.8)));
+  crown.add(new THREE.Mesh(merge(br), bark)); g.add(crown);
+  const roots = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.2, 0.5, 10).rotateZ(Math.PI / 2).translate(-7.6, 0.9, 0), new THREE.MeshStandardMaterial({ color: 0x4a3420, roughness: 1 })); g.add(roots);
+  // cut logs (shown after cutting)
+  const logs = new THREE.Group(); for (let i = 0; i < 3; i++) logs.add(new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 1.6, 9).rotateZ(Math.PI / 2).translate(0, 0.38 + (i === 2 ? 0.66 : 0), (i === 2 ? 0 : i ? 0.4 : -0.4)), bark));
+  logs.visible = false; g.add(logs); S.logs = logs; S.trunk = trunk; S.crown = crown; S.roots = roots;
+  return g;
+}
+function buildSpot2(k, S) {
+  if (!S.ty) return buildSpot(k, S);
+  if (S.ty === 'carry' && k === 'flood') { buildSpot(k, S); return; }        // flood: person on a floating crate
+  const g = new THREE.Group(), y = groundY(S.x, S.z); g.position.set(S.x, y, S.z);
+  if (S.ty === 'tree') {
+    const t = treeMesh(S), rot = new THREE.Group(), piv = new THREE.Group(); rot.rotation.y = S.dir ? Math.PI / 2 : 0; piv.position.x = -7.5; t.position.x = 7.5; piv.add(t); rot.add(piv); g.add(rot); S.piv = piv;
+    S.solid = S.dir ? addSolidBox(S.x, S.z, 1.5, 15, y + 1.5, 'tree') : addSolidBox(S.x, S.z, 15, 1.5, y + 1.5, 'tree');
+    S.fall = 0; piv.rotation.z = Math.PI / 2; S.treeG = t;
+  } else {
+    const h = makeHuman(randLook()); scene.remove(h.g); g.add(h.g); S.h = h;
+  }
+  const sp = disSprite(S.ty === 'tree' ? '🌳' : '🆘'); sp.position.y = S.ty === 'tree' ? 4 : 3.2; g.add(sp); S.sprite = sp;
+  scene.add(g); S.g = g; DIS.meshes.push(g);
+}
+// ---------------- emergency shelters (hospital entrance + tents in two parks)
+function shelterPoints() {
+  const pts = []; if (JOB.hospital) pts.push([JOB.hospital.x + JOB.hospital.nx * 4, JOB.hospital.z + JOB.hospital.nz * 4, '🏥 Hastane']);
+  for (const key of ['1,2', '5,1']) { const [i, j] = key.split(',').map(Number), b = blocks[i] && blocks[i][j]; if (b) pts.push([b.cx - 18, b.cz + 4, '⛺ Toplanma alanı']); }
+  pts.push([HILL.x, -392, '⛺ Doğa Parkı girişi']);
+  return pts;
+}
+function showShelters(on) {
+  for (const m of RESC.shelterMeshes) scene.remove(m); RESC.shelterMeshes = []; RESC.shelters = on ? shelterPoints() : [];
+  if (!on) return;
+  for (const [x, z, n] of RESC.shelters) {
+    const y = groundY(x, z), g = new THREE.Group(); g.position.set(x, y, z);
+    if (!n.startsWith('🏥')) {
+      g.add(new THREE.Mesh(new THREE.ConeGeometry(3.4, 3, 4).rotateY(Math.PI / 4).translate(0, 1.5, 0), new THREE.MeshStandardMaterial({ color: 0x2a7a4a, roughness: 0.8 })));
+      g.add(new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.8, 0.05).translate(0, 0.9, 2.42), new THREE.MeshBasicMaterial({ color: 0x0a2a1a })));
+    }
+    const ring = new THREE.Mesh(new THREE.RingGeometry(5.2, 5.8, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x40e080, transparent: true, opacity: 0.8, depthWrite: false })); ring.position.y = 0.08; g.add(ring);
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: signTexM(256, 64, '#1a7a3a', '#ffffff', n.toUpperCase(), 'Kazazedeleri buraya getir'), depthTest: false })); sp.scale.set(5, 1.25, 1); sp.position.y = 4.6; sp.renderOrder = 14; g.add(sp);
+    scene.add(g); RESC.shelterMeshes.push(g);
+  }
+}
+const nearestShelter = (x, z) => RESC.shelters.reduce((b, s) => !b || Math.hypot(s[0] - x, s[1] - z) < Math.hypot(b[0] - x, b[1] - z) ? s : b, null);
+// ---------------- picking up / delivering / cutting
+function completeSpot(S) {
+  const A = DIS.cur; if (!A || S.done) return;
+  if (MP.on && !MP.host) { mpSend({ t: 'dis_done', to: 'h', i: S.i }); finishSpot(S, myNetId()); }
+  else { A.part.add(myNetId()); disEmit({ t: 'dis', upd: S.i, by: myNetId() }); }
+}
+function pickUp(S) {
+  if (RESC.carry || S.picked) return;
+  S.picked = myNetId(); const h = S.h; S.h = null; if (h) { h.g.parent && h.g.parent.remove(h.g); scene.add(h.g); }
+  RESC.carry = { S, h: h || makeHuman(randLook()) }; if (S.sprite) S.sprite.visible = false;
+  if (MP.on && !MP.host) mpSend({ t: 'dis_pick', to: 'h', i: S.i }); else if (MP.on) mpSend({ t: 'dis', pick: S.i, by: myNetId() });
+  const sh = nearestShelter(player.pos.x, player.pos.z); if (sh) state.waypoint = { x: sh[0], z: sh[1], label: sh[2] };
+  showBig('🧍 OMZUNDA', '#7dff9a', 2.5, 'En yakın toplanma alanına götür (yeşil halka) · araca da binebilirsin'); AudioSys.pickup(); haptic(40);
+}
+function dropCarry(lost) {
+  const C = RESC.carry; if (!C) return; RESC.carry = null; state.waypoint = null;
+  const S = C.S;
+  if (lost) {            // put them back where they were (dead / disaster over)
+    if (DIS.cur && DIS.cur.spots[S.i] === S && !S.done) { S.picked = null; S.h = C.h; C.h.g.parent && C.h.g.parent.remove(C.h.g); S.g.add(C.h.g); C.h.g.position.set(0, S.g.children[0] && DIS.cur.k === 'flood' ? 1 : 0, 0); C.h.g.rotation.set(0, 0, 0); if (S.sprite) S.sprite.visible = true; if (MP.on && !MP.host) mpSend({ t: 'dis_pick', to: 'h', i: S.i, un: 1 }); else if (MP.on) mpSend({ t: 'dis', unpick: S.i }); }
+    else disposeHuman(C.h);
+    return;
+  }
+  // delivered: the person walks into the shelter
+  const h = C.h; h.g.rotation.set(0, player.yaw + Math.PI, 0); h.g.position.set(player.pos.x + 1, groundY(player.pos.x + 1, player.pos.z), player.pos.z);
+  RESC.walkers = RESC.walkers || []; RESC.walkers.push({ h, t: 4 });
+  completeSpot(S); L14().carried++; saveGame();
+}
+function onPick(d) {
+  const A = DIS.cur; if (!A) return; const S = A.spots[d.pick ?? d.unpick]; if (!S) return;
+  if (d.unpick != null) { if (S.picked && S.picked !== myNetId()) { S.picked = null; if (S.h) S.h.g.visible = true; if (S.sprite) S.sprite.visible = true; } return; }
+  if (S.picked === myNetId() && d.by !== myNetId()) { if (RESC.carry && RESC.carry.S === S) { disposeHuman(RESC.carry.h); RESC.carry = null; state.waypoint = null; floatText('🧍 Bu kişiyi başka bir kurtarmacı aldı'); } }
+  S.picked = d.by; if (d.by !== myNetId()) { if (S.h) S.h.g.visible = false; if (S.sprite) S.sprite.visible = false; const r = MP.remotes.get(d.by); if (r && Math.hypot(S.x - player.pos.x, S.z - player.pos.z) < 200) floatText(`🧍 ${r.info.name} bir kazazedeyi taşıyor`); }
+}
+function heroPay(S) {
+  const base = S.ty === 'tree' ? 350 : S.ty === 'carry' ? 600 : 400, amt = Math.round(base * (rescueDuty() ? 1.5 : 1));
+  L14().heroPay += amt; return amt;
+}
+function updateRescue(dt) {
+  const A = DIS.cur;
+  // shelters follow the disaster
+  const want = !!(A && A.spots.some(s => s.ty === 'carry'));
+  if (want !== (RESC.shelters.length > 0)) showShelters(want);
+  // people walking into the shelter
+  if (RESC.walkers) for (const w of RESC.walkers.slice()) { w.t -= dt; const h = w.h, a = h.g.rotation.y; h.g.position.x += Math.sin(a) * 1.3 * dt; h.g.position.z += Math.cos(a) * 1.3 * dt; animHuman(h, 1.3, dt, false); if (w.t <= 0) { disposeHuman(h); RESC.walkers.splice(RESC.walkers.indexOf(w), 1); } }
+  // carried person on the shoulder
+  const C = RESC.carry;
+  if (C) {
+    if (!A || state.dead || state.interior) { dropCarry(true); return; }
+    const h = C.h; h.g.visible = !state.inCar;
+    if (!state.inCar) { const yaw = player.yaw; h.g.rotation.set(0, yaw, Math.PI / 2, 'YXZ'); h.g.position.set(player.pos.x + Math.cos(yaw) * 0.85 - Math.sin(yaw) * 0.05, player.pos.y + 1.62, player.pos.z - Math.sin(yaw) * 0.85 - Math.cos(yaw) * 0.05); h.armL.rotation.x = h.armR.rotation.x = 0.4; h.legL.rotation.x = h.legR.rotation.x = 0; player.human.armL.rotation.x = player.human.armR.rotation.x = -2.6; }
+    const p = state.inCar ? state.inCar.group.position : player.pos, sh = RESC.shelters.find(s => Math.hypot(s[0] - p.x, s[1] - p.z) < 6);
+    if (sh) { if (state.inCar) { if (!state.interact) state.interact = { label: '🧍 Araçtan in, kazazedeyi teslim et', fn: null }; } else { dropCarry(false); return; } }
+  }
+  if (!A || state.dead || state.interior) return;
+  // storm: trees topple at the start
+  for (const S of A.spots) if (S.piv && !S.done && S.fall < 1) { S.fall = Math.min(1, S.fall + dt * 0.7); S.piv.rotation.z = (1 - S.fall * S.fall) * Math.PI / 2; if (S.fall >= 1 && !S.thud) { S.thud = true; if (Math.hypot(S.x - player.pos.x, S.z - player.pos.z) < 120) { AudioSys.crash(0.5); state.shake = Math.max(state.shake, 0.3); } } }
+  // waving people
+  for (const S of A.spots) if (S.ty === 'carry' && S.h && !S.done && A.k !== 'flood') { S.h.phase = (S.h.phase || 0) + dt * 3; S.h.armR.rotation.x = -2.6 + Math.sin(S.h.phase) * 0.5; S.h.armL.rotation.x = -2.4 + Math.cos(S.h.phase) * 0.5; S.h.g.visible = !S.picked; }
+  if (state.interact && !(state.interact.dis)) return;
+  // nearest typed spot
+  const p = state.inCar ? state.inCar.group.position : player.pos;
+  let near = null; for (const S of A.spots) if (S.ty && !S.done && !S.picked && Math.hypot(p.x - S.x, p.z - S.z) < (S.ty === 'tree' ? (state.inCar ? 10 : 8.5) : 2.6)) { near = S; break; }
+  if (!near) { RESC.sawT = 0; return; }
+  const holding = !!(keys.KeyE || keys.TA);
+  if (near.ty === 'carry') {
+    if (state.inCar) { state.interact = { label: '🧍 Araçtan in, kazazedeyi omzuna al', fn: null, dis: true }; return; }
+    if (RESC.carry) { state.interact = { label: '🧍 Önce taşıdığın kişiyi toplanma alanına götür', fn: null, dis: true }; return; }
+    near.hold = holding ? near.hold + dt : 0;
+    state.interact = { label: `🧍 OMZUNA AL · basılı tut ${Math.round(Math.min(1, near.hold / 1.2) * 100)}%`, fn: () => { }, dis: true };
+    if (near.hold >= 1.2) { near.hold = 0; pickUp(near); }
+    return;
+  }
+  // fallen tree: chainsaw on foot, crane from a rescue truck
+  const crane = state.inCar && state.inCar === JOB.car && (JOB.cur === 'fire' || JOB.cur === 'tow');
+  if (state.inCar && !crane) { state.interact = { label: '🌳 Yol kapalı · itfaiye/çekici vinciyle kaldır ya da yaya olarak motorlu testereyle kes (kurtarma meslekleri)', fn: null, dis: true }; return; }
+  if (!state.inCar && !rescueDuty()) { state.interact = { label: '🌳 Devrilen ağaç · kesmek için İtfaiyeci, Ambulans ya da Çekici mesaisinde ol (İş Kurumu)', fn: null, dis: true }; return; }
+  const need = crane ? 3 : 5;
+  near.hold = holding ? near.hold + dt : Math.max(0, near.hold - dt);
+  state.interact = { label: `${crane ? '🏗 VİNÇLE KALDIR' : '🪚 MOTORLU TESTEREYLE KES'} · basılı tut ${Math.round(Math.min(1, near.hold / need) * 100)}%`, fn: () => { }, dis: true };
+  if (holding) {
+    RESC.sawT -= dt; if (RESC.sawT <= 0) { RESC.sawT = 0.12; AudioSys.tone(crane ? 70 : 140 + Math.random() * 30, 0.14, crane ? 0.08 : 0.06, crane ? 'square' : 'sawtooth'); }
+    if (Math.random() < dt * 14) { const k = Math.random() * 7 - 3.5, x = near.x + (near.dir ? 0 : k), z = near.z + (near.dir ? k : 0); FX.norm.spawn(x, 0.9, z, MR(-1.5, 1.5), MR(1, 3), MR(-1.5, 1.5), 0.6, 0.12, 0.2, 0.85, 0.7, 0.45, 0.9, 9); }
+    if (crane) near.treeG.position.y = Math.min(2.5, near.hold / need * 3);
+    else if (!state.inCar) { player.human.armR.rotation.x = -1.2 + Math.sin(state.now * 40) * 0.05; player.human.armL.rotation.x = -1.2; }
+  } else if (crane) near.treeG.position.y = Math.max(0, near.treeG.position.y - dt * 2);
+  if (near.hold >= need) { near.hold = 0; L14().trees++; completeSpot(near); }
+}
+function finishTypedSpot(S) {      // called from finishSpot for every client
+  if (S.solid) { removeSolid(S.solid); S.solid = null; }
+  if (S.treeG) { S.crown.visible = false; S.trunk.visible = false; S.roots.visible = false; S.logs.visible = true; S.piv.rotation.z = 0; S.treeG.position.set(7.5 + 8.6, 0, 0); if (S.sprite) S.sprite.visible = false; }
+  if (S.picked && S.picked !== myNetId() && S.h) { S.g.remove(S.h.g); }
+}
+function cleanupRescue() { if (RESC.carry) dropCarry(true); showShelters(false); for (const A of [DIS.cur]) if (A) for (const S of A.spots) if (S.solid) { removeSolid(S.solid); S.solid = null; } }
+function disAdmin(k) {
+  if (DIS.cur) disEmit({ t: 'dis', end: 'fail' });
+  if (k === 'end') return;
+  if (ANOM && ANOM.cur) { floatText('👽 Önce anomali etkinliği bitmeli'); return; }
+  setTimeout(() => hostStartDis(k), 300);
+}
+function addM44Ach() {
+  ACHIEVEMENTS.push(
+    { id: 'carry5', name: 'Sırtında Taşıdı', desc: 'Afetlerde 5 kişiyi toplanma alanına taşı', reward: 1500, test: () => L14().carried >= 5 },
+    { id: 'trees5', name: 'Yol Açıcı', desc: 'Fırtınada devrilen 5 ağacı kes ya da kaldır', reward: 1500, test: () => L14().trees >= 5 },
+    { id: 'hero3', name: 'Şehrin Kahramanı', desc: '3 afette kurtarma ekibinde ol', reward: 3000, test: () => L14().wins >= 3 });
+}
+function m44MapDots(dot) { for (const [x, z] of RESC.shelters) dot(x, z, '#40e080', 7, false); }
+
+// ============================================================ 🎬 VISTA BAY STUDIOS (Wild West, spaceship, medieval sets) · 📱 cinema mode (free camera, slow motion,
+// colour filters, clip recording) · 🎞 downtown cinema hall where you screen your clips to the other players
+const STUDIO = { x: 230, z: -520, sets: [], fx: [], spots: [], door: null, hall: null, screen: null, video: null, show: null, extras: [] };
+const FILM_COSTUMES = {
+  cowboy: { n: '🤠 Kovboy', set: 'west', look: { hat: 'cowboy', hatColor: '#6a4424', shirt: '#b8742a', jacket: '#5a3a1e', pants: '#3a4a6a', shoes: '#3a2414' } },
+  sheriff: { n: '⭐ Şerif', set: 'west', look: { hat: 'cowboy', hatColor: '#e8dcc0', shirt: '#e8e0c8', jacket: '#2a2a2a', pants: '#2a2a2a', shoes: '#1a1a1a' } },
+  astro: { n: '👨‍🚀 Astronot', set: 'space', look: { hat: 'space', hatColor: '#f4f4f4', shirt: '#f0f0f0', jacket: '#e8e8e8', pants: '#e8e8e8', shoes: '#b0b0b0' } },
+  captain: { n: '🖖 Uzay kaptanı', set: 'space', look: { hat: null, shirt: '#d8a020', jacket: '#d8a020', pants: '#141418', shoes: '#141418' } },
+  knight: { n: '🛡 Şövalye', set: 'castle', look: { hat: 'knight', hatColor: '#a8acb4', shirt: '#9a9ea6', jacket: '#8a8e96', pants: '#6a6e76', shoes: '#4a4a50' } },
+  king: { n: '👑 Kral', set: 'castle', look: { hat: 'crown', hatColor: '#e0b020', shirt: '#8a1a2a', jacket: '#6a0a1a', pants: '#2a1a3a', shoes: '#1a1010' } },
+};
+const CINE_FILTERS = [['Doğal', ''], ['Siyah-beyaz', 'grayscale(1) contrast(1.15)'], ['Western', 'sepia(0.85) saturate(1.3) contrast(1.1)'], ['Bilim kurgu', 'hue-rotate(180deg) saturate(1.35) contrast(1.1) brightness(0.95)'], ['Sıcak', 'saturate(1.35) sepia(0.25) brightness(1.05)'], ['Vintage', 'sepia(0.4) contrast(0.9) brightness(1.05) saturate(0.8)'], ['Noir', 'grayscale(1) contrast(1.6) brightness(0.85)']];
+const CINE = { on: false, cam: 'free', pos: new THREE.Vector3(), yaw: 0, pitch: 0, ud: 0, slow: false, filter: 0, rec: null, orbitA: 0, inbox: new Map(), remoteRec: new Map(), seat: null };
+const CLIP_MAX = 15;
+// ---------------- the studio lot
+function buildStudio() {
+  const X = STUDIO.x, Z = STUDIO.z, y = 0.04;
+  const S = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.8, ...o });
+  const lot = new THREE.Mesh(new THREE.BoxGeometry(150, 0.04, 110).translate(X, 0.02, Z), S(0x55575c, { roughness: 0.95 })); lot.receiveShadow = true; scene.add(lot);
+  // fence with a gate facing the city (south)
+  const fence = [], fm = S(0xd8d4c8);
+  for (const [x0, x1, z0, z1] of [[X - 75, X + 75, Z - 55.4, Z - 54.6], [X - 75.4, X - 74.6, Z - 55, Z + 55], [X + 74.6, X + 75.4, Z - 55, Z + 55], [X - 75, X - 9, Z + 54.6, Z + 55.4], [X + 9, X + 75, Z + 54.6, Z + 55.4]]) { fence.push(new THREE.BoxGeometry(x1 - x0, 2.6, z1 - z0).translate((x0 + x1) / 2, y + 1.3, (z0 + z1) / 2)); addSolid(x0, x1, z0, z1, y + 2.6, 'studio'); }
+  scene.add(new THREE.Mesh(merge(fence), fm));
+  const arch = new THREE.Mesh(merge([new THREE.BoxGeometry(0.8, 7, 0.8).translate(X - 9, y + 3.5, Z + 55), new THREE.BoxGeometry(0.8, 7, 0.8).translate(X + 9, y + 3.5, Z + 55), new THREE.BoxGeometry(19, 1.6, 0.6).translate(X, y + 7.4, Z + 55)]), S(0x1a1a22)); scene.add(arch);
+  addSolidBox(X - 9, Z + 55, 0.8, 0.8, y + 7, 'studio'); addSolidBox(X + 9, Z + 55, 0.8, 0.8, y + 7, 'studio');
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(18.6, 1.5), new THREE.MeshBasicMaterial({ map: signTexM(1024, 82, '#1a1a22', '#ffd23a', '🎬 VISTA BAY STUDIOS', 'Film platoları · kostüm · efekt') })); sign.position.set(X, y + 7.4, Z + 55.32); scene.add(sign);
+  // ---- Wild West street (west part of the lot)
+  { const wx = X - 45, wz = Z - 5, wood = S(0x8a5a32), wood2 = S(0x6a4426), parts = [], parts2 = [];
+    const fac = [['SALOON', '#c8902a'], ['ŞERİF', '#7a4a2a'], ['BANKA', '#9a6a3a'], ['BAKKAL', '#a87a4a']];
+    for (let i = 0; i < 4; i++) for (const side of [-1, 1]) {
+      const fx = wx + side * 9, fz = wz - 21 + i * 13, h = 6 + (i % 2) * 1.5, [nm, col] = fac[(i + (side > 0 ? 2 : 0)) % 4];
+      const m = new THREE.Mesh(new THREE.BoxGeometry(3, h, 10).translate(fx + side * 1.5, y + h / 2, fz), S(new THREE.Color(col).getHex())); m.castShadow = true; scene.add(m);
+      addSolidBox(fx + side * 1.5, fz, 3, 10, y + h, 'studio');
+      parts.push(new THREE.BoxGeometry(2.6, 0.15, 10).translate(fx - side * 1.3, y + 0.35, fz));                       // boardwalk
+      parts2.push(new THREE.BoxGeometry(2.6, 0.12, 10).translate(fx - side * 1.3, y + 3.3, fz));                       // porch roof
+      for (const dz of [-4.6, 4.6]) parts2.push(new THREE.BoxGeometry(0.16, 3, 0.16).translate(fx - side * 2.5, y + 1.8, fz + dz));
+      parts2.push(new THREE.BoxGeometry(0.1, 2.3, 1.6).translate(fx - side * 0.02, y + 1.5, fz));                       // door
+      const sg = new THREE.Mesh(new THREE.PlaneGeometry(6, 1.1), new THREE.MeshBasicMaterial({ map: signTexM(320, 60, '#2a1a0e', '#f0d8a0', nm) })); sg.position.set(fx - side * 0.05, y + h - 1.2, fz); sg.rotation.y = -side * Math.PI / 2; scene.add(sg);
+    }
+    scene.add(new THREE.Mesh(merge(parts), wood), new THREE.Mesh(merge(parts2), wood2));
+    // water tower, cacti, hay bales, wagon wheel, hitching rail
+    const tw = []; for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) tw.push(new THREE.CylinderGeometry(0.15, 0.15, 7).translate(wx - 20 + a * 1.4, y + 3.5, wz + 22 + b * 1.4)); tw.push(new THREE.CylinderGeometry(2.2, 2.2, 3, 14).translate(wx - 20, y + 8.5, wz + 22), new THREE.ConeGeometry(2.4, 1.4, 14).translate(wx - 20, y + 10.7, wz + 22));
+    scene.add(new THREE.Mesh(merge(tw), wood2)); addSolidBox(wx - 20, wz + 22, 3.4, 3.4, y + 11, 'studio');
+    const cac = S(0x3a7a3a), cp = []; for (const [cx, cz] of [[wx - 24, wz - 20], [wx + 22, wz - 26], [wx + 20, wz + 20], [wx - 26, wz + 6]]) { cp.push(new THREE.CylinderGeometry(0.4, 0.45, 4, 8).translate(cx, y + 2, cz), new THREE.CylinderGeometry(0.25, 0.25, 1.6, 8).translate(cx + 0.7, y + 2.6, cz), new THREE.CylinderGeometry(0.25, 0.25, 1.2, 8).translate(cx - 0.7, y + 2.2, cz)); addSolidBox(cx, cz, 1, 1, y + 4, 'studio'); }
+    scene.add(new THREE.Mesh(merge(cp), cac));
+    const hay = []; for (const [hx, hz] of [[wx + 4, wz + 18], [wx + 5.4, wz + 18.6], [wx + 4.6, wz + 18.3]]) hay.push(new THREE.CylinderGeometry(0.7, 0.7, 1.3, 12).rotateZ(Math.PI / 2).translate(hx, y + 0.7, hz)); scene.add(new THREE.Mesh(merge(hay), S(0xd8b850)));
+    scene.add(new THREE.Mesh(merge([new THREE.BoxGeometry(0.12, 1, 0.12).translate(wx - 5.5, y + 0.5, wz - 4), new THREE.BoxGeometry(0.12, 1, 0.12).translate(wx - 5.5, y + 0.5, wz + 4), new THREE.BoxGeometry(0.1, 0.1, 8).translate(wx - 5.5, y + 1, wz)]), wood2));
+    STUDIO.sets.push({ id: 'west', n: '🤠 Vahşi Batı kasabası', x: wx, z: wz, fx: [wx, wz] });
+  }
+  // ---- spaceship bridge (middle)
+  { const sx = X + 2, sz = Z - 22, metal = S(0x9aa0aa, { metalness: 0.7, roughness: 0.35 }), dark = S(0x22262e, { metalness: 0.5, roughness: 0.4 }), glow = new THREE.MeshBasicMaterial({ color: 0x40d0ff });
+    scene.add(new THREE.Mesh(new THREE.CylinderGeometry(16, 16, 0.06, 8).translate(sx, y + 0.03, sz), dark));
+    const walls = []; for (let i = 0; i < 5; i++) { const a = Math.PI + 0.35 + i * 0.6, px = sx + Math.cos(a) * 15.4, pz = sz + Math.sin(a) * 15.4; walls.push(new THREE.BoxGeometry(9.6, 8, 0.6).rotateY(-a + Math.PI / 2).translate(px, y + 4.6, pz)); addSolidBox(px, pz, 3.5, 3.5, y + 8.6, 'studio'); }
+    scene.add(new THREE.Mesh(merge(walls), metal));
+    const stars = canvasTex(512, 256, g => { const gr = g.createLinearGradient(0, 0, 512, 256); gr.addColorStop(0, '#040818'); gr.addColorStop(1, '#180828'); g.fillStyle = gr; g.fillRect(0, 0, 512, 256); for (let i = 0; i < 400; i++) { g.fillStyle = `rgba(255,255,255,${Math.random()})`; g.fillRect(Math.random() * 512, Math.random() * 256, 1.5, 1.5); } g.fillStyle = '#6a8ad8'; g.beginPath(); g.arc(380, 150, 60, 0, 7); g.fill(); g.fillStyle = '#4a6ab8'; g.beginPath(); g.arc(395, 140, 52, 0, 7); g.fill(); });
+    const win = new THREE.Mesh(new THREE.PlaneGeometry(16, 5.6), new THREE.MeshBasicMaterial({ map: stars })); win.position.set(sx, y + 4.8, sz - 15.0); scene.add(win);
+    const cons = []; for (const [cx, cz, r] of [[sx - 6, sz - 7, 0.5], [sx + 6, sz - 7, -0.5], [sx, sz - 10, 0], [sx - 9, sz - 1, 1.2], [sx + 9, sz - 1, -1.2]]) { cons.push(new THREE.BoxGeometry(3, 1.1, 1.2).rotateY(r).translate(cx, y + 1.15, cz)); addSolidBox(cx, cz, 2.2, 2.2, y + 1.7, 'studio'); }
+    scene.add(new THREE.Mesh(merge(cons), dark));
+    const scr = []; for (const [cx, cz, r] of [[sx - 6, sz - 7, 0.5], [sx + 6, sz - 7, -0.5], [sx, sz - 10, 0], [sx - 9, sz - 1, 1.2], [sx + 9, sz - 1, -1.2]]) scr.push(new THREE.BoxGeometry(2.6, 0.05, 0.9).rotateX(-0.5).rotateY(r).translate(cx, y + 1.75, cz));
+    const scrM = new THREE.Mesh(merge(scr), glow); scene.add(scrM); STUDIO.shipGlow = glow;
+    scene.add(new THREE.Mesh(merge([new THREE.BoxGeometry(1.4, 0.5, 1.3).translate(sx, y + 1.0, sz - 2), new THREE.BoxGeometry(1.4, 1.5, 0.25).translate(sx, y + 1.7, sz - 1.3), new THREE.CylinderGeometry(0.2, 0.4, 0.6).translate(sx, y + 0.6, sz - 2)]), S(0xc8202a)));
+    STUDIO.sets.push({ id: 'space', n: '🚀 Uzay gemisi köprüsü', x: sx, z: sz, fx: [sx, sz - 4] });
+  }
+  // ---- medieval castle (east part)
+  { const cx = X + 46, cz = Z - 8, stone = new THREE.MeshStandardMaterial({ map: noiseTex('#8a8478', ['#7a746a', '#9a9488', '#6e685e'], 256, 3000, 1, 6), roughness: 0.95 }), roof = S(0x3a3a6a);
+    const w = []; w.push(new THREE.BoxGeometry(34, 9, 3).translate(cx, y + 4.5, cz - 14)); for (let i = 0; i < 12; i++) w.push(new THREE.BoxGeometry(1.4, 1.2, 3).translate(cx - 16 + i * 2.9, y + 9.6, cz - 14));
+    for (const s of [-1, 1]) { w.push(new THREE.CylinderGeometry(3.6, 3.8, 14, 14).translate(cx + s * 17, y + 7, cz - 14)); addSolidBox(cx + s * 17, cz - 14, 7, 7, y + 14, 'studio'); }
+    scene.add(new THREE.Mesh(merge(w), stone)); addSolidBox(cx - 9.5, cz - 14, 13, 3, y + 9, 'studio'); addSolidBox(cx + 9.5, cz - 14, 13, 3, y + 9, 'studio');
+    for (const s of [-1, 1]) { const r = new THREE.Mesh(new THREE.ConeGeometry(4.3, 6, 14).translate(cx + s * 17, y + 17, cz - 14), roof); scene.add(r); }
+    const gate = new THREE.Mesh(new THREE.BoxGeometry(5, 6, 0.4).translate(cx, y + 3, cz - 12.4), S(0x3a2414)); scene.add(gate);
+    const ban = new THREE.MeshStandardMaterial({ color: 0xa01a2a, side: THREE.DoubleSide }); for (const s of [-1, 1]) { const b = new THREE.Mesh(new THREE.PlaneGeometry(2, 4.5), ban); b.position.set(cx + s * 6, y + 6, cz - 12.4); scene.add(b); }
+    scene.add(new THREE.Mesh(merge([new THREE.BoxGeometry(2, 0.5, 2).translate(cx, y + 0.25, cz - 2), new THREE.BoxGeometry(1.4, 0.6, 1.2).translate(cx, y + 0.8, cz - 2), new THREE.BoxGeometry(1.4, 2.4, 0.25).translate(cx, y + 1.6, cz - 2.6)]), S(0xc8a020, { metalness: 0.6, roughness: 0.4 })));
+    const fl = new THREE.MeshBasicMaterial({ color: 0xff9030, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }); STUDIO.torches = [];
+    for (const s of [-1, 1]) { scene.add(new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 2).translate(cx + s * 3.5, y + 1, cz - 4), S(0x4a3020))); const f = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.6, 8).translate(0, 0.3, 0), fl); f.position.set(cx + s * 3.5, y + 2, cz - 4); scene.add(f); STUDIO.torches.push(f); }
+    const bar = []; for (const [bx, bz] of [[cx + 10, cz + 2], [cx + 11, cz + 2.6], [cx - 11, cz + 1]]) bar.push(new THREE.CylinderGeometry(0.5, 0.45, 1.1, 12).translate(bx, y + 0.55, bz)); scene.add(new THREE.Mesh(merge(bar), S(0x6a4424)));
+    STUDIO.sets.push({ id: 'castle', n: '🏰 Orta Çağ kalesi', x: cx, z: cz, fx: [cx, cz - 6] });
+  }
+  // ---- crew: costume trailer, director's chair, cameras & lights
+  { const tx = X - 30, tz = Z + 38, tr = new THREE.Mesh(new THREE.BoxGeometry(12, 3.4, 3.4).translate(tx, y + 2.1, tz), S(0xf2f0ea)); scene.add(tr); addSolidBox(tx, tz, 12, 3.4, y + 3.8, 'studio');
+    const ts = new THREE.Mesh(new THREE.PlaneGeometry(6, 0.9), new THREE.MeshBasicMaterial({ map: signTexM(320, 48, '#8a1a4a', '#ffffff', '👗 KOSTÜM') })); ts.position.set(tx, y + 3.1, tz + 1.72); scene.add(ts);
+    STUDIO.costume = [tx, tz + 3];
+    const dx = X + 6, dz = Z + 22, chair = new THREE.Mesh(merge([new THREE.BoxGeometry(0.7, 0.06, 0.6).translate(0, 0.75, 0), new THREE.BoxGeometry(0.7, 0.6, 0.05).translate(0, 1.2, -0.3), new THREE.BoxGeometry(0.05, 0.75, 0.6).translate(-0.33, 0.38, 0), new THREE.BoxGeometry(0.05, 0.75, 0.6).translate(0.33, 0.38, 0)]), S(0x1a1a1a)); chair.position.set(dx, y, dz); chair.rotation.y = Math.PI; scene.add(chair);
+    const back = new THREE.Mesh(new THREE.PlaneGeometry(0.66, 0.3), new THREE.MeshBasicMaterial({ map: signTexM(128, 58, '#1a1a1a', '#ffd23a', 'YÖNETMEN'), side: THREE.DoubleSide })); back.position.set(dx, y + 1.3, dz + 0.33); scene.add(back);
+    STUDIO.director = [dx, dz - 1.2];
+    const eq = []; for (const [ex, ez] of [[X - 20, Z + 10], [X + 26, Z + 12], [X + 2, Z]]) { eq.push(new THREE.CylinderGeometry(0.04, 0.04, 1.6).translate(ex, y + 0.8, ez), new THREE.CylinderGeometry(0.03, 0.03, 1.7).rotateZ(0.35).translate(ex - 0.3, y + 0.8, ez), new THREE.CylinderGeometry(0.03, 0.03, 1.7).rotateZ(-0.35).translate(ex + 0.3, y + 0.8, ez), new THREE.BoxGeometry(0.45, 0.4, 0.7).translate(ex, y + 1.75, ez), new THREE.CylinderGeometry(0.12, 0.14, 0.35).rotateX(Math.PI / 2).translate(ex, y + 1.78, ez - 0.5)); }
+    for (const [lx, lz] of [[X - 34, Z - 30], [X - 56, Z + 18], [X + 20, Z - 4], [X + 30, Z + 6], [X + 62, Z + 6]]) eq.push(new THREE.CylinderGeometry(0.05, 0.05, 4).translate(lx, y + 2, lz), new THREE.BoxGeometry(0.9, 0.7, 0.4).translate(lx, y + 4.2, lz));
+    scene.add(new THREE.Mesh(merge(eq), S(0x222226, { metalness: 0.5, roughness: 0.4 })));
+  }
+}
+// new hat shapes for the costumes (shared with remote players through the look)
+function costumeHatParts(look, C) {
+  if (look.hat === 'cowboy') return [C(new THREE.CylinderGeometry(0.27, 0.27, 0.014, 20).scale(1, 1, 0.85).translate(0, 1.865, -0.005), look.hatColor), C(new THREE.CylinderGeometry(0.1, 0.122, 0.14, 14).translate(0, 1.93, -0.005), look.hatColor), C(new THREE.CylinderGeometry(0.123, 0.123, 0.03, 14).translate(0, 1.875, -0.005), '#2a1a0e')];
+  if (look.hat === 'space') return [C(new THREE.SphereGeometry(0.205, 18, 12).translate(0, 1.76, -0.01), look.hatColor), C(new THREE.SphereGeometry(0.17, 16, 10, -Math.PI * 0.32, Math.PI * 0.64, Math.PI * 0.3, Math.PI * 0.32).translate(0, 1.76, 0.05), '#d8a020'), C(new THREE.CylinderGeometry(0.2, 0.22, 0.08, 16).translate(0, 1.56, -0.01), '#c8c8c8')];
+  if (look.hat === 'knight') return [C(new THREE.CylinderGeometry(0.145, 0.15, 0.27, 14).translate(0, 1.77, -0.005), look.hatColor), C(new THREE.SphereGeometry(0.146, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 1.9, -0.005), look.hatColor), C(new THREE.BoxGeometry(0.2, 0.025, 0.02).translate(0, 1.8, 0.145), '#101010'), C(new THREE.BoxGeometry(0.04, 0.16, 0.2).translate(0, 2.06, -0.03), '#c81e2a')];
+  return null;
+}
+const lookOf = () => state.costume && FILM_COSTUMES[state.costume] ? { ...state.look, ...FILM_COSTUMES[state.costume].look } : state.look;
+function setCostume(k) {
+  state.costume = k; applyLook();
+  floatText(k ? `${FILM_COSTUMES[k].n} kostümünü giydin · stüdyodan çıkınca çıkar` : '👕 Kendi kıyafetine döndün'); AudioSys.pickup();
+}
+function costumeItems() {
+  const it = [{ sec: '👗 Kostüm karavanı · ücretsiz · online herkes kostümünü görür' }];
+  for (const k in FILM_COSTUMES) it.push({ name: FILM_COSTUMES[k].n, desc: STUDIO.sets.find(s => s.id === FILM_COSTUMES[k].set).n + ' için', price: 0, btn: state.costume === k ? 'GİYİLİ' : 'GİY', dis: state.costume === k ? 'GİYİLİ' : null, buy: () => setCostume(k) });
+  it.push({ name: '👕 Kendi kıyafetim', desc: 'Kostümü çıkar', price: 0, btn: 'ÇIKAR', dis: state.costume ? null : 'GİYİLİ', buy: () => setCostume(null) });
+  return it;
+}
+// ---------------- director's chair: set effects (synced), cinema mode
+const STUDIO_FX = { smoke: ['💨 Sis makinesi', 20], rain: ['🌧 Yağmur makinesi', 20], boom: ['💥 Patlama efekti (zararsız)', 3], spark: ['✨ Kıvılcım yağmuru', 10], wind: ['🍂 Rüzgar ve toz', 15] };
+function studioItems() {
+  const L = L14(), it = [{ sec: `🎬 Yönetmen koltuğu · ${L.films.length} film · ${L.takes} çekim · sette efekt başlat (herkes görür)` }];
+  it.push({ name: '📱 Sinema modunu aç', desc: 'Serbest kamera, ağır çekim, renk filtresi, 15 sn klip kaydı', price: 0, btn: 'AÇ', close: true, buy: () => startCine() });
+  for (const s of STUDIO.sets) for (const k in STUDIO_FX) if (k !== 'wind' || s.id === 'west') it.push({ name: `${STUDIO_FX[k][0]} · ${s.n}`, desc: `${STUDIO_FX[k][1]} sn`, price: 0, btn: 'BAŞLAT', close: true, buy: () => studioFx(k, STUDIO.sets.indexOf(s), true) });
+  return it;
+}
+function studioFx(k, si, send) {
+  const s = STUDIO.sets[si]; if (!s || !STUDIO_FX[k]) return;
+  STUDIO.fx.push({ k, x: s.fx[0], z: s.fx[1], t: STUDIO_FX[k][1] });
+  if (k === 'boom') { AudioSys.crash(0.6); for (let i = 0; i < 60; i++) FX.add.spawn(s.fx[0] + MR(-1, 1), 1, s.fx[1] + MR(-1, 1), MR(-6, 6), MR(3, 10), MR(-6, 6), MR(0.5, 1.2), 1.2, 2, 1, 0.6, 0.2, 1, 4); if (Math.hypot(player.pos.x - s.fx[0], player.pos.z - s.fx[1]) < 40) state.shake = Math.max(state.shake, 0.4); }
+  if (send && MP.on) mpSend({ t: 'st_fx', k, si });
+}
+function updateStudioFx(dt) {
+  for (const F of STUDIO.fx.slice()) {
+    F.t -= dt; if (F.t <= 0) { STUDIO.fx.splice(STUDIO.fx.indexOf(F), 1); continue; }
+    if (Math.hypot(camera.position.x - F.x, camera.position.z - F.z) > 160) continue;
+    if (F.k === 'smoke' && Math.random() < dt * 25) FX.norm.spawn(F.x + MR(-8, 8), 0.4, F.z + MR(-8, 8), MR(-0.6, 0.6), MR(0.1, 0.5), MR(-0.6, 0.6), MR(4, 7), 3, 5, 0.85, 0.85, 0.88, 0.35, -0.02);
+    if (F.k === 'rain') for (let i = 0; i < 12; i++) if (Math.random() < dt * 20) FX.norm.spawn(F.x + MR(-10, 10), 9, F.z + MR(-10, 10), 0, -16, 0, 0.6, 0.06, 0, 0.7, 0.8, 0.95, 0.7, 0);
+    if (F.k === 'spark' && Math.random() < dt * 30) FX.add.spawn(F.x + MR(-6, 6), 7, F.z + MR(-6, 6), MR(-1, 1), MR(-2, 0), MR(-1, 1), 1.2, 0.12, 0, 1, 0.8, 0.3, 1, 6);
+    if (F.k === 'wind' && Math.random() < dt * 18) FX.norm.spawn(F.x - 14, MR(0.3, 2), F.z + MR(-10, 10), MR(8, 12), MR(-0.3, 0.6), MR(-1, 1), 2.5, 0.6, 2, 0.75, 0.62, 0.42, 0.5, 0);
+    if (F.k === 'boom' && Math.random() < dt * 20) FX.norm.spawn(F.x + MR(-2, 2), MR(1, 4), F.z + MR(-2, 2), MR(-1, 1), MR(1, 3), MR(-1, 1), MR(2, 4), 2, 5, 0.2, 0.18, 0.16, 0.7, -0.3);
+  }
+}
+// ---------------- 📱 cinema mode
+function cineUI() {
+  let el = $('cineUI'); if (el) return el;
+  el = document.createElement('div'); el.id = 'cineUI';
+  el.innerHTML = `<div class="cbar top"></div><div class="cbar bot"></div><div class="cineTop"><i id="cineDot"></i><b id="cineInfo"></b></div>
+    <div class="cineBtns"><button data-c="cam"></button><button data-c="slow"></button><button data-c="filter"></button><button data-c="rec" class="rec"></button><button data-c="exit">✕</button></div>
+    <div class="cineUD"><button data-c="up">▲</button><button data-c="down">▼</button></div><div class="cineHint"></div>`;
+  document.body.appendChild(el);
+  el.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; e.preventDefault(); e.stopPropagation(); cineAction(b.dataset.c); });
+  for (const [c, v] of [['up', 1], ['down', -1]]) { const b = el.querySelector(`[data-c="${c}"]`); b.addEventListener('pointerdown', e => { e.preventDefault(); CINE.ud = v; }); for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, () => { CINE.ud = 0; }); }
+  return el;
+}
+function cineRender() {
+  const el = cineUI(), cams = { free: '🎥 Serbest kamera', orbit: '🔄 Yörünge', game: '🎮 Oyuncu kamerası' };
+  el.querySelector('[data-c="cam"]').textContent = cams[CINE.cam];
+  el.querySelector('[data-c="slow"]').textContent = CINE.slow ? '🐢 Ağır çekim: AÇIK' : '🐢 Ağır çekim';
+  el.querySelector('[data-c="filter"]').textContent = '🎨 ' + CINE_FILTERS[CINE.filter][0];
+  el.querySelector('[data-c="rec"]').textContent = CINE.rec ? '⏹ DURDUR' : '⏺ KAYIT';
+  el.querySelector('[data-c="rec"]').classList.toggle('on', !!CINE.rec);
+  el.querySelector('.cineHint').textContent = CINE.cam === 'free' ? (isTouch ? 'Joystick: kamerayı gezdir · sürükle: bak · ▲▼ yükseklik' : 'WASD: gezdir · fare: bak · Space/C: yukarı-aşağı · Shift: hızlı · V kamera · T ağır çekim · G filtre · R kayıt · Esc çık') : CINE.cam === 'orbit' ? 'Kamera karakterinin etrafında döner · sen oynamaya devam et' : 'Normal oyun kamerası · filtre ve kayıt açık';
+  document.body.classList.toggle('cinefree', CINE.cam === 'free');
+  renderer.domElement.style.filter = CINE_FILTERS[CINE.filter][1];
+}
+function startCine() {
+  if (state.inCar && CINE.cam === 'free') CINE.cam = 'game';
+  closePhone(); CINE.on = true; CINE.pos.copy(camera.position);
+  const d = new THREE.Vector3(); camera.getWorldDirection(d); CINE.yaw = Math.atan2(-d.x, -d.z); CINE.pitch = Math.asin(clamp(d.y, -1, 1));
+  document.body.classList.add('cinemode'); cineRender(); floatText('🎬 Sinema modu · kayıt için ⏺');
+}
+function endCine() {
+  if (CINE.rec) stopRec();
+  CINE.on = false; CINE.slow = false; state.timeTarget = 1; renderer.domElement.style.filter = '';
+  document.body.classList.remove('cinemode', 'cinefree'); const el = $('cineUI'); if (el) el.remove();
+}
+function cineAction(c) {
+  if (c === 'exit') { endCine(); return; }
+  if (c === 'cam') { const o = ['free', 'orbit', 'game']; CINE.cam = o[(o.indexOf(CINE.cam) + 1) % 3]; if (CINE.cam === 'free') { CINE.pos.copy(camera.position); const d = new THREE.Vector3(); camera.getWorldDirection(d); CINE.yaw = Math.atan2(-d.x, -d.z); CINE.pitch = Math.asin(clamp(d.y, -1, 1)); } }
+  if (c === 'slow') { CINE.slow = !CINE.slow; state.timeTarget = CINE.slow ? 0.3 : 1; if (MP.on && CINE.slow) floatText('🐢 Ağır çekim yalnız senin ekranında (online diğerleri normal hızda)'); }
+  if (c === 'filter') CINE.filter = (CINE.filter + 1) % CINE_FILTERS.length;
+  if (c === 'rec') { if (CINE.rec) stopRec(); else startRec(); }
+  cineRender(); haptic(15);
+}
+function cineKey(e) {
+  const m = { KeyR: 'rec', KeyT: 'slow', KeyG: 'filter', KeyV: 'cam', Escape: 'exit' }[e.code];
+  if (!m) return false; e.preventDefault(); cineAction(m); return true;
+}
+// after readInput: the free camera eats the movement so the character stands still
+function cineInput() {
+  if (!CINE.on) return;
+  if (state.phoneOpen || state.shopOpen) return;
+  const rdt = state.realDt || 0.016;
+  if (CINE.cam === 'free') {
+    CINE.yaw -= input.lookDX * settings.sens * 0.9; CINE.pitch = clamp(CINE.pitch - input.lookDY * settings.sens * 0.9, -1.4, 1.4); input.lookDX = input.lookDY = 0;
+    const sp = (input.sprint ? 22 : 7) * rdt, fx = -Math.sin(CINE.yaw), fz = -Math.cos(CINE.yaw), rx = Math.cos(CINE.yaw), rz = -Math.sin(CINE.yaw);
+    CINE.pos.x += (fx * input.my + rx * input.mx) * sp; CINE.pos.z += (fz * input.my + rz * input.mx) * sp;
+    const ud = CINE.ud || (keys.Space ? 1 : 0) - (keys.KeyC ? 1 : 0); CINE.pos.y += ud * sp;
+    const P = state.inCar ? state.inCar.group.position : player.pos;
+    const dx = CINE.pos.x - P.x, dz = CINE.pos.z - P.z, d = Math.hypot(dx, dz); if (d > 120) { CINE.pos.x = P.x + dx / d * 120; CINE.pos.z = P.z + dz / d * 120; }        // stay near your actors
+    CINE.pos.y = clamp(CINE.pos.y, groundY(CINE.pos.x, CINE.pos.z) + 0.4, 160);
+    input.mx = input.my = 0; input.jump = false; input.fire = false; input.gas = input.brake = false; input.up = input.down = false;
+  }
+}
+function cineCamera(dt) {
+  if (!CINE.on) return;
+  const rdt = state.realDt || dt;
+  if (CINE.cam === 'free') { camera.position.copy(CINE.pos); camera.rotation.set(CINE.pitch, CINE.yaw, 0, 'YXZ'); }
+  else if (CINE.cam === 'orbit') { CINE.orbitA += rdt * 0.22; const P = state.inCar ? state.inCar.group.position : player.pos, r = state.inCar ? 9 : 5.5; camera.position.set(P.x + Math.sin(CINE.orbitA) * r, P.y + (state.inCar ? 2.8 : 1.9), P.z + Math.cos(CINE.orbitA) * r); camera.lookAt(P.x, P.y + (state.inCar ? 1 : 1.2), P.z); }
+  const info = $('cineInfo'); if (info) info.textContent = CINE.rec ? `⏺ ${((performance.now() - CINE.rec.t0) / 1000).toFixed(1)} / ${CLIP_MAX} sn` : `🎬 ${nearSet() ? nearSet().n : 'Vista Bay'}`;
+}
+const nearSet = () => STUDIO.sets.find(s => Math.hypot(player.pos.x - s.x, player.pos.z - s.z) < 40);
+// ---------------- recording (2D copy of every frame with the filter baked in, letterbox and a title card)
+function pickMime() { if (typeof MediaRecorder === 'undefined') return null; for (const m of ['video/webm;codecs=vp8', 'video/webm', 'video/mp4;codecs=avc1', 'video/mp4']) if (MediaRecorder.isTypeSupported(m)) return m; return ''; }
+function startRec() {
+  const mime = pickMime(), cv = document.createElement('canvas');
+  if (mime === null || !cv.captureStream) { floatText('🎬 Bu tarayıcı video kaydını desteklemiyor'); return; }
+  cv.width = 640; cv.height = 360; const ctx = cv.getContext('2d');
+  let rec; try { rec = new MediaRecorder(cv.captureStream(30), { ...(mime ? { mimeType: mime } : {}), videoBitsPerSecond: 450000 }); } catch (e) { floatText('🎬 Kayıt başlatılamadı'); return; }
+  const R = CINE.rec = { rec, cv, ctx, chunks: [], t0: performance.now(), mime: rec.mimeType || mime || 'video/webm', set: nearSet() };
+  rec.ondataavailable = e => { if (e.data && e.data.size) R.chunks.push(e.data); };
+  rec.onstop = () => finishRec(R);
+  rec.start(500); L14().takes++;
+  if (MP.on) mpSend({ t: 'cine_rec', on: 1 });
+  AudioSys.tone(1200, 0.08, 0.1, 'sine'); cineRender();
+}
+function stopRec() { const R = CINE.rec; if (!R) return; CINE.rec = null; try { R.rec.stop(); } catch (e) { } if (MP.on) mpSend({ t: 'cine_rec', on: 0 }); if ($('cineUI')) cineRender(); }
+function cineAfterRender() {
+  const R = CINE.rec; if (!R) return;
+  const t = (performance.now() - R.t0) / 1000; if (t > CLIP_MAX) { stopRec(); return; }
+  const src = renderer.domElement, W = R.cv.width, H = R.cv.height, sa = src.width / src.height, ta = W / H;
+  let sw = src.width, sh = src.height, sx = 0, sy = 0; if (sa > ta) { sw = sh * ta; sx = (src.width - sw) / 2; } else { sh = sw / ta; sy = (src.height - sh) / 2; }
+  const g = R.ctx; g.filter = CINE_FILTERS[CINE.filter][1] || 'none'; g.drawImage(src, sx, sy, sw, sh, 0, 0, W, H); g.filter = 'none';
+  g.fillStyle = '#000'; g.fillRect(0, 0, W, 34); g.fillRect(0, H - 34, W, 34);
+  g.fillStyle = 'rgba(255,255,255,0.75)'; g.font = 'bold 13px Rajdhani, sans-serif'; g.textAlign = 'right'; g.fillText('VISTA BAY STUDIOS', W - 10, H - 13);
+  if (t < 1.8) { g.fillStyle = `rgba(0,0,0,${Math.max(0, 0.75 - t * 0.4)})`; g.fillRect(0, 34, W, H - 68); g.globalAlpha = Math.min(1, 2 - t); g.fillStyle = '#ffd23a'; g.textAlign = 'center'; g.font = 'bold 30px Rajdhani, sans-serif'; g.fillText('🎬 VISTA BAY STUDIOS', W / 2, H / 2 - 4); g.fillStyle = '#fff'; g.font = '16px Rajdhani, sans-serif'; g.fillText(`${MP.name || 'Yönetmen'} sunar${R.set ? ' · ' + R.set.n : ''}`, W / 2, H / 2 + 22); g.globalAlpha = 1; }
+}
+async function finishRec(R) {
+  const blob = new Blob(R.chunks, { type: R.mime.split(';')[0] }), dur = Math.min(CLIP_MAX, (performance.now() - R.t0) / 1000);
+  if (blob.size < 2000) { floatText('🎬 Çekim çok kısa'); return; }
+  let title = ''; try { title = (prompt('🎬 Filmine bir ad ver', R.set ? R.set.n.split(' ').slice(1).join(' ') + ' macerası' : 'Vista Bay hikayesi') || '').trim().slice(0, 40); } catch (e) { }
+  if (!title) title = 'Adsız film';
+  const id = Date.now().toString(36), L = L14();
+  try { await filmDB('put', { id, blob, mime: blob.type }); } catch (e) { floatText('💾 Klip cihaza kaydedilemedi (depolama dolu?)'); return; }
+  L.films.push({ id, title, set: R.set ? R.set.id : 'city', dur: Math.round(dur * 10) / 10, date: Date.now(), views: 0, likes: 0, kb: Math.round(blob.size / 1024) });
+  while (L.films.length > 8) { const old = L.films.shift(); filmDB('del', old.id).catch(() => { }); }
+  saveGame(); showBig('🎞 FİLM KAYDEDİLDİ', '#ffd23a', 3, `"${esc(title)}" · ${dur.toFixed(1)} sn · telefondan izle ya da sinema salonunda göster`); AudioSys.success();
+}
+// IndexedDB for the clips themselves (big binary data stays on the device; titles & stats go to the account save)
+function filmDB(op, arg) {
+  return new Promise((res, rej) => {
+    let q; try { q = indexedDB.open('vistabay_films', 1); } catch (e) { rej(e); return; }
+    q.onupgradeneeded = () => q.result.createObjectStore('clips', { keyPath: 'id' });
+    q.onerror = () => rej(q.error);
+    q.onsuccess = () => { const db = q.result, tx = db.transaction('clips', op === 'get' ? 'readonly' : 'readwrite'), st = tx.objectStore('clips'), r = op === 'put' ? st.put(arg) : op === 'del' ? st.delete(arg) : st.get(arg); r.onsuccess = () => { res(r.result); db.close(); }; r.onerror = () => { rej(r.error); db.close(); }; };
+  });
+}
+async function previewFilm(id) {
+  const rec = await filmDB('get', id).catch(() => null); if (!rec) { floatText('🎞 Klip bu cihazda bulunamadı'); return; }
+  closePhone(); const box = document.createElement('div'); box.id = 'filmBox'; const url = URL.createObjectURL(rec.blob);
+  box.innerHTML = `<div class="filmPanel"><video src="${url}" controls autoplay playsinline></video><button>✕ Kapat</button></div>`; document.body.appendChild(box);
+  box.querySelector('button').onclick = () => { URL.revokeObjectURL(url); box.remove(); };
+}
+// ---------------- 🎞 cinema hall (downtown door → interior), screenings for everyone inside
+function buildCineHall() {
+  const used = q => q.market || q.home || q.jail || q.jobs || q.hospital || q.casino || q.shelter || q.biz || q.gym || q.bank || q.academy || q.cityhall || q.tech;
+  const d = DOORS.filter(q => q.y0 < 1 && q.blk && (q.blk.dist === 'downtown' || q.blk.dist === 'midtown') && !used(q) && lifeDoorFree(q) && (!CAS.door || Math.hypot(CAS.door.x - q.x, CAS.door.z - q.z) > 90) && (!JOB.center || Math.hypot(JOB.center.x - q.x, JOB.center.z - q.z) > 60)).sort((a, b) => a.id - b.id)[4];
+  if (!d) return; STUDIO.door = d; d.cinehall = true;
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 1.6), new THREE.MeshBasicMaterial({ map: signTexM(512, 128, '#2a0a12', '#ffd23a', '🎞 VISTA SİNEMA SALONU', 'Oyuncu filmleri · ücretsiz gösterim') }));
+  sign.position.set(d.fx + d.nx * 0.15, d.y0 + 3.9, d.fz + d.nz * 0.15); sign.rotation.y = Math.atan2(d.nx, d.nz); scene.add(sign);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.1, 1.45, 36).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffd23a, transparent: true, opacity: 0.85, depthWrite: false })); ring.position.set(d.x, groundY(d.x, d.z) + 0.05, d.z); scene.add(ring);
+  const W = 30, D = 26, ox = -7000, z1 = -2400, z0 = z1 - D, x0 = ox - W / 2, x1 = ox + W / 2, H = 9;
+  const I = { name: 'Vista Sinema Salonu', x0, x1, z0, z1, h: H, boxes: [], spawn: [ox, z1 - 2.6, Math.PI], exitAt: [ox, z1 - 0.6], ext: [d.x, d.z], extOut: [d.x + d.nx * 1.2, d.z + d.nz * 1.2, Math.atan2(d.nx, d.nz)], cinehall: true };
+  const M2 = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.85, ...o }), L = new Map(), add = (m, g) => { if (!L.has(m)) L.set(m, []); L.get(m).push(g); };
+  const wall = M2(0x3a0a14), carpet = M2(0x5a1420, { roughness: 1 }), seatM = M2(0xa01a2a, { roughness: 0.7 }), dark = M2(0x0a0a0c);
+  add(carpet, new THREE.BoxGeometry(W, 0.1, D).translate(ox, -0.05, (z0 + z1) / 2)); add(dark, new THREE.BoxGeometry(W + 0.6, 0.2, D + 0.6).translate(ox, H + 0.1, (z0 + z1) / 2));
+  for (const [x, z, w, dd] of [[ox, z0 - 0.15, W + 0.6, 0.3], [ox, z1 + 0.15, W + 0.6, 0.3], [x0 - 0.15, (z0 + z1) / 2, 0.3, D], [x1 + 0.15, (z0 + z1) / 2, 0.3, D]]) add(wall, new THREE.BoxGeometry(w, H, dd).translate(x, H / 2, z));
+  // stage + screen
+  add(dark, new THREE.BoxGeometry(W, 0.8, 3).translate(ox, 0.4, z0 + 1.5)); I.boxes.push({ x0, x1, z0, z1: z0 + 3, y0: 0, y1: 0.8 });
+  STUDIO.seats = [];
+  for (let r = 0; r < 6; r++) for (let c = 0; c < 10; c++) {
+    if (c === 4 || c === 5) continue;                        // centre aisle
+    const sx = ox - 11.25 + c * 2.5, sz = z0 + 9 + r * 2.3;
+    add(seatM, new THREE.BoxGeometry(1.2, 0.45, 0.9).translate(sx, 0.32, sz)); add(seatM, new THREE.BoxGeometry(1.2, 0.9, 0.18).translate(sx, 0.75, sz + 0.5)); add(dark, new THREE.BoxGeometry(0.12, 0.6, 0.9).translate(sx - 0.65, 0.3, sz));
+    STUDIO.seats.push([sx, sz]);
+  }
+  for (const [m, gs] of L) { const mesh = new THREE.Mesh(merge(gs), m); mesh.receiveShadow = true; scene.add(mesh); }
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(22, 9.4), new THREE.MeshBasicMaterial({ map: signTexM(1024, 438, '#0a0a10', '#ffd23a', '🎞 VISTA SİNEMA', 'Projeksiyon kabininden filmini göster') })); screen.position.set(ox, 4.6, z0 + 0.25); scene.add(screen);
+  STUDIO.screen = screen; STUDIO.poster = screen.material.map;
+  const booth = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.2, 1.2).translate(ox + 9, 0.6, z1 - 3), M2(0x1a1a22, { metalness: 0.5 })); scene.add(booth); STUDIO.booth = [ox + 9, z1 - 4.4]; I.boxes.push({ x0: ox + 7.8, x1: ox + 10.2, z0: z1 - 3.6, z1: z1 - 2.4, y0: 0, y1: 1.2 });
+  const bring = new THREE.Mesh(new THREE.RingGeometry(0.7, 0.95, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffd23a, transparent: true, opacity: 0.85, depthWrite: false })); bring.position.set(STUDIO.booth[0], 0.04, STUDIO.booth[1]); scene.add(bring);
+  // NPC audience (fills seats during a screening)
+  for (let i = 0; i < 14; i++) { const h = makeHuman(randLook()); h.g.visible = false; STUDIO.extras.push(h); }
+  INTERIORS.cinehall = I; STUDIO.hall = I;
+}
+function cineHallDoorInteract(d) { if (!d.cinehall) return false; state.interact = { label: '🎞 VISTA SİNEMA SALONU · içeri gir', fn: enterCineHall }; return true; }
+function enterCineHall() {
+  const f = $('fade'); f.style.opacity = 1; if (state.costume) setCostume(null);
+  setTimeout(() => { const I = STUDIO.hall; state.interior = 'cinehall'; player.pos.set(I.spawn[0], 0, I.spawn[1]); player.yaw = Math.PI; camYaw = 0; camDist = 3.2; interiorLight.position.set((I.x0 + I.x1) / 2, 7, (I.z0 + I.z1) / 2); interiorLight.color.set(0xffd8b0); interiorLight.intensity = STUDIO.show ? 6 : 40; f.style.opacity = 0; floatText('🎞 Vista Sinema Salonu · koltukta E: otur · projeksiyon kabini: film göster'); }, 350);
+}
+const inHall = (x, z) => { const I = STUDIO.hall; return I && x > I.x0 && x < I.x1 && z > I.z0 && z < I.z1; };
+function hallItems() {
+  const L = L14(), viewers = [...MP.remotes.values()].filter(r => inHall(r.x, r.z));
+  const it = [{ sec: `🎞 Projeksiyon kabini · salonda ${viewers.length} oyuncu${viewers.length ? ': ' + viewers.map(r => esc(r.info.name)).join(', ') : ''} · gösterim başına izleyici başı $40, beğeni başı $100` }];
+  if (STUDIO.show) it.push({ sec: `▶ Şu an gösteriliyor: "${esc(STUDIO.show.title)}" · ${esc(STUDIO.show.by)}` });
+  if (!L.films.length) it.push({ sec: 'Henüz filmin yok · Vista Bay Studios\'ta (şehrin kuzeyi) ya da telefondan 🎬 Sinema modunda çek' });
+  for (const F of L.films.slice().reverse()) it.push({ name: `🎬 ${esc(F.title)}`, desc: `${F.dur} sn · ${F.views} izlenme · 👍 ${F.likes}`, price: 0, btn: 'GÖSTER', dis: STUDIO.show ? 'GÖSTERİM VAR' : null, close: true, buy: () => screenFilm(F) });
+  return it;
+}
+async function screenFilm(F) {
+  const rec = await filmDB('get', F.id).catch(() => null); if (!rec) { floatText('🎞 Klip bu cihazda yok (başka cihazda çekilmiş olabilir)'); return; }
+  const viewers = [...MP.remotes.entries()].filter(([, r]) => inHall(r.x, r.z)).map(([id]) => id);
+  const b64 = viewers.length ? await blobB64(rec.blob) : '', PART = 30000, n = Math.ceil(b64.length / PART), fid = MP.on ? myNetId() + '_' + F.id : F.id;
+  const start = Date.now() + (viewers.length ? 3500 + n * viewers.length * 140 : 2500);
+  for (const id of viewers) mpSend({ t: 'film_offer', to: id, fid, title: F.title, by: MP.name, n, mime: rec.mime, start, dur: F.dur });
+  let i = 0; const send = () => { if (i >= n) return; for (const id of viewers) mpSend({ t: 'film_part', to: id, fid, i, d: b64.slice(i * PART, (i + 1) * PART) }); i++; setTimeout(send, 140); }; send();
+  const npc = 4 + Math.floor(Math.random() * 6) + Math.min(6, F.likes);
+  playScreening({ fid, title: F.title, by: MP.name || 'Sen', blob: rec.blob, start, dur: F.dur, mine: F, npc });
+  const pay = viewers.length * 40 + npc * 10; F.views += viewers.length + npc; const L = L14(); L.shows++; L.views += viewers.length + npc;
+  setTimeout(() => { earn(pay, '🎞 Film gösterimi'); L.filmPay += pay; floatText(`🎞 Gösterim geliri +$${pay} (${viewers.length} oyuncu, ${npc} seyirci)`); saveGame(); }, Math.max(0, start - Date.now()) + F.dur * 1000);
+}
+function blobB64(b) { return new Promise(res => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.readAsDataURL(b); }); }
+function playScreening(S) {
+  stopScreening(); STUDIO.show = S;
+  const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.src = URL.createObjectURL(S.blob); S.url = v.src; S.video = v;
+  const tex = new THREE.VideoTexture(v); tex.colorSpace = THREE.SRGBColorSpace; S.tex = tex;
+  showBig('🎞 GÖSTERİM BAŞLIYOR', '#ffd23a', 2.5, `"${esc(S.title)}" · ${esc(S.by)}`);
+  // NPC audience takes seats
+  const seats = STUDIO.seats.slice().sort(() => Math.random() - 0.5); S.extras = STUDIO.extras.slice(0, S.npc || 0);
+  S.extras.forEach((h, k) => { const [x, z] = seats[k]; scene.add(h.g); h.g.visible = true; h.g.position.set(x, 0.05, z); h.g.rotation.y = Math.PI; h.legL.rotation.x = h.legR.rotation.x = -1.5; h.kneeL.rotation.x = h.kneeR.rotation.x = 1.5; });
+}
+function stopScreening() {
+  const S = STUDIO.show; if (!S) return; STUDIO.show = null;
+  try { S.video && S.video.pause(); } catch (e) { } if (S.url) URL.revokeObjectURL(S.url); if (S.tex) S.tex.dispose();
+  STUDIO.screen.material.map = STUDIO.poster; STUDIO.screen.material.needsUpdate = true;
+  for (const h of S.extras || []) h.g.visible = false;
+  if (state.interior === 'cinehall') interiorLight.intensity = 40;
+  if (S.from && S.fid) likeButton(S);
+}
+function likeButton(S) {
+  if (!MP.remotes.has(S.from)) return; const b = document.createElement('button'); b.id = 'filmLike'; b.textContent = `👍 "${S.title}" filmini beğen`; document.body.appendChild(b);
+  const kill = setTimeout(() => b.remove(), 12000); b.onclick = () => { clearTimeout(kill); b.remove(); mpSend({ t: 'film_like', to: S.from, fid: S.fid }); floatText('👍 Beğenin yönetmene iletildi'); };
+}
+function updateCineHall(dt) {
+  const S = STUDIO.show;
+  if (S) {
+    const t = (Date.now() - S.start) / 1000;
+    if (t >= 0 && !S.playing) { S.playing = true; STUDIO.screen.material.map = S.tex; STUDIO.screen.material.needsUpdate = true; try { S.video.currentTime = Math.min(t, Math.max(0, S.dur - 0.5)); } catch (e) { } S.video.play().catch(() => { floatText('🎞 Bu cihaz videoyu oynatamıyor'); }); if (state.interior === 'cinehall') interiorLight.intensity = 6; }
+    if (t > S.dur + 1.5 || (S.playing && S.video.ended)) stopScreening();
+  }
+  // incoming films
+  for (const [fid, F] of CINE.inbox) { if (Date.now() - F.t > 120000) CINE.inbox.delete(fid); }
+  if (state.interior !== 'cinehall') { CINE.seat = null; return; }
+  // seats
+  if (CINE.seat) {
+    if (Math.hypot(input.mx, input.my) > 0.2 || keys.Space) { CINE.seat = null; }
+    else { const [x, z] = CINE.seat; player.pos.set(x, 0, z); player.yaw = Math.PI; const h = player.human; h.g.position.set(x, 0.05, z); h.g.rotation.y = Math.PI; h.legL.rotation.x = h.legR.rotation.x = -1.5; h.kneeL.rotation.x = h.kneeR.rotation.x = 1.5; }
+  }
+  if (state.interact || state.dead) return;
+  if (Math.hypot(player.pos.x - STUDIO.booth[0], player.pos.z - STUDIO.booth[1]) < 1.4) { state.interact = { label: '🎞 PROJEKSİYON · filmini göster', fn: () => { openShop('cinehall'); $('shopTitle').textContent = '🎞 PROJEKSİYON KABİNİ'; } }; return; }
+  if (!CINE.seat) for (const s of STUDIO.seats) if (Math.hypot(player.pos.x - s[0], player.pos.z - s[1]) < 0.9) { state.interact = { label: '💺 KOLTUĞA OTUR', fn: () => { CINE.seat = s; floatText('💺 Kalkmak için hareket et'); } }; return; }
+}
+// ---------------- studio lot: costume & director spots, costume off when leaving
+function updateStudio(dt) {
+  updateStudioFx(dt); updateCineHall(dt);
+  if (STUDIO.shipGlow) STUDIO.shipGlow.color.setHSL(0.53 + Math.sin(state.now * 2) * 0.03, 1, 0.55 + Math.sin(state.now * 7) * 0.05);
+  if (STUDIO.torches) for (const f of STUDIO.torches) f.scale.set(1, 0.85 + Math.random() * 0.3, 1);
+  const away = Math.abs(player.pos.x - STUDIO.x) > 90 || Math.abs(player.pos.z - STUDIO.z) > 75;
+  if (state.costume && away && !state.interior) setCostume(null);
+  if (away || state.inCar || state.dead || state.interact || state.interior) return;
+  if (Math.hypot(player.pos.x - STUDIO.costume[0], player.pos.z - STUDIO.costume[1]) < 2) { state.interact = { label: '👗 KOSTÜM KARAVANI · ücretsiz kostümler', fn: () => { openShop('costume'); $('shopTitle').textContent = '👗 KOSTÜM KARAVANI'; } }; return; }
+  if (Math.hypot(player.pos.x - STUDIO.director[0], player.pos.z - STUDIO.director[1]) < 1.8) state.interact = { label: '🎬 YÖNETMEN KOLTUĞU · efektler · sinema modu', fn: () => { openShop('studio'); $('shopTitle').textContent = '🎬 VISTA BAY STUDIOS'; } };
+}
+// ---------------- phone app
+function cinePhoneHtml(head) {
+  const L = L14(); let h = head('🎬 Sinema', '#8a1a2a') + '<div class="phBody">';
+  h += `<div class="phRow"><div><b>📱 Sinema modu</b><small>Serbest kamera · ağır çekim · ${CINE_FILTERS.length} filtre · ${CLIP_MAX} sn klip</small></div><button class="phBtn" data-cine="start">AÇ</button></div>`;
+  h += `<div class="phRow"><div><b>🎬 Vista Bay Studios</b><small>Vahşi Batı, uzay gemisi ve kale setleri · kostüm · efekt</small></div><button class="phBtn" data-cine="gstudio">📍</button></div>`;
+  if (STUDIO.door) h += `<div class="phRow"><div><b>🎞 Vista Sinema Salonu</b><small>Filmini salondaki herkese göster</small></div><button class="phBtn" data-cine="ghall">📍</button></div>`;
+  h += `<div class="phSec">🎞 Filmlerim · ${L.films.length}/8 · ${L.shows} gösterim · ${L.views} izlenme · 👍 ${L.likes} · $${L.filmPay}</div>`;
+  if (!L.films.length) h += '<p class="phNote">Henüz film yok. Sinema modunda ⏺ ile çek; klipler bu cihazda saklanır, adları ve istatistikleri hesabına kaydedilir.</p>';
+  for (const F of L.films.slice().reverse()) h += `<div class="phRow"><div><b>${esc(F.title)}</b><small>${F.dur} sn · ${F.kb || '?'} KB · ${F.views} izlenme · 👍 ${F.likes}</small></div><button class="phBtn" data-cine="play:${F.id}">▶</button><button class="phBtn" data-cine="del:${F.id}">🗑</button></div>`;
+  return h + '</div>';
+}
+function cinePhoneClick(d) {
+  const [a, id] = d.cine.split(':');
+  if (a === 'start') startCine();
+  else if (a === 'gstudio') { state.waypoint = { x: STUDIO.x, z: STUDIO.z + 58, label: 'Vista Bay Studios' }; floatText('📍 Film stüdyosu işaretlendi'); closePhone(); }
+  else if (a === 'ghall') { state.waypoint = { x: STUDIO.door.x, z: STUDIO.door.z, label: 'Vista Sinema Salonu' }; floatText('📍 Sinema salonu işaretlendi'); closePhone(); }
+  else if (a === 'play') previewFilm(id);
+  else if (a === 'del') { const L = L14(), i = L.films.findIndex(f => f.id === id); if (i >= 0 && confirm(`"${L.films[i].title}" silinsin mi?`)) { L.films.splice(i, 1); filmDB('del', id).catch(() => { }); saveGame(); renderPhone('cine'); } }
+  return true;
+}
+// ---------------- multiplayer
+function handleCine(d) {
+  switch (d.t) {
+    case 'st_fx': studioFx(d.k, d.si | 0, false); return true;
+    case 'cine_rec': { const r = MP.remotes.get(d.id); if (r && d.on && Math.hypot(r.x - player.pos.x, r.z - player.pos.z) < 60) floatText(`🎬 ${r.info.name} çekim yapıyor · kayıttasın!`); return true; }
+    case 'film_offer': CINE.inbox.set(d.fid, { parts: [], got: 0, n: d.n | 0, title: String(d.title || 'Film').slice(0, 40), by: String(d.by || nameOf(d.id)).slice(0, 24), mime: String(d.mime || 'video/webm'), start: +d.start || Date.now(), dur: Math.min(CLIP_MAX + 1, +d.dur || CLIP_MAX), from: d.id, t: Date.now() }); floatText(`🎞 ${nameOf(d.id)} salonda film gösteriyor…`); return true;
+    case 'film_part': {
+      const F = CINE.inbox.get(d.fid); if (!F || F.parts[d.i] != null || typeof d.d !== 'string') return true; F.parts[d.i] = d.d; F.got++;
+      if (F.got >= F.n) { CINE.inbox.delete(d.fid); try { const bin = atob(F.parts.join('')), u = new Uint8Array(bin.length); for (let k = 0; k < bin.length; k++) u[k] = bin.charCodeAt(k); if (state.interior === 'cinehall') playScreening({ fid: d.fid, title: F.title, by: F.by, blob: new Blob([u], { type: F.mime.split(';')[0] }), start: F.start, dur: F.dur, from: F.from, npc: 0 }); } catch (e) { } }
+      return true;
+    }
+    case 'film_like': { const L = L14(), F = L.films.find(f => d.fid.endsWith('_' + f.id) || d.fid === f.id); if (F) { F.likes++; L.likes++; earn(100, '👍 Film beğenisi'); L.filmPay += 100; floatText(`👍 ${nameOf(d.id)} filmini beğendi · +$100`); saveGame(); } return true; }
+  }
+  return false;
+}
+function addM45Ach() {
+  ACHIEVEMENTS.push(
+    { id: 'film1', name: 'Yönetmen', desc: 'İlk filmini çek', reward: 800, test: () => L14().films.length > 0 || L14().shows > 0 },
+    { id: 'premiere', name: 'Gala Gecesi', desc: 'Sinema salonunda film göster', reward: 1200, test: () => L14().shows >= 1 },
+    { id: 'likes10', name: 'Beğenilen Yönetmen', desc: 'Filmlerin 10 beğeni alsın', reward: 3000, test: () => L14().likes >= 10 });
+}
+function buildM45() { buildStudio(); buildCineHall(); addM45Ach(); }
+function m45MapDots(dot) { dot(STUDIO.x, STUDIO.z, '#ffd23a', 7, false); if (STUDIO.door) dot(STUDIO.door.x, STUDIO.door.z, '#ff6080', 6, false); }
+
 // ============================================================ COMPANIES: taxi firm, haulage, restaurant — premises, employees, pricing, ads, hourly P&L, rivals
 const BIZ_TYPES = {
   taxi: { n: 'Taksi Şirketi', icon: '🚕', unit: 'Taksi', unitCost: 8000, caps: [4, 8, 14], role: 'Şoför', wage: 60, rev: 270, upkeep: 20, perStaff: 1, price: 30000, rival: { name: 'Sarı Kaplan Taksi', rating: 55, units: 6 } },
@@ -13306,7 +13915,7 @@ const PANTSC = [['Kot', '#3a4a6e'], ['Siyah', '#16161a'], ['Bej', '#c9b48a'], ['
 const HAIRC = [['Siyah', '#101010'], ['Kahve', '#3a2416'], ['Kumral', '#8a6a3a'], ['Sarı', '#d8c088'], ['Kızıl', '#8a2a1a']];
 function buildClothesShop() { const b = blocks[2][3]; makeZone('clothes', b.cx, b.cz + BLOCK / 2 - 4, 'VISTA MODA', '👕', '#2a0a2a', '#ff7ae0', 0xff5fd0, { glow: true, label: 'MAĞAZAYA GİR' }); }
 function applyLook() {
-  const old = player.human, nh = makeHuman({ ...state.look, gun: true });
+  const old = player.human, nh = makeHuman({ ...lookOf(), gun: true });
   nh.g.position.copy(old.g.position); nh.g.rotation.copy(old.g.rotation); nh.g.visible = old.g.visible;
   if (old.g.parent && old.g.parent !== scene) old.g.parent.add(nh.g);
   old.g.parent && old.g.parent.remove(old.g); player.human = nh;
@@ -13560,7 +14169,7 @@ function newPeer(id) {
     p.on('error', e => { if (done) return; done = true; clearTimeout(to); try { p.destroy(); } catch (x) { } rej(e); });
   });
 }
-function myInfo() { return { name: MP.name, color: MP.color, look: state.look, crew: MP.crew || null, cop: !!state.cop, rank: myRank(), hover: !!state.hover, spouse: spouseName() || null, family: !!(state.family && state.spouse), baby: state.baby ? Math.floor(state.baby.grow) : null, parents: state.baby ? state.baby.parents : null, jail: !!state.jail, pet: state.pet ? { breed: state.pet.breed, name: state.pet.name, home: !!state.pet.home } : null, company: state.biz ? { type: state.biz.type, prem: state.biz.prem, name: state.biz.name, color: state.biz.color, rating: Math.round(state.biz.rating), units: bizActive(state.biz) } : null }; }
+function myInfo() { return { name: MP.name, color: MP.color, look: lookOf(), crew: MP.crew || null, cop: !!state.cop, rank: myRank(), hover: !!state.hover, spouse: spouseName() || null, family: !!(state.family && state.spouse), baby: state.baby ? Math.floor(state.baby.grow) : null, parents: state.baby ? state.baby.parents : null, jail: !!state.jail, pet: state.pet ? { breed: state.pet.breed, name: state.pet.name, home: !!state.pet.home } : null, company: state.biz ? { type: state.biz.type, prem: state.biz.prem, name: state.biz.name, color: state.biz.color, rating: Math.round(state.biz.rating), units: bizActive(state.biz) } : null }; }
 // ---------------- hosting
 async function mpHost(fixedId, pub) {
   let peer = null, code = null;
@@ -13822,6 +14431,7 @@ function applyPacket(d) {
   if (handleMuseum(d)) return;
   if (handleSpace(d)) return;
   if (handleResto(d)) return;
+  if (handleCine(d)) return;
   if (handleStage2(d)) return;
   const r = MP.remotes.get(d.id); if (!r) return;
   if (d.t === 'st') { d.rt = mpNow(); r.snaps.push(d); if (r.snaps.length > 30) r.snaps.shift(); return; }
@@ -15224,6 +15834,7 @@ function hostAdmin(d) {
     case 'event':
       if (d.k === 'race' || d.k === 'chase') { if (!SEV.cur) startStreetEvent(d.k); }
       else if (d.k === 'truck') state.eventT = 0;
+      else if (String(d.k).startsWith('dis_')) disAdmin(String(d.k).slice(4));
       else if (d.k === 'dm' || d.k === 'ctf') { if (MP.on) hostStartMode(d.k, d.x ?? player.pos.x, d.z ?? player.pos.z); }
       else if (d.k === 'night') {
         state.time = 23.2; if (MP.on) mpBroadcast({ t: 'world', time: state.time, weather: state.weather, season: SEASON.override });
@@ -15279,6 +15890,7 @@ async function renderAdmin() {
     <div class="admSec">Mevsim · ${seasonLabel()}</div><div class="admGrid">${SEASONS.map((S, i) => `<button data-adm="season:${i}" class="${SEASON.override === i ? 'on' : ''}">${S.i} ${S.n}</button>`).join('')}<button data-adm="season:-1" class="${SEASON.override < 0 ? 'on' : ''}">🗓 Takvime göre</button></div>
     <div class="admSec">Saat</div><div class="admGrid">${ADM_TIMES.map(([h, l]) => `<button data-adm="time:${h}">${l}</button>`).join('')}</div>
     <div class="admSec">Etkinlikler</div><div class="admGrid"><button data-adm="event:race">🏁 Sokak yarışı</button><button data-adm="event:chase">🚨 Kovalamaca</button><button data-adm="event:truck">💰 Zırhlı kamyon</button><button data-adm="event:dm" ${MP.on ? '' : 'disabled'}>⚔ Deathmatch</button><button data-adm="event:ctf" ${MP.on ? '' : 'disabled'}>💰 Altın Çanta</button><button data-adm="event:night">🌙 Gece etkinliği</button></div>
+    <div class="admSec">Doğa olayları${DIS.cur ? ' · şu an: ' + DIS_INFO[DIS.cur.k].name : ''}</div><div class="admGrid"><button data-adm="event:dis_storm">🌪 Fırtına</button><button data-adm="event:dis_fog">🌫 Yoğun sis</button><button data-adm="event:dis_flood">🌊 Sahil taşkını</button><button data-adm="event:dis_quake">🏚 Deprem</button><button data-adm="event:dis_wildfire">🔥 Orman yangını</button><button data-adm="event:dis_end" class="red">⏹ Afeti bitir</button></div>
     <div class="admSec">Oyuncular</div>${players}
     <div class="admSec">Hesaplar (sunucu)</div><div id="admUsers"><div class="admRow"><span>Yükleniyor…</span></div></div>
     <div class="admRow"><input id="admAmt" type="number" min="1" value="10000"><span><small>💵 butonlarında verilecek miktar</small></span></div></div>`;
@@ -16124,7 +16736,7 @@ function updateDoors() {
   const px = player.pos.x, pz = player.pos.z, py = player.pos.y;
   const b = blockAt(px, pz) || (inAirport(px, pz) ? AIRPORT.blk : null); if (!b || !b.doors) return;
   for (const d of b.doors) {
-    if ((d.market || d.home || d.jobs || d.hospital || d.casino || d.shelter || d.biz || d.gym || d.bank || d.academy || d.cityhall || d.tech) && py < d.y0 + 2 && Math.hypot(px - d.x, pz - d.z) < 1.5 && (academyDoorInteract(d) || cityHallDoorInteract(d) || techDoorInteract(d) || lifeDoorInteract(d) || jobDoorInteract(d) || casinoDoorInteract(d) || shelterDoorInteract(d) || m27DoorInteract(d) || m28DoorInteract(d) || bizDoorInteract(d))) return;
+    if ((d.market || d.home || d.jobs || d.hospital || d.casino || d.shelter || d.biz || d.gym || d.bank || d.academy || d.cityhall || d.tech || d.cinehall) && py < d.y0 + 2 && Math.hypot(px - d.x, pz - d.z) < 1.5 && (academyDoorInteract(d) || cityHallDoorInteract(d) || techDoorInteract(d) || cineHallDoorInteract(d) || lifeDoorInteract(d) || jobDoorInteract(d) || casinoDoorInteract(d) || shelterDoorInteract(d) || m27DoorInteract(d) || m28DoorInteract(d) || bizDoorInteract(d))) return;
     if (py < d.y0 + 2 && Math.hypot(px - d.x, pz - d.z) < 1.5) { state.interact = { label: `🚪 GİR · ${doorTitle(d)}`, fn: () => enterGeneric(d) }; return; }
     if (d.roof && Math.abs(py - d.roof.y) < 1.2 && Math.hypot(px - d.roof.ix, pz - d.roof.iz) < 1.4) { state.interact = { label: `🚪 MERDİVENDEN İN · ${doorTitle(d)}`, fn: () => enterGeneric(d, true) }; return; }
   }
@@ -16240,7 +16852,7 @@ function loop(now) {
   if (state.photo) { updatePhoto(dt); return; }
   state.now += dt; frame++;
   state.saveT += dt; if (state.saveT > 12) { state.saveT = 0; saveGame(); }
-  readInput();
+  readInput(); cineInput();
   updateSky(dt);
   if (state.dead) { state.deadTimer -= dt; if (state.deadTimer <= 0) respawn(); }
   else {
@@ -16303,7 +16915,7 @@ function loop(now) {
   updateBiz(dt);
   updateM27(dt);
   updateM28(dt);
-  updateM29(dt); updateM30(dt); updateM32(dt); updateM33(dt); updateCity(dt); updateM35(dt); updateM36(dt); updateM37(dt); updateTech(dt); updateCable(dt); updateTower(dt); updateFerry(dt); updateMuseum(dt); updateSpace(dt); updateMoon(dt); updateResto(dt);
+  updateM29(dt); updateM30(dt); updateM32(dt); updateM33(dt); updateCity(dt); updateM35(dt); updateM36(dt); updateM37(dt); updateTech(dt); updateCable(dt); updateTower(dt); updateFerry(dt); updateMuseum(dt); updateSpace(dt); updateMoon(dt); updateResto(dt); updateRescue(dt); updateStudio(dt);
   updateSurrender();
   updatePrisonOutside();
   document.body.classList.toggle('inHome', state.interior === 'home');
@@ -16350,7 +16962,7 @@ function loop(now) {
   updateWeather(dt);
   FX.add.update(dt); FX.norm.update(dt); FX.updateTracers(dt);
   ocean.material.uniforms.uTime.value = state.now;
-  updateCamera(dt);
+  updateCamera(dt); cineCamera(dt);
   underwaterFx();
   updateHUD(dt);
   updateContextButtons();
@@ -16360,9 +16972,11 @@ function loop(now) {
   if (!renderer.shadowMap.autoUpdate && frame % 2 === 0) renderer.shadowMap.needsUpdate = true;
   updateGlbAll(dt);
   if (composer) composer.render(); else renderer.render(scene, camera);
+  cineAfterRender();
 }
 
 
 initLobby();
 addEventListener('beforeunload', () => { if (MP.on) mpLeave(true); });
+
 

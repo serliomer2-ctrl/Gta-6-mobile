@@ -183,6 +183,28 @@ Saha girişindeki halkadan E ile antrenman ya da maç seçilir. Maçta **ATEŞ**
 - **🌐 Online**: açık mekanların tabelası diğer oyunculara görünür. Başka bir oyuncu masaya oturup menüden sipariş verir (ödeme peşin, 3 dakikada gelmezse iade). Sahibin mutfağına "👤 isim" siparişi düşer, sahibi pişirip masaya getirir; misafirin açlığı dolar.
 - Mekanlar, depo, puan ve kazanç kayda (hesaba) yazılır. **🏆** Esnaf, Müdavim Mekanı, 5 Yıldızlı Şef.
 
+## 🌪 Doğa olayları 2: fırtına, yoğun sis, sahil taşkını & kurtarma
+- **Yeni afetler**: 🌪 **Fırtına** (devrilen ağaçlar yolları kapatır, mahsur kalanlar var) ve 🌫 **Yoğun sis** (Doğa Parkı'nda ve sokaklarda yolunu kaybedenler). Sel artık 🌊 **Sahil taşkını**. Deprem ve orman yangını aynen devam ediyor. Afetler kendiliğinden çıkar ya da **admin panelinden** (Doğa olayları bölümü) başlatılıp bitirilir.
+- **🌳 Devrilen ağaçlar**: yolun ortasına devrilir ve katıdır (araçlar geçemez). **İtfaiyeci, Ambulans ya da Çekici mesaisindeysen** yaya olarak 🪚 motorlu testereyle (E basılı, 5 sn) kesersin. Ya da itfaiye aracı / çekici kamyonunla yanına gelip 🏗 vinçle kaldırırsın (3 sn). Kütükler kaldırıma çekilir, yol açılır.
+- **🧍 Kazazedeleri taşı**: 🆘 işaretli kişiyi E basılı tutarak omzuna al. Taşırken yavaşlarsın; araca binebilirsin. **⛺ Toplanma alanına** (iki parktaki çadırlar, Doğa Parkı girişi ya da hastane) götürünce kurtarılmış sayılır. Online'da bir kişiyi aynı anda yalnızca bir oyuncu taşıyabilir.
+- **Ödüller**: ağaç $350, taşıma $600, kurtarma meslekleri **×1,5 kahraman bonusu**, ekipteysen afet bitince +$1.500 ve itibar.
+- **🏆** Sırtında Taşıdı, Yol Açıcı, Şehrin Kahramanı.
+
+## 🎬 Vista Bay Studios, 📱 Sinema Modu & 🎞 Sinema Salonu
+- **🎬 Vista Bay Studios** (şehrin kuzeydoğusu, Doğa Parkı'nın doğusu): 🤠 Vahşi Batı kasabası (saloon, şerif, banka, su kulesi, kaktüsler), 🚀 uzay gemisi köprüsü (konsollar, yıldız penceresi, kaptan koltuğu), 🏰 Orta Çağ kalesi (kuleler, sancaklar, taht, meşaleler).
+- **👗 Kostüm karavanı** (ücretsiz): kovboy, şerif, astronot, uzay kaptanı, şövalye, kral. Online herkes kostümünü görür; stüdyodan çıkınca kostüm çıkar.
+- **🎬 Yönetmen koltuğu**: sette sis makinesi, yağmur makinesi, zararsız patlama, kıvılcım yağmuru ve rüzgar efektleri (online herkes görür).
+- **📱 Sinema modu** (telefon → 🎬 Sinema, her yerde çalışır):
+  - Kamera: 🎥 serbest kamera (karakterin durur, kamerayı joystick / WASD ile gezdirirsin), 🔄 yörünge (kamera etrafında döner, sen oynarsın), 🎮 oyuncu kamerası.
+  - 🐢 Ağır çekim. Online'da yalnız kendi ekranında yavaşlar.
+  - 🎨 7 renk filtresi: doğal, siyah-beyaz, western, bilim kurgu, sıcak, vintage, noir.
+  - ⏺ 15 saniyelik **klip kaydı**: sinema şeritleri ve "VISTA BAY STUDIOS sunar" jeneriğiyle. Filtre videoya işlenir.
+  - PC kısayolları: V kamera, T ağır çekim, G filtre, R kayıt, Esc çık. Mobilde ▲▼ yükseklik düğmeleri var.
+- **🎞 Vista Sinema Salonu** (şehir merkezinde bir kapı → 60 koltuklu salon): projeksiyon kabininde filmini seç. **Salondaki tüm oyunculara gönderilir** ve aynı anda dev perdede oynar; NPC seyirciler de gelir. Koltuğa E ile oturulur.
+- **Gelir**: izleyen her oyuncu için $40, her NPC için $10. İzleyenler filmin bitiminde 👍 beğenebilir (yönetmene $100).
+- **Kayıt**: klipler (en fazla 8) bu cihazda (IndexedDB) saklanır. Film adları, izlenme, beğeni ve kazanç hesabına kaydedilir.
+- **🏆** Yönetmen, Gala Gecesi, Beğenilen Yönetmen.
+
 ## 🏠 Gerçek Hayat (Life RP)
 - **🔑 Ev satın alma**: şehirde 7 satılık ev var (Merkez/Midtown'da 🏢 Rezidans daireleri $18.000, Banliyö'de 🏡 evler $30.000). Kapının üstünde **SATILIK** tabelası, mini haritada kırmızı nokta (senin evin yeşil), telefonda 🏠 Emlak → konum işaretle. Ev, yatak + buzdolabı + koltukla teslim edilir
 - **⬆ Ev geliştirme**: **1+1 Daire** (10×8 m, 16 mobilya) → **Dublex** (14×11 m, merdivenli 2 kat, 32 mobilya, $30.000) → **Lüks Villa** (20×15 m, 2 kat, mermer zemin, deniz manzaralı cam cephe, kapalı havuz, 55 mobilya, $75.000)
