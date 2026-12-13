@@ -8,6 +8,7 @@
 //   Değişken           ADMIN_USER       (isteğe bağlı, varsayılan "admin")
 //   Değişken           ALLOWED_ORIGINS  (isteğe bağlı, örn "https://vista.serli.net", varsayılan "*")
 //   Değişken           ART_AUCTION_MIN  (isteğe bağlı, tablo açık artırma süresi dakika, varsayılan 30)
+//   Değişken           CAR_AUCTION_MIN  (isteğe bağlı, araç müzayedesi süresi dakika, varsayılan 20)
 //   Değişken           CITY_CYCLE_HOURS (isteğe bağlı, belediye seçim döngüsü, varsayılan 48 saat)
 const TOKEN_TTL = 30 * 24 * 3600 * 1000, TICKET_TTL = 15 * 60 * 1000, MAX_SAVE = 256 * 1024, PBKDF2_ITER = 20000;
 const NAME_RE = /^[a-zA-Z0-9_ğüşıöçĞÜŞİÖÇ]{3,14}$/;
@@ -40,6 +41,7 @@ async function schema(db) {
     db.prepare('CREATE TABLE IF NOT EXISTS museum (id TEXT PRIMARY KEY, k TEXT, name TEXT, t INTEGER)'),
     db.prepare('CREATE TABLE IF NOT EXISTS art (id INTEGER PRIMARY KEY AUTOINCREMENT, k TEXT, seller TEXT, title TEXT, img TEXT, start INTEGER, bid INTEGER DEFAULT 0, bk TEXT, bidder TEXT, ends INTEGER, settled INTEGER DEFAULT 0, owner TEXT, collected INTEGER DEFAULT 1)'),
     db.prepare('CREATE TABLE IF NOT EXISTS credits (k TEXT PRIMARY KEY, amount INTEGER)'),
+    db.prepare('CREATE TABLE IF NOT EXISTS cars (id INTEGER PRIMARY KEY AUTOINCREMENT, k TEXT, seller TEXT, car TEXT, start INTEGER, bid INTEGER DEFAULT 0, bk TEXT, bidder TEXT, ends INTEGER, settled INTEGER DEFAULT 0, owner TEXT, collected INTEGER DEFAULT 1)'),
   ]);
   schemaReady = true;
 }
@@ -343,6 +345,67 @@ const artRoutes = {
   },
 };
 Object.assign(routes, artRoutes);
+// ---------------- 🚗 used-car auctions (same rules as server/server.js)
+const carLen = env => (+env.CAR_AUCTION_MIN || 20) * 60000;
+const CAR_KINDS = ['sedan', 'sport', 'suv', 'pickup', 'van', 'super', 'bike', 'taxi', 'armored', 'stunt', 'ev', 'bus', 'cargo'];
+const CAR_UP_KEYS = ['engine', 'grip', 'armor', 'turbo', 'nitro', 'kit', 'neon', 'rim', 'paint', 'charge', 'plate', 'winter'];
+function cleanCar(c) {
+  if (!c || typeof c !== 'object') return null;
+  const kind = String(c.kind || ''), hex = String(c.hex || '').toLowerCase();
+  if (!CAR_KINDS.includes(kind) || !/^[0-9a-f]{6}$/.test(hex)) return null;
+  const up = {};
+  for (const k of CAR_UP_KEYS) { const v = c.up && c.up[k]; if (typeof v === 'number' && isFinite(v)) up[k] = Math.max(-10, Math.min(1000, Math.round(v * 100) / 100)); else if (typeof v === 'string' && v.length <= 24 && /^[#\w -]*$/.test(v)) up[k] = v; else if (typeof v === 'boolean') up[k] = v; }
+  return { kind, hex, up, name: cleanText(c.name, 32) || kind, km: Math.max(0, Math.min(1e6, Math.round(+c.km || 0))) };
+}
+const carPublic = o => ({ id: o.id, seller: o.seller, car: typeof o.car === 'string' ? JSON.parse(o.car) : o.car, start: o.start, bid: o.bid, bidder: o.bidder, ends: o.ends, settled: !!o.settled });
+async function settleCars(db) {
+  const now = Date.now(), { results } = await db.prepare('SELECT * FROM cars WHERE settled = 0 AND ends <= ?').bind(now).all();
+  for (const o of results) {
+    if (o.bk) { await addCredit(db, o.k, o.bid); await db.prepare('UPDATE cars SET settled = 1, owner = ?, collected = 0 WHERE id = ? AND settled = 0').bind(o.bk, o.id).run(); }
+    else await db.prepare('UPDATE cars SET settled = 1, owner = ?, collected = 0 WHERE id = ? AND settled = 0').bind(o.k, o.id).run();
+  }
+}
+Object.assign(routes, {
+  'GET /api/cars': async (req, env, db) => { await settleCars(db); const now = Date.now(), { results } = await db.prepare('SELECT id, seller, car, start, bid, bidder, ends, settled FROM cars WHERE ends > ? ORDER BY ends').bind(now - 1800000).all(); return [200, { now, list: results.map(carPublic) }]; },
+  'POST /api/cars/list': async (req, env, db) => {
+    const a = await userFromReq(req, db); if (!a) return [401, { error: 'Müzayede için giriş yap' }];
+    if (limited(req, 'carlist', 6, a.key)) return [429, { error: 'Çok sık' }];
+    const { car, start } = await body(req, 4096), now = Date.now(), c = cleanCar(car);
+    if (!c) return [400, { error: 'Geçersiz araç' }];
+    const act = await db.prepare('SELECT COUNT(*) AS n FROM cars WHERE k = ? AND ends > ?').bind(a.key, now).first(); if (act && act.n >= 2) return [400, { error: 'Aynı anda en fazla 2 araç' }];
+    const o = { k: a.key, seller: a.u.name || a.key, car: c, start: Math.max(500, Math.min(5e6, Math.round(+start) || 5000)), ends: now + carLen(env) };
+    const r = await db.prepare('INSERT INTO cars (k, seller, car, start, bid, ends, settled, collected) VALUES (?, ?, ?, ?, 0, ?, 0, 1)').bind(o.k, o.seller, JSON.stringify(c), o.start, o.ends).run();
+    o.id = r.meta && r.meta.last_row_id; o.bid = 0; o.bidder = null; o.settled = 0;
+    await db.prepare('DELETE FROM cars WHERE settled = 1 AND collected = 1 AND ends < ?').bind(now - 7 * 86400000).run();
+    return [200, { item: carPublic(o) }];
+  },
+  'POST /api/cars/bid': async (req, env, db) => {
+    const a = await userFromReq(req, db); if (!a) return [401, { error: 'Teklif için giriş yap' }];
+    if (limited(req, 'carbid', 30, a.key)) return [429, { error: 'Çok sık' }];
+    await settleCars(db);
+    const { id, amount } = await body(req, 512), amt = Math.round(+amount), o = await db.prepare('SELECT * FROM cars WHERE id = ?').bind(Math.floor(+id)).first();
+    if (!o || o.ends <= Date.now()) return [400, { error: 'Müzayede bitti' }];
+    if (o.k === a.key) return [400, { error: 'Kendi aracına teklif veremezsin' }];
+    const min = o.bid ? Math.ceil(o.bid * 1.05) : o.start; if (!(amt >= min) || amt > 1e8) return [400, { error: `En az $${min}` }];
+    const up = await db.prepare('UPDATE cars SET bid = ?, bk = ?, bidder = ?, ends = MAX(ends, ?) WHERE id = ? AND bid = ? AND settled = 0').bind(amt, a.key, a.u.name || a.key, Date.now() + Math.min(60000, carLen(env) / 6), o.id, o.bid).run();
+    if (!(up.meta && up.meta.changes)) return [409, { error: 'Bu arada başka teklif geldi, tekrar dene' }];
+    if (o.bk) await addCredit(db, o.bk, o.bid);
+    const n = await db.prepare('SELECT id, seller, car, start, bid, bidder, ends, settled FROM cars WHERE id = ?').bind(o.id).first();
+    return [200, { item: carPublic(n) }];
+  },
+  'GET /api/cars/me': async (req, env, db) => {
+    const a = await userFromReq(req, db); if (!a) return [401, { error: 'Giriş yap' }]; await settleCars(db);
+    const c = await db.prepare('SELECT amount FROM credits WHERE k = ?').bind(a.key).first(), { results } = await db.prepare('SELECT id, car FROM cars WHERE owner = ? AND collected = 0').bind(a.key).all();
+    return [200, { credits: c ? c.amount : 0, pending: results.map(o => ({ id: o.id, name: JSON.parse(o.car).name })) }];
+  },
+  'POST /api/cars/claim': async (req, env, db) => {
+    const a = await userFromReq(req, db); if (!a) return [401, { error: 'Giriş yap' }]; await settleCars(db);
+    const c = await db.prepare('SELECT amount FROM credits WHERE k = ?').bind(a.key).first(); await db.prepare('DELETE FROM credits WHERE k = ?').bind(a.key).run();
+    const { results } = await db.prepare('SELECT id, car, k, bid FROM cars WHERE owner = ? AND collected = 0').bind(a.key).all();
+    await db.prepare('UPDATE cars SET collected = 1 WHERE owner = ? AND collected = 0').bind(a.key).run();
+    return [200, { credits: c ? c.amount : 0, items: results.map(o => ({ id: o.id, car: JSON.parse(o.car), sold: o.k !== a.key, price: o.bid })) }];
+  },
+});
 function corsHeaders(req, env) {
   const o = req.headers.get('Origin'), list = String(env.ALLOWED_ORIGINS || '*').split(',').map(s => s.trim());
   const allow = list.includes('*') ? (o || '*') : (o && list.includes(o) ? o : list[0]);

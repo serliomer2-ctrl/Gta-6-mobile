@@ -205,6 +205,26 @@ Saha girişindeki halkadan E ile antrenman ya da maç seçilir. Maçta **ATEŞ**
 - **Kayıt**: klipler (en fazla 8) bu cihazda (IndexedDB) saklanır. Film adları, izlenme, beğeni ve kazanç hesabına kaydedilir.
 - **🏆** Yönetmen, Gala Gecesi, Beğenilen Yönetmen.
 
+## 🐾 Evcil hayvan çeviklik parkuru & ✨ nadir dostlar
+- **Parkur** (Doğa Parkı girişi, film stüdyosunun batısı): 3 engel, tünel, lastik halka, 6 direkli slalom, start ve finiş kapıları, skor tabelası.
+- **Nasıl oynanır**: start halkasında E → 3-2-1 → dostun parkuru koşar. **Yanında koşmalısın**: sıradaki engelden uzaklaşırsan seni bekler. Engelden 1–4 m önce **E / 🐾 = HOP!** (geç kalırsan çıta düşer, +3 sn). Slalomda uzak kalırsan +1 sn. Köpek, kedi ve kuşlarla çalışır.
+- **Madalyalar**: 🥇 < 22 sn, 🥈 < 28 sn, 🥉 < 38 sn (para, itibar, mutluluk).
+- **🏆 Pati Şampiyonası**: ~20 dakikada bir 3 dakikalığına açılır (admin panelinden de başlatılır). Online'da herkesin en iyi süresi tabelada görünür, NPC rakipler de katılır. Kazanan $2.500 alır.
+- **✨ Nadir dostlar** (barınaktaki Pet Shop'ta, "Nadir dostlar" bölümü):
+  - 🤖 **Mini Robot Köpek** (3 altın madalyayla açılır): acıkmaz, LED gözleri parlar. **📡 Tara** numarası en yakın bulunmamış müze eserini (Ay'da göktaşını) haritada işaretler.
+  - 🦜 **Efsanevi Konuşan Papağan** (1 şampiyonlukla açılır): omzunda gezer ve olan biteni yorumlar (polis, hız, yağmur, afet, Ay, para, yakındaki oyuncunun adı). Sohbetteki son mesajı taklit eder; yakındaki oyuncular da duyar.
+- Parkur dereceleri, madalyalar ve kilitler kayda yazılır. **🏆** Parkur Ekibi, Altın Pati, Pati Şampiyonu, Nadir Dost.
+
+## 🔨 Vista Oto Müzayede (ikinci el araç açık artırması)
+- **Şehir merkezinde bir kapı → salon**: 6 dönen platform, canlı müzayede panosu, müzayede masası (hesap gerekir).
+- **Satmak**: masada aracını seç (hızlı satış = değerinin %50'si, normal = %80'i başlangıç fiyatı). Araç hemen platforma çıkar ve modları (turbo, nitro, kit, neon, jant, motor, zırh) korunur. Aynı anda en fazla 2 araç satılabilir.
+- **Almak**: platformun yanında E → **incele**: azami hız, hızlanma, zırh, motor, yol tutuş, modlar, piyasa değeri, kalan süre. Teklif ver (en düşük, +%10, +%25). Para hemen ayrılır; geçilirsen tamamı iade edilir; son dakika teklifi süreyi uzatır.
+- **Canlı**: salondayken liste 5 sn'de bir yenilenir. Online'da her teklif odaya duyurulur ("X teklif verdi …").
+- **Bitiş (~20 dk)**: araç kazananın, para satıcının olur. Masada "Ödemelerimi ve araçlarımı al" ile alınır; araçlar binanın önüne teslim edilir. Satılmayan araç sahibine döner.
+- **🏆** Galerici, Çekiç Benim.
+
+> **Cloudflare güncellemesi (gerekli)**: araç müzayedesi için `cloudflare/worker.js` yeni halini Worker'a yapıştırıp Deploy et (`cars` tablosu kendiliğinden oluşur). İsteğe bağlı değişken: `CAR_AUCTION_MIN` (müzayede süresi, dakika, varsayılan 20). Node sunucusunda `CAR_AUCTION_MS`.
+
 ## 🏠 Gerçek Hayat (Life RP)
 - **🔑 Ev satın alma**: şehirde 7 satılık ev var (Merkez/Midtown'da 🏢 Rezidans daireleri $18.000, Banliyö'de 🏡 evler $30.000). Kapının üstünde **SATILIK** tabelası, mini haritada kırmızı nokta (senin evin yeşil), telefonda 🏠 Emlak → konum işaretle. Ev, yatak + buzdolabı + koltukla teslim edilir
 - **⬆ Ev geliştirme**: **1+1 Daire** (10×8 m, 16 mobilya) → **Dublex** (14×11 m, merdivenli 2 kat, 32 mobilya, $30.000) → **Lüks Villa** (20×15 m, 2 kat, mermer zemin, deniz manzaralı cam cephe, kapalı havuz, 55 mobilya, $75.000)

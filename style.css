@@ -461,3 +461,4 @@ body.cinefree #touch .btn{display:none!important}
 #filmBox .filmPanel{display:flex;flex-direction:column;gap:10px;width:min(96vw,800px)}#filmBox video{width:100%;border-radius:10px;background:#000}
 #filmBox button,#filmLike{background:#ffd23a;color:#111;border:0;border-radius:10px;padding:10px 14px;font:800 16px Rajdhani,sans-serif;cursor:pointer}
 #filmLike{position:fixed;left:50%;bottom:22vh;transform:translateX(-50%);z-index:60}
+#agHud{position:fixed;left:50%;top:64px;transform:translateX(-50%);z-index:20;background:#0a2a14cc;color:#fff;border:1px solid #7dff9a80;border-radius:12px;padding:6px 14px;font:700 16px Rajdhani,sans-serif;white-space:nowrap;max-width:94vw;overflow:hidden;text-overflow:ellipsis}

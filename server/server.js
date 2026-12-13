@@ -10,6 +10,7 @@
 //   ADMIN_USER        admin account name (default "admin")
 //   ADMIN_PASSWORD    admin password (default "admin" — CHANGE THIS for a public server)
 //   TICKET_SECRET     HMAC secret for room tickets (default: random per start)
+//   CAR_AUCTION_MS    used-car auction length in ms (default 20 minutes)
 //   ALLOWED_ORIGINS   comma separated CORS origins (default "*")
 //   STATIC_DIR        folder with index.html (default: repository root); set to "" to disable
 //   ART_AUCTION_MS    painting auction length (default 30 min; only change it for testing)
@@ -149,6 +150,31 @@ const ART_LEN = +process.env.ART_AUCTION_MS || 30 * 60 * 1000;
 db.museum = db.museum || {}; db.art = db.art || []; db.artSeq = db.artSeq || 0; db.credits = db.credits || {};
 const museumPublic = () => Object.fromEntries(Object.entries(db.museum).map(([id, o]) => [id, { name: o.name, t: o.t }]));
 const artPublic = o => ({ id: o.id, seller: o.seller, title: o.title, start: o.start, bid: o.bid, bidder: o.bidder, ends: o.ends, settled: o.settled });
+// ---------------- 🚗 used-car auctions (same credits as the art auction)
+const CAR_LEN = +process.env.CAR_AUCTION_MS || 20 * 60 * 1000;
+db.carAuc = db.carAuc || []; db.carSeq = db.carSeq || 0;
+const carPublic = o => ({ id: o.id, seller: o.seller, car: o.car, start: o.start, bid: o.bid, bidder: o.bidder, ends: o.ends, settled: o.settled });
+// the car is stored as data only: kind, colour and the mod levels (whitelisted, clamped)
+const CAR_KINDS = ['sedan', 'sport', 'suv', 'pickup', 'van', 'super', 'bike', 'taxi', 'armored', 'stunt', 'ev', 'bus', 'cargo'];
+const CAR_UP_KEYS = ['engine', 'grip', 'armor', 'turbo', 'nitro', 'kit', 'neon', 'rim', 'paint', 'charge', 'plate', 'winter'];
+function cleanCar(c) {
+  if (!c || typeof c !== 'object') return null;
+  const kind = String(c.kind || ''), hex = String(c.hex || '').toLowerCase();
+  if (!CAR_KINDS.includes(kind) || !/^[0-9a-f]{6}$/.test(hex)) return null;
+  const up = {};
+  for (const k of CAR_UP_KEYS) { const v = c.up && c.up[k]; if (typeof v === 'number' && isFinite(v)) up[k] = Math.max(-10, Math.min(1000, Math.round(v * 100) / 100)); else if (typeof v === 'string' && v.length <= 24 && /^[#\w -]*$/.test(v)) up[k] = v; else if (typeof v === 'boolean') up[k] = v; }
+  return { kind, hex, up, name: cleanText(c.name, 32) || kind, km: Math.max(0, Math.min(1e6, Math.round(+c.km || 0))) };
+}
+function settleCars() {
+  const now = Date.now(); let ch = false;
+  for (const o of db.carAuc) if (!o.settled && o.ends <= now) {
+    o.settled = true; ch = true;
+    if (o.bk) { db.credits[o.k] = (db.credits[o.k] || 0) + o.bid; o.owner = o.bk; }        // sold: money to the seller, car to the winner
+    else o.owner = o.k;                                                                    // unsold: the car goes back
+    o.collected = false;
+  }
+  if (ch) persist();
+}
 function settleArt() {
   const now = Date.now(); let ch = false;
   for (const o of db.art) if (!o.settled && o.ends <= now) {
@@ -328,6 +354,40 @@ const routes = {
     const a = userFromReq(req); if (!a) return [401, { error: 'Giriş yap' }]; settleArt();
     const credits = db.credits[a.key] || 0; delete db.credits[a.key];
     const items = db.art.filter(o => o.owner === a.key && !o.collected).map(o => { o.collected = true; return { id: o.id, title: o.title, img: o.img, sold: o.k !== a.key }; });
+    persist(); return [200, { credits, items }];
+  },
+  'GET /api/cars': async () => { settleCars(); const now = Date.now(); return [200, { now, list: db.carAuc.filter(o => o.ends > now - 1800000).map(carPublic) }]; },
+  'POST /api/cars/list': async (req) => {
+    const a = userFromReq(req); if (!a) return [401, { error: 'Müzayede için giriş yap' }];
+    if (limited(req, 'carlist', 6, a.key)) return [429, { error: 'Çok sık' }];
+    settleCars();
+    const { car, start } = await body(req, 4096), now = Date.now(), c = cleanCar(car);
+    if (!c) return [400, { error: 'Geçersiz araç' }];
+    if (db.carAuc.filter(o => o.k === a.key && o.ends > now).length >= 2) return [400, { error: 'Aynı anda en fazla 2 araç' }];
+    const o = { id: ++db.carSeq, k: a.key, seller: a.u.name || a.key, car: c, start: Math.max(500, Math.min(5e6, Math.round(+start) || 5000)), bid: 0, bk: null, bidder: null, ends: now + CAR_LEN, settled: false, owner: null, collected: true };
+    db.carAuc.push(o); db.carAuc = db.carAuc.filter(q => !q.settled || q.ends > now - 7 * 86400000 || !q.collected); persist();
+    return [200, { item: carPublic(o) }];
+  },
+  'POST /api/cars/bid': async (req) => {
+    const a = userFromReq(req); if (!a) return [401, { error: 'Teklif için giriş yap' }];
+    if (limited(req, 'carbid', 30, a.key)) return [429, { error: 'Çok sık' }];
+    settleCars();
+    const { id, amount } = await body(req, 512), o = db.carAuc.find(q => q.id === +id), amt = Math.round(+amount);
+    if (!o || o.ends <= Date.now()) return [400, { error: 'Müzayede bitti' }];
+    if (o.k === a.key) return [400, { error: 'Kendi aracına teklif veremezsin' }];
+    const min = o.bid ? Math.ceil(o.bid * 1.05) : o.start; if (!(amt >= min) || amt > 1e8) return [400, { error: `En az $${min}` }];
+    if (o.bk) db.credits[o.bk] = (db.credits[o.bk] || 0) + o.bid;              // the outbid player gets the money back
+    o.bid = amt; o.bk = a.key; o.bidder = a.u.name || a.key; const ext = Math.min(60000, CAR_LEN / 6); if (o.ends - Date.now() < ext) o.ends = Date.now() + ext;
+    persist(); return [200, { item: carPublic(o) }];
+  },
+  'GET /api/cars/me': async (req) => {
+    const a = userFromReq(req); if (!a) return [401, { error: 'Giriş yap' }]; settleCars();
+    return [200, { credits: db.credits[a.key] || 0, pending: db.carAuc.filter(o => o.owner === a.key && !o.collected).map(o => ({ id: o.id, name: o.car.name })) }];
+  },
+  'POST /api/cars/claim': async (req) => {
+    const a = userFromReq(req); if (!a) return [401, { error: 'Giriş yap' }]; settleCars();
+    const credits = db.credits[a.key] || 0; delete db.credits[a.key];
+    const items = db.carAuc.filter(o => o.owner === a.key && !o.collected).map(o => { o.collected = true; return { id: o.id, car: o.car, sold: o.k !== a.key, price: o.bid }; });
     persist(); return [200, { credits, items }];
   },
   // ---------------- admin

@@ -406,7 +406,7 @@ function init() {
   buildM27();
   buildM28();
   buildM29();
-  buildM30(); buildM32(); buildM33(); buildM34(); buildM36(); buildM37(); buildM38(); buildM39(); buildFerry(); buildM41(); buildM42(); buildM43(); addM44Ach(); buildM45(); buildM35();
+  buildM30(); buildM32(); buildM33(); buildM34(); buildM36(); buildM37(); buildM38(); buildM39(); buildFerry(); buildM41(); buildM42(); buildM43(); addM44Ach(); buildM45(); buildM46(); buildM47(); buildM35();
   markWorld();
   initOnlineUI();
   initStage2UI();
@@ -2906,7 +2906,7 @@ function drawMinimap() {
   if (JOB.wp && !state.interior) dot(JOB.wp.x, JOB.wp.z, '#ffd23a', 10, true);
   if (!state.interior) for (const Pm of BIZ.prem) { const o = premOwner(Pm); dot(Pm.d.x, Pm.d.z, o ? (o.me ? '#7dff9a' : o.color) : '#40a0ff', o && o.me ? 8 : 6, !!(o && o.me)); }
   if (!state.interior && PET.shelter) dot(PET.shelter.x, PET.shelter.z, '#40c060', 7, false);
-  m27MapDots(dot); m28MapDots(dot); m29MapDots(dot); m30MapDots(dot); if (!state.interior) { m32MapDots(dot); m33MapDots(dot); m34MapDots(dot); m36MapDots(dot); m38MapDots(dot); m39MapDots(dot); m40MapDots(dot); m41MapDots(dot); m42MapDots(dot); m43MapDots(dot); m44MapDots(dot); m45MapDots(dot); }
+  m27MapDots(dot); m28MapDots(dot); m29MapDots(dot); m30MapDots(dot); if (!state.interior) { m32MapDots(dot); m33MapDots(dot); m34MapDots(dot); m36MapDots(dot); m38MapDots(dot); m39MapDots(dot); m40MapDots(dot); m41MapDots(dot); m42MapDots(dot); m43MapDots(dot); m44MapDots(dot); m45MapDots(dot); m46MapDots(dot); m47MapDots(dot); }
   if (!state.interior && DRAG.ring) { dot(DRAG.ring[0], DRAG.ring[1], '#ffd040', 7, false); dot(CLUB.x, CLUB.z, '#ff40c0', 7, false); }
   if (!state.interior && CAS.door) dot(CAS.door.x, CAS.door.z, '#ffd040', 8, false);
   if (!state.interior && JOB.center) { dot(JOB.center.x, JOB.center.z, '#2a8aff', 7, false); if (JOB.hospital) dot(JOB.hospital.x, JOB.hospital.z, '#ff3040', 7, false); }
@@ -5268,6 +5268,9 @@ function shopItems(type) {
   if (type === 'costume') return costumeItems();
   if (type === 'studio') return studioItems();
   if (type === 'cinehall') return hallItems();
+  if (type === 'agility') return agilityItems();
+  if (type === 'carlot') return carLotItems();
+  if (type === 'carauc') return carAucItems();
   if (type === 'srace') return raceItems();
   if (type === 'drag') return dragItems();
   if (type === 'pets') return petShopItems();
@@ -5356,7 +5359,7 @@ function saveGame() {
     localStorage.setItem(SAVE_KEY, JSON.stringify({
       money: Math.round(state.money), ammo: state.ammo.map(a => a === Infinity ? -1 : a), ownedW: state.ownedW,
       owned: cars.filter(c => c.owned && !c.dead && !c.delivery && !c.home).map(c => [c.kind, c.paintM.color.getHexString(THREE.SRGBColorSpace), c.up, c.fav ? 1 : 0]), soundMode: state.soundMode,
-      props: state.props, spawnProp: state.spawnProp, stats: state.stats, ach: state.ach, turf: state.turf, packages: state.packages, stuntsDone: state.stuntsDone, story: state.story, look: state.look, docs: state.docs, chute: state.chute, rep: state.rep || 0, inv: state.inv || {}, bmGold: !!state.bmGold, station: state.station || 0, hoverOwned: !!state.hoverOwned, lastWords: state.lastWords || '', jobs: state.jobs || {}, bestDrift: state.bestDrift || 0, biz: state.biz || null, pet: state.pet || null, petFood: state.petFood || 0, petBall: !!state.petBall, petBowls: state.petBowls || null, life7: state.life7 || null, dragBest: state.dragBest || 0, jail: state.jail ? { left: Math.ceil(state.jail.left), bail: state.jail.bail, w: state.jail.w, reason: state.jail.reason } : null, homes: state.homes || {}, spouseHomes: state.spouseHomes || {}, spouse: state.spouse || null, joint: state.joint || null, family: !!state.family, baby: state.baby || null, bag: state.bag || {}, food: Math.round(state.food ?? 100), water: Math.round(state.water ?? 100), life2: state.life2 || null, life3: state.life3 || null, life4: state.life4 || null, life5: state.life5 || null, life6: state.life6 || null, life8: state.life8 || null, life9: state.life9 || null, life10: state.life10 || null, life11: state.life11 || null, stall: state.stall || null, life12: state.life12 || null, life13: state.life13 || null, life14: state.life14 || null, resto: state.resto || null, paintings: state.paintings || []
+      props: state.props, spawnProp: state.spawnProp, stats: state.stats, ach: state.ach, turf: state.turf, packages: state.packages, stuntsDone: state.stuntsDone, story: state.story, look: state.look, docs: state.docs, chute: state.chute, rep: state.rep || 0, inv: state.inv || {}, bmGold: !!state.bmGold, station: state.station || 0, hoverOwned: !!state.hoverOwned, lastWords: state.lastWords || '', jobs: state.jobs || {}, bestDrift: state.bestDrift || 0, biz: state.biz || null, pet: state.pet || null, petFood: state.petFood || 0, petBall: !!state.petBall, petBowls: state.petBowls || null, life7: state.life7 || null, dragBest: state.dragBest || 0, jail: state.jail ? { left: Math.ceil(state.jail.left), bail: state.jail.bail, w: state.jail.w, reason: state.jail.reason } : null, homes: state.homes || {}, spouseHomes: state.spouseHomes || {}, spouse: state.spouse || null, joint: state.joint || null, family: !!state.family, baby: state.baby || null, bag: state.bag || {}, food: Math.round(state.food ?? 100), water: Math.round(state.water ?? 100), life2: state.life2 || null, life3: state.life3 || null, life4: state.life4 || null, life5: state.life5 || null, life6: state.life6 || null, life8: state.life8 || null, life9: state.life9 || null, life10: state.life10 || null, life11: state.life11 || null, stall: state.stall || null, life12: state.life12 || null, life13: state.life13 || null, life14: state.life14 || null, life15: state.life15 || null, life16: state.life16 || null, resto: state.resto || null, paintings: state.paintings || []
     }));
     accountSaved();
   } catch (e) { }
@@ -5371,7 +5374,7 @@ function loadGame() {
     state.props = d.props || {}; state.spawnProp = d.spawnProp || null; state.ach = d.ach || {}; Object.assign(state.stats, d.stats || {});
     state.turf = d.turf || {}; state.packages = d.packages || {}; state.stuntsDone = d.stuntsDone || {};
     state.story = d.story || 0; state.look = d.look || null; state.docs = d.docs || {}; state.chute = d.chute || 0;
-    state.rep = d.rep || 0; state.inv = d.inv || {}; state.bmGold = !!d.bmGold; state.station = d.station || 0; state.hoverOwned = !!d.hoverOwned; state.lastWords = d.lastWords || ''; state.jail = d.jail || null; state.jobs = d.jobs || {}; state.bestDrift = d.bestDrift || 0; state.pet = d.pet && BREEDS[d.pet.breed] ? d.pet : null; state.petFood = d.petFood || 0; state.petBall = !!d.petBall; state.petBowls = d.petBowls || null; state.life7 = d.life7 || null; state.biz = d.biz && BIZ_TYPES[d.biz.type] ? d.biz : null; state.dragBest = d.dragBest || 0; state.life2 = d.life2 || null; state.life3 = d.life3 || null; state.life4 = d.life4 || null; state.life5 = d.life5 || null; state.life6 = d.life6 || null; state.life8 = d.life8 || null; state.life9 = d.life9 || null; state.life10 = d.life10 || null; state.life11 = d.life11 || null; state.stall = d.stall && d.stall.until > Date.now() ? d.stall : null; state.life12 = d.life12 || null; state.life13 = d.life13 || null; state.life14 = d.life14 || null; state.resto = d.resto && typeof d.resto === 'object' ? d.resto : null; state.paintings = Array.isArray(d.paintings) ? d.paintings.slice(0, 6) : [];
+    state.rep = d.rep || 0; state.inv = d.inv || {}; state.bmGold = !!d.bmGold; state.station = d.station || 0; state.hoverOwned = !!d.hoverOwned; state.lastWords = d.lastWords || ''; state.jail = d.jail || null; state.jobs = d.jobs || {}; state.bestDrift = d.bestDrift || 0; state.pet = d.pet && BREEDS[d.pet.breed] ? d.pet : null; state.petFood = d.petFood || 0; state.petBall = !!d.petBall; state.petBowls = d.petBowls || null; state.life7 = d.life7 || null; state.biz = d.biz && BIZ_TYPES[d.biz.type] ? d.biz : null; state.dragBest = d.dragBest || 0; state.life2 = d.life2 || null; state.life3 = d.life3 || null; state.life4 = d.life4 || null; state.life5 = d.life5 || null; state.life6 = d.life6 || null; state.life8 = d.life8 || null; state.life9 = d.life9 || null; state.life10 = d.life10 || null; state.life11 = d.life11 || null; state.stall = d.stall && d.stall.until > Date.now() ? d.stall : null; state.life12 = d.life12 || null; state.life13 = d.life13 || null; state.life14 = d.life14 || null; state.life15 = d.life15 || null; state.life16 = d.life16 || null; state.resto = d.resto && typeof d.resto === 'object' ? d.resto : null; state.paintings = Array.isArray(d.paintings) ? d.paintings.slice(0, 6) : [];
     state.homes = d.homes || {}; state.bag = d.bag || {}; state.spouseHomes = d.spouseHomes || {}; state.spouse = d.spouse || null; state.joint = d.joint || { bal: 0, ts: 0 }; state.family = !!d.family; state.baby = d.baby || null; state.food = d.food ?? 100; state.water = d.water ?? 100;
     return d;
   } catch (e) { return null; }
@@ -10267,6 +10270,7 @@ const PET_NAMES = { dog: ['Karabaş', 'Paşa', 'Zeytin', 'Max', 'Boncuk', 'Kont'
 const PET = { me: null, remote: new Map(), shelter: null, ball: null, act: null, actT: 0, wanderT: 0 };
 function makePet(breed) {
   if (BREEDS[breed] && BREEDS[breed].kind === 'bird') return makeBird(BREEDS[breed], breed);
+  if (BREEDS[breed] && BREEDS[breed].robot) return makeRobotDog(BREEDS[breed], breed);
   const B = BREEDS[breed] || BREEDS.golden, cat = B.kind === 'cat', C = colorize, g = new THREE.Group(), body = new THREE.Group(); g.add(body);
   const len = cat ? 0.62 : 0.8, hgt = cat ? 0.42 : 0.55;
   const parts = [C(new THREE.CapsuleGeometry(cat ? 0.15 : 0.2, len, 4, 10).rotateX(Math.PI / 2).translate(0, hgt, 0), B.c)];
@@ -10323,7 +10327,8 @@ function petShopItems() {
   const P = state.pet, it = [];
   if (!P) {
     it.push({ sec: 'Sahiplen · aşıları yapıldı, kısırlaştırıldı · $250' });
-    for (const k in BREEDS) { const B = BREEDS[k]; it.push({ name: `${petIcon(B.kind)} ${B.n}`, desc: B.kind === 'bird' ? 'Omzunda gezer, konuşur, etrafında uçar' : B.kind === 'dog' ? 'Sadık, top getirmeyi sever · seni her yerde takip eder' : 'Bağımsız ama sevecen · mırlar', price: 250, close: true, buy: () => adoptPet(k) }); }
+    for (const k in BREEDS) { const B = BREEDS[k]; if (B.rare) continue; it.push({ name: `${petIcon(B.kind)} ${B.n}`, desc: B.kind === 'bird' ? 'Omzunda gezer, konuşur, etrafında uçar' : B.kind === 'dog' ? 'Sadık, top getirmeyi sever · seni her yerde takip eder' : 'Bağımsız ama sevecen · mırlar', price: 250, close: true, buy: () => adoptPet(k) }); }
+    rarePetItems(it);
   } else {
     it.push({ sec: `${petIcon(state.pet.kind)} ${esc(P.name)} · ${BREEDS[P.breed].n} · 🍖 ${Math.round(P.hunger)} · ❤ ${Math.round(P.happy)}` });
     it.push({ name: '🥫 Mama ×5', desc: `Evcil hayvan maması · elinde ${state.petFood || 0}`, price: 40, buy: () => { state.petFood = (state.petFood || 0) + 5; } });
@@ -10336,7 +10341,7 @@ function petShopItems() {
 }
 function adoptPet(breed) {
   const B = BREEDS[breed];
-  state.pet = { breed, kind: B.kind, name: pick(PET_NAMES[B.kind]), hunger: 80, happy: 70, skills: {}, home: false, born: Date.now() };
+  state.pet = { breed, kind: B.kind, name: pick(B.names || PET_NAMES[B.kind]), hunger: 80, happy: 70, skills: {}, home: false, born: Date.now() };
   state.petFood = (state.petFood || 0) + 5;
   spawnMyPet(); sendInfo(); saveGame();
   showBig(`${petIcon(B.kind)} YENİ DOSTUN: ${state.pet.name.toUpperCase()}`, '#7dff9a', 4, `${B.n} · seni takip edecek · yanına gidip E ile ilgilen (5 mama hediye)`);
@@ -10372,6 +10377,7 @@ function petAct(k) {
     if (P.skills[k] >= 100 && s < 100) { showBig(`🎓 ${P.name.toUpperCase()} "${TRICKS[k]}" ÖĞRENDİ`, '#ffd040', 3); addRep(5); }
     if (!ok) { floatText(`🤔 ${P.name} anlamadı… tekrar dene (${Math.round(P.skills[k])}%)`); petSound(P.kind, false); }
     else if (k === 'fetch') throwBall();
+    else if (k === 'scan') { PET.act = 'sit'; PET.actT = 0; roboScan(); }
     else { PET.act = k; PET.actT = 0; if (k === 'fly') PET.flyT = 4; if (k === 'speak') { petSound(P.kind, true); if (P.kind === 'bird') birdSpeak(P); } floatText(`${TRICKS[k]} · aferin ${P.name}!`); }
     if (ok && MP.on) mpSend({ t: 'pet_act', k: k === 'fetch' ? 'sit' : k });
   }
@@ -10480,7 +10486,7 @@ Object.assign(BREEDS, {
 PET_NAMES.bird = ['Çiko', 'Maviş', 'Kiraz', 'Paşa', 'Lolo', 'Tüy', 'Pırıl', 'Kokoş'];
 TRICKS.fly = '🕊 Uç';
 const BIRD_WORDS = ['Merhaba!', 'Vista Bay!', 'Para para para!', 'Polis geliyor!', 'Aferin bana!', 'Çay var mı?', 'Hadi gidelim!', 'Seni seviyorum!', 'Yaşasın!', 'Kuş değilim, papağanım!'];
-const trickOk = (kind, k) => kind === 'bird' ? ['speak', 'fly', 'roll'].includes(k) : k !== 'fly';
+const trickOk = (kind, k) => k === 'scan' ? !!(state.pet && BREEDS[state.pet.breed] && BREEDS[state.pet.breed].robot) : kind === 'bird' ? ['speak', 'fly', 'roll'].includes(k) : k !== 'fly';
 function makeBird(B, breed) {
   const C = colorize, g = new THREE.Group(), body = new THREE.Group(); g.add(body);
   body.add(new THREE.Mesh(merge([C(new THREE.CapsuleGeometry(0.09, 0.16, 4, 8).rotateX(0.5).translate(0, 0.2, 0), B.c), C(new THREE.ConeGeometry(0.06, 0.3, 6).rotateX(-2.3).translate(0, 0.1, -0.2), B.c2)]), M.human));
@@ -13739,6 +13745,433 @@ function addM45Ach() {
 function buildM45() { buildStudio(); buildCineHall(); addM45Ach(); }
 function m45MapDots(dot) { dot(STUDIO.x, STUDIO.z, '#ffd23a', 7, false); if (STUDIO.door) dot(STUDIO.door.x, STUDIO.door.z, '#ff6080', 6, false); }
 
+// ============================================================ 🐾 PET AGILITY: course at the nature park entrance (jumps, tunnel, tyre, slalom), timed runs,
+// medals & trophies, the "Pati Şampiyonası" event (host-run, everyone's best time counts) · ✨ rare event pets: talking parrot & mini robot dog
+const L15 = () => state.life15 || (state.life15 = { runs: 0, best: null, medals: { gold: 0, silver: 0, bronze: 0 }, wins: 0, events: 0, unlock: {} });
+const AGC = { x: 100, z: -420 };
+const AG_PATH = [['start', -26, 16], ['jump', -15, 16], ['jump', -2, 16], ['tin', 9, 16], ['tout', 19, 16], ['hoop', 25, 4], ['pole', 18, -6], ['pole', 14.6, -6], ['pole', 11.2, -6], ['pole', 7.8, -6], ['pole', 4.4, -6], ['pole', 1, -6], ['jump', -12, -6], ['finish', -24, -14]];
+const AG_MEDAL = [['gold', 22, '🥇 Altın'], ['silver', 28, '🥈 Gümüş'], ['bronze', 38, '🥉 Bronz']];
+const AG = { run: null, ev: null, bars: [], board: null, times: new Map(), cd: 0 };
+const agW = (i) => [AGC.x + AG_PATH[i][1], AGC.z + AG_PATH[i][2]];
+function buildAgility() {
+  const y = 0.03, S = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.8, ...o });
+  const lawn = new THREE.Mesh(new THREE.BoxGeometry(64, 0.04, 46).translate(AGC.x, 0.02, AGC.z), S(0x4a9a3a, { roughness: 1 })); lawn.receiveShadow = true; scene.add(lawn);
+  // white boundary rope posts
+  const posts = []; for (let i = 0; i <= 16; i++) for (const s of [-1, 1]) { posts.push(new THREE.CylinderGeometry(0.06, 0.06, 0.8).translate(AGC.x - 32 + i * 4, y + 0.4, AGC.z + s * 23)); }
+  for (let i = 0; i <= 11; i++) for (const s of [-1, 1]) posts.push(new THREE.CylinderGeometry(0.06, 0.06, 0.8).translate(AGC.x + s * 32, y + 0.4, AGC.z - 22 + i * 4));
+  scene.add(new THREE.Mesh(merge(posts), S(0xf2f2f2)));
+  const red = S(0xd8202a), blue = S(0x1f6ad8), yel = S(0xffc820), white = S(0xf4f4f4);
+  AG.bars = [];
+  AG_PATH.forEach(([k, px, pz], i) => {
+    const x = AGC.x + px, z = AGC.z + pz;
+    if (k === 'jump') {
+      const g = new THREE.Group(); g.position.set(x, y, z); scene.add(g);
+      for (const s of [-1, 1]) g.add(new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.0, 0.12).translate(0, 0.5, s * 0.9), white));
+      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.8, 8).rotateX(Math.PI / 2).translate(0, 0.55, 0), i % 2 ? red : blue); g.add(bar);
+      AG.bars.push({ i, bar, g });
+    } else if (k === 'tin') {
+      const len = 10, tube = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, len, 16, 1, true).rotateZ(Math.PI / 2).translate(x + len / 2, y + 0.5, z), new THREE.MeshStandardMaterial({ color: 0x2a8ad8, side: THREE.DoubleSide, roughness: 0.6 })); scene.add(tube);
+      for (const dx of [0, len]) scene.add(new THREE.Mesh(new THREE.TorusGeometry(0.56, 0.06, 6, 16).rotateY(Math.PI / 2).translate(x + dx, y + 0.5, z), yel));
+    } else if (k === 'hoop') {
+      const g = new THREE.Group(); g.position.set(x, y, z); scene.add(g);
+      g.add(new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.2, 0.12).translate(-1.1, 1.1, 0), white), new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.2, 0.12).translate(1.1, 1.1, 0), white), new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.1, 0.1).translate(0, 2.2, 0), white));
+      g.add(new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.12, 8, 20).translate(0, 1.0, 0), S(0x1a1a1a)));
+    } else if (k === 'pole') scene.add(new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.2).translate(x, y + 0.6, z), i % 2 ? red : yel));
+    else if (k === 'start' || k === 'finish') {
+      const g = new THREE.Group(); g.position.set(x, y, z); scene.add(g);
+      for (const s of [-1, 1]) g.add(new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.6, 0.18).translate(0, 1.3, s * 2), white));
+      const sg = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 0.7), new THREE.MeshBasicMaterial({ map: signTexM(256, 44, k === 'start' ? '#1a7a3a' : '#1a1a1a', '#ffffff', k === 'start' ? 'START' : '🏁 FİNİŞ'), side: THREE.DoubleSide })); sg.position.set(0, 2.6, 0); sg.rotation.y = Math.PI / 2; g.add(sg);
+      if (k === 'start') AG.startG = g;
+    }
+  });
+  // scoreboard
+  const bx = AGC.x - 4, bz = AGC.z + 22.5, board = new THREE.Mesh(new THREE.PlaneGeometry(9, 4.4), new THREE.MeshBasicMaterial({ map: canvasTex(512, 250, () => { }) }));
+  board.position.set(bx, 3.4, bz); board.rotation.y = Math.PI; scene.add(board); AG.board = board;
+  scene.add(new THREE.Mesh(merge([new THREE.BoxGeometry(0.2, 3.4, 0.2).translate(bx - 4, 1.7, bz + 0.1), new THREE.BoxGeometry(0.2, 3.4, 0.2).translate(bx + 4, 1.7, bz + 0.1)]), S(0x2a2a2e)));
+  AG.handler = agW(0); AG.handler = [AGC.x - 29, AGC.z + 16];
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.2, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x7dff9a, transparent: true, opacity: 0.85, depthWrite: false })); ring.position.set(AG.handler[0], 0.06, AG.handler[1]); scene.add(ring);
+  drawAgBoard();
+}
+function drawAgBoard() {
+  if (!AG.board) return;
+  const L = L15(), rows = [...AG.times.values()].sort((a, b) => a.t - b.t).slice(0, 6);
+  const tex = canvasTex(512, 250, g => {
+    g.fillStyle = '#10301a'; g.fillRect(0, 0, 512, 250); g.fillStyle = '#ffd23a'; g.font = 'bold 28px Rajdhani, Arial'; g.textAlign = 'center';
+    g.fillText(AG.ev ? '🏆 PATİ ŞAMPİYONASI' : '🐾 ÇEVİKLİK PARKURU', 256, 34);
+    g.font = '18px Rajdhani, Arial'; g.fillStyle = '#ffffffcc'; g.fillText(AG.ev ? `Bitişe ${Math.max(0, Math.ceil((AG.ev.end - Date.now()) / 60000))} dk · en iyi süre kazanır` : `🥇 <${AG_MEDAL[0][1]} sn · 🥈 <${AG_MEDAL[1][1]} sn · 🥉 <${AG_MEDAL[2][1]} sn`, 256, 60);
+    g.textAlign = 'left'; g.font = 'bold 22px Rajdhani, Arial';
+    const list = rows.length ? rows : (L.best ? [{ n: 'Rekorun', pet: '', t: L.best }] : []);
+    list.forEach((r, i) => { g.fillStyle = i === 0 ? '#ffd23a' : '#ffffff'; g.fillText(`${i + 1}. ${r.n}${r.pet ? ' · ' + r.pet : ''}`, 30, 96 + i * 26); g.textAlign = 'right'; g.fillText(r.t.toFixed(2) + ' sn', 482, 96 + i * 26); g.textAlign = 'left'; });
+    if (!list.length) { g.fillStyle = '#ffffff88'; g.textAlign = 'center'; g.fillText('Henüz derece yok · dostunla start noktasına gel', 256, 140); }
+  });
+  AG.board.material.map.dispose(); AG.board.material.map = tex; AG.board.material.needsUpdate = true;
+}
+// ---------------- a run: the pet follows the course, you guide it from beside the track
+function agSpeed(P) { const B = BREEDS[P.breed]; return (B.kind === 'bird' ? 8.6 : B.kind === 'cat' ? 7.4 : 8) * (B.robot ? 1.06 : 1) * (P.hunger < 20 ? 0.75 : 1) * (0.85 + P.happy / 100 * 0.15); }
+function startAgility() {
+  const P = state.pet, me = PET.me;
+  if (!P || P.home || !me) { floatText('🐾 Parkur için yanında bir evcil hayvan olmalı'); return; }
+  if (state.inCar) return;
+  const [x, z] = agW(0); me.x = x; me.z = z;
+  AG.run = { i: 0, t: -3, faults: 0, px: x, pz: z, wait: 0, cmd: -9, jumpY: 0, done: false, log: [] };
+  for (const b of AG.bars) { b.bar.rotation.set(0, 0, 0); b.bar.position.set(0, 0, 0); }
+  showBig('🐾 HAZIR OL', '#7dff9a', 1.5, 'Dostunla parkur boyunca koş · engellerin önünde E / 🐾 ile komut ver');
+}
+function agFinish() {
+  const R = AG.run, P = state.pet, L = L15(), t = R.t + R.faults; AG.run = null; L.runs++;
+  const medal = AG_MEDAL.find(m => t < m[1]);
+  if (medal) L.medals[medal[0]]++;
+  const rec = !L.best || t < L.best; if (rec) L.best = Math.round(t * 100) / 100;
+  P.happy = Math.min(100, P.happy + 15); P.skills.agility = Math.min(100, (P.skills.agility || 0) + 8);
+  const pay = medal ? { gold: 600, silver: 300, bronze: 150 }[medal[0]] : 50; earn(pay, '🐾 Çeviklik parkuru'); addRep(medal ? 6 : 2);
+  showBig(`🏁 ${t.toFixed(2)} SN`, medal ? '#ffd23a' : '#ffffff', 4, `${medal ? medal[2] + ' madalya' : 'Madalya için daha hızlı'} · ${R.faults ? `ceza +${R.faults} sn · ` : 'temiz koşu · '}${rec ? '🆕 rekor · ' : ''}+$${pay}`);
+  AudioSys.success(); petSound(P.kind, true);
+  const entry = { n: MP.name || 'Sen', pet: P.name, t: Math.round(t * 100) / 100 };
+  if (AG.ev) { const cur = AG.times.get('me'); if (!cur || entry.t < cur.t) { AG.times.set('me', entry); if (MP.on) mpSend({ t: 'ag_time', ev: AG.ev.id, n: entry.n, pet: entry.pet, time: entry.t }); } }
+  else { const cur = AG.times.get('me'); if (!cur || entry.t < cur.t) AG.times.set('me', entry); }
+  drawAgBoard(); rareCheck(); saveGame();
+}
+function updateAgility(dt) {
+  if (AG.board && (AG.cd -= dt) <= 0) { AG.cd = 10; drawAgBoard(); }
+  agEventTick(dt);
+  const R = AG.run, P = state.pet, me = PET.me;
+  if (R) {
+    if (!P || !me || P.home || state.inCar || state.dead || Math.hypot(player.pos.x - AGC.x, player.pos.z - AGC.z) > 70) { AG.run = null; floatText('🐾 Parkur yarıda kaldı'); hideAgHud(); return; }
+    R.t += dt;
+    if (R.t < 0) { const n = Math.ceil(-R.t); if (n !== R.n) { R.n = n; showBig(String(n), '#ffffff', 0.8); AudioSys.tone(660, 0.12, 0.15, 'square'); } }
+    else if (!R.go) { R.go = true; showBig('🐾 KOŞ!', '#7dff9a', 0.9); AudioSys.tone(990, 0.2, 0.15, 'square'); }
+    // pet movement
+    let y = 0, run = 0;
+    if (R.go && R.i < AG_PATH.length - 1) {
+      const [tx, tz] = agW(R.i + 1), k = AG_PATH[R.i + 1][0], dx = tx - R.px, dz = tz - R.pz, d = Math.hypot(dx, dz);
+      const hd = Math.hypot(player.pos.x - tx, player.pos.z - tz), near = hd < 9;           // the handler must stay close to the next obstacle
+      if (!near) { R.wait += dt; if (R.wait > 1.2 && !R.waitTold) { R.waitTold = true; floatText(`🐾 ${P.name} seni bekliyor · yanına koş`); } }
+      else { R.wait = 0; R.waitTold = false; }
+      const sp = near ? agSpeed(P) : 1.2, step = Math.min(d, sp * dt);
+      // slalom weave offset
+      let ox = 0, oz = 0; if (k === 'pole') { const side = (R.i % 2 ? 1 : -1) * 0.7 * Math.min(1, d / 1.7); oz = side; }
+      R.px += dx / Math.max(d, 1e-4) * step; R.pz += dz / Math.max(d, 1e-4) * step; run = sp;
+      // jumps & hoop: command window 1-4.5 m before
+      if ((k === 'jump' || k === 'hoop') && d < 4.5 && d > 0.8 && (keys.KeyE || keys.TA) && R.cmd !== R.i) { R.cmd = R.i; floatText('🐾 HOP!'); }
+      if (k === 'jump' || k === 'hoop') { if (d < 1.6) y = Math.sin((1 - d / 1.6) * Math.PI / 2) * (k === 'hoop' ? 1.0 : 0.75); }
+      if (d < 0.25) {
+        R.i++;
+        if (k === 'jump' || k === 'hoop') {
+          if (R.cmd !== R.i - 1) { R.faults += 3; floatText('❌ Komut geç kaldı · +3 sn'); AudioSys.fail(); const b = AG.bars.find(q => q.i === R.i); if (b) { b.bar.rotation.x = 0.9; b.bar.position.y = -0.35; } }
+          else { AudioSys.tone(1200, 0.06, 0.08, 'sine'); }
+        }
+        if (k === 'pole' && Math.hypot(player.pos.x - tx, player.pos.z - tz) > 6) { R.faults += 1; floatText('❌ Slalom direği kaçtı · +1 sn'); }
+        if (k === 'tout') floatText('🌀 Tünel geçildi');
+        if (k === 'finish') { agFinish(); hideAgHud(); return; }
+      }
+      me.x = R.px + ox; me.z = R.pz + oz; me.yaw = Math.atan2(dx, dz);
+    } else { me.x = R.px; me.z = R.pz; }
+    const inTunnel = AG_PATH[R.i] && (AG_PATH[R.i][0] === 'tin');
+    const bird = me.bird;
+    me.g.position.set(me.x, groundY(me.x, me.z) + y + (bird ? 1.1 : 0), me.z); me.g.rotation.set(0, me.yaw, 0); me.g.visible = !inTunnel || bird;
+    if (bird) { me.legs[2].rotation.z = Math.sin(state.now * 30) * 0.8; me.legs[3].rotation.z = -me.legs[2].rotation.z; } else animPet(me, run, dt, null, 0);
+    // HUD
+    let el = $('agHud'); if (!el) { el = document.createElement('div'); el.id = 'agHud'; document.body.appendChild(el); }
+    const nk = AG_PATH[R.i + 1] ? AG_PATH[R.i + 1][0] : 'finish', lbl = { jump: '🚧 Engel', tin: '🌀 Tünel', tout: '🌀 Tünel', hoop: '⭕ Lastik', pole: '🎯 Slalom', finish: '🏁 Finiş', start: '' }[nk];
+    el.textContent = `🐾 ${Math.max(0, R.t).toFixed(2)} sn${R.faults ? ` · ceza +${R.faults}` : ''} · sıradaki: ${lbl}${(nk === 'jump' || nk === 'hoop') ? ' · E/🐾 = HOP!' : ''}`;
+    state.interact = { label: (nk === 'jump' || nk === 'hoop') ? '🐾 HOP! (engelden hemen önce)' : '🐾 Dostunu yönlendir · yanında koş', fn: () => { } };
+    return;
+  }
+  // start point
+  if (state.inCar || state.dead || state.interact || state.interior) return;
+  if (Math.hypot(player.pos.x - AG.handler[0], player.pos.z - AG.handler[1]) < 1.6) state.interact = { label: AG.ev ? '🏆 PATİ ŞAMPİYONASI · koşuya başla' : '🐾 ÇEVİKLİK PARKURU · süre denemesi', fn: () => { openShop('agility'); $('shopTitle').textContent = '🐾 ÇEVİKLİK PARKURU'; } };
+}
+function hideAgHud() { const el = $('agHud'); if (el) el.remove(); }
+function agilityItems() {
+  const L = L15(), P = state.pet, it = [{ sec: `🐾 ${L.runs} koşu · rekor ${L.best ? L.best.toFixed(2) + ' sn' : '-'} · 🥇${L.medals.gold} 🥈${L.medals.silver} 🥉${L.medals.bronze} · 🏆 şampiyonluk ${L.wins}` }];
+  it.push({ name: AG.ev ? '🏆 Şampiyona koşusu' : '⏱ Süre denemesi', desc: P ? `${petIcon(P.kind)} ${esc(P.name)} · engelden 1-4 m önce E / 🐾 = HOP! · dostunun yanında koş (uzaklaşırsan seni bekler)` : 'Önce barınaktan ya da Pet Shop\'tan bir dost sahiplen', price: 0, btn: 'BAŞLA', dis: !P || P.home ? 'DOST YOK' : null, close: true, buy: () => startAgility() });
+  if (AG.ev) it.push({ sec: `🏆 Şampiyona sürüyor · ${Math.max(0, Math.ceil((AG.ev.end - Date.now()) / 1000))} sn · rakipler: ${[...AG.times.values()].filter(r => r.n !== (MP.name || 'Sen')).map(r => `${esc(r.n)} ${r.t.toFixed(1)}`).join(' · ') || '-'}` });
+  else it.push({ sec: '🏆 Pati Şampiyonası her ~20 dakikada bir açılır (3 dk) · kazanan nadir dost kazanır · admin panelinden de başlatılabilir' });
+  it.push({ sec: '✨ Nadir dostlar (Pet Shop): 🤖 Mini Robot Köpek = 3 altın madalya · 🦜 Efsanevi Konuşan Papağan = 1 şampiyonluk' });
+  return it;
+}
+// ---------------- 🏆 championship event (host decides; NPC rivals make it a real contest in single player too)
+function agStartEvent(dur = 180000) {
+  if (AG.ev) return;
+  const id = Date.now(), r = mulberry32(id % 100000), npc = ['Karabaş & Deniz', 'Fıstık & Ece', 'Paşa & Mert', 'Bulut & Zeynep'].slice(0, 3).map(n => ({ n: n.split(' & ')[1], pet: n.split(' & ')[0], t: Math.round((19 + r() * 9) * 100) / 100 }));
+  const d = { t: 'ag_ev', id, end: Date.now() + dur, npc }; onAgEvent(d); if (MP.on) mpSend(d);
+}
+function onAgEvent(d) {
+  AG.ev = { id: d.id, end: d.end }; AG.times.clear();
+  for (const [k, o] of (d.npc || []).entries()) AG.times.set('npc' + k, o);
+  showBig('🏆 PATİ ŞAMPİYONASI', '#ffd23a', 4, 'Doğa Parkı girişindeki parkurda 3 dakika · en iyi süre kazanır'); drawAgBoard();
+  if (typeof breakingNews === 'function') breakingNews('Doğa Parkı\'nda Pati Şampiyonası başladı! Dostunuzla parkurda en iyi dereceyi yapan nadir bir evcil hayvan kazanacak.');
+}
+function agEventTick(dt) {
+  const host = !MP.on || MP.host;
+  AG.nextEv = (AG.nextEv ?? 900) - dt;
+  if (host && !AG.ev && AG.nextEv <= 0) { AG.nextEv = MR(1000, 1400); if (state.pet || MP.on) agStartEvent(); }
+  if (AG.ev && Date.now() > AG.ev.end) {
+    const rows = [...AG.times.entries()].sort((a, b) => a[1].t - b[1].t), win = rows[0], L = L15(), mine = AG.times.get('me');
+    AG.ev = null;
+    if (mine) L.events++;
+    if (win && win[0] === 'me') { L.wins++; earn(2500, '🏆 Pati Şampiyonu'); addRep(30); showBig('🏆 ŞAMPİYON SENSİN!', '#ffd23a', 5, `${mine.t.toFixed(2)} sn · +$2.500 · ✨ nadir dost kilidi`); AudioSys.success(); rareCheck(); }
+    else if (win) showBig('🏆 ŞAMPİYONA BİTTİ', '#ffd23a', 4, `Kazanan: ${esc(win[1].n)} & ${esc(win[1].pet)} · ${win[1].t.toFixed(2)} sn${mine ? ` · senin derecen ${mine.t.toFixed(2)}` : ''}`);
+    AG.times.clear(); drawAgBoard(); saveGame();
+  }
+}
+// ---------------- ✨ rare pets
+Object.assign(BREEDS, {
+  robo: { kind: 'dog', n: '🤖 Mini Robot Köpek', c: '#c8ccd2', c2: '#30e0ff', s: 0.72, ear: 'up', rare: true, robot: true, names: ['Robi', 'Bit', 'Volt', 'Çip', 'Pixel', 'Nano'], need: 'gold' },
+  efsane: { kind: 'bird', n: '✨ Efsanevi Konuşan Papağan', c: '#ff9a1a', c2: '#18b8a0', s: 1.2, ear: 'none', rare: true, talk: true, names: ['Sultan', 'Paşa', 'Bilge', 'Lokum', 'Zümrüt'], need: 'champ' },
+});
+TRICKS.scan = '📡 Tara';
+function rareUnlocked(k) { const L = L15(), B = BREEDS[k]; return !!L.unlock[k] || (B.need === 'gold' ? L.medals.gold >= 3 : L.wins >= 1); }
+function rareCheck() { const L = L15(); for (const k of ['robo', 'efsane']) if (!L.unlock[k] && rareUnlocked(k)) { L.unlock[k] = true; showBig('✨ NADİR DOST KİLİDİ AÇILDI', '#c080ff', 4.5, `${BREEDS[k].n} artık Pet Shop'ta (barınak) seni bekliyor`); } }
+function rarePetItems(it) {
+  it.push({ sec: '✨ Nadir dostlar · etkinlik ödülü' });
+  for (const k of ['robo', 'efsane']) { const B = BREEDS[k], ok = rareUnlocked(k); it.push({ name: B.n, desc: k === 'robo' ? 'Acıkmaz, LED gözleri parlar · 📡 Tara numarası en yakın gizli hazineyi bulur · 3 altın madalyayla açılır' : 'Omzunda gezer, olan biteni yorumlar, sohbeti taklit eder; yakındaki oyuncular da duyar · 1 Pati Şampiyonluğu ile açılır', price: 0, btn: 'SAHİPLEN', dis: ok ? null : '🔒 KİLİTLİ', close: true, buy: () => adoptPet(k) }); }
+}
+function makeRobotDog(B, breed) {
+  const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
+  const metal = new THREE.MeshStandardMaterial({ color: 0xc8ccd2, metalness: 0.85, roughness: 0.28 }), dark = new THREE.MeshStandardMaterial({ color: 0x2a2e36, metalness: 0.6, roughness: 0.4 }), led = new THREE.MeshBasicMaterial({ color: 0x30e0ff });
+  body.add(new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.26, 0.72).translate(0, 0.52, 0), metal), new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.06, 0.5).translate(0, 0.66, 0), dark), new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.03, 0.3).translate(0, 0.68, 0), led));
+  const head = new THREE.Group(); head.position.set(0, 0.76, 0.42); body.add(head);
+  head.add(new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.22, 0.28), metal), new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.1, 0.02).translate(0, 0.02, 0.145), dark));
+  for (const s of [-1, 1]) { head.add(new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.035, 0.01).translate(s * 0.05, 0.03, 0.157), led)); head.add(new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.14, 4).translate(s * 0.09, 0.17, -0.04), dark)); }
+  head.add(new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.18).translate(0.06, 0.2, -0.08), dark), new THREE.Mesh(new THREE.SphereGeometry(0.02, 6, 5).translate(0.06, 0.3, -0.08), led));
+  const legs = [];
+  for (const [x, z] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) { const piv = new THREE.Group(); piv.position.set(x * 0.14, 0.46, z * 0.27); body.add(piv); piv.add(new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.4, 0.07).translate(0, -0.2, 0), dark), new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), metal), new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.04, 0.12).translate(0, -0.42, 0.02), metal)); legs.push(piv); }
+  const tail = new THREE.Group(); tail.position.set(0, 0.6, -0.37); body.add(tail); tail.add(new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.25).rotateX(-0.8).translate(0, 0.08, -0.08), dark));
+  g.scale.setScalar(B.s); g.traverse(o => { if (o.isMesh) o.castShadow = QUALITY !== 'low'; }); scene.add(g);
+  return { g, body, head, legs, tail, phase: Math.random() * 6, kind: 'dog', breed, x: 0, z: 0, yaw: 0, sp: 0, led };
+}
+// 📡 robot scan: nearest undiscovered museum artifact, meteorite on the moon, or else the nearest collectible package
+function roboScan() {
+  const P = state.pet; let best = null;
+  if (onMoon() && SPACE.metGrp) for (const m of SPACE.metGrp.children) { const d = Math.hypot(m.position.x - player.pos.x, m.position.z - player.pos.z); if (!best || d < best.d) best = { d, x: m.position.x, z: m.position.z, n: '☄ Göktaşı' }; }
+  if (!best && typeof ARTIFACTS !== 'undefined') for (const A of ARTIFACTS) { if (L12().found[A.id]) continue; const [x, z] = artifactPos(A), d = Math.hypot(x - player.pos.x, z - player.pos.z); if (!best || d < best.d) best = { d, x, z, n: A.n }; }
+  if (!best) { floatText(`📡 ${P.name}: "Bip bop… yakında gizli bir şey yok"`); return; }
+  state.waypoint = { x: best.x, z: best.z, label: `📡 ${best.n}` };
+  floatText(`📡 ${P.name} taradı: ${best.n} · ${Math.round(best.d)} m · haritada işaretlendi`);
+  for (let i = 0; i < 4; i++) AudioSys.tone(900 + i * 250, 0.06, 0.06, 'square', 1, i * 0.1);
+}
+// ✨ the legendary parrot comments on what you're doing
+const PARROT = { t: 20, lastChat: '' };
+function parrotLine() {
+  const c = state.inCar, sp = c ? Math.abs(carFwd(c)) * 3.6 : 0, near = [...MP.remotes.values()].find(r => Math.hypot(r.x - player.pos.x, r.z - player.pos.z) < 15);
+  const opts = [];
+  if (state.wanted > 0) opts.push('Polis! Polis! Kaç kaç!', 'Ben bir şey görmedim!');
+  if (sp > 120) opts.push('Yavaş! Yavaş! Tüylerim uçuyor!', 'Vınnn! Vınnn!');
+  if (DIS.cur) opts.push('İmdat! İmdat!', 'Kahraman! Kahraman!');
+  if (state.rain > 0.4) opts.push('Islandım! Şemsiye!', 'Yağmur yağıyor, seller akıyor!');
+  if (nightF > 0.6) opts.push('Uyku vakti! Uyku vakti!', 'Yıldızlar! Yıldızlar!');
+  if (onMoon()) opts.push('Ay! Ay! Burası çok sessiz!', 'Peynir yok! Peynir yok!');
+  if (state.money > 1e6) opts.push('Zenginiz! Zenginiz!', 'Milyoner! Milyoner!'); else if (state.money < 200) opts.push('Para yok! Para yok!');
+  if (near) opts.push(`Merhaba ${near.info.name}! Merhaba!`);
+  if (PARROT.lastChat && Math.random() < 0.4) opts.push(`${PARROT.lastChat}!`);
+  if (state.interior === 'cinehall') opts.push('Patlamış mısır! Patlamış mısır!');
+  opts.push(...BIRD_WORDS);
+  return pick(opts).slice(0, 60);
+}
+function updateRarePets(dt) {
+  const P = state.pet; if (!P) return;
+  const B = BREEDS[P.breed];
+  if (B.robot) { P.hunger = 100; if (PET.me && PET.me.led) PET.me.led.color.setHSL(0.52, 1, 0.5 + Math.sin(state.now * 3) * 0.15); }
+  if (B.talk && !P.home && PET.me) {
+    PARROT.t -= dt; if (PARROT.t <= 0) { PARROT.t = MR(22, 45); const w = parrotLine(); floatText(`🦜 ${P.name}: "${w}"`); for (let i = 0; i < 3; i++) AudioSys.tone(1800 + Math.random() * 900, 0.06, 0.06, 'square', 0.6, i * 0.09); if (MP.on) mpSend({ t: 'parrot', w, n: P.name }); }
+  }
+}
+function handleAgility(d) {
+  switch (d.t) {
+    case 'ag_ev': if (!AG.ev) onAgEvent(d); return true;
+    case 'ag_time': if (AG.ev && d.ev === AG.ev.id && typeof d.time === 'number' && d.time > 10) { const cur = AG.times.get(d.id); if (!cur || d.time < cur.t) { AG.times.set(d.id, { n: String(d.n || nameOf(d.id)).slice(0, 16), pet: String(d.pet || '').slice(0, 14), t: d.time }); drawAgBoard(); if (Math.hypot(player.pos.x - AGC.x, player.pos.z - AGC.z) < 120) floatText(`🐾 ${nameOf(d.id)}: ${d.time.toFixed(2)} sn`); } } return true;
+    case 'parrot': { const r = MP.remotes.get(d.id); if (r && Math.hypot(r.x - player.pos.x, r.z - player.pos.z) < 40) floatText(`🦜 ${String(d.n || 'Papağan').slice(0, 14)} (${r.info.name}): "${String(d.w || '').slice(0, 60)}"`); return true; }
+  }
+  return false;
+}
+function addM46Ach() {
+  ACHIEVEMENTS.push(
+    { id: 'agi1', name: 'Parkur Ekibi', desc: 'Dostunla çeviklik parkurunu bitir', reward: 500, test: () => L15().runs >= 1 },
+    { id: 'agigold', name: 'Altın Pati', desc: 'Parkurda altın madalya al', reward: 1500, test: () => L15().medals.gold >= 1 },
+    { id: 'champ', name: 'Pati Şampiyonu', desc: 'Pati Şampiyonası\'nı kazan', reward: 3000, test: () => L15().wins >= 1 },
+    { id: 'rare', name: 'Nadir Dost', desc: 'Robot köpek ya da efsanevi papağan sahiplen', reward: 2000, test: () => !!(state.pet && BREEDS[state.pet.breed] && BREEDS[state.pet.breed].rare) });
+}
+function buildM46() { buildAgility(); addM46Ach(); }
+function m46MapDots(dot) { dot(AGC.x, AGC.z, AG.ev ? '#ffd23a' : '#7dff9a', AG.ev ? 8 : 6, !!AG.ev); }
+
+// ============================================================ 🚗 USED-CAR AUCTION HALL (downtown door → hall with 6 turntables) · players list their modified cars,
+// others inspect the stats and bid live (account server, same rules as the art auction) · the car moves to the winner, the money to the seller
+const L16 = () => state.life16 || (state.life16 = { sold: 0, won: 0, earned: 0, spent: 0, listed: [] });
+const CA = { door: null, I: null, list: [], now: 0, fetchT: 0, plats: [], podium: null, board: null, sel: null, cars: new Map(), claimT: 20 };
+function aucCarValue(kind, up = {}) {
+  const base = (CAR_ITEMS.find(c => c[0] === kind) || [0, 0, 12000])[2] || 12000;
+  return Math.round((base + (up.engine || 0) * 3000 + (up.grip || 0) * 2000 + (up.armor || 0) * 4000 + (up.turbo ? 6000 : 0) + [0, 3000, 5000, 8000][up.nitro || 0] + [0, 2500, 5000, 9000][up.kit || 0] + (up.neon ? 1500 : 0) + (up.rim ? 1200 : 0)) / 100) * 100;
+}
+const aucKind = k => CAR_SPECS[k] && !CAR_SPECS[k].heli && !CAR_SPECS[k].boat && !CAR_SPECS[k].plane ? k : 'sedan';
+const aucCarName = kind => (CAR_ITEMS.find(c => c[0] === kind) || [0, kind])[1];
+function aucCarStats(car) {
+  const s = CAR_SPECS[car.kind] || {}, up = car.up || {};
+  const top = Math.round((s.max || 30) * (1 + 0.2 * (up.engine || 0)) * (up.turbo ? 1.12 : 1) * 3.6), acc = ((s.acc || 10) * (1 + 0.15 * (up.engine || 0)) * (up.turbo ? 1.18 : 1));
+  return [`🏁 ${top} km/s`, `⚡ hızlanma ${'★'.repeat(Math.min(5, Math.max(1, Math.round(acc / 6))))}`, `🛡 zırh ${up.armor || 0}/3`, `🔧 motor ${up.engine || 0}/3`, `🛞 yol tutuş ${up.grip || 0}/3`, up.turbo ? '🌀 turbo' : null, up.nitro ? `🔥 nitro ${up.nitro}` : null, up.kit ? `🏁 kit ${up.kit}` : null, up.neon ? '💡 neon' : null, up.rim ? '⚙ jant' : null].filter(Boolean);
+}
+function buildCarHall() {
+  const used = q => q.market || q.home || q.jail || q.jobs || q.hospital || q.casino || q.shelter || q.biz || q.gym || q.bank || q.academy || q.cityhall || q.tech || q.cinehall;
+  const far = (q, o) => !o || Math.hypot(o.x - q.x, o.z - q.z) > 70;
+  const d = DOORS.filter(q => q.y0 < 1 && q.blk && (q.blk.dist === 'downtown' || q.blk.dist === 'midtown') && !used(q) && lifeDoorFree(q) && far(q, CAS.door) && far(q, STUDIO.door) && far(q, JOB.center)).sort((a, b) => a.id - b.id)[2];
+  if (!d) return; CA.door = d; d.carhall = true;
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 1.6), new THREE.MeshBasicMaterial({ map: signTexM(512, 128, '#0a1a2a', '#ffd23a', '🔨 VISTA OTO MÜZAYEDE', 'İkinci el · modifiyeli · nadir araçlar') }));
+  sign.position.set(d.fx + d.nx * 0.15, d.y0 + 3.9, d.fz + d.nz * 0.15); sign.rotation.y = Math.atan2(d.nx, d.nz); scene.add(sign);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.1, 1.45, 36).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x40a0ff, transparent: true, opacity: 0.85, depthWrite: false })); ring.position.set(d.x, groundY(d.x, d.z) + 0.05, d.z); scene.add(ring);
+  const W = 46, D = 34, ox = -7600, z1 = -2400, z0 = z1 - D, x0 = ox - W / 2, x1 = ox + W / 2, H = 10;
+  const I = { name: 'Vista Oto Müzayede', x0, x1, z0, z1, h: H, boxes: [], spawn: [ox, z1 - 2.6, Math.PI], exitAt: [ox, z1 - 0.6], ext: [d.x, d.z], extOut: [d.x + d.nx * 1.2, d.z + d.nz * 1.2, Math.atan2(d.nx, d.nz)], carhall: true };
+  const M2 = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.6, ...o }), L = new Map(), add = (m, g) => { if (!L.has(m)) L.set(m, []); L.get(m).push(g); };
+  const floor = M2(0x2a2c32, { roughness: 0.45, metalness: 0.1 }), wall = M2(0x1a2230), steel = M2(0xb8bcc4, { metalness: 0.8, roughness: 0.3 }), gold = M2(0xd8a830, { metalness: 0.8, roughness: 0.3 });
+  add(floor, new THREE.BoxGeometry(W, 0.1, D).translate(ox, -0.05, (z0 + z1) / 2)); add(wall, new THREE.BoxGeometry(W + 0.6, 0.2, D + 0.6).translate(ox, H + 0.1, (z0 + z1) / 2));
+  for (const [x, z, w, dd] of [[ox, z0 - 0.15, W + 0.6, 0.3], [ox, z1 + 0.15, W + 0.6, 0.3], [x0 - 0.15, (z0 + z1) / 2, 0.3, D], [x1 + 0.15, (z0 + z1) / 2, 0.3, D]]) add(wall, new THREE.BoxGeometry(w, H, dd).translate(x, H / 2, z));
+  CA.plats = [];
+  for (let r = 0; r < 2; r++) for (let c = 0; c < 3; c++) {
+    const px = ox - 14 + c * 14, pz = z0 + 9 + r * 11;
+    add(steel, new THREE.CylinderGeometry(3.6, 3.8, 0.12, 32).translate(px, 0.06, pz)); add(gold, new THREE.TorusGeometry(3.7, 0.05, 6, 40).rotateX(Math.PI / 2).translate(px, 0.13, pz));
+    const lbl = new THREE.Sprite(new THREE.SpriteMaterial({ map: signTexM(256, 72, '#0a1a2a', '#ffffff', 'BOŞ PLATFORM', 'Aracını masadan sat'), depthTest: true })); lbl.scale.set(3.2, 0.9, 1); lbl.position.set(px, 2.5, pz); scene.add(lbl);
+    CA.plats.push({ x: px, z: pz, lot: null, car: null, lbl, key: '' });
+  }
+  // auctioneer podium & lot board
+  add(M2(0x5a3418), new THREE.BoxGeometry(2.4, 1.2, 1.1).translate(ox + 16, 0.6, z1 - 5)); I.boxes.push({ x0: ox + 14.8, x1: ox + 17.2, z0: z1 - 5.55, z1: z1 - 4.45, y0: 0, y1: 1.2 });
+  CA.podium = [ox + 16, z1 - 6.3];
+  for (const [m, gs] of L) { const mesh = new THREE.Mesh(merge(gs), m); mesh.receiveShadow = true; scene.add(mesh); }
+  const board = new THREE.Mesh(new THREE.PlaneGeometry(18, 5), new THREE.MeshBasicMaterial({ map: canvasTex(512, 142, () => { }) })); board.position.set(ox, 7.4, z0 + 0.2); scene.add(board); CA.board = board;
+  const auctioneer = makeHuman({ ...randLook(), shirt: '#f2f2f2', jacket: '#1a1a2a', pants: '#1a1a2a' }); auctioneer.g.position.set(ox + 16, 0, z1 - 4.2); auctioneer.g.rotation.y = Math.PI; CA.auctioneer = auctioneer;
+  const pr = new THREE.Mesh(new THREE.RingGeometry(0.7, 0.95, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffd23a, transparent: true, opacity: 0.85, depthWrite: false })); pr.position.set(CA.podium[0], 0.04, CA.podium[1]); scene.add(pr);
+  INTERIORS.carhall = I; CA.I = I; drawCarBoard();
+}
+function carHallDoorInteract(d) { if (!d.carhall) return false; state.interact = { label: '🔨 VISTA OTO MÜZAYEDE · içeri gir', fn: enterCarHall }; return true; }
+function enterCarHall() {
+  const f = $('fade'); f.style.opacity = 1;
+  setTimeout(() => { const I = CA.I; state.interior = 'carhall'; player.pos.set(I.spawn[0], 0, I.spawn[1]); player.yaw = Math.PI; camYaw = 0; camDist = 3.4; interiorLight.position.set((I.x0 + I.x1) / 2, 8, (I.z0 + I.z1) / 2); interiorLight.color.set(0xfff2e0); interiorLight.intensity = 22; f.style.opacity = 0; floatText('🔨 Vista Oto Müzayede · platformda E: incele & teklif ver · masada: aracını sat'); fetchCars(); claimCars(true); }, 350);
+}
+const loggedInCA = () => ACC.ok && loggedIn();
+async function fetchCars() {
+  if (!ACC.ok) return;
+  try {
+    const d = await api('/cars'); CA.list = d.list || []; CA.now = d.now - Date.now();
+    const L = L16(); for (const id of L.listed.slice()) { const o = CA.list.find(q => q.id === id); if (o && o.settled) { L.listed.splice(L.listed.indexOf(id), 1); if (o.bid) { L.sold++; L.earned += o.bid; } } }
+    syncPlatforms(); drawCarBoard(); if (state.shopOpen && (state.shopOpen === 'carlot' || state.shopOpen === 'carauc')) renderShop();
+  } catch (e) { }
+}
+function syncPlatforms() {
+  const now = Date.now() + CA.now, live = CA.list.filter(o => !o.settled && o.ends > now).sort((a, b) => a.ends - b.ends).slice(0, CA.plats.length);
+  CA.plats.forEach((P, i) => {
+    const o = live[i] || null, key = o ? o.id + ':' + o.car.kind + o.car.hex : '';
+    P.lot = o;
+    if (key !== P.key) {
+      P.key = key; if (P.car) { removeCar(P.car); P.car = null; }
+      if (o) {
+        const c = createCar(aucKind(o.car.kind), '#' + o.car.hex, P.x, P.z, Math.random() * 6, 'free'); c.display = true; c.locked = true; c.driver = false; c.auctionLot = o.id;
+        Object.assign(c.up, o.car.up || {}); try { applyCarStyle(c, c.up.neon, c.up.rim); } catch (e) { }
+        P.car = c;
+      }
+    }
+    const txt = o ? [`${o.car.name}`, `${o.bid ? `$${o.bid.toLocaleString('tr-TR')} · ${o.bidder}` : `Başlangıç $${o.start.toLocaleString('tr-TR')}`} · ${Math.max(0, Math.ceil((o.ends - now) / 60000))} dk`] : ['BOŞ PLATFORM', 'Aracını masadan sat'];
+    const k2 = txt.join('|'); if (k2 !== P.lblKey) { P.lblKey = k2; P.lbl.material.map.dispose(); P.lbl.material.map = signTexM(256, 72, o ? '#1a2a4a' : '#0a1a2a', o ? '#ffd23a' : '#ffffff', txt[0].slice(0, 22), txt[1]); }
+  });
+}
+function drawCarBoard() {
+  if (!CA.board) return; const now = Date.now() + CA.now, live = CA.list.filter(o => !o.settled && o.ends > now).sort((a, b) => a.ends - b.ends);
+  const tex = canvasTex(512, 142, g => {
+    g.fillStyle = '#0a1a2a'; g.fillRect(0, 0, 512, 142); g.fillStyle = '#ffd23a'; g.font = 'bold 22px Rajdhani, Arial'; g.textAlign = 'center'; g.fillText(`🔨 CANLI MÜZAYEDE · ${live.length} araç`, 256, 24);
+    g.font = '15px Rajdhani, Arial'; g.textAlign = 'left';
+    live.slice(0, 5).forEach((o, i) => { g.fillStyle = '#ffffff'; g.fillText(`${o.car.name} · ${o.seller}`, 16, 50 + i * 19); g.textAlign = 'right'; g.fillStyle = '#7dff9a'; g.fillText(`$${(o.bid || o.start).toLocaleString('tr-TR')} · ${Math.max(0, Math.ceil((o.ends - now) / 60000))} dk`, 496, 50 + i * 19); g.textAlign = 'left'; });
+    if (!live.length) { g.fillStyle = '#ffffff88'; g.textAlign = 'center'; g.fillText(ACC.ok ? 'Şu an açık artırmada araç yok · aracını masadan listele' : 'Müzayede için hesap sunucusu gerekli', 256, 80); }
+  });
+  CA.board.material.map.dispose(); CA.board.material.map = tex; CA.board.material.needsUpdate = true;
+}
+// ---------------- inspect & bid
+function carLotItems() {
+  const o = CA.sel && CA.list.find(q => q.id === CA.sel.id) || CA.sel; if (!o) return [{ sec: 'Araç yok' }];
+  const now = Date.now() + CA.now, left = Math.max(0, Math.ceil((o.ends - now) / 1000)), min = o.bid ? Math.ceil(o.bid * 1.05) : o.start, est = aucCarValue(o.car.kind, o.car.up);
+  const it = [{ sec: `🚗 ${esc(o.car.name)} · satıcı ${esc(o.seller)} · ${left > 0 ? `⏱ ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : 'BİTTİ'}` }, { sec: aucCarStats(o.car).join(' · ') }, { sec: `💰 ${o.bid ? `En yüksek teklif $${o.bid.toLocaleString('tr-TR')} (${esc(o.bidder)})` : `Başlangıç $${o.start.toLocaleString('tr-TR')} · henüz teklif yok`} · piyasa değeri ~$${est.toLocaleString('tr-TR')}` }];
+  if (o.settled || left <= 0) return it;
+  if (!loggedInCA()) { it.push({ sec: '🔐 Teklif vermek için hesabınla giriş yap' }); return it; }
+  for (const [mul, lbl] of [[1, 'En düşük teklif'], [1.1, '+%10'], [1.25, '+%25']]) {
+    const amt = Math.ceil(min * mul / 50) * 50;
+    it.push({ name: `🔨 ${lbl} · $${amt.toLocaleString('tr-TR')}`, desc: 'Para hemen ayrılır · geçilirsen tamamı iade edilir · son dakika teklifi süreyi uzatır', price: amt, btn: `$${amt.toLocaleString('tr-TR')}`, buy: () => bidCar(o, amt) });
+  }
+  return it;
+}
+function bidCar(o, amt) {
+  api('/cars/bid', { id: o.id, amount: amt }).then(r => {
+    Object.assign(o, r.item); const i = CA.list.findIndex(q => q.id === o.id); if (i >= 0) CA.list[i] = Object.assign(CA.list[i], r.item);
+    L16().spent += amt; floatText(`🔨 Teklifin $${amt.toLocaleString('tr-TR')} · şu an en yüksek sen`); AudioSys.cash();
+    if (MP.on) mpSend({ t: 'car_bid', id: o.id, amt, name: o.car.name });
+    syncPlatforms(); drawCarBoard(); if (state.shopOpen) renderShop(); saveGame();
+  }).catch(e => { state.money += amt; state.shownMoney = state.money; ledger('🔨 Teklif iadesi', amt); floatText('🔨 ' + e.message); fetchCars(); });
+}
+// ---------------- the desk: sell your car, collect wins & payments
+function carAucItems() {
+  const it = [], now = Date.now() + CA.now, L = L16();
+  it.push({ sec: `🔨 ${L.sold} araç sattın ($${L.earned.toLocaleString('tr-TR')}) · ${L.won} araç kazandın · müzayede süresi ~20 dk` });
+  if (!ACC.ok) { it.push({ sec: '🌐 Müzayede hesap sunucusuyla çalışır (çevrimdışı modda kapalı)' }); return it; }
+  if (!loggedInCA()) { it.push({ sec: '🔐 Araç satmak ve teklif vermek için hesabınla giriş yap' }); return it; }
+  it.push({ name: '💵 Ödemelerimi ve kazandığım araçları al', desc: 'Satılan araçların parası ve kazandığın araçlar · araçlar kapının önüne teslim edilir', price: 0, btn: 'AL', close: true, buy: () => claimCars(false) });
+  const mine = CA.list.filter(o => !o.settled && o.ends > now && L.listed.includes(o.id));
+  if (mine.length) it.push({ sec: `📋 Satıştaki araçların: ${mine.map(o => `${esc(o.car.name)} ${o.bid ? '$' + o.bid.toLocaleString('tr-TR') : 'teklif yok'}`).join(' · ')}` });
+  const own = ownedCars().filter(c => c !== state.inCar && !c.dead && !c.spec.heli && !c.spec.boat && !c.spec.plane);
+  it.push({ sec: own.length ? '🚗 Aracını müzayedeye koy · araç hemen platforma çıkar (satılmazsa geri döner)' : '🚗 Satabileceğin bir araç yok' });
+  for (const c of own.slice(0, 8)) {
+    const est = aucCarValue(c.kind, c.up), car = { kind: c.kind, hex: c.paintM.color.getHexString(THREE.SRGBColorSpace), up: { ...c.up }, name: aucCarName(c.kind) };
+    for (const [mul, lbl] of [[0.5, 'Hızlı satış'], [0.8, 'Normal']]) {
+      const start = Math.max(500, Math.round(est * mul / 100) * 100);
+      it.push({ name: `${lbl}: ${aucCarName(c.kind)} · başlangıç $${start.toLocaleString('tr-TR')}`, desc: aucCarStats(car).slice(0, 5).join(' · '), price: 0, btn: 'LİSTELE', close: true, buy: () => listCar(c, car, start) });
+    }
+  }
+  return it;
+}
+function listCar(c, car, start) {
+  api('/cars/list', { car, start }).then(r => {
+    if (!cars.includes(c)) return;
+    removeCar(c); L16().listed.push(r.item.id); CA.list.push(r.item); syncPlatforms(); drawCarBoard(); saveGame();
+    showBig('🔨 ARACIN MÜZAYEDEDE', '#ffd23a', 3.5, `${car.name} · başlangıç $${start.toLocaleString('tr-TR')} · platforma çıktı`); AudioSys.success();
+    if (MP.on) mpSend({ t: 'car_bid', id: r.item.id, list: 1, name: car.name });
+  }).catch(e => floatText('🔨 ' + e.message));
+}
+async function claimCars(quiet) {
+  if (!loggedInCA()) return;
+  try {
+    const me = await api('/cars/me'); if (!me.credits && !me.pending.length) { if (!quiet) floatText('🔨 Bekleyen ödeme ya da araç yok'); return; }
+    const r = await api('/cars/claim', {}), L = L16();
+    if (r.credits) { state.money += r.credits; state.shownMoney = state.money; ledger('🔨 Müzayede ödemesi', r.credits); }
+    const ex = CA.I && CA.I.extOut;
+    r.items.forEach((it, k) => {
+      const car = it.car;
+      const x = ex ? ex[0] + Math.sin(ex[2]) * 5 + Math.cos(ex[2]) * (k * 3.5 - 2) : player.pos.x + 4, z = ex ? ex[1] + Math.cos(ex[2]) * 5 - Math.sin(ex[2]) * (k * 3.5 - 2) : player.pos.z, rr = collide(x, z, 1.5, 0.5);
+      const c = createCar(aucKind(car.kind), '#' + car.hex, rr.x, rr.z, ex ? ex[2] + Math.PI / 2 : 0, 'free'); c.owned = true; c.driver = false; Object.assign(c.up, car.up || {}); try { applyCarStyle(c, c.up.neon, c.up.rim); } catch (e) { }
+      if (it.sold) L.won++;
+    });
+    showBig('🔨 MÜZAYEDE', '#ffd23a', 4, `${r.credits ? `+$${r.credits.toLocaleString('tr-TR')} ödeme` : ''}${r.items.length ? `${r.credits ? ' · ' : ''}${r.items.length} araç müzayede binasının önünde` : ''}`); AudioSys.cash(); saveGame();
+  } catch (e) { if (!quiet) floatText('🔨 ' + e.message); }
+}
+function updateCarHall(dt) {
+  const inside = state.interior === 'carhall';
+  CA.fetchT -= dt; if (CA.fetchT <= 0) { CA.fetchT = inside ? 5 : 60; if (inside || CA.list.length) fetchCars(); }
+  CA.claimT -= dt; if (CA.claimT <= 0) { CA.claimT = 90; if (loggedInCA()) api('/cars/me').then(me => { if (me.credits || me.pending.length) floatText(`🔨 Müzayedede seni bekleyen ${me.pending.length ? me.pending.length + ' araç' : ''}${me.pending.length && me.credits ? ' ve ' : ''}${me.credits ? '$' + me.credits.toLocaleString('tr-TR') : ''} var · Vista Oto Müzayede`); }).catch(() => { }); }
+  if (!inside) return;
+  for (const P of CA.plats) if (P.car) { P.car.h += dt * 0.3; P.car.group.rotation.y = P.car.h; P.car.vx = P.car.vz = 0; }
+  if (CA.auctioneer) { const h = CA.auctioneer; h.armR.rotation.x = -1.2 + Math.sin(state.now * 3) * 0.3; }
+  if ((CA.lblT = (CA.lblT || 0) - dt) <= 0) { CA.lblT = 1; syncPlatforms(); }
+  if (state.interact || state.dead) return;
+  if (Math.hypot(player.pos.x - CA.podium[0], player.pos.z - CA.podium[1]) < 1.6) { state.interact = { label: '🔨 MÜZAYEDE MASASI · aracını sat · ödemeleri al', fn: () => { openShop('carauc'); $('shopTitle').textContent = '🔨 MÜZAYEDE MASASI'; } }; return; }
+  for (const P of CA.plats) if (P.lot && Math.hypot(player.pos.x - P.x, player.pos.z - P.z) < 4.6) { state.interact = { label: `🔍 İNCELE & TEKLİF VER · ${P.lot.car.name}`, fn: () => { CA.sel = P.lot; openShop('carlot'); $('shopTitle').textContent = '🔨 ' + P.lot.car.name.toUpperCase(); } }; return; }
+}
+function handleCarAuc(d) {
+  if (d.t !== 'car_bid') return false;
+  if (d.list) floatText(`🔨 ${nameOf(d.id)} müzayedeye ${String(d.name || 'bir araç').slice(0, 30)} koydu`);
+  else { floatText(`🔨 ${nameOf(d.id)} teklif verdi: ${String(d.name || '').slice(0, 30)} · $${(+d.amt || 0).toLocaleString('tr-TR')}`); AudioSys.tone(880, 0.08, 0.1, 'triangle'); }
+  fetchCars(); return true;
+}
+function addM47Ach() {
+  ACHIEVEMENTS.push(
+    { id: 'carsold', name: 'Galerici', desc: 'Müzayedede bir araç sat', reward: 1500, test: () => L16().sold >= 1 },
+    { id: 'carwon', name: 'Çekiç Benim', desc: 'Müzayededen bir araç kazan', reward: 1500, test: () => L16().won >= 1 });
+}
+function buildM47() { buildCarHall(); addM47Ach(); }
+function m47MapDots(dot) { if (CA.door) dot(CA.door.x, CA.door.z, '#40a0ff', 6, false); }
+
 // ============================================================ COMPANIES: taxi firm, haulage, restaurant — premises, employees, pricing, ads, hourly P&L, rivals
 const BIZ_TYPES = {
   taxi: { n: 'Taksi Şirketi', icon: '🚕', unit: 'Taksi', unitCost: 8000, caps: [4, 8, 14], role: 'Şoför', wage: 60, rev: 270, upkeep: 20, perStaff: 1, price: 30000, rival: { name: 'Sarı Kaplan Taksi', rating: 55, units: 6 } },
@@ -14432,6 +14865,8 @@ function applyPacket(d) {
   if (handleSpace(d)) return;
   if (handleResto(d)) return;
   if (handleCine(d)) return;
+  if (handleAgility(d)) return;
+  if (handleCarAuc(d)) return;
   if (handleStage2(d)) return;
   const r = MP.remotes.get(d.id); if (!r) return;
   if (d.t === 'st') { d.rt = mpNow(); r.snaps.push(d); if (r.snaps.length > 30) r.snaps.shift(); return; }
@@ -14441,7 +14876,7 @@ function applyPacket(d) {
     if (vol > 0) AudioSys.shot(vol * (WEAPONS[d.w] ? WEAPONS[d.w].vol : 1));
     r.aimT = 0.6;
   } else if (d.t === 'fx' && d.k === 'boom') fxBoom(d.p[0], d.p[1], d.p[2], vol);
-  else if (d.t === 'chat') { const txt = String(d.m).slice(0, 40); r.bubble = txt; r.bubbleT = 4.5; mpFeed(`<b style="color:${r.info.color}">${esc(r.info.name)}:</b> ${esc(txt)}`); AudioSys.tone(1200, 0.06, 0.08, 'sine'); }
+  else if (d.t === 'chat') { const txt = String(d.m).slice(0, 40); PARROT.lastChat = txt.replace(/[<>"]/g, '').trim().slice(0, 30); r.bubble = txt; r.bubbleT = 4.5; mpFeed(`<b style="color:${r.info.color}">${esc(r.info.name)}:</b> ${esc(txt)}`); AudioSys.tone(1200, 0.06, 0.08, 'sine'); }
   else if (d.t === 'emote') { r.emote = d.e; r.emoteT = 0; if (d.e === 'honk' && vol > 0) honkSound(vol); }
 }
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -15835,6 +16270,7 @@ function hostAdmin(d) {
       if (d.k === 'race' || d.k === 'chase') { if (!SEV.cur) startStreetEvent(d.k); }
       else if (d.k === 'truck') state.eventT = 0;
       else if (String(d.k).startsWith('dis_')) disAdmin(String(d.k).slice(4));
+      else if (d.k === 'agility') agStartEvent();
       else if (d.k === 'dm' || d.k === 'ctf') { if (MP.on) hostStartMode(d.k, d.x ?? player.pos.x, d.z ?? player.pos.z); }
       else if (d.k === 'night') {
         state.time = 23.2; if (MP.on) mpBroadcast({ t: 'world', time: state.time, weather: state.weather, season: SEASON.override });
@@ -15889,7 +16325,7 @@ async function renderAdmin() {
     <div class="admSec">Hava durumu</div><div class="admGrid">${Object.keys(WEATHERS).map(w => `<button data-adm="weather:${w}" class="${state.weather === w ? 'on' : ''}">${WEATHERS[w].icon} ${WEATHERS[w].name}</button>`).join('')}</div>
     <div class="admSec">Mevsim · ${seasonLabel()}</div><div class="admGrid">${SEASONS.map((S, i) => `<button data-adm="season:${i}" class="${SEASON.override === i ? 'on' : ''}">${S.i} ${S.n}</button>`).join('')}<button data-adm="season:-1" class="${SEASON.override < 0 ? 'on' : ''}">🗓 Takvime göre</button></div>
     <div class="admSec">Saat</div><div class="admGrid">${ADM_TIMES.map(([h, l]) => `<button data-adm="time:${h}">${l}</button>`).join('')}</div>
-    <div class="admSec">Etkinlikler</div><div class="admGrid"><button data-adm="event:race">🏁 Sokak yarışı</button><button data-adm="event:chase">🚨 Kovalamaca</button><button data-adm="event:truck">💰 Zırhlı kamyon</button><button data-adm="event:dm" ${MP.on ? '' : 'disabled'}>⚔ Deathmatch</button><button data-adm="event:ctf" ${MP.on ? '' : 'disabled'}>💰 Altın Çanta</button><button data-adm="event:night">🌙 Gece etkinliği</button></div>
+    <div class="admSec">Etkinlikler</div><div class="admGrid"><button data-adm="event:race">🏁 Sokak yarışı</button><button data-adm="event:chase">🚨 Kovalamaca</button><button data-adm="event:truck">💰 Zırhlı kamyon</button><button data-adm="event:dm" ${MP.on ? '' : 'disabled'}>⚔ Deathmatch</button><button data-adm="event:ctf" ${MP.on ? '' : 'disabled'}>💰 Altın Çanta</button><button data-adm="event:night">🌙 Gece etkinliği</button><button data-adm="event:agility">🐾 Pati Şampiyonası</button></div>
     <div class="admSec">Doğa olayları${DIS.cur ? ' · şu an: ' + DIS_INFO[DIS.cur.k].name : ''}</div><div class="admGrid"><button data-adm="event:dis_storm">🌪 Fırtına</button><button data-adm="event:dis_fog">🌫 Yoğun sis</button><button data-adm="event:dis_flood">🌊 Sahil taşkını</button><button data-adm="event:dis_quake">🏚 Deprem</button><button data-adm="event:dis_wildfire">🔥 Orman yangını</button><button data-adm="event:dis_end" class="red">⏹ Afeti bitir</button></div>
     <div class="admSec">Oyuncular</div>${players}
     <div class="admSec">Hesaplar (sunucu)</div><div id="admUsers"><div class="admRow"><span>Yükleniyor…</span></div></div>
@@ -16736,7 +17172,7 @@ function updateDoors() {
   const px = player.pos.x, pz = player.pos.z, py = player.pos.y;
   const b = blockAt(px, pz) || (inAirport(px, pz) ? AIRPORT.blk : null); if (!b || !b.doors) return;
   for (const d of b.doors) {
-    if ((d.market || d.home || d.jobs || d.hospital || d.casino || d.shelter || d.biz || d.gym || d.bank || d.academy || d.cityhall || d.tech || d.cinehall) && py < d.y0 + 2 && Math.hypot(px - d.x, pz - d.z) < 1.5 && (academyDoorInteract(d) || cityHallDoorInteract(d) || techDoorInteract(d) || cineHallDoorInteract(d) || lifeDoorInteract(d) || jobDoorInteract(d) || casinoDoorInteract(d) || shelterDoorInteract(d) || m27DoorInteract(d) || m28DoorInteract(d) || bizDoorInteract(d))) return;
+    if ((d.market || d.home || d.jobs || d.hospital || d.casino || d.shelter || d.biz || d.gym || d.bank || d.academy || d.cityhall || d.tech || d.cinehall || d.carhall) && py < d.y0 + 2 && Math.hypot(px - d.x, pz - d.z) < 1.5 && (academyDoorInteract(d) || cityHallDoorInteract(d) || techDoorInteract(d) || cineHallDoorInteract(d) || carHallDoorInteract(d) || lifeDoorInteract(d) || jobDoorInteract(d) || casinoDoorInteract(d) || shelterDoorInteract(d) || m27DoorInteract(d) || m28DoorInteract(d) || bizDoorInteract(d))) return;
     if (py < d.y0 + 2 && Math.hypot(px - d.x, pz - d.z) < 1.5) { state.interact = { label: `🚪 GİR · ${doorTitle(d)}`, fn: () => enterGeneric(d) }; return; }
     if (d.roof && Math.abs(py - d.roof.y) < 1.2 && Math.hypot(px - d.roof.ix, pz - d.roof.iz) < 1.4) { state.interact = { label: `🚪 MERDİVENDEN İN · ${doorTitle(d)}`, fn: () => enterGeneric(d, true) }; return; }
   }
@@ -16915,7 +17351,7 @@ function loop(now) {
   updateBiz(dt);
   updateM27(dt);
   updateM28(dt);
-  updateM29(dt); updateM30(dt); updateM32(dt); updateM33(dt); updateCity(dt); updateM35(dt); updateM36(dt); updateM37(dt); updateTech(dt); updateCable(dt); updateTower(dt); updateFerry(dt); updateMuseum(dt); updateSpace(dt); updateMoon(dt); updateResto(dt); updateRescue(dt); updateStudio(dt);
+  updateM29(dt); updateM30(dt); updateM32(dt); updateM33(dt); updateCity(dt); updateM35(dt); updateM36(dt); updateM37(dt); updateTech(dt); updateCable(dt); updateTower(dt); updateFerry(dt); updateMuseum(dt); updateSpace(dt); updateMoon(dt); updateResto(dt); updateRescue(dt); updateStudio(dt); updateAgility(dt); updateRarePets(dt); updateCarHall(dt);
   updateSurrender();
   updatePrisonOutside();
   document.body.classList.toggle('inHome', state.interior === 'home');
@@ -16978,5 +17414,6 @@ function loop(now) {
 
 initLobby();
 addEventListener('beforeunload', () => { if (MP.on) mpLeave(true); });
+
 
 
