@@ -552,3 +552,9 @@ details.help p b{display:block;font-size:11px;letter-spacing:.16em;text-transfor
 .dlgBox #dlgIcon{color:var(--sand)}
 details.help summary{text-shadow:0 1px 3px #000,0 0 10px #000a}
 .quality{position:relative}
+/* story portraits */
+#dlgIcon.art{width:76px;height:76px;padding:0;background:none;border-radius:50%;box-shadow:0 0 0 3px var(--ink),0 0 0 5px var(--sand)}
+#dlgIcon.art svg{width:100%;height:100%;display:block}
+.dlgBox{background:#14161bed;border:1.5px solid var(--line);border-radius:6px}
+#dlgName{font-family:'Big Shoulders Display',sans-serif;font-weight:900;font-size:22px;letter-spacing:.03em}
+#dlgText{font-size:17px;line-height:1.35}

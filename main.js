@@ -12,6 +12,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as skelClone } from 'three/addons/utils/SkeletonUtils.js';
+import { PORTRAITS } from './portraits.js';
 // Wait (briefly) for the self-hosted fonts so canvas signs are painted with them, not a fallback.
 await Promise.race([window.VB_FONTS_READY || Promise.resolve(), new Promise(r => setTimeout(r, 2500))]);
 
@@ -169,16 +170,98 @@ function makeTileTex() {
     }
   });
 }
+// ---- Sign painting: shared helpers so every sign in town is lettered by hand, not stamped from one template.
+const SIGN_PIC = /^((?:\p{Extended_Pictographic}|\u24C2)\uFE0F?(?:\u200D\p{Extended_Pictographic}\uFE0F?)*)\s+/u;
+function fitFont(g, text, weight, family, size, maxW) {
+  g.font = `${weight} ${size}px ${family}`;
+  const m = g.measureText(text).width;
+  if (m > maxW) { size = Math.max(8, Math.floor(size * maxW / m)); g.font = `${weight} ${size}px ${family}`; }
+  return size;
+}
+function signGrain(g, w, h, a = 0.07) {   // a little paint texture and a light falloff from the top
+  const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, `rgba(255,255,255,${a * 1.6})`); gr.addColorStop(0.55, 'rgba(255,255,255,0)'); gr.addColorStop(1, `rgba(0,0,0,${a * 2.2})`);
+  g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < w * h / 90; i++) { g.fillStyle = Math.random() < 0.5 ? `rgba(0,0,0,${a})` : `rgba(255,255,255,${a * 0.7})`; g.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 2, 1); }
+}
+const SIGN_HEAD = '"Big Shoulders Display", "Noto Emoji", sans-serif', SIGN_BODY = '"Barlow Semi Condensed", "Noto Emoji", sans-serif';
+function paintSign(g, w, h, bg, fg, t1, t2) {
+  g.fillStyle = bg; g.fillRect(0, 0, w, h);
+  signGrain(g, w, h);
+  const pad = Math.max(3, Math.round(Math.min(w, h) * 0.07));
+  g.strokeStyle = fg; g.globalAlpha = 0.85; g.lineWidth = Math.max(1.5, h * 0.035); g.strokeRect(pad, pad, w - pad * 2, h - pad * 2); g.globalAlpha = 1;
+  let pic = '', m = SIGN_PIC.exec(t1); if (m) { pic = m[1]; t1 = t1.slice(m[0].length); }
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  let x0 = pad * 2, x1 = w - pad * 2;
+  if (pic && w / h >= 2.4) {                     // pictogram in a round badge at the left, like an enamel plate
+    const r = (t2 ? h * 0.3 : h * 0.32), cx = pad * 2 + r + h * 0.04, cy = h / 2;
+    g.fillStyle = fg; g.beginPath(); g.arc(cx, cy, r, 0, 7); g.fill();
+    g.fillStyle = bg; g.font = `600 ${Math.round(r * 1.15)}px "Noto Emoji", sans-serif`; g.fillText(pic, cx, cy + r * 0.06);
+    x0 = cx + r + h * 0.14;
+  } else if (pic) t1 = pic + ' ' + t1;
+  const cx = (x0 + x1) / 2, maxW = x1 - x0;
+  g.fillStyle = fg;
+  if (t2) {
+    fitFont(g, t1, 800, SIGN_HEAD, Math.round(h * 0.4), maxW); g.fillText(t1, cx, h * 0.4);
+    g.globalAlpha = 0.85; fitFont(g, t2, 600, SIGN_BODY, Math.round(h * 0.2), maxW); g.fillText(t2, cx, h * 0.75); g.globalAlpha = 1;
+  } else { fitFont(g, t1, 800, SIGN_HEAD, Math.round(h * 0.56), maxW); g.fillText(t1, cx, h / 2 + h * 0.03); }
+}
+
+// Street-front shop signs: one 512x64 strip per shop in a single texture, each lettered in its own style.
 function makeSignTex() {
-  const bgs = ['#3a2418', '#1d5a2e', '#b8241c', '#20252c', '#c8a040', '#1a6a8a', '#0f2a4a', '#f4f0e6'];
-  const fg = ['#f6e0b8', '#ffffff', '#ffffff', '#ff9a3a', '#2a1a0a', '#ffffff', '#e8c870', '#a8202a'];
-  return canvasTex(512, 512, g => {
-    SIGN_NAMES.forEach((n, i) => {
-      const y = i * 64; g.fillStyle = bgs[i]; g.fillRect(0, y, 512, 64);
-      g.strokeStyle = 'rgba(255,255,255,0.5)'; g.lineWidth = 3; g.strokeRect(6, y + 6, 500, 52);
-      g.fillStyle = fg[i]; g.font = `bold ${n.length > 8 ? 36 : 44}px Georgia, serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(n, 256, y + 34);
-    });
-  });
+  const row = (i, fn) => { const y = i * 64; return g => { g.save(); g.translate(0, y); g.beginPath(); g.rect(0, 0, 512, 64); g.clip(); fn(g); g.restore(); }; };
+  const C = (g, t, x, y) => { g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, x, y); };
+  const rows = [
+    g => { // Pelikan Kafe: cream board, brown script
+      g.fillStyle = '#efe2c4'; g.fillRect(0, 0, 512, 64); signGrain(g, 512, 64, 0.05);
+      g.fillStyle = '#4a2c1a'; g.font = '400 44px Yellowtail, cursive'; C(g, 'Pelikan', 230, 32);
+      g.font = '700 15px "Barlow Semi Condensed", sans-serif'; C(g, 'K A F E', 370, 38);
+      g.font = '600 28px "Noto Emoji"'; C(g, '☕', 118, 32);
+      g.fillRect(150, 54, 210, 2);
+    },
+    g => { // Martı Market: striped awning edge, white slab letters
+      g.fillStyle = '#1f7a45'; g.fillRect(0, 0, 512, 64);
+      for (let x = 0; x < 512; x += 32) { g.fillStyle = x % 64 ? '#f3efe4' : '#1f7a45'; g.fillRect(x, 0, 32, 12); }
+      for (let x = 0; x < 512; x += 32) { g.fillStyle = x % 64 ? '#f3efe4' : '#1f7a45'; g.beginPath(); g.arc(x + 16, 12, 16, 0, Math.PI); g.fill(); }
+      signGrain(g, 512, 64, 0.05);
+      g.fillStyle = '#fff'; g.font = '400 30px "Alfa Slab One", serif'; C(g, 'MARTI MARKET', 256, 44);
+    },
+    g => { // Nonna Pizza: tomato red, cream script and slab
+      g.fillStyle = '#b8241c'; g.fillRect(0, 0, 512, 64); signGrain(g, 512, 64, 0.06);
+      g.fillStyle = '#f6e6c4'; g.font = '400 46px Yellowtail, cursive'; C(g, 'Nonna', 196, 30);
+      g.font = '400 26px "Alfa Slab One", serif'; C(g, 'PİZZA', 340, 34);
+      g.fillStyle = '#2e8a3a'; g.fillRect(0, 58, 171, 6); g.fillStyle = '#f6e6c4'; g.fillRect(171, 58, 170, 6); g.fillStyle = '#d8342a'; g.fillRect(341, 58, 171, 6);
+    },
+    g => { // İskele Bar & Izgara: dark wood, neon tube lettering that glows at night
+      g.fillStyle = '#1b1512'; g.fillRect(0, 0, 512, 64);
+      for (let y = 4; y < 64; y += 12) { g.fillStyle = 'rgba(255,255,255,0.035)'; g.fillRect(0, y, 512, 1); }
+      g.lineJoin = 'round'; g.font = '800 38px "Big Shoulders Display", sans-serif';
+      g.shadowColor = '#ff7a3a'; g.shadowBlur = 12; g.strokeStyle = '#ffb38a'; g.lineWidth = 2.4; g.textAlign = 'center'; g.textBaseline = 'middle'; g.strokeText('İSKELE', 170, 33);
+      g.shadowColor = '#3ae0d0'; g.strokeStyle = '#a8fff4'; g.font = '700 22px "Barlow Semi Condensed", sans-serif'; g.strokeText('BAR & IZGARA', 360, 34); g.shadowBlur = 0;
+    },
+    g => { // Gece Kuşu lokanta: mustard enamel, black condensed letters, little stars
+      g.fillStyle = '#e2a72e'; g.fillRect(0, 0, 512, 64); signGrain(g, 512, 64, 0.07);
+      g.fillStyle = '#17130e'; g.fillRect(8, 8, 496, 48);
+      g.fillStyle = '#e2a72e'; g.font = '900 34px "Big Shoulders Display", sans-serif'; C(g, 'GECE KUŞU', 230, 33);
+      g.font = '600 15px "Barlow Semi Condensed", sans-serif'; C(g, 'lokanta · 24 saat', 400, 34);
+      g.font = '600 14px "Noto Emoji"'; C(g, '★', 60, 33); C(g, '★', 84, 33);
+    },
+    g => { // Eczane: the red E plate every Turkish street knows
+      g.fillStyle = '#f7f5f0'; g.fillRect(0, 0, 512, 64); signGrain(g, 512, 64, 0.03);
+      g.fillStyle = '#d0202a'; g.fillRect(150, 10, 44, 44); g.fillStyle = '#fff'; g.font = '900 38px "Big Shoulders Display", sans-serif'; C(g, 'E', 172, 34);
+      g.fillStyle = '#d0202a'; g.font = '900 38px "Big Shoulders Display", sans-serif'; C(g, 'ECZANE', 290, 34);
+    },
+    g => { // Vista Bankası: navy, gold serif small caps between rules
+      g.fillStyle = '#10223e'; g.fillRect(0, 0, 512, 64); signGrain(g, 512, 64, 0.04);
+      g.strokeStyle = '#d4b062'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(40, 14); g.lineTo(472, 14); g.moveTo(40, 50); g.lineTo(472, 50); g.stroke();
+      g.fillStyle = '#e3c27a'; g.font = '700 30px Georgia, serif'; C(g, 'VISTA BANKASI', 256, 33);
+    },
+    g => { // Otel Mercan: white plaster, coral script, spaced caps
+      g.fillStyle = '#f4efe6'; g.fillRect(0, 0, 512, 64); signGrain(g, 512, 64, 0.03);
+      g.fillStyle = '#e0553a'; g.font = '400 46px Yellowtail, cursive'; C(g, 'Mercan', 290, 30);
+      g.fillStyle = '#2a3a4a'; g.font = '700 16px "Barlow Semi Condensed", sans-serif'; C(g, 'O T E L', 170, 34);
+    },
+  ];
+  return canvasTex(512, 512, g => rows.forEach((fn, i) => row(i, fn)(g)));
 }
 
 function makeRoadTex() {
@@ -498,7 +581,7 @@ function district(i, j) {
   if (cd < 2.6) return 'midtown';
   return 'mixed';
 }
-const SIGN_NAMES = ['CAFE', 'MARKET', 'PIZZA', 'BAR & GRILL', 'DINER', 'PHARMACY', 'BANK', 'HOTEL'];
+const SIGN_NAMES = ['Pelikan Kafe', 'Martı Market', 'Nonna Pizza', 'İskele Bar & Izgara', 'Gece Kuşu', 'Eczane', 'Vista Bankası', 'Otel Mercan'];
 function buildCity() {
   const C_DECO = ['#f3e3d3', '#e8d2c4', '#d8e6e4', '#f0e6c8', '#e6dcea', '#ffffff', '#e9d7c0', '#f6dcd0'];
   const C_OFFICE = ['#d8d4cc', '#c8c2b8', '#b4b8bc', '#e6e1d6', '#cfc6b4', '#bfb6a8'];
@@ -3179,7 +3262,7 @@ const L2 = () => state.life2 || (state.life2 = { str: 0, sta: 0, gymDay: '', gym
 const todayKey = () => new Date().toDateString();
 const seeded = s => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const M27 = { fuel: [], gym: null, stall: null, kiosk: null, court: null, robCd: {} };
-const signTexM = (w, h, bg, fg, t1, t2) => canvasTex(w, h, g => { g.fillStyle = bg; g.fillRect(0, 0, w, h); g.strokeStyle = fg; g.lineWidth = 6; g.strokeRect(6, 6, w - 12, h - 12); g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `bold ${t2 ? Math.round(h * 0.36) : Math.round(h * 0.5)}px Arial`; g.fillText(t1, w / 2, t2 ? h * 0.4 : h / 2); if (t2) { g.font = `bold ${Math.round(h * 0.2)}px Arial`; g.fillText(t2, w / 2, h * 0.76); } });
+const signTexM = (w, h, bg, fg, t1, t2) => canvasTex(w, h, g => paintSign(g, w, h, bg, fg, t1, t2));
 const freeDoorM = q => q.y0 < 1 && q.blk && !(q.market || q.home || q.jail || q.jobs || q.hospital || q.casino || q.shelter || q.biz || q.gym) && lifeDoorFree(q);
 
 // ---------------- generic mini-game panel (bottom of the screen; the 3D scene stays visible)
@@ -7300,8 +7383,8 @@ function showDialog(lines, onDone) {
 }
 function renderDialog() {
   const d = state.dialog, [who, text] = d.lines[d.i], c = CHARS[who];
-  $('dlgIcon').textContent = c.icon; $('dlgName').textContent = c.name; $('dlgName').style.color = c.col; $('dlgText').textContent = text;
-  $('dlgMore').textContent = d.i < d.lines.length - 1 ? '▶ devam' : '✔ tamam';
+  if (PORTRAITS[who]) $('dlgIcon').innerHTML = PORTRAITS[who]; else $('dlgIcon').textContent = c.icon; $('dlgIcon').classList.toggle('art', !!PORTRAITS[who]); $('dlgName').textContent = c.name; $('dlgName').style.color = c.col; $('dlgText').textContent = text;
+  $('dlgMore').textContent = d.i < d.lines.length - 1 ? 'devam ›' : 'tamam';
   AudioSys.tone(520 + d.i * 40, 0.05, 0.06, 'triangle');
 }
 function advanceDialog() {
