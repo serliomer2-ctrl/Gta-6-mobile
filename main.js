@@ -12,6 +12,8 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as skelClone } from 'three/addons/utils/SkeletonUtils.js';
+// Wait (briefly) for the self-hosted fonts so canvas signs are painted with them, not a fallback.
+await Promise.race([window.VB_FONTS_READY || Promise.resolve(), new Promise(r => setTimeout(r, 2500))]);
 
 // ============================================================ CONSTANTS
 const N = 8, CELL = 90, ROAD = 18, BLOCK = CELL - ROAD, HALF = N * CELL / 2, OFF = -HALF;
@@ -2844,7 +2846,7 @@ function showBig(text, color, dur, sub) {
 }
 function floatText(t) {
   const el = document.createElement('div'); el.textContent = t;
-  el.style.cssText = 'position:absolute;right:20px;top:110px;font:400 30px "Bebas Neue",Impact;color:#7dff9a;text-shadow:2px 2px 0 #000;transition:all 1.2s ease-out;opacity:1';
+  el.style.cssText = 'position:absolute;right:20px;top:110px;font:400 30px "Big Shoulders Display",Impact;color:#7dff9a;text-shadow:2px 2px 0 #000;transition:all 1.2s ease-out;opacity:1';
   $('hud').appendChild(el); requestAnimationFrame(() => { el.style.transform = 'translateY(-40px)'; el.style.opacity = 0; }); setTimeout(() => el.remove(), 1300);
 }
 let mapBase, mapCtx, lastStars = -1;
@@ -2867,7 +2869,7 @@ function buildMinimapBase() {
   mapCtx = $('minimap').getContext('2d');
 }
 function drawMinimap() {
-  if (state.interior) { const g = mapCtx; g.clearRect(0, 0, 300, 300); g.fillStyle = '#1a1420'; g.fillRect(0, 0, 300, 300); g.fillStyle = '#fff'; g.font = 'bold 30px Rajdhani, sans-serif'; g.textAlign = 'center'; g.fillText('İÇ MEKAN', 150, 140); g.font = '20px sans-serif'; { const I = INTERIORS[state.interior]; g.fillText(I.name, 150, 175); if (I.nF > 1) { g.fillStyle = '#ffd23a'; g.font = 'bold 26px Rajdhani, sans-serif'; g.fillText(`${floorLabel(I, genFloorOf(I))} / ${I.nF}`, 150, 212); g.fillStyle = '#ccc'; g.font = '17px sans-serif'; g.fillText(I.floorNames[genFloorOf(I)] || '', 150, 240); } } return; }
+  if (state.interior) { const g = mapCtx; g.clearRect(0, 0, 300, 300); g.fillStyle = '#1a1420'; g.fillRect(0, 0, 300, 300); g.fillStyle = '#fff'; g.font = 'bold 30px Barlow Semi Condensed, sans-serif'; g.textAlign = 'center'; g.fillText('İÇ MEKAN', 150, 140); g.font = '20px sans-serif'; { const I = INTERIORS[state.interior]; g.fillText(I.name, 150, 175); if (I.nF > 1) { g.fillStyle = '#ffd23a'; g.font = 'bold 26px Barlow Semi Condensed, sans-serif'; g.fillText(`${floorLabel(I, genFloorOf(I))} / ${I.nF}`, 150, 212); g.fillStyle = '#ccc'; g.font = '17px sans-serif'; g.fillText(I.floorNames[genFloorOf(I)] || '', 150, 240); } } return; }
   const g = mapCtx, W = 300, r = W / 2, zoom = 1.5;  // canvas px per map px
   g.save(); g.clearRect(0, 0, W, W);
   g.translate(r, r); g.rotate(camYaw);
@@ -2932,7 +2934,7 @@ function updateHUD(dt) {
   state.shownMoney += (state.money - state.shownMoney) * Math.min(1, dt * 6);
   if (Math.abs(state.money - state.shownMoney) < 1) state.shownMoney = state.money;
   const hk = Math.round(state.shownMoney) + '|' + Math.round(state.health) + '|' + Math.round(state.armor);
-  if (hk !== updateHUD.hk) { updateHUD.hk = hk; $('money').textContent = '$' + String(Math.round(state.shownMoney)).padStart(8, '0'); $('hpBar').firstChild.style.width = clamp(state.health, 0, 100) + '%'; $('armBar').firstChild.style.width = clamp(state.armor, 0, 100) + '%'; }
+  if (hk !== updateHUD.hk) { updateHUD.hk = hk; $('money').textContent = '$' + Math.round(state.shownMoney).toLocaleString('tr-TR'); $('hpBar').firstChild.style.width = clamp(state.health, 0, 100) + '%'; $('armBar').firstChild.style.width = clamp(state.armor, 0, 100) + '%'; }
   const w = WEAPONS[state.weapon], am = state.ammo[state.weapon], wk = w.name + am;
   if (wk !== updateHUD.wk) { updateHUD.wk = wk; $('wName').textContent = w.icon + ' ' + w.name; $('wAmmo').textContent = am === Infinity ? '∞' : am; $('bWeapon').textContent = w.icon; }
   if (state.wanted !== lastStars) { lastStars = state.wanted; document.querySelectorAll('#stars i').forEach((s, i) => s.classList.toggle('on', i < state.wanted)); }
@@ -3484,7 +3486,7 @@ function openScratch() {
   while (cells.length < 6) { const v = vals[Math.floor(Math.random() * vals.length)]; if (cells.filter(c => c === v).length < (prize && v === prize ? 3 : 2)) cells.push(v); }
   cells.sort(() => Math.random() - 0.5);
   let open = 0, paid = false;
-  mpModal(`<b>🍀 KAZI KAZAN</b><small>Kutulara dokunarak kazı · aynı tutardan 3 tane = o ödül</small><div id="scr" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:6px 0">${cells.map((v, i) => `<button data-i="${i}" style="height:64px;border-radius:12px;border:0;background:repeating-linear-gradient(45deg,#b8b8c0,#b8b8c0 6px,#a0a0a8 6px,#a0a0a8 12px);font:700 22px Rajdhani,sans-serif;color:#222">?</button>`).join('')}</div><div class="mmBtns"><button id="scrAll">HEPSİNİ KAZI</button><button id="scrX" class="grey">Kapat</button></div>`);
+  mpModal(`<b>🍀 KAZI KAZAN</b><small>Kutulara dokunarak kazı · aynı tutardan 3 tane = o ödül</small><div id="scr" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:6px 0">${cells.map((v, i) => `<button data-i="${i}" style="height:64px;border-radius:12px;border:0;background:repeating-linear-gradient(45deg,#b8b8c0,#b8b8c0 6px,#a0a0a8 6px,#a0a0a8 12px);font:700 22px Barlow Semi Condensed,sans-serif;color:#222">?</button>`).join('')}</div><div class="mmBtns"><button id="scrAll">HEPSİNİ KAZI</button><button id="scrX" class="grey">Kapat</button></div>`);
   const finish = () => { if (paid) return; paid = true; if (prize) { earn(prize, '🍀 Kazı kazan'); AudioSys.success(); floatText(`🍀 KAZANDIN +$${prize}`); } else { AudioSys.fail(); floatText('🍀 Bu sefer olmadı'); } saveGame(); };
   const reveal = b => { if (b.dataset.done) return; b.dataset.done = 1; const v = cells[+b.dataset.i]; b.textContent = '$' + v; b.style.background = v === prize ? '#ffd23a' : '#f2f2f2'; AudioSys.tone(900 + Math.random() * 300, 0.05, 0.08, 'square'); if (++open === 6) finish(); };
   document.querySelectorAll('#scr button').forEach(b => { b.onclick = () => reveal(b); b.onpointermove = e => { if (e.buttons) reveal(b); }; });
@@ -5740,7 +5742,7 @@ function cleanupRico(m) {
 }
 
 // ============================================================ SMARTPHONE UI
-const APPS = [['valet', '🚗', 'Vale', '#1e6ad8'], ['bank', '🏦', 'Banka', '#1a9a50'], ['contracts', '🎯', 'Kontrat', '#c8283a'], ['props', '🏠', 'Emlak', '#d88a10'], ['world', '🗺', 'Dünya', '#6a3ac8'], ['wallet', '🪪', 'Cüzdan', '#3a5a8a'], ['photo', '📷', 'Foto', '#3a3a48'], ['vg', '📸', 'VistaGram', '#c13584'], ['news', '📰', 'Haberler', '#b01822'], ['family', '👪', 'Aile', '#c8508a'], ['jobs', '💼', 'Meslek', '#1a5a9a'], ['pets', '🐾', 'Evcil', '#2a6a3a'], ['biz', '🏢', 'Şirket', '#3a4a8a'], ['city', '🏛', 'Belediye', '#7a5a1a'], ['tech', '📱', 'Tekno', '#0a4a7a'], ['cine', '🎬', 'Sinema', '#8a1a2a'], ['settings', '⚙️', 'Ayarlar', '#5a5f6a']];
+const APPS = [['valet', '🚗', 'Vale', '#1e6ad8'], ['bank', '🏦', 'Banka', '#1a9a50'], ['contracts', '🎯', 'Kontrat', '#c8283a'], ['props', '🏠', 'Emlak', '#d88a10'], ['world', '🗺', 'Dünya', '#6a3ac8'], ['wallet', '🪪', 'Cüzdan', '#3a5a8a'], ['photo', '📷', 'Foto', '#3a3a48'], ['vg', '📸', 'VistaGram', '#c13584'], ['news', '📰', 'Haberler', '#b01822'], ['family', '👪', 'Aile', '#c8508a'], ['jobs', '💼', 'Meslek', '#1a5a9a'], ['pets', '🐾', 'Evcil', '#2a6a3a'], ['biz', '🏢', 'Şirket', '#3a4a8a'], ['city', '🏛', 'Belediye', '#7a5a1a'], ['tech', '📱', 'Tekno', '#0a4a7a'], ['cine', '🎬', 'Sinema', '#8a1a2a'], ['settings', '⚙', 'Ayarlar', '#5a5f6a']];
 function togglePhone() { if (state.phoneOpen) closePhone(); else openPhone(); }
 function openPhone() {
   if (state.shopOpen || state.dead || state.dialog || state.photo) return;
@@ -5794,7 +5796,7 @@ function renderPhone(app) {
       ${state.contractOffers.map((o, k) => contractCard(o, k, busy)).join('')}</div>`;
   } else if (app === 'settings') {
     const tg = (k, label, desc) => `<div class="phRow"><div><b>${label}</b><small>${desc}</small></div><button class="phBtn ${settings[k] ? '' : 'off'}" data-set="${k}">${settings[k] ? 'AÇIK' : 'KAPALI'}</button></div>`;
-    h = head('⚙️ Ayarlar', '#5a5f6a') + `<div class="phBody">${tg('fps', 'FPS göstergesi', 'Ekranın üstünde kare hızı')}${tg('autoRes', 'Otomatik çözünürlük', `FPS düşünce keskinliği azaltır · şu an ${perf.pr.toFixed(2)}x · ${Math.round(perf.fps)} FPS`)}${tg('vibrate', 'Titreşim', 'Ateş, çarpışma ve para kazanınca')}
+    h = head('⚙ Ayarlar', '#5a5f6a') + `<div class="phBody">${tg('fps', 'FPS göstergesi', 'Ekranın üstünde kare hızı')}${tg('autoRes', 'Otomatik çözünürlük', `FPS düşünce keskinliği azaltır · şu an ${perf.pr.toFixed(2)}x · ${Math.round(perf.fps)} FPS`)}${tg('vibrate', 'Titreşim', 'Ateş, çarpışma ve para kazanınca')}
       <div class="phRow"><div><b>Kamera hassasiyeti</b><small>${settings.sens.toFixed(1)}x</small></div><button class="phBtn" data-sens="-1">−</button><button class="phBtn" data-sens="1">+</button></div>
       <div class="phSec">Grafik kalitesi · oyun yeniden yüklenir</div><div class="phRow phQ">${['low', 'medium', 'high'].map((q, i) => `<button class="phBtn ${QUALITY === q ? '' : 'off'}" data-q="${q}">${['Düşük', 'Orta', 'Ultra'][i]}</button>`).join('')}</div>
       <div class="phSec">Kayıt</div><div class="phRow"><div><b>İlerlemeyi sıfırla</b><small>Para, mülkler, araçlar ve hikaye silinir</small></div><button class="phBtn red" data-reset="1">SIFIRLA</button></div></div>`;
@@ -5880,7 +5882,7 @@ function initPhone() {
 
 // ============================================================ WEATHER CYCLE (clear -> cloudy -> rain -> storm -> fog ...)
 const WEATHERS = {
-  clear: { rain: 0, cloud: 0.32, fog: 0, icon: '☀️', name: 'Güneşli', next: ['clear', 'cloudy', 'cloudy'] },
+  clear: { rain: 0, cloud: 0.32, fog: 0, icon: '☀', name: 'Güneşli', next: ['clear', 'cloudy', 'cloudy'] },
   cloudy: { rain: 0, cloud: 0.78, fog: 0.08, icon: '⛅', name: 'Bulutlu', next: ['rain', 'rain', 'clear', 'fog'] },
   rain: { rain: 0.75, cloud: 1, fog: 0.2, icon: '🌧', name: 'Yağmurlu', next: ['storm', 'cloudy', 'fog'] },
   storm: { rain: 1, cloud: 1, fog: 0.3, icon: '⛈', name: 'Fırtına', next: ['rain'] },
@@ -7723,7 +7725,7 @@ function vgLoad() { try { VG.posts = JSON.parse(localStorage.getItem(VG.key) || 
 function vgSave() { try { localStorage.setItem(VG.key, JSON.stringify(VG.posts.slice(0, 14))); } catch (e) { VG.posts.length = Math.min(VG.posts.length, 6); } }
 function vgCaption() {
   const I = islandAt(player.pos.x, player.pos.z, 10), area = state.interior ? 'İç mekan' : I ? I.name : ((b => b && AREA_NAMES[b.dist])(blockAt(player.pos.x, player.pos.z))) || 'Vista Bay';
-  const tags = [state.inCar && state.inCar.spec.plane ? '✈ #pilot' : '', state.wanted ? `🚨 ${'★'.repeat(state.wanted)} #kaçış` : '', nightF > 0.5 ? '🌙 #gece' : '☀️ #güneş', state.inCar ? `🚗 ${carName(state.inCar)}` : '', ANOM.cur ? (ANOM.cur.k === 'ufo' ? '👽 #ufo' : '🧟 #zombi') : ''].filter(Boolean);
+  const tags = [state.inCar && state.inCar.spec.plane ? '✈ #pilot' : '', state.wanted ? `🚨 ${'★'.repeat(state.wanted)} #kaçış` : '', nightF > 0.5 ? '🌙 #gece' : '☀ #güneş', state.inCar ? `🚗 ${carName(state.inCar)}` : '', ANOM.cur ? (ANOM.cur.k === 'ufo' ? '👽 #ufo' : '🧟 #zombi') : ''].filter(Boolean);
   return `📍 ${area} ${tags.join(' ')} #VistaBay`;
 }
 function vgShot() {
@@ -8932,7 +8934,7 @@ async function leaveFlower(g) {
 }
 function willModal() {
   mpModal(`<b>📜 Son sözün (mezar taşına yazılır)</b><small>Öldüğünde mezar taşında adın, ölüm tarihin ve bu söz yazar. En fazla 60 karakter.</small>
-    <input id="willTxt" maxlength="60" value="${esc(state.lastWords || '')}" placeholder="${esc(pick(LAST_WORDS))}" style="width:100%;margin:8px 0;padding:8px;border-radius:8px;border:1px solid #fff4;background:#0008;color:#fff;font:600 15px Rajdhani,sans-serif">
+    <input id="willTxt" maxlength="60" value="${esc(state.lastWords || '')}" placeholder="${esc(pick(LAST_WORDS))}" style="width:100%;margin:8px 0;padding:8px;border-radius:8px;border:1px solid #fff4;background:#0008;color:#fff;font:600 15px Barlow Semi Condensed,sans-serif">
     <div class="mmBtns"><button data-cem="will">KAYDET</button><button data-act="close" class="grey">Vazgeç</button></div>`);
 }
 function updateCemetery(dt) {
@@ -10646,7 +10648,7 @@ function updateStudy(dt) {
 function showQuiz(k) {
   const pool = QUIZ[k].q.slice().sort(() => Math.random() - 0.5).slice(0, 3); let i = 0, right = 0;
   const box = document.createElement('div'); box.id = 'quizBox';
-  box.style.cssText = 'position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#0008;z-index:60;font-family:Rajdhani,sans-serif';
+  box.style.cssText = 'position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#0008;z-index:60;font-family:Barlow Semi Condensed,sans-serif';
   document.body.appendChild(box); try { document.exitPointerLock && document.exitPointerLock(); } catch (e) { }
   const done = () => {
     box.remove(); M33.study = null; const gain = right * 4 + (right === 3 ? 4 : 0);
@@ -10657,7 +10659,7 @@ function showQuiz(k) {
   const render = () => {
     if (i >= pool.length) { done(); return; }
     const [q, ok, ...bad] = pool[i], opts = [ok, ...bad].sort(() => Math.random() - 0.5);
-    box.innerHTML = `<div style="background:#14161c;border:2px solid #9a6aff;border-radius:16px;padding:18px;max-width:440px;width:90%;color:#fff"><div style="color:#9a6aff;font-weight:700">${QUIZ[k].n} · Soru ${i + 1}/3</div><div style="font-size:20px;font-weight:700;margin:10px 0 14px">${q}</div>${opts.map(o => `<button style="display:block;width:100%;margin:6px 0;padding:12px;border:0;border-radius:10px;background:#2a2e3a;color:#fff;font:700 16px Rajdhani,sans-serif;cursor:pointer" data-a="${o === ok ? 1 : 0}">${o}</button>`).join('')}</div>`;
+    box.innerHTML = `<div style="background:#14161c;border:2px solid #9a6aff;border-radius:16px;padding:18px;max-width:440px;width:90%;color:#fff"><div style="color:#9a6aff;font-weight:700">${QUIZ[k].n} · Soru ${i + 1}/3</div><div style="font-size:20px;font-weight:700;margin:10px 0 14px">${q}</div>${opts.map(o => `<button style="display:block;width:100%;margin:6px 0;padding:12px;border:0;border-radius:10px;background:#2a2e3a;color:#fff;font:700 16px Barlow Semi Condensed,sans-serif;cursor:pointer" data-a="${o === ok ? 1 : 0}">${o}</button>`).join('')}</div>`;
     box.querySelectorAll('button').forEach(b => b.onclick = () => { const good = b.dataset.a === '1'; if (good) right++; b.style.background = good ? '#2a8a4a' : '#a02a2a'; if (good) AudioSys.tone(880, 0.1, 0.1, 'sine'); else AudioSys.fail(); setTimeout(() => { i++; render(); }, 550); });
   };
   render();
@@ -10846,9 +10848,9 @@ function m34MapDots(dot) { if (CITYC.hall) dot(CITYC.hall.x, CITYC.hall.z, '#ffd
 const L8 = () => state.life8 || (state.life8 = { snowHits: 0, snowWins: 0, surfBest: 0, iceCreams: 0, marketBuys: 0, seasonsSeen: [] });
 const SEASONS = [
   { k: 'spring', n: 'İlkbahar', i: '🌸', news: 'Bahar geldi! Ağaçlar çiçek açtı, şehirde bahar festivali süsleri var.' },
-  { k: 'summer', n: 'Yaz', i: '☀️', news: 'Yaz başladı! Sahilde sörf kiralama, su parkuru yarışı, dondurma ve gece havai fişekleri.' },
+  { k: 'summer', n: 'Yaz', i: '☀', news: 'Yaz başladı! Sahilde sörf kiralama, su parkuru yarışı, dondurma ve gece havai fişekleri.' },
   { k: 'autumn', n: 'Sonbahar', i: '🍂', news: 'Sonbahar geldi! Yapraklar sarardı, merkez parkta açık hava pazarı kuruldu.' },
-  { k: 'winter', n: 'Kış', i: '❄️', news: 'Kış geldi! Kar yağıyor, yollar buzlu: kış lastiği tak. Merkez parkta yılbaşı ağacı ve kartopu savaşı!' },
+  { k: 'winter', n: 'Kış', i: '❄', news: 'Kış geldi! Kar yağıyor, yollar buzlu: kış lastiği tak. Merkez parkta yılbaşı ağacı ve kartopu savaşı!' },
 ];
 const DAY_MS = 960000, SEASON_DAYS = 7;   // one game day = 16 real minutes · a season lasts 7 game days (~2 hours)
 const SEASON = { cur: -1, override: -1, snow: 0, tint: [], props: {}, snowPts: null, leafPts: null, rainbow: null, rbT: 0, wasRain: false, fwT: 0, balls: [], throwCd: 0, fight: null, surfRace: null };
@@ -12096,7 +12098,7 @@ function updateEV(dt) {
     const sp = Math.abs(carFwd(c)); if (c.up.charge === undefined) c.up.charge = 100;
     if (!TECH.charging) { const used = sp * dt / 6500 * 100 * (1 + Math.max(0, sp - 30) / 40); c.up.charge = Math.max(0, c.up.charge - used); L11().evKm += sp * dt / 1000; }
     const ch = c.up.charge; if (ch < 20 && !c.evWarn) { c.evWarn = true; floatText('🔋 Batarya %20 · en yakın süper şarj telefonda (📱 Tekno)'); } if (ch > 30) c.evWarn = false;
-    let el = $('evHud'); if (!el) { el = document.createElement('div'); el.id = 'evHud'; el.style.cssText = 'position:fixed;left:50%;bottom:8px;transform:translateX(-50%);font:700 14px Rajdhani,sans-serif;color:#40d0ff;text-shadow:0 1px 2px #000;z-index:20'; document.body.appendChild(el); }
+    let el = $('evHud'); if (!el) { el = document.createElement('div'); el.id = 'evHud'; el.style.cssText = 'position:fixed;left:50%;bottom:8px;transform:translateX(-50%);font:700 14px Barlow Semi Condensed,sans-serif;color:#40d0ff;text-shadow:0 1px 2px #000;z-index:20'; document.body.appendChild(el); }
     el.style.display = 'block'; el.textContent = `⚡ ${Math.round(ch)}%${ch < 1 ? ' · BATARYA BİTTİ · yavaş mod' : ''}`;
     const st = TECH.chargers.find(o => Math.hypot(o.x - c.group.position.x, o.z - c.group.position.z) < 6);
     if (TECH.charging) {
@@ -12503,7 +12505,7 @@ const ARTIFACTS = [
   { id: 'mozaik', n: '🖼 Antik mozaik parçası', where: 'isle', at: [1790, -262], val: 4500, kind: 'relic' },
   { id: 'sikke', n: '🪙 Roma sikkesi', where: 'wreck', w: 0, val: 2000, kind: 'relic' },
   { id: 'amfora', n: '🏺 Amfora', where: 'wreck', w: 1, val: 3000, kind: 'relic' },
-  { id: 'sandik', n: '🏴‍☠️ Korsan hazine sandığı', where: 'wreck', w: 2, val: 9000, kind: 'treasure' },
+  { id: 'sandik', n: '🏴‍☠ Korsan hazine sandığı', where: 'wreck', w: 2, val: 9000, kind: 'treasure' },
   { id: 'kadeh', n: '🏆 Altın kadeh', where: 'wreck', w: 3, val: 6000, kind: 'treasure' },
   { id: 'mucevher', n: '💎 Mücevher kutusu', where: 'wreck', w: 4 % WRECKS.length, val: 7000, kind: 'treasure' },
 ];
@@ -12897,7 +12899,7 @@ function updateMoon(dt) {
   state.o2 = clamp((state.o2 ?? 100) + (inDome ? 25 : -100 / 360) * dt, 0, 100);
   if (state.o2 < 20 && !SPACE.o2warn) { SPACE.o2warn = true; floatText('🫁 Oksijen azalıyor · kubbeye ya da ay aracına dön'); } if (state.o2 > 40) SPACE.o2warn = false;
   if (state.o2 <= 0 && !state.dead) { state.health -= 12 * dt; if (state.health <= 0) playerDown('🫁 OKSİJEN BİTTİ', 'Kapsülle Dünya\'ya getirildin'); }
-  let el = $('o2Hud'); if (el) el.style.display = ''; if (!el) { el = document.createElement('div'); el.id = 'o2Hud'; el.style.cssText = 'position:fixed;left:50%;top:8px;transform:translateX(-50%);font:700 15px Rajdhani,sans-serif;color:#80e0ff;text-shadow:0 1px 2px #000;z-index:20'; document.body.appendChild(el); }
+  let el = $('o2Hud'); if (el) el.style.display = ''; if (!el) { el = document.createElement('div'); el.id = 'o2Hud'; el.style.cssText = 'position:fixed;left:50%;top:8px;transform:translateX(-50%);font:700 15px Barlow Semi Condensed,sans-serif;color:#80e0ff;text-shadow:0 1px 2px #000;z-index:20'; document.body.appendChild(el); }
   el.textContent = `🌙 Ay · 🫁 O₂ %${Math.round(state.o2)} · ☄ ${Object.values(L13().meteors).reduce((a, b) => a + b, 0)} göktaşı`;
   // meteorites
   for (const m of SPACE.metGrp.children) {
@@ -13562,8 +13564,8 @@ function cineAfterRender() {
   let sw = src.width, sh = src.height, sx = 0, sy = 0; if (sa > ta) { sw = sh * ta; sx = (src.width - sw) / 2; } else { sh = sw / ta; sy = (src.height - sh) / 2; }
   const g = R.ctx; g.filter = CINE_FILTERS[CINE.filter][1] || 'none'; g.drawImage(src, sx, sy, sw, sh, 0, 0, W, H); g.filter = 'none';
   g.fillStyle = '#000'; g.fillRect(0, 0, W, 34); g.fillRect(0, H - 34, W, 34);
-  g.fillStyle = 'rgba(255,255,255,0.75)'; g.font = 'bold 13px Rajdhani, sans-serif'; g.textAlign = 'right'; g.fillText('VISTA BAY STUDIOS', W - 10, H - 13);
-  if (t < 1.8) { g.fillStyle = `rgba(0,0,0,${Math.max(0, 0.75 - t * 0.4)})`; g.fillRect(0, 34, W, H - 68); g.globalAlpha = Math.min(1, 2 - t); g.fillStyle = '#ffd23a'; g.textAlign = 'center'; g.font = 'bold 30px Rajdhani, sans-serif'; g.fillText('🎬 VISTA BAY STUDIOS', W / 2, H / 2 - 4); g.fillStyle = '#fff'; g.font = '16px Rajdhani, sans-serif'; g.fillText(`${MP.name || 'Yönetmen'} sunar${R.set ? ' · ' + R.set.n : ''}`, W / 2, H / 2 + 22); g.globalAlpha = 1; }
+  g.fillStyle = 'rgba(255,255,255,0.75)'; g.font = 'bold 13px Barlow Semi Condensed, sans-serif'; g.textAlign = 'right'; g.fillText('VISTA BAY STUDIOS', W - 10, H - 13);
+  if (t < 1.8) { g.fillStyle = `rgba(0,0,0,${Math.max(0, 0.75 - t * 0.4)})`; g.fillRect(0, 34, W, H - 68); g.globalAlpha = Math.min(1, 2 - t); g.fillStyle = '#ffd23a'; g.textAlign = 'center'; g.font = 'bold 30px Barlow Semi Condensed, sans-serif'; g.fillText('🎬 VISTA BAY STUDIOS', W / 2, H / 2 - 4); g.fillStyle = '#fff'; g.font = '16px Barlow Semi Condensed, sans-serif'; g.fillText(`${MP.name || 'Yönetmen'} sunar${R.set ? ' · ' + R.set.n : ''}`, W / 2, H / 2 + 22); g.globalAlpha = 1; }
 }
 async function finishRec(R) {
   const blob = new Blob(R.chunks, { type: R.mime.split(';')[0] }), dur = Math.min(CLIP_MAX, (performance.now() - R.t0) / 1000);
@@ -13796,10 +13798,10 @@ function drawAgBoard() {
   if (!AG.board) return;
   const L = L15(), rows = [...AG.times.values()].sort((a, b) => a.t - b.t).slice(0, 6);
   const tex = canvasTex(512, 250, g => {
-    g.fillStyle = '#10301a'; g.fillRect(0, 0, 512, 250); g.fillStyle = '#ffd23a'; g.font = 'bold 28px Rajdhani, Arial'; g.textAlign = 'center';
+    g.fillStyle = '#10301a'; g.fillRect(0, 0, 512, 250); g.fillStyle = '#ffd23a'; g.font = 'bold 28px Barlow Semi Condensed, Arial'; g.textAlign = 'center';
     g.fillText(AG.ev ? '🏆 PATİ ŞAMPİYONASI' : '🐾 ÇEVİKLİK PARKURU', 256, 34);
-    g.font = '18px Rajdhani, Arial'; g.fillStyle = '#ffffffcc'; g.fillText(AG.ev ? `Bitişe ${Math.max(0, Math.ceil((AG.ev.end - Date.now()) / 60000))} dk · en iyi süre kazanır` : `🥇 <${AG_MEDAL[0][1]} sn · 🥈 <${AG_MEDAL[1][1]} sn · 🥉 <${AG_MEDAL[2][1]} sn`, 256, 60);
-    g.textAlign = 'left'; g.font = 'bold 22px Rajdhani, Arial';
+    g.font = '18px Barlow Semi Condensed, Arial'; g.fillStyle = '#ffffffcc'; g.fillText(AG.ev ? `Bitişe ${Math.max(0, Math.ceil((AG.ev.end - Date.now()) / 60000))} dk · en iyi süre kazanır` : `🥇 <${AG_MEDAL[0][1]} sn · 🥈 <${AG_MEDAL[1][1]} sn · 🥉 <${AG_MEDAL[2][1]} sn`, 256, 60);
+    g.textAlign = 'left'; g.font = 'bold 22px Barlow Semi Condensed, Arial';
     const list = rows.length ? rows : (L.best ? [{ n: 'Rekorun', pet: '', t: L.best }] : []);
     list.forEach((r, i) => { g.fillStyle = i === 0 ? '#ffd23a' : '#ffffff'; g.fillText(`${i + 1}. ${r.n}${r.pet ? ' · ' + r.pet : ''}`, 30, 96 + i * 26); g.textAlign = 'right'; g.fillText(r.t.toFixed(2) + ' sn', 482, 96 + i * 26); g.textAlign = 'left'; });
     if (!list.length) { g.fillStyle = '#ffffff88'; g.textAlign = 'center'; g.fillText('Henüz derece yok · dostunla start noktasına gel', 256, 140); }
@@ -14074,8 +14076,8 @@ function syncPlatforms() {
 function drawCarBoard() {
   if (!CA.board) return; const now = Date.now() + CA.now, live = CA.list.filter(o => !o.settled && o.ends > now).sort((a, b) => a.ends - b.ends);
   const tex = canvasTex(512, 142, g => {
-    g.fillStyle = '#0a1a2a'; g.fillRect(0, 0, 512, 142); g.fillStyle = '#ffd23a'; g.font = 'bold 22px Rajdhani, Arial'; g.textAlign = 'center'; g.fillText(`🔨 CANLI MÜZAYEDE · ${live.length} araç`, 256, 24);
-    g.font = '15px Rajdhani, Arial'; g.textAlign = 'left';
+    g.fillStyle = '#0a1a2a'; g.fillRect(0, 0, 512, 142); g.fillStyle = '#ffd23a'; g.font = 'bold 22px Barlow Semi Condensed, Arial'; g.textAlign = 'center'; g.fillText(`🔨 CANLI MÜZAYEDE · ${live.length} araç`, 256, 24);
+    g.font = '15px Barlow Semi Condensed, Arial'; g.textAlign = 'left';
     live.slice(0, 5).forEach((o, i) => { g.fillStyle = '#ffffff'; g.fillText(`${o.car.name} · ${o.seller}`, 16, 50 + i * 19); g.textAlign = 'right'; g.fillStyle = '#7dff9a'; g.fillText(`$${(o.bid || o.start).toLocaleString('tr-TR')} · ${Math.max(0, Math.ceil((o.ends - now) / 60000))} dk`, 496, 50 + i * 19); g.textAlign = 'left'; });
     if (!live.length) { g.fillStyle = '#ffffff88'; g.textAlign = 'center'; g.fillText(ACC.ok ? 'Şu an açık artırmada araç yok · aracını masadan listele' : 'Müzayede için hesap sunucusu gerekli', 256, 80); }
   });

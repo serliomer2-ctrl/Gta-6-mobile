@@ -1,10 +1,10 @@
 // Vista Bay service worker: after the first online visit the whole game is stored on the device,
 // so single player starts and runs without internet. Online mode and accounts still need a connection.
 // Code files are fetched network-first (updates arrive as soon as the player is online again) with the
-// stored copy as fallback; the big models and fonts are served from the store first.
-const VERSION = 'vb-v1';
+// stored copy as fallback; the big models and the self-hosted fonts are served from the store first.
+const VERSION = 'vb-v2';
 const CORE = [
-  './', 'index.html', 'main.js', 'style.css', 'api-config.js', 'manifest.json', 'icon.svg',
+  './', 'index.html', 'main.js', 'style.css', 'assets/fonts.css', 'api-config.js', 'manifest.json', 'icon.svg',
   'lib/peerjs.min.js',
   'lib/three/build/three.module.js',
   'lib/three/examples/jsm/geometries/RoundedBoxGeometry.js',
@@ -28,7 +28,8 @@ const CORE = [
   'lib/three/examples/jsm/utils/BufferGeometryUtils.js',
   'lib/three/examples/jsm/utils/SkeletonUtils.js',
 ];
-const MODELS = ['car_concept', 'human_f', 'human_h', 'human_m'].map(f => 'assets/models/' + f + '.glb');
+const MODELS = ['car_concept', 'human_f', 'human_h', 'human_m'].map(f => 'assets/models/' + f + '.glb')
+  .concat(["115b6f1586.woff2", "1670aed735.woff2", "177ac96936.woff2", "294f052569.woff2", "2a99d0cb19.woff2", "3b39fc8770.woff2", "407e25cd01.woff2", "473c2f14e9.woff2", "4f410bc2e9.woff2", "54f2bdc054.woff2", "5c847c7130.woff2", "6ce81ffe32.woff2", "70d272f3c4.woff2", "832b1554b7.woff2", "86e6b5ad80.woff2", "9d1faaee81.woff2", "a1afdb90a1.woff2", "ae0e38ac96.woff2", "bc6abaf914.woff2", "c32eaf3e80.woff2", "eb45104f51.woff2", "fd1d4b5b53.woff2", "fe23355527.woff2"].map(f => 'assets/fonts/' + f));
 const FONT_CSS = 'https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Oswald:wght@500;700&family=Rajdhani:wght@500;700&display=swap';
 const FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];
 
@@ -38,7 +39,6 @@ self.addEventListener('install', e => {
     await c.addAll(CORE.map(u => new Request(u, { cache: 'reload' })));
     // Models and fonts are optional: a failure here must not stop the game from working offline.
     await Promise.allSettled(MODELS.map(u => c.add(new Request(u, { cache: 'reload' }))));
-    await cacheFonts(c).catch(() => { });
     await self.skipWaiting();
   })());
 });
@@ -88,7 +88,7 @@ self.addEventListener('fetch', e => {
   if (u.origin === location.origin) {
     if (u.pathname.includes('/api/') || u.pathname.endsWith('.zip')) return;           // accounts and downloads stay online-only
     if (req.mode === 'navigate') { e.respondWith(networkFirst(req, new URL('index.html', self.registration.scope).href)); return; }
-    if (u.pathname.endsWith('.glb')) { e.respondWith(cacheFirst(req)); return; }
+    if (u.pathname.endsWith('.glb') || u.pathname.endsWith('.woff2')) { e.respondWith(cacheFirst(req)); return; }
     e.respondWith(networkFirst(req, req)); return;
   }
   if (FONT_HOSTS.includes(u.hostname)) e.respondWith(cacheFirst(req));
