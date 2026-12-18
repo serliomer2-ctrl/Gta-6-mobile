@@ -103,6 +103,48 @@ function speckle(g, w, h, count, colors, s0, s1, alpha = 1) {
   g.globalAlpha = 1;
 }
 
+// lived-in details on top of the window grid: blinds, curtains, plants, AC boxes, rain streaks.
+// Uses its own seeded stream so the shared rnd() sequence (city layout) stays the same.
+function dressFacade(g, style, WR, has) {
+  const fr = mulberry32({ office: 11, glass: 23, brick: 37, deco: 41, house: 53, warehouse: 67 }[style] * 7919), FR = (a, b) => a + fr() * (b - a), T = 64;
+  const curtains = ['#c9a27a', '#8a4b3a', '#d8cfb8', '#5b6b52', '#b84a3a', '#e6d9c0', '#3f4a5c', '#a7745a'];
+  const [wx, wy, ww, wh] = WR;
+  if (style === 'glass') {
+    for (let ty = 0; ty < 8; ty++) for (let tx = 0; tx < 8; tx++) {
+      const x = tx * T + 2, y = ty * T + 2, w = 60, h = 52, r = fr();
+      g.fillStyle = `rgba(${fr() < 0.5 ? '20,30,40' : '120,150,175'},${FR(0.03, 0.13).toFixed(3)})`; g.fillRect(x, y, w, h);   // panel-to-panel tint drift
+      if (r < 0.3) { const d = FR(0.15, 0.7) * h; g.fillStyle = 'rgba(214,210,198,0.55)'; g.fillRect(x, y, w, d); g.fillStyle = 'rgba(90,90,90,0.25)'; for (let yy = y + 3; yy < y + d; yy += 3) g.fillRect(x, yy, w, 1); }
+      else if (r < 0.38) { g.fillStyle = 'rgba(30,26,22,0.5)'; g.fillRect(x + FR(4, 30), y + h - FR(14, 22), FR(10, 22), FR(10, 20)); }   // desk / cabinet silhouette
+    }
+    g.fillStyle = 'rgba(0,0,0,0.05)'; for (let i = 0; i < 12; i++) g.fillRect(FR(0, 512), 0, FR(1, 3), 512);   // mullion dirt lines
+    return;
+  }
+  for (let ty = 0; ty < 8; ty++) for (let tx = 0; tx < 8; tx++) {
+    if (!has(tx, ty) || style === 'warehouse') continue;
+    const x = tx * T + wx, y = ty * T + wy, r = fr(), homey = style === 'house' || style === 'brick' || style === 'deco';
+    if (r < 0.28) {   // blinds, lowered to a random height
+      const d = FR(0.2, 0.85) * wh; g.fillStyle = homey ? '#e9e2d2' : '#d4d2cc'; g.globalAlpha = 0.85; g.fillRect(x, y, ww, d);
+      g.fillStyle = 'rgba(0,0,0,0.18)'; for (let yy = y + 2; yy < y + d; yy += 3) g.fillRect(x, yy, ww, 1); g.globalAlpha = 1;
+    } else if (homey && r < 0.6) {   // curtains drawn to the sides, a different fabric per flat
+      const c = pick(curtains, fr), open = FR(0.25, 0.42) * ww; g.fillStyle = c; g.globalAlpha = 0.9;
+      g.fillRect(x, y, open * FR(0.6, 1), wh); g.fillRect(x + ww - open * FR(0.6, 1), y, ww, wh);
+      g.fillStyle = 'rgba(0,0,0,0.12)'; for (let k = 0; k < 2; k++) { g.fillRect(x + k * 4 + 2, y, 1, wh); g.fillRect(x + ww - k * 4 - 3, y, 1, wh); } g.globalAlpha = 1;
+    } else if (!homey && r < 0.4) { g.fillStyle = 'rgba(0,0,0,0.22)'; g.fillRect(x, y, ww, wh); }   // empty / unlit office
+    if (homey && fr() < 0.14) {   // potted plant on the sill
+      const px = x + FR(4, ww - 12), py = y + wh; g.fillStyle = '#9a5a3a'; g.fillRect(px, py - 5, 8, 5);
+      g.fillStyle = pick(['#3f6a2a', '#4f7a32', '#2f5a24'], fr); for (let k = 0; k < 7; k++) { g.beginPath(); g.arc(px + 4 + FR(-5, 5), py - 7 - FR(0, 7), FR(2, 3.5), 0, 7); g.fill(); }
+    }
+    if ((style === 'house' || style === 'brick') && fr() < 0.1) {   // window AC box under the sill
+      const ax = x + FR(0, ww - 16), ay = y + wh + 5; g.fillStyle = '#c8c8c2'; g.fillRect(ax, ay, 16, 9); g.fillStyle = '#8a8a86'; for (let k = 1; k < 9; k += 2) g.fillRect(ax + 1, ay + k, 14, 1);
+    }
+    if (fr() < 0.45) {   // rain streak from the sill
+      const sx = x + FR(0, ww), len = FR(8, 30), gr = g.createLinearGradient(0, y + wh + 3, 0, y + wh + 3 + len);
+      gr.addColorStop(0, 'rgba(60,50,40,0.22)'); gr.addColorStop(1, 'rgba(60,50,40,0)'); g.fillStyle = gr; g.fillRect(sx, y + wh + 3, FR(2, 6), len);
+    }
+  }
+  if (style === 'warehouse') { g.globalAlpha = 0.25; for (let i = 0; i < 14; i++) { const x = FR(0, 512), gr = g.createLinearGradient(0, 0, 0, 512); gr.addColorStop(0, 'rgba(110,70,40,0)'); gr.addColorStop(1, 'rgba(110,70,40,0.6)'); g.fillStyle = gr; g.fillRect(x, FR(0, 300), FR(2, 5), 512); } g.globalAlpha = 1; }
+}
+
 function makeFacade(style) {
   const S = QUALITY === 'low' ? 256 : 512, k = S / 512, T = 64;
   const lit = Array.from({ length: 64 }, () => rnd() < (style === 'warehouse' ? 0.2 : 0.42)), floorDark = Array.from({ length: 8 }, () => rnd() < 0.2);
@@ -115,7 +157,7 @@ function makeFacade(style) {
     if (style === 'glass') {
       g.fillStyle = '#c9ced4'; g.fillRect(0, 0, 512, 512);
       for (let ty = 0; ty < 8; ty++) for (let tx = 0; tx < 8; tx++) { const x = tx * T, y = ty * T; glassFill(g, x + 2, y + 2, 60, 52); g.fillStyle = '#3a4048'; g.fillRect(x, y + 54, 64, 10); }
-      return;
+      dressFacade(g, style, WR, has); return;
     }
     if (style === 'brick') {
       g.fillStyle = '#b5a898'; g.fillRect(0, 0, 512, 512);
@@ -139,6 +181,7 @@ function makeFacade(style) {
       else if (style === 'house') { g.fillStyle = '#4c5e52'; g.fillRect(x + 11, y + wy, 8, wh); g.fillRect(x + 45, y + wy, 8, wh); g.fillStyle = '#fbfaf6'; g.fillRect(x + wx - 2, y + wy - 2, ww + 4, wh + 4); glassFill(g, x + wx, y + wy, ww, wh); g.fillStyle = '#fbfaf6'; g.fillRect(x + 31, y + wy, 2, wh); g.fillRect(x + wx, y + wy + wh / 2 - 1, ww, 2); g.fillStyle = '#d8d0c4'; g.fillRect(x + wx - 3, y + wy + wh + 2, ww + 6, 3); }
       else if (style === 'warehouse') { glassFill(g, x + wx, y + wy, ww, wh); }
     }
+    dressFacade(g, style, WR, has);
   });
   const orm = tex(g => {
     const base = { glass: 'rgb(0,120,60)', warehouse: 'rgb(0,140,150)', brick: 'rgb(0,240,0)' }[style] || 'rgb(0,225,0)';
@@ -3089,6 +3132,12 @@ const AudioSys = {
       // ambience (sea/wind)
       const an = ctx.createBufferSource(); an.buffer = nb; an.loop = true; const af = ctx.createBiquadFilter(); af.type = 'lowpass'; af.frequency.value = 400; this.ag = ctx.createGain(); this.ag.gain.value = 0.03;
       this.af = af; an.connect(af); af.connect(this.ag); this.ag.connect(this.master); an.start();
+      // small room reverb shared by the jingles and the gulls, so they sit in a space instead of beeping dry
+      const ir = ctx.createBuffer(2, ctx.sampleRate * 1.4, ctx.sampleRate);
+      for (let ch = 0; ch < 2; ch++) { const b = ir.getChannelData(ch); for (let i = 0; i < b.length; i++) b[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / b.length, 3.2); }
+      this.verb = ctx.createConvolver(); this.verb.buffer = ir; const wet = ctx.createGain(); wet.gain.value = 0.22; this.verb.connect(wet); wet.connect(this.master);
+      this.fx = ctx.createGain(); this.fx.connect(this.master); this.fx.connect(this.verb);
+      this.gullT = 6;
     } catch (e) { this.ctx = null; }
   },
   burst(dur, freq, vol, type = 'lowpass', q = 1) {
@@ -3108,10 +3157,44 @@ const AudioSys = {
   crash(v) { haptic(50); if (this.ctx && (this._ct || 0) < this.ctx.currentTime) { this._ct = this.ctx.currentTime + 0.25; this.burst(0.35, 900, clamp(v, 0.1, 1) * 0.8, 'bandpass', 0.7); } },
   thud() { this.tone(90, 0.25, 0.6, 'sine', 0.5); },
   door() { this.tone(220, 0.08, 0.2, 'square', 0.5); this.burst(0.1, 600, 0.3); },
-  cash() { this.tone(1568, 0.07, 0.22, 'square', 1, 0); this.tone(2093, 0.35, 0.22, 'triangle', 1, 0.06); this.tone(2637, 0.3, 0.12, 'sine', 1, 0.1); this.burst(0.12, 6000, 0.25, 'highpass'); },
-  pickup() { this.tone(880, 0.12, 0.25, 'sine', 1.5); this.tone(1320, 0.15, 0.2, 'sine', 1.3, 0.08); },
-  success() { [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.35, 0.25, 'triangle', 1, i * 0.12)); },
-  fail() { [392, 330, 262].forEach((f, i) => this.tone(f, 0.4, 0.25, 'triangle', 1, i * 0.15)); },
+  // a soft synth voice: two slightly detuned oscillators through a closing low-pass, with a real attack
+  note(freq, dur, vol, { type = 'sawtooth', det = 7, att = 0.02, cut = 2200, end = 500, delay = 0, pan = 0 } = {}) {
+    if (!this.ctx) return; const c = this.ctx, t = c.currentTime + delay, f = c.createBiquadFilter(), g = c.createGain(), p = c.createStereoPanner ? c.createStereoPanner() : null;
+    f.type = 'lowpass'; f.Q.value = 0.7; f.frequency.setValueAtTime(cut, t); f.frequency.exponentialRampToValueAtTime(end, t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + att); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    for (const d of [-det, det]) { const o = c.createOscillator(); o.type = type; o.frequency.value = freq; o.detune.value = d; o.connect(f); o.start(t); o.stop(t + dur + 0.05); }
+    f.connect(g); if (p) { p.pan.value = pan; g.connect(p); p.connect(this.fx); } else g.connect(this.fx);
+  },
+  bell(freq, vol, delay = 0) {   // coin-like ping: inharmonic partials that die at different speeds
+    if (!this.ctx) return; const c = this.ctx, t = c.currentTime + delay;
+    for (const [m, v, d] of [[1, 1, 0.5], [2.76, 0.45, 0.25], [5.4, 0.2, 0.12]]) { const o = c.createOscillator(), g = c.createGain(); o.frequency.value = freq * m; g.gain.setValueAtTime(vol * v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d); o.connect(g); g.connect(this.fx); o.start(t); o.stop(t + d + 0.02); }
+  },
+  cash() { this.bell(1975, 0.16); this.bell(2637, 0.14, 0.07); this.burst(0.08, 7000, 0.12, 'highpass'); },
+  pickup() { this.note(784, 0.22, 0.12, { type: 'triangle', det: 4, att: 0.005, cut: 4000, end: 900 }); this.note(1175, 0.3, 0.1, { type: 'triangle', det: 4, att: 0.005, cut: 4000, end: 900, delay: 0.07 }); },
+  success() {   // little horn hit: a pickup note into a held major chord, with a brushed snare
+    this.note(392, 0.16, 0.11, { att: 0.01, cut: 1800, end: 900 });
+    for (const [f, pn] of [[523, -0.3], [659, 0.3], [784, -0.1], [1046, 0.15]]) this.note(f, 0.9, 0.1, { att: 0.03, cut: 3200, end: 700, delay: 0.14, pan: pn });
+    this.note(131, 0.9, 0.14, { type: 'triangle', det: 2, att: 0.02, cut: 900, end: 300, delay: 0.14 });
+    this.burst(0.2, 3500, 0.12, 'bandpass', 0.8);
+  },
+  fail() {   // two falling minor notes on a muted, slightly flat horn
+    this.note(311, 0.45, 0.13, { att: 0.03, cut: 1400, end: 400, det: 12 });
+    this.note(262, 0.8, 0.13, { att: 0.03, cut: 1200, end: 250, det: 14, delay: 0.32 });
+    this.note(65, 0.9, 0.15, { type: 'triangle', det: 3, att: 0.02, cut: 400, end: 120, delay: 0.32 });
+  },
+  gull() {   // a herring gull: a few falling, wobbly cries, panned somewhere to the side
+    if (!this.ctx) return; const c = this.ctx, pan = Math.random() * 1.6 - 0.8, n = 2 + Math.floor(Math.random() * 3), base = 1150 + Math.random() * 350;
+    for (let i = 0; i < n; i++) {
+      const t = c.currentTime + i * (0.24 + Math.random() * 0.08), d = 0.18 + Math.random() * 0.1, o = c.createOscillator(), g = c.createGain(), f = c.createBiquadFilter(), lfo = c.createOscillator(), lg = c.createGain();
+      o.type = 'sawtooth'; f.type = 'bandpass'; f.frequency.value = base * 1.6; f.Q.value = 1.4;
+      o.frequency.setValueAtTime(base * (i ? 0.9 : 1.05), t); o.frequency.exponentialRampToValueAtTime(base * 0.62, t + d);
+      lfo.frequency.value = 28 + Math.random() * 10; lg.gain.value = 40; lfo.connect(lg); lg.connect(o.frequency);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.05, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+      o.connect(f); f.connect(g);
+      if (c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = pan; g.connect(p); p.connect(this.fx); } else g.connect(this.fx);
+      o.start(t); o.stop(t + d + 0.02); lfo.start(t); lfo.stop(t + d + 0.02);
+    }
+  },
   update(dt, policeDist) {
     if (!this.ctx) return; const t = this.ctx.currentTime, c = state.inCar;
     if (c && c.spec.heli) { const pw = c.power; this.eo.frequency.setTargetAtTime(18 + pw * 16, t, 0.1); this.eo2.frequency.setTargetAtTime(9 + pw * 8, t, 0.1); this.ef.frequency.setTargetAtTime(350 + pw * 450, t, 0.1); this.eg.gain.setTargetAtTime(0.17 * pw, t, 0.1); }
@@ -3123,6 +3206,9 @@ const AudioSys = {
     this.sg.gain.setTargetAtTime(sv, t, 0.2); this.so.frequency.setTargetAtTime(650 + Math.sin(state.now * 3.5) * 220, t, 0.03);
     this.ag.gain.setTargetAtTime(0.015 + clamp((player.pos.x - BEACH_X0) / 100, 0, 1) * 0.08 + state.rain * 0.16, t, 0.5);
     this.af.frequency.setTargetAtTime(400 + state.rain * 2600, t, 0.5);
+    // gulls by the water in daylight, more often the closer you are to the beach
+    const shore = clamp((player.pos.x - BEACH_X0 + 80) / 120, 0, 1);
+    if (shore > 0 && state.time > 6.5 && state.time < 19.5 && state.rain < 0.3 && !state.interior && (this.gullT -= dt * shore) < 0) { this.gullT = 7 + Math.random() * 14; this.gull(); }
     Radio.update((!!c || state.interior === 'club' || concertNear()) && state.soundMode === 0 && !state.dead);
   }
 };
