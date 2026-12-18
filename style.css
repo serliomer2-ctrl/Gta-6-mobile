@@ -558,3 +558,37 @@ details.help summary{text-shadow:0 1px 3px #000,0 0 10px #000a}
 .dlgBox{background:#14161bed;border:1.5px solid var(--line);border-radius:6px}
 #dlgName{font-family:'Big Shoulders Display',sans-serif;font-weight:900;font-size:22px;letter-spacing:.03em}
 #dlgText{font-size:17px;line-height:1.35}
+
+/* ===== SHOPS: each counter gets a printed menu card in its own colour (round 4) ===== */
+#shop{--shopc:#c8452b;background:rgba(10,12,16,.5)}
+#shop[data-type=clothes]{--shopc:#b8336a}#shop[data-type=grocery],#shop[data-type=seeds],#shop[data-type=farm]{--shopc:#2f7d4a}
+#shop[data-type=fuel],#shop[data-type=drag],#shop[data-type=rent]{--shopc:#d46a12}#shop[data-type=bank],#shop[data-type=biz],#shop[data-type=homebuy],#shop[data-type=prop]{--shopc:#1d5c8f}
+#shop[data-type=gym],#shop[data-type=school],#shop[data-type=jobs]{--shopc:#5a3fa0}#shop[data-type=fish],#shop[data-type=pets]{--shopc:#1fa89a}
+#shop[data-type=metro],#shop[data-type=station],#shop[data-type=ticket],#shop[data-type=elev]{--shopc:#3a4250}#shop[data-type=cinema],#shop[data-type=concert],#shop[data-type=wed]{--shopc:#8a1f30}
+#shop .shopBox{background:var(--sand);color:var(--ink);border:0;border-radius:6px;-webkit-backdrop-filter:none;backdrop-filter:none;
+  box-shadow:0 2px 0 #00000022,0 24px 50px #000a;background-image:radial-gradient(#00000008 1px,transparent 1.2px);background-size:5px 5px;position:relative}
+#shop .shopHead{background:var(--shopc);color:#fff;border:0;padding:14px 16px 12px;box-shadow:inset 0 -4px 0 #0000002a}
+#shop .shopHead b{font-size:24px;letter-spacing:1.5px}
+#shop .shopHead span{color:#fff;font-size:18px;font-family:'Barlow Semi Condensed','Noto Emoji',sans-serif;font-weight:700;background:#00000030;padding:4px 10px;border-radius:20px}
+#shop #shopClose{background:#00000030;color:#fff;border-radius:50%}
+#shop .shopSec{color:var(--ink);opacity:.62;display:flex;align-items:center;gap:10px;padding:14px 16px 2px;letter-spacing:2.5px}
+#shop .shopSec::after{content:'';flex:1;border-top:1.5px dashed currentColor;opacity:.5}
+#shop .shopItem{border-bottom:1px dashed #14161b26;padding:10px 16px}
+#shop .shopItem b{font-size:17px;font-weight:700}#shop .shopItem small{color:#14161b99}
+#shop .shopItem button{background:transparent;color:var(--ink);border:2px solid var(--ink);border-radius:4px;min-width:84px;min-height:42px;font-size:17px;
+  box-shadow:3px 3px 0 var(--shopc);transition:transform .06s,box-shadow .06s}
+#shop .shopItem button:active{transform:translate(2px,2px);box-shadow:1px 1px 0 var(--shopc)}
+#shop .shopItem.poor button{color:#14161b66;border-color:#14161b40;box-shadow:none;text-decoration:line-through}
+#shop .shopItem.done button{border-color:transparent;box-shadow:none;color:var(--shopc)}
+#shop .sw{border-color:#14161b55}
+/* the black market, the casino and the arcade stay dark: they're not counters with a printed menu */
+#shop[data-type=bm] .shopBox,#shop[data-type=arcade] .shopBox,#shop[data-type=loto] .shopBox{background:#121318;color:#eee;background-image:none}
+#shop[data-type=bm]{--shopc:#2a2c33}#shop[data-type=arcade]{--shopc:#6a2bd0}#shop[data-type=loto]{--shopc:#c79a12}
+#shop[data-type=bm] .shopItem button,#shop[data-type=arcade] .shopItem button,#shop[data-type=loto] .shopItem button{color:#eee;border-color:#eee;box-shadow:3px 3px 0 #ff6a3d}
+#shop[data-type=bm] .shopItem small,#shop[data-type=arcade] .shopItem small,#shop[data-type=loto] .shopItem small{color:#ffffff88}
+#shop[data-type=bm] .shopSec,#shop[data-type=arcade] .shopSec,#shop[data-type=loto] .shopSec{color:#fff}
+#shop[data-type=bm] .shopItem,#shop[data-type=arcade] .shopItem,#shop[data-type=loto] .shopItem{border-bottom-color:#ffffff1a}
+.shopSec .meter{display:inline-flex;gap:2px;margin:0 6px;vertical-align:middle}
+.shopSec .meter i{width:6px;height:11px;border-radius:1px;border:1.5px solid currentColor;opacity:.5}
+.shopSec .meter i.on{background:currentColor;opacity:1}
+#shop .shopSec{flex-wrap:wrap;letter-spacing:1.8px}

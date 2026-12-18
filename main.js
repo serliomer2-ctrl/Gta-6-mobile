@@ -340,7 +340,21 @@ function makeSidewalkTex() {
   return canvasTex(256, 256, g => {
     g.fillStyle = '#aaa69e'; g.fillRect(0, 0, 256, 256);
     speckle(g, 256, 256, 5000, ['#b6b2aa', '#9c988f', '#a3a097'], 1, 3);
-    g.fillStyle = '#7f7b74'; for (let i = 0; i <= 256; i += 128) { g.fillRect(i - 1, 0, 2, 256); g.fillRect(0, i - 1, 256, 2); }
+    // laid paving: staggered slabs that each sit a shade off, worn joints, a few cracks, gum spots and stains.
+    // Own random stream so the shared rnd() sequence (world layout) is untouched.
+    const pr = mulberry32(4242), P = (a, b) => a + pr() * (b - a), W = 16, H = 16;
+    for (let row = 0; row < 16; row++) for (let col = -1; col < 16; col++) {
+      const x = col * W + (row % 2) * W / 2, y = row * H, v = pr();
+      g.fillStyle = v < 0.5 ? `rgba(255,250,240,${P(0, 0.1).toFixed(3)})` : `rgba(40,34,28,${P(0, 0.1).toFixed(3)})`; g.fillRect(x, y, W, H);
+      if (pr() < 0.18) { g.fillStyle = 'rgba(0,0,0,0.05)'; g.fillRect(x + 1, y + 1, W - 2, 1.5); }   // slightly sunken edge
+    }
+    g.fillStyle = '#86827a';
+    for (let row = 0; row <= 16; row++) g.fillRect(0, row * H - 0.6, 256, 1.2);
+    for (let row = 0; row < 16; row++) for (let col = 0; col <= 16; col++) g.fillRect(col * W + (row % 2) * W / 2 - 0.6, row * H, 1.2, H);
+    g.strokeStyle = 'rgba(70,64,58,0.55)'; g.lineWidth = 0.8;
+    for (let i = 0; i < 12; i++) { let x = P(0, 256), y = P(0, 256); g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 5; k++) { x += P(-4, 4); y += P(1.5, 5); g.lineTo(x, y); } g.stroke(); }
+    for (let i = 0; i < 50; i++) { g.fillStyle = `rgba(60,56,52,${P(0.25, 0.5).toFixed(2)})`; g.beginPath(); g.arc(P(0, 256), P(0, 256), P(0.6, 1.3), 0, 7); g.fill(); }   // chewing gum
+    for (let i = 0; i < 4; i++) { const x = P(20, 236), y = P(20, 236), r = P(8, 20), gr = g.createRadialGradient(x, y, 1, x, y, r); gr.addColorStop(0, 'rgba(70,58,44,0.14)'); gr.addColorStop(1, 'rgba(70,58,44,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); }
   });
 }
 function makeLeafTex() {
@@ -5406,7 +5420,7 @@ function openShop(type, zone = null) {
   for (const k in keys) keys[k] = false;
   touchState.joyId = null; touchState.jdx = touchState.jdy = 0; $('joy').style.display = 'none';
   $('shopTitle').textContent = type === 'prop' ? '🏠 ' + zone.prop.name.toUpperCase() : type === 'clothes' ? '👕 VISTA MODA' : type === 'bm' ? '🕶 GİZLİ KARA BORSA' : type === 'grocery' ? `🛒 ${LIFE.curMkt ? LIFE.curMkt.name : ''} MARKET` : type === 'fridge' ? '🧊 BUZDOLABI' : type === 'bag' ? '🛍 POŞET' : type === 'homebuy' ? '🏠 EMLAK' : type === 'wed' ? '💍 EVLENDİRME DAİRESİ' : type === 'jobs' ? '💼 VİSTA BAY İŞ KURUMU' : type === 'drag' ? '🏁 VISTA DRAG STRIP' : type === 'pets' ? '🐾 HAYVAN BARINAĞI' : type === 'fuel' ? '⛽ VISTA PETROL' : type === 'gym' ? '💪 IRON GYM' : type === 'fish' ? '🎣 BALIKÇI' : type === 'loto' ? '🍀 VISTA LOTO' : type === 'metro' ? '🚇 VISTA METRO' : type === 'bank' ? '🏦 VISTA BANK' : type === 'rent' ? '🔑 VISTA RENT A CAR' : type === 'cinema' ? '🎬 AÇIK HAVA SİNEMASI' : type === 'concert' ? '🎤 SAHİL SAHNESİ' : type === 'seeds' ? '🌱 TOHUMLAR' : type === 'farm' ? '🌱 HOBİ BAHÇESİ' : type === 'arcade' ? '🕹 ATARİ SALONU' : type === 'biz' ? '🏢 ' + (state.biz ? state.biz.name.toUpperCase() : 'İŞYERİ') : type === 'elev' ? '🛗 ASANSÖR' : type === 'ticket' ? '✈ VISTA BAY AIR · BİLET' : type === 'docs' ? '🏛 NÜFUS MÜDÜRLÜĞÜ' : type === 'school' ? '🎓 VISTA BAY UÇUŞ OKULU' : type === 'station' ? '👮 VISTA BAY KARAKOLU' : { gun: '🔫 SİLAH & EKİPMAN', car: '🚗 VISTA MOTORS', garage: '🔧 GARAJ & BOYA' }[type];
-  renderShop(); $('shop').style.display = 'flex';
+  $('shop').dataset.type = type; renderShop(); $('shop').style.display = 'flex';
 }
 function closeShop() { if (state.shopOpen === 'casino') { closeGame(); return; } state.shopOpen = null; $('shop').style.display = 'none'; saveGame(); }
 function shopItems(type) {
@@ -5496,13 +5510,22 @@ function shopItems(type) {
 }
 function renderShop() {
   const type = state.shopOpen, box = $('shopItems'); box.innerHTML = '';
-  $('shopMoney').textContent = '$' + Math.round(state.money);
+  $('shopMoney').textContent = '$' + Math.round(state.money).toLocaleString('tr-TR');
   for (const it of shopItems(type)) {
     const el = document.createElement('div');
-    if (it.sec) { el.className = 'shopSec'; el.textContent = it.sec; box.appendChild(el); continue; }
+    if (it.sec) {   // ▮▯ runs become a small drawn meter, since the UI fonts have no glyph for them
+      el.className = 'shopSec';
+      for (const part of String(it.sec).split(/([▮▯]+)/)) {
+        if (!/^[▮▯]+$/.test(part)) { if (part) el.appendChild(document.createTextNode(part)); continue; }
+        const m = document.createElement('span'); m.className = 'meter';
+        for (const ch of part) { const i = document.createElement('i'); if (ch === '▮') i.className = 'on'; m.appendChild(i); }
+        el.appendChild(m);
+      }
+      box.appendChild(el); continue;
+    }
     const poor = it.price > 0 && state.money < it.price;
     el.className = 'shopItem' + (it.dis ? ' done' : poor ? ' poor' : '');
-    el.innerHTML = `<div><b>${it.name}</b><small>${it.desc}</small></div><button>${it.dis || (it.price ? '$' + it.price : it.btn || 'TAMAM')}</button>`;
+    el.innerHTML = `<div><b>${it.name}</b><small>${it.desc}</small></div><button>${it.dis || (it.price ? '$' + it.price.toLocaleString('tr-TR') : it.btn || 'Tamam')}</button>`;
     el.querySelector('button').onclick = () => {
       if (it.dis) return;
       if (poor) { AudioSys.fail(); haptic(60); return; }
