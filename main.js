@@ -196,6 +196,14 @@ function makeFacade(style) {
       g.fillStyle = pick(warm, rnd); g.fillRect(x + wx, y + wy, ww, wh);
       g.fillStyle = 'rgba(0,0,0,0.4)'; g.fillRect(x + wx + R(0, ww * 0.6), y + wy, R(3, ww * 0.35), wh);
     }
+    // a few flats watching TV (cool blue), a few with only a lamp on (dim): own random stream, layout untouched
+    const nr = mulberry32(style.length * 977 + 13);
+    for (let ty = 0; ty < 8; ty++) for (let tx = 0; tx < 8; tx++) {
+      if (!has(tx, ty) || !lit[ty * 8 + tx] || floorDark[ty]) continue;
+      const x = tx * T, y = ty * T, [wx, wy, ww, wh] = WR, r = nr();
+      if (r < 0.1) { g.fillStyle = 'rgba(70,110,255,0.55)'; g.fillRect(x + wx, y + wy, ww, wh); }
+      else if (r < 0.28) { g.fillStyle = 'rgba(0,0,0,0.5)'; g.fillRect(x + wx, y + wy, ww, wh); }
+    }
   });
   const fm = new THREE.MeshStandardMaterial({ map: albedo, roughnessMap: orm, metalnessMap: orm, emissiveMap: em, emissive: 0xffffff, emissiveIntensity: 0, vertexColors: true, roughness: 1, metalness: 1 });
   if (QUALITY !== 'low') { fm.normalMap = facadeNormal(style, WR, has); fm.normalScale.set(1, 1); }
@@ -1235,6 +1243,14 @@ function makeHuman(look) {
     parts.push(C(S(0.088, 8, 6).scale(1.05, 0.95, 0.95).translate(s * 0.198, 1.5, 0), top));         // shoulder cap
     parts.push(C(S(0.05, 6, 4).scale(1.6, 0.6, 0.9).translate(s * 0.08, 1.585, -0.02), top));       // trapezius
   }
+  if (!look.jacket && look.stripe) {   // bands hug the torso profile, a hair outside it
+    const prof = [[1.0, 0.155], [1.08, 0.152], [1.15, 0.148], [1.25, 0.162], [1.36, 0.188], [1.45, 0.205]], rAt = y => { for (let i = 1; i < prof.length; i++) if (y <= prof[i][0]) { const [y0, r0] = prof[i - 1], [y1, r1] = prof[i]; return r0 + (r1 - r0) * (y - y0) / (y1 - y0); } return 0.2; };
+    const bands = look.stripes === 3 ? [[1.17, 1.2], [1.25, 1.28], [1.33, 1.36]] : [[1.27, 1.35]];
+    for (const [a, b] of bands) parts.push(C(new THREE.LatheGeometry([new THREE.Vector2(rAt(a) * 1.02, a), new THREE.Vector2(rAt(b) * 1.02, b)], 14).scale(1, 1, 0.6), look.stripe));
+  }
+  if (!look.jacket && look.print) {   // small chest print, left side
+    parts.push(C(new THREE.CircleGeometry(0.03, 10).translate(0.075, 1.43, 0.107), look.print));
+  }
   if (!look.jacket) {
     parts.push(C(new THREE.TorusGeometry(0.068, 0.016, 4, 12).rotateX(Math.PI / 2).scale(1, 1, 0.8).translate(0, 1.6, 0.005), shade(look.shirt, 0.8)));   // collar
     parts.push(C(lathe([[0.152, 1.0], [0.158, 1.04], [0.001, 1.04]]).scale(1, 1, 0.6), shade(look.shirt, 0.9)));     // hem
@@ -1346,7 +1362,7 @@ function animHuman(h, speed, dt, aiming) {
 }
 
 const SKIN = ['#f1c7a5', '#c58c60', '#8d5a3a', '#e0ac80', '#5a3a26', '#f6d6bd'];
-const SHIRT = ['#c84a5a', '#4a90a8', '#e0c050', '#ffffff', '#1d1d24', '#4a8a5a', '#6a5a9a', '#d8804a', '#4a6fa5', '#e8e0d0', '#8a8a8a', '#f0d8d0', '#2a3a5a'];
+const SHIRT = ['#c84a5a', '#4a90a8', '#e0c050', '#f4f1ea', '#1d1d24', '#4a8a5a', '#6a5a9a', '#d8804a', '#4a6fa5', '#e8e0d0', '#8a8a8a', '#f0d8d0', '#2a3a5a', '#b8a27a', '#7a3a2e', '#3f6e6a', '#e8b4a0', '#5a6a3a'];
 const PANTS = ['#2b3a55', '#1d1d24', '#c9b48a', '#5a5a60', '#e8e8e8', '#3a2a20', '#6a7a8a'];
 const HAIR = ['#1a1210', '#3a2416', '#8a6a3a', '#d8c088', '#101010', '#6a2a1a'];
 // ============================================================ READY-MADE HUMANS (medium / high quality)
@@ -1494,7 +1510,10 @@ function updateGlbHumans(dt) {
 }
 function registerGlbHuman(h) { if (!glbEnabled()) return; h.inGH = true; GH.list.push(h); }
 
-const randLook = () => ({ skin: pick(SKIN), shirt: pick(SHIRT), pants: pick(PANTS), hair: pick(HAIR), shoes: pick(['#222', '#f2f2f2', '#6a4a30', '#3a3a4a']), shorts: Math.random() < 0.4, longHair: Math.random() < 0.35, cap: Math.random() < 0.18 ? pick(['#c82020', '#1a2a4a', '#f2f2f2', '#2a6a3a']) : null, glasses: Math.random() < 0.3 });
+// a second colour on some shirts: sailor stripes, one bold band, or a small chest print
+const TRIM = ['#f4f1ea', '#1d1d24', '#c84a5a', '#2a3a5a', '#e0c050', '#ff6a3d', '#1fa89a'];
+const shirtTrim = shirt => { const r = Math.random(); if (r > 0.42) return {}; const c = pick(TRIM.filter(t => t !== shirt)); return r < 0.16 ? { stripe: c, stripes: 3 } : r < 0.26 ? { stripe: c, stripes: 1 } : { print: c }; };
+const randLook = () => ((l) => Object.assign(l, shirtTrim(l.shirt)))({ skin: pick(SKIN), shirt: pick(SHIRT), pants: pick(PANTS), hair: pick(HAIR), shoes: pick(['#222', '#f2f2f2', '#6a4a30', '#3a3a4a']), shorts: Math.random() < 0.4, longHair: Math.random() < 0.35, cap: Math.random() < 0.18 ? pick(['#c82020', '#1a2a4a', '#f2f2f2', '#2a6a3a']) : null, glasses: Math.random() < 0.3 });
 
 // ============================================================ CARS
 const CAR_SPECS = {
@@ -1620,6 +1639,28 @@ function createBike(color, x, z, h, mode) {
   const car = { group, inner, paint, paintM, spinners, fronts, siren: null, kind: 'bike', spec: s, h, vx: 0, vz: 0, y: group.position.y, vy: 0, air: false, steer: 0, spin: 0, mode, health: 70, driver: false, active: true, ai: null, stuck: 0, reverseT: 0, smokeT: 0, police: false, pathT: 0, path: null, shootT: 2, idleT: 0, dead: false, honk: 0 };
   cars.push(initCar(car)); return car;
 }
+// number plates: one atlas of 32 Turkish-style plates (blue TR strip, İzmir 35 and neighbours), each car gets a random cell
+const PLATE = { tex: null, geo: {} };
+function plateTex() {
+  if (PLATE.tex) return PLATE.tex;
+  const pr = mulberry32(3535), city = ['35', '35', '35', '35', '09', '45', '10', '34', '06', '16'], L = 'ABCDEFGHJKLMNPRSTUVYZ';
+  PLATE.tex = canvasTex(512, 256, g => {
+    for (let i = 0; i < 32; i++) {
+      const x = (i % 4) * 128, y = Math.floor(i / 4) * 32;
+      g.fillStyle = '#1b1d22'; g.fillRect(x, y, 128, 32); g.fillStyle = '#f6f5f0'; g.fillRect(x + 2, y + 2, 124, 28);
+      g.fillStyle = '#1f4fb4'; g.fillRect(x + 2, y + 2, 14, 28); g.fillStyle = '#fff'; g.font = "700 9px 'Barlow Semi Condensed', sans-serif"; g.textAlign = 'center'; g.fillText('TR', x + 9, y + 25);
+      const n = Math.floor(pr() * 3), letters = Array.from({ length: n === 0 ? 1 : n === 1 ? 2 : 3 }, () => L[Math.floor(pr() * L.length)]).join(''), num = String(Math.floor(pr() * (n === 2 ? 99 : 9999)) + (n === 2 ? 10 : 100));
+      g.fillStyle = '#111'; g.font = "700 22px 'Barlow Semi Condensed', sans-serif"; g.fillText(`${city[Math.floor(pr() * city.length)]} ${letters} ${num}`, x + 71, y + 24);
+    }
+  });
+  return PLATE.tex;
+}
+function plateGeo(cell) {
+  if (PLATE.geo[cell]) return PLATE.geo[cell];
+  const gq = new THREE.PlaneGeometry(0.52, 0.12), uv = gq.attributes.uv, u0 = (cell % 4) / 4, v1 = 1 - Math.floor(cell / 4) / 8, v0 = v1 - 1 / 8;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) ? u0 + 0.25 : u0, uv.getY(i) ? v1 : v0);
+  return (PLATE.geo[cell] = gq);
+}
 function createCar(kind, color, x, z, h, mode) {
   if (kind === 'bike') return createBike(color, x, z, h, mode);
   if (kind === 'kart') return createKart(color, x, z, h, mode);
@@ -1632,6 +1673,13 @@ function createCar(kind, color, x, z, h, mode) {
   const sh = QUALITY !== 'low';
   paint.castShadow = sh; cab.castShadow = sh;
   inner.add(paint, cab, lights, trim, new THREE.Mesh(G.arch, M.arch));
+  if (!s.bus && s.body.length >= 8) {   // plates on the bumpers (hidden with the rest of the body when a ready-made model takes over)
+    if (!M.plate) M.plate = new THREE.MeshStandardMaterial({ map: plateTex(), roughness: 0.5, metalness: 0.2 });
+    const pg = plateGeo(Math.floor(Math.random() * 32)), by = s.body[0][1] + 0.05;
+    const rear = new THREE.Mesh(pg, M.plate); rear.position.set(s.body[7][0] - 0.105, by, 0); rear.rotation.y = -Math.PI / 2;
+    const front = new THREE.Mesh(pg, M.plate); front.position.set(s.body[2][0] + 0.105, by - 0.02, 0); front.rotation.y = Math.PI / 2;
+    inner.add(rear, front);
+  }
   if (QUALITY !== 'low' && !s.bus) inner.add(new THREE.Mesh(G.beamGeo, M.beam));
   const spinners = [], fronts = [];
   for (const [wx, wz] of [[s.wx, 1], [s.wx, -1], [-s.wx + 0.05, 1], [-s.wx + 0.05, -1]]) {
@@ -2838,7 +2886,7 @@ function updateSky(dt) {
   envTimer += dt;
   if (envTimer > (QUALITY === 'low' ? 25 : QUALITY === 'medium' ? 6 : 3)) { envTimer = 0; if (envRT) envRT.dispose(); envRT = pmrem.fromScene(envScene, 0.02); scene.environment = envRT.texture; }
   const hh = Math.floor(state.time), mm = Math.floor((state.time - hh) * 60);
-  $('clock').textContent = seasonIcon() + ' ' + (WEATHERS[state.weather] ? WEATHERS[state.weather].icon + ' ' : '') + String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0');
+  $('clock').textContent = seasonIcon() + ' ' + (WEATHERS[state.weather] ? (state.weather === 'clear' && (hh < 6 || hh >= 20) ? '🌙' : WEATHERS[state.weather].icon) + ' ' : '') + String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0');
 }
 
 // ============================================================ CAMERA
