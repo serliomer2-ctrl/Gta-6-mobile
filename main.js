@@ -343,6 +343,38 @@ function makeRoadTex() {
     }
   });
 }
+// paints over a speckle texture so grass and sand stop reading as noise: clumps, blades, daisies, bare patches;
+// wind ripples, shells, pebbles, footprints. Own random stream, so the shared rnd() sequence stays the same.
+function dressGround(tex, kind) {
+  const c = tex.image, g = c.getContext('2d'), S = c.width, gr = mulberry32(kind === 'grass' ? 8080 : 7070), P = (a, b) => a + gr() * (b - a);
+  const wrap = (fn) => { for (const dx of [-S, 0, S]) for (const dy of [-S, 0, S]) { g.save(); g.translate(dx, dy); fn(); g.restore(); } };   // seamless
+  if (kind === 'grass') {
+    for (let i = 0; i < 9; i++) { const x = P(0, S), y = P(0, S), r = P(30, 70), col = gr() < 0.5 ? '40,70,20' : '120,150,60';
+      wrap(() => { const rg = g.createRadialGradient(x, y, 2, x, y, r); rg.addColorStop(0, `rgba(${col},0.18)`); rg.addColorStop(1, `rgba(${col},0)`); g.fillStyle = rg; g.fillRect(x - r, y - r, r * 2, r * 2); }); }
+    for (let i = 0; i < 3; i++) { const x = P(0, S), y = P(0, S), r = P(5, 11); wrap(() => { g.fillStyle = 'rgba(120,95,60,0.35)'; g.beginPath(); g.ellipse(x, y, r, r * P(0.5, 0.9), P(0, 3), 0, 7); g.fill(); }); }   // worn patch
+    g.lineCap = 'round';
+    for (let i = 0; i < 1400; i++) { const x = P(0, S), y = P(0, S), l = P(2, 5), a = P(-0.5, 0.5) - Math.PI / 2;
+      g.strokeStyle = gr() < 0.5 ? 'rgba(30,55,18,0.55)' : 'rgba(130,170,70,0.5)'; g.lineWidth = P(0.5, 1.1); g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); }
+    for (let k = 0; k < 4; k++) { const cx = P(0, S), cy = P(0, S); for (let i = 0; i < 9; i++) { const x = cx + P(-14, 14), y = cy + P(-14, 14), col = gr() < 0.75 ? '#f6f3ea' : '#f2d23a';
+      wrap(() => { g.fillStyle = col; g.beginPath(); g.arc(x, y, 1.1, 0, 7); g.fill(); g.fillStyle = '#e8b820'; g.fillRect(x - 0.3, y - 0.3, 0.6, 0.6); }); } }   // daisies and buttercups
+  } else {
+    g.lineCap = 'round';
+    for (let row = 0; row < 10; row++) {   // wind ripples: wavy, slightly darker lines across the tile
+      const y0 = row * S / 10 + P(-3, 3), amp = P(3, 6), ph = P(0, 6.3);
+      g.strokeStyle = 'rgba(140,105,55,0.34)'; g.lineWidth = P(2.5, 4); g.beginPath();
+      for (let x = 0; x <= S; x += 4) { const y = y0 + Math.sin(x / S * Math.PI * 2 * 2 + ph) * amp; x ? g.lineTo(x, y) : g.moveTo(x, y); } g.stroke();
+      g.strokeStyle = 'rgba(255,248,225,0.35)'; g.lineWidth = 1.6; g.beginPath();
+      for (let x = 0; x <= S; x += 4) { const y = y0 - 3 + Math.sin(x / S * Math.PI * 2 * 2 + ph) * amp; x ? g.lineTo(x, y) : g.moveTo(x, y); } g.stroke();
+    }
+    for (let i = 0; i < 40; i++) { const x = P(0, S), y = P(0, S), r = P(0.8, 2.2), col = gr() < 0.5 ? '#f4ece0' : gr() < 0.5 ? '#8a8276' : '#c8a07a';
+      wrap(() => { g.fillStyle = col; g.beginPath(); g.ellipse(x, y, r, r * 0.7, P(0, 3), 0, 7); g.fill(); g.fillStyle = 'rgba(0,0,0,0.15)'; g.fillRect(x - r * 0.6, y + r * 0.4, r * 1.2, 0.6); }); }   // shells and pebbles
+    let fx = P(0, S), fy = 0; const fa = P(-0.3, 0.3);   // one trail of footprints
+    for (let i = 0; i < 18; i++) { fy += 14; fx += Math.sin(fa) * 14; const side = i % 2 ? 4 : -4, x = ((fx + side) % S + S) % S, y = fy % S;
+      wrap(() => { g.fillStyle = 'rgba(140,110,70,0.3)'; g.beginPath(); g.ellipse(x, y, 2.2, 4, fa, 0, 7); g.fill(); g.fillStyle = 'rgba(255,245,220,0.25)'; g.beginPath(); g.ellipse(x + 0.6, y - 0.6, 1.6, 3.2, fa, 0, 7); g.fill(); }); }
+    for (let i = 0; i < 5; i++) { const x = P(0, S), y = P(0, S); wrap(() => { g.strokeStyle = 'rgba(60,70,30,0.5)'; g.lineWidth = 1; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + P(-6, 6), y + P(-4, 4), x + P(-9, 9), y + P(-5, 5)); g.stroke(); }); }   // dry seaweed
+  }
+  tex.needsUpdate = true; return tex;
+}
 const noiseTex = (base, cols, size = 256, n = 5000, s0 = 1, s1 = 4) => canvasTex(size, size, g => { g.fillStyle = base; g.fillRect(0, 0, size, size); speckle(g, size, size, n, cols, s0, s1); });
 function makeSidewalkTex() {
   return canvasTex(256, 256, g => {
@@ -557,6 +589,7 @@ function init() {
   buildM28();
   buildM29();
   buildM30(); buildM32(); buildM33(); buildM34(); buildM36(); buildM37(); buildM38(); buildM39(); buildFerry(); buildM41(); buildM42(); buildM43(); addM44Ach(); buildM45(); buildM46(); buildM47(); buildM35();
+  buildParkBeds();
   markWorld();
   initOnlineUI();
   initStage2UI();
@@ -585,8 +618,8 @@ function buildMaterials() {
   M.blob = new THREE.MeshBasicMaterial({ color: 0x000000, alphaMap: blobTex, transparent: true, opacity: 0.6, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
   M.neon = new THREE.MeshBasicMaterial({ vertexColors: true });
   M.sidewalk = new THREE.MeshStandardMaterial({ map: makeSidewalkTex(), roughness: 0.9, color: 0xc4c0b8 });
-  M.grass = new THREE.MeshStandardMaterial({ map: noiseTex('#4a7a34', ['#3f6e2c', '#5a8a3c', '#3a6326', '#62903f'], 256, 9000, 1, 3), roughness: 1 });
-  M.sand = new THREE.MeshStandardMaterial({ map: noiseTex('#e2cfa0', ['#d6c08c', '#ecdcb4', '#cdb47e', '#f2e6c8'], 256, 9000, 1, 2), roughness: 1 });
+  M.grass = new THREE.MeshStandardMaterial({ map: dressGround(noiseTex('#4a7a34', ['#3f6e2c', '#5a8a3c', '#3a6326', '#62903f'], 256, 9000, 1, 3), 'grass'), roughness: 1 });
+  M.sand = new THREE.MeshStandardMaterial({ map: dressGround(noiseTex('#e2cfa0', ['#d6c08c', '#ecdcb4', '#cdb47e', '#f2e6c8'], 256, 9000, 1, 2), 'sand'), roughness: 1 });
   M.road = new THREE.MeshStandardMaterial({ map: makeRoadTex(), roughness: 0.82, metalness: 0.0 });
   M.human = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 });
   M.trim = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.2 });
@@ -8808,6 +8841,62 @@ const spouseName = () => state.spouse && state.spouse.name;
 const spouseRemote = () => { if (!state.spouse || state.spouse.npc || !MP.on) return null; for (const r of MP.remotes.values()) if (r.info.name === state.spouse.name) return r; return null; };
 const babyScale = g => 0.45 + 0.55 * clamp(g, 0, 100) / 100;
 const babyStage = g => g < 30 ? '👶 Bebek' : g < 70 ? '🧒 Çocuk' : g < 100 ? '🧑 Genç' : 'Yetişkin';
+// ---------------- hand-planted flower beds and benches in the parks (own random stream, placed last so they dodge everything)
+function buildParkBeds() {
+  const r = mulberry32(6161), P = (a, b) => a + r() * (b - a), parts = [];
+  const PAL = [['#e0413a', '#f0705a'], ['#f2c230', '#f7dc6a'], ['#f4f1ea', '#e9d9f2'], ['#b45bd0', '#8a46b8'], ['#ff8fb4', '#f4f1ea'], ['#ff8a2a', '#f2c230']];
+  const keep = [], near = (x, z, d) => keep.some(([a, b, e]) => Math.hypot(a - x, b - z) < d + e);
+  const blocked = (x, z, rr) => {
+    if (collide(x, z, rr, 0.3).hit) return true;
+    for (const L of [TREES, PALMS]) for (const t of L) if (Math.hypot(t[0] - x, t[2] - z) < rr + 1.6) return true;
+    for (const h of HELIPADS) if (Math.hypot(h[0] - x, h[2] - z) < rr + 8) return true;
+    if (typeof WED !== 'undefined' && WED.x != null && Math.hypot(WED.x - x, WED.z - z) < rr + 7) return true;
+    const pr = pitchRect(); if (pr && Math.abs(x - pr.cx) < pr.L / 2 + rr + 2 && Math.abs(z - pr.cz) < pr.W / 2 + rr + 2) return true;
+    const gd = gardenRect(); if (gd && Math.abs(x - gd.cx) < 12 + rr && Math.abs(z - gd.cz) < 9 + rr) return true;
+    const ct = blocks[2] && blocks[2][6]; if (ct && Math.abs(x - ct.cx) < 11 + rr && Math.abs(z - ct.cz) < 17 + rr) return true;
+    const m28 = blocks[1] && blocks[1][2]; if (m28 && Math.abs(x - (m28.cx + 14)) < 13 + rr && Math.abs(z - (m28.cz - 15)) < 16 + rr) return true;
+    return inFerris(x, z) || inFunPark(x, z);
+  };
+  const add = (geo, hex) => parts.push(colorize(geo, hex));
+  for (const key of PARKS) {
+    if (key === '0,5') continue;   // that one is the cemetery
+    const [i, j] = key.split(',').map(Number), b = blocks[i] && blocks[i][j]; if (!b || !b.park) continue;
+    let beds = 0;
+    for (let t = 0; t < 60 && beds < 7; t++) {
+      const side = Math.floor(r() * 4), along = P(-24, 24), inset = P(25, 29.5);
+      const x = b.cx + (side < 2 ? along : (side === 2 ? -inset : inset)), z = b.cz + (side < 2 ? (side === 0 ? -inset : inset) : along);
+      const rx = P(1.4, 2.4), rz = rx * P(0.55, 0.9), rr = Math.max(rx, rz) + 0.4, y = groundY(x, z);
+      if (near(x, z, rr + 2) || blocked(x, z, rr)) continue;
+      keep.push([x, z, rr]); beds++;
+      const rot = side < 2 ? 0 : Math.PI / 2;
+      // soil mound with a ring of pale kerb stones
+      add(new THREE.CylinderGeometry(1, 1, 0.16, 18).scale(rx, 1, rz).rotateY(rot).translate(x, y + 0.08, z), '#4b3424');
+      for (let k = 0; k < 16; k++) { const a = k / 16 * Math.PI * 2, sx = Math.cos(a) * (rx + 0.12), sz = Math.sin(a) * (rz + 0.12), c = Math.cos(rot), s = Math.sin(rot);
+        add(new THREE.BoxGeometry(0.34, 0.14, 0.18).rotateY(-a + rot).translate(x + sx * c + sz * s, y + 0.07, z - sx * s + sz * c), r() < 0.5 ? '#d9d2c4' : '#c9c0b0'); }
+      const pal = PAL[Math.floor(r() * PAL.length)], n = Math.round(rx * rz * 14);
+      for (let k = 0; k < n; k++) {
+        const a = r() * Math.PI * 2, d = Math.sqrt(r()) * 0.9, fx = Math.cos(a) * d * rx, fz = Math.sin(a) * d * rz, c = Math.cos(rot), s = Math.sin(rot);
+        const px = x + fx * c + fz * s, pz = z - fx * s + fz * c, h = P(0.18, 0.42) * (1.15 - d * 0.4);
+        add(new THREE.CylinderGeometry(0.02, 0.025, h, 4).translate(px, y + 0.16 + h / 2, pz), '#3d6a2a');
+        add(new THREE.IcosahedronGeometry(P(0.07, 0.12), 0).translate(px, y + 0.16 + h, pz), r() < 0.8 ? pal[0] : pal[1]);
+        if (r() < 0.35) add(new THREE.IcosahedronGeometry(P(0.1, 0.16), 0).scale(1.3, 0.6, 1.3).translate(px + P(-0.1, 0.1), y + 0.2, pz + P(-0.1, 0.1)), '#4f7d34');   // leaves
+      }
+      // a bench beside some beds, turned to face the flowers
+      if (r() < 0.55) {
+        const toC = Math.atan2(b.cx - x, b.cz - z), off = rr + 1.1, bx = x + Math.sin(toC) * off, bz = z + Math.cos(toC) * off;
+        if (!blocked(bx, bz, 1.1)) {
+          const g = [new THREE.BoxGeometry(1.8, 0.07, 0.5).translate(0, 0.46, 0), new THREE.BoxGeometry(1.8, 0.45, 0.06).translate(0, 0.78, 0.24)];
+          for (const geo of g) add(geo.rotateY(toC).translate(bx, y, bz), '#8a6440');
+          for (const sx of [-0.8, 0.8]) add(new THREE.BoxGeometry(0.08, 0.46, 0.5).translate(sx, 0.23, 0).rotateY(toC).translate(bx, y, bz), '#2a2a2a');
+          keep.push([bx, bz, 1.2]);
+        }
+      }
+    }
+  }
+  if (!parts.length) return;
+  const m = new THREE.Mesh(merge(parts), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, flatShading: true }));
+  m.receiveShadow = true; scene.add(m);
+}
 // ---------------- the wedding venue (white arch + flowers in the central park)
 function buildWedding() {
   const b = blocks[3][3]; let sx = b.cx, sz = b.cz + BLOCK / 2 - 16;
