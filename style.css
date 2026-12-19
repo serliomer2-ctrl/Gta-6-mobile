@@ -592,3 +592,17 @@ details.help summary{text-shadow:0 1px 3px #000,0 0 10px #000a}
 .shopSec .meter i{width:6px;height:11px;border-radius:1px;border:1.5px solid currentColor;opacity:.5}
 .shopSec .meter i.on{background:currentColor;opacity:1}
 #shop .shopSec{flex-wrap:wrap;letter-spacing:1.8px}
+#callUI{position:fixed;right:12px;bottom:150px;z-index:45;width:min(300px,78vw);background:#0e1218ee;border:1px solid #ffffff2a;border-radius:18px;padding:10px;color:#fff;font-family:Rajdhani,sans-serif;display:none;box-shadow:0 8px 30px #0008}
+#callUI.on{display:block}#callUI.ringing{animation:callShake .5s infinite}
+@keyframes callShake{0%,100%{transform:translateX(0)}25%{transform:translateX(-2px)}75%{transform:translateX(2px)}}
+#callUI .cHead{display:flex;align-items:center;gap:10px}#callUI .cHead b{font-size:18px;display:block}#callUI .cHead small{color:#ffffff99;font-size:13px}
+#callUI .cPort{width:48px;height:48px;border-radius:50%;background:#2a3040;display:flex;align-items:center;justify-content:center;font-size:26px;font-style:normal;overflow:hidden;flex:none}#callUI .cPort.art svg{width:100%;height:100%}
+#callUI .cLine{margin-top:8px;font-size:15px;line-height:1.25;background:#ffffff10;border-radius:10px;padding:6px 8px}
+#callUI .cBtns{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}#callUI .cBtns button{flex:1 1 auto;border:0;border-radius:10px;padding:8px 10px;background:#2a3040;color:#fff;font:700 14px Rajdhani,sans-serif;cursor:pointer}
+#callUI .cBtns button.ok{background:#1f9a4a}#callUI .cBtns button.no{background:#c8283a}#callUI .cBtns button small{opacity:.6;margin-left:4px;font-size:11px}
+body.cinemode #callUI{bottom:12vh}
+.phTabs{display:flex;gap:4px;padding:6px 8px 0}.phTabs button{flex:1;border:0;border-radius:8px;padding:6px 2px;background:#ffffff14;color:#fff;font:700 12px Rajdhani,sans-serif}.phTabs button.on{background:#1a8a3a}
+.cIc{display:flex;align-items:center;justify-content:center;font-style:normal;font-size:18px;background:#ffffff14}
+.dialNum{text-align:center;font:700 28px Rajdhani,sans-serif;letter-spacing:1px;min-height:40px;padding:6px}.dialNum span{opacity:.4;font-size:18px}
+.dialPad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:0 14px}.dialPad button{border:0;border-radius:50%;aspect-ratio:1;max-height:64px;background:#ffffff18;color:#fff;font:700 24px Rajdhani,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer}.dialPad button small{font-size:9px;opacity:.6;letter-spacing:1px}
+.dialAct{display:flex;justify-content:center;gap:18px;padding:10px}.dialAct button{border:0;border-radius:50%;width:56px;height:56px;font-size:22px;background:#ffffff18;color:#fff;cursor:pointer}.dialAct button.go{background:#1f9a4a}

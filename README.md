@@ -225,6 +225,29 @@ Saha girişindeki halkadan E ile antrenman ya da maç seçilir. Maçta **ATEŞ**
 
 > **Cloudflare güncellemesi (gerekli)**: araç müzayedesi için `cloudflare/worker.js` yeni halini Worker'a yapıştırıp Deploy et (`cars` tablosu kendiliğinden oluşur). İsteğe bağlı değişken: `CAR_AUCTION_MIN` (müzayede süresi, dakika, varsayılan 20). Node sunucusunda `CAR_AUCTION_MS`.
 
+## 📞 Telefon aramaları & 🔍 gizli numaralar
+- **Etkileşim önceliği**: yanındaki evcil hayvan, diğer oyuncular ("yarış", "aracına bin"), papağan ve bebek bakımı artık dükkân, kapı ve görev istemlerinin önüne geçmez. Bu istemler yalnızca yakında başka bir etkileşim yoksa görünür. "Yarış" istemi oyuncuya 5 m kadar yaklaşınca çıkar.
+- **📞 Telefon uygulaması**: Rehber (Rico, Nina, Vista Taksi, Oto Kurtarma, 112 Acil, Pizza Ekspres, Belediye Bilgi Hattı, Annem), Son aramalar, **Tuş takımı** (harfli tuşlar) ve online'da **Oyuncular**.
+- **Gelen aramalar** (oyun durmaz, araba sürerken konuşabilirsin; **Y** cevapla / kabul, **U** reddet / kapat, mobilde düğmeler):
+  - Hikâye karakteri, yeni bölüm hazır olduğunda arar. Bölüm **telefondan kabul edilip** olduğun yerden başlar.
+  - Rico kontrat teklif eder.
+  - Afet Koordinasyon, afet başlayınca en yakın yardım noktasını gönderir.
+  - Pati Kulübü şampiyonaya çağırır.
+  - Aranırken Rico tavsiye verir.
+  - Arada annen, Nina, kampanya aramaları ve bir **Gizli Numara** (gizli numaralar için ipucu) da arar.
+  - Cevapsız aramalar son aramalarda kalır, geri aranabilir.
+- **Giden aramalar**:
+  - Rico ve Nina: görev ya da iş; Nina aracını getirir.
+  - Taksi: haritadaki hedefe götürür.
+  - Oto Kurtarma: aracını yerinde onarır.
+  - 112: iyileştirir.
+  - Pizza: tokluk.
+  - Bilgi hattı: hava ve afet durumu.
+- **👥 Oyuncuları ara** (online): karşı taraf cevaplarsa hazır cümleler ve 📍 konum paylaşımı.
+- **🔍 Gizli numaralar** (9 tane, tuş takımında harflerle yazılır; ipuçları Gizli Numara aramalarında): uçuş, süper zıplama, ağır çekim, hava, UFO, bedava pizza, ürkütücü bir hat ve bir de **555-F11**… Bulunanlar kayda yazılır.
+- **✈ Hangar 11 & F-11 Hayalet**: haritada işareti olmayan gizli bir hangar ve içinde, oyundaki en hızlı uçak olan bir avcı jeti. Yerini bulmak sana kalmış (uçmak için pilot lisansı gerekir).
+- **🏆** Telefon Bağımlısı, Meraklı, Şifre Kırıcı, Hayalet Pilot.
+
 ## 🏠 Gerçek Hayat (Life RP)
 - **🔑 Ev satın alma**: şehirde 7 satılık ev var (Merkez/Midtown'da 🏢 Rezidans daireleri $18.000, Banliyö'de 🏡 evler $30.000). Kapının üstünde **SATILIK** tabelası, mini haritada kırmızı nokta (senin evin yeşil), telefonda 🏠 Emlak → konum işaretle. Ev, yatak + buzdolabı + koltukla teslim edilir
 - **⬆ Ev geliştirme**: **1+1 Daire** (10×8 m, 16 mobilya) → **Dublex** (14×11 m, merdivenli 2 kat, 32 mobilya, $30.000) → **Lüks Villa** (20×15 m, 2 kat, mermer zemin, deniz manzaralı cam cephe, kapalı havuz, 55 mobilya, $75.000)
