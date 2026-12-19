@@ -351,6 +351,8 @@ Yeni aşama türleri: görev içi telefon araması, fark edilmeden takip, sürel
 - **Hazırlık görevleri:** kaçış aracı çalıp masaya getirme, kart taşıyan görevliyi indirip kartı alma, keşif aracını fark edilmeden takip etme, karaborsadan ekipman.
 - **Ekip ve paylar:** Hacker (casino; hack süresi), Silahşor (yanında savaşan NPC), Şoför (kaçış aracı kalitesi, en iyisi 1★ daha az polis). Her üyenin payı ödülden düşer.
 - Soygun sonrası polisi atlat ve ganimeti saklama noktasına götür. Hazırlıklar her soygundan sonra sıfırlanır; ilerleme kayıtlı (life23), 4 yeni başarım.
+- **👥 Online ekip soygunu:** odadaysan masada "Ekip kur ve davet et" → odadaki oyunculara telefonla davet gider (Y ile kabul). En fazla 4 kişi. Lider hedefin "başlat" düğmesine basınca herkeste soygun başlar; hazırlıklar ve ekip seçimi liderden gelir, ödül oyuncular arasında eşit bölünür.
+  - Vitrinler, kasa, altın tepsileri, korumalar ve konvoy kamyonu (konum + hasar) canlı senkron: biri bir vitrini boşaltınca herkeste boşalır. Yolculuk ve kaçış kişiseldir; herkes payını ganimeti saklama noktasına götürünce alır.
 
 ## 🏠 Gerçek Hayat (Life RP)
 - **🔑 Ev satın alma**: şehirde 7 satılık ev var (Merkez/Midtown'da 🏢 Rezidans daireleri $18.000, Banliyö'de 🏡 evler $30.000). Kapının üstünde **SATILIK** tabelası, mini haritada kırmızı nokta (senin evin yeşil), telefonda 🏠 Emlak → konum işaretle. Ev, yatak + buzdolabı + koltukla teslim edilir
