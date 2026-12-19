@@ -248,6 +248,25 @@ Saha girişindeki halkadan E ile antrenman ya da maç seçilir. Maçta **ATEŞ**
 - **✈ Hangar 11 & F-11 Hayalet**: haritada işareti olmayan gizli bir hangar ve içinde, oyundaki en hızlı uçak olan bir avcı jeti. Yerini bulmak sana kalmış (uçmak için pilot lisansı gerekir).
 - **🏆** Telefon Bağımlısı, Meraklı, Şifre Kırıcı, Hayalet Pilot.
 
+## 🗺 Vista Haritalar, 🧭 GPS & 🖥 internet
+- **🗺 Vista Haritalar** (telefon → Haritalar, **M** tuşu ya da mini haritaya dokun):
+  - Tam ekran, açık renkli harita: semt adları, binalar, parklar, sahil, adalar, havalimanı.
+  - Sürükleyerek kaydır, tekerlek ya da iki parmakla yakınlaştır, ◎ ile konumuna dön.
+  - **Arama** ve kategoriler: Yeme-içme, Araç, Eğlence, Hizmetler, Ulaşım, Görevler. 40'tan fazla yer var (dükkânlar, mülkler, mekanlar, adalar, görevler, afet noktaları, araçların).
+  - Bir yere ya da haritaya dokun: mesafe ve süre kartı açılır → **Yol tarifi**. Diğer oyuncular haritada görünür.
+- **🧭 GPS rotası**: hedef seçildiğinde rota sokak ızgarası boyunca hesaplanır. Mini haritada GTA'daki gibi **mor çizgi**, büyük haritada mavi çizgi olarak görünür; mini haritanın altında kalan mesafe yazar. Hedefe varınca kapanır.
+- **🌐 İnternet** (telefon → İnternet) ve **🖥 Bilgisayar** (ev dekorasyonu, $1.200; masaüstü görünümlü Vista OS):
+  - **vistabul.vb**: arama motoru; siteleri ve haritadaki yerleri bulur.
+  - **haber.vb**: son dakika haberleri.
+  - **otopazar.vb**: internetten sıfır araç, galeriye teslim; ayrıca müzayededeki araçlar.
+  - **borsa.vb**: 6 hisse senedi. Fiyatlar gerçek zamanlı ve herkes için aynı. Şehirde olanlar fiyatı etkiler: afet olunca sigorta düşer, roket fırlatılınca uzay hissesi çıkar, gece eğlence hissesi yükselir. Al-sat yapılır, kâr kayda yazılır.
+  - **emlak.vb**: mülkler; yol tarifi verir.
+  - **hava.vb**: hava durumu ve sonraki saatler.
+  - **civil.vb**: şehirde olanlara tepki veren sosyal akış; paylaşım yaparsan online'da sohbete düşer.
+  - **banka.vb**: bakiye ve son hesap hareketleri.
+  - Adres çubuğuna yazılınca açılan, arama motorunda çıkmayan **gizli siteler** de var.
+- **🏆** İnternet Kurdu, Borsacı, Derin Web.
+
 ## 🏠 Gerçek Hayat (Life RP)
 - **🔑 Ev satın alma**: şehirde 7 satılık ev var (Merkez/Midtown'da 🏢 Rezidans daireleri $18.000, Banliyö'de 🏡 evler $30.000). Kapının üstünde **SATILIK** tabelası, mini haritada kırmızı nokta (senin evin yeşil), telefonda 🏠 Emlak → konum işaretle. Ev, yatak + buzdolabı + koltukla teslim edilir
 - **⬆ Ev geliştirme**: **1+1 Daire** (10×8 m, 16 mobilya) → **Dublex** (14×11 m, merdivenli 2 kat, 32 mobilya, $30.000) → **Lüks Villa** (20×15 m, 2 kat, mermer zemin, deniz manzaralı cam cephe, kapalı havuz, 55 mobilya, $75.000)

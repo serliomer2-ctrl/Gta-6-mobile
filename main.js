@@ -588,7 +588,7 @@ function init() {
   buildM27();
   buildM28();
   buildM29();
-  buildM30(); buildM32(); buildM33(); buildM34(); buildM36(); buildM37(); buildM38(); buildM39(); buildFerry(); buildM41(); buildM42(); buildM43(); addM44Ach(); buildM45(); buildM46(); buildM47(); buildM48(); buildM35();
+  buildM30(); buildM32(); buildM33(); buildM34(); buildM36(); buildM37(); buildM38(); buildM39(); buildFerry(); buildM41(); buildM42(); buildM43(); addM44Ach(); buildM45(); buildM46(); buildM47(); buildM48(); buildM49(); buildM50(); buildM35();
   buildParkBeds();
   markWorld();
   initOnlineUI();
@@ -2977,6 +2977,8 @@ function initInput() {
     if (state.kitchen) { keys[e.code] = false; kitchenKey(e); return; }
     if (CINE.on && !state.phoneOpen && !state.shopOpen && cineKey(e)) { keys[e.code] = false; return; }
     if (CALL.cur && !state.shopOpen && callKey(e)) { keys[e.code] = false; return; }
+    if (WEB.open) { if (e.code === 'Escape') closeWeb(); keys[e.code] = false; return; }
+    if (gmapKey(e)) { keys[e.code] = false; return; }
     if (state.dialog) { if (['Space', 'Enter', 'KeyE', 'Escape'].includes(e.code)) { e.preventDefault(); advanceDialog(); } return; }
     if (state.photo) { if (e.code === 'Escape') endPhoto(); if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); state.photo.shot = true; } return; }
     if ((e.code === 'KeyP' || e.code === 'Tab') && !state.shopOpen) { e.preventDefault(); togglePhone(); return; }
@@ -3147,6 +3149,7 @@ function drawMinimap() {
   { let [px, py] = toMap(AIRPORT.icon[0], AIRPORT.icon[1]); const dx = px - r, dy = py - r, l = Math.hypot(dx, dy); if (l > r - 14) { px = r + dx / l * (r - 14); py = r + dy / l * (r - 14); } g.fillStyle = '#000c'; g.beginPath(); g.arc(px, py, 14, 0, 7); g.fill(); g.strokeStyle = '#4aa8ff'; g.lineWidth = 3; g.stroke(); g.fillStyle = '#fff'; g.font = '17px sans-serif'; g.fillText('✈', px, py + 1); }
   for (const [x, z, ic, col] of [[COP.station && COP.station.x, COP.station && COP.station.z, '👮', '#3a7aff'], [DOCS_POS.x, DOCS_POS.z, '🏛', '#4a8aff'], [SCHOOL_POS.x, SCHOOL_POS.z, '🎓', '#ff9a20']]) { if (x === undefined) continue; let [px, py] = toMap(x, z); if (Math.hypot(px - r, py - r) > r - 14) continue; g.fillStyle = '#000c'; g.beginPath(); g.arc(px, py, 13, 0, 7); g.fill(); g.strokeStyle = col; g.lineWidth = 3; g.stroke(); g.font = '15px sans-serif'; g.fillStyle = '#fff'; g.fillText(ic, px, py + 1); }
   if (state.scoutT > 0) { g.font = '15px sans-serif'; for (const p of PACKAGES) if (!state.packages[p.id] && Math.hypot(p.x - player.pos.x, p.z - player.pos.z) < (state.scoutR || 450)) { let [px, py] = toMap(p.x, p.z); const dx = px - r, dy = py - r, l = Math.hypot(dx, dy); if (l > r - 12) { px = r + dx / l * (r - 12); py = r + dy / l * (r - 12); } g.fillText('🎒', px, py + 1); } }
+  drawGpsMinimap(g, toMap);
   // player arrow
   g.save(); g.translate(r, r); g.rotate(camYaw); g.rotate(Math.PI - (state.inCar ? state.inCar.h : player.yaw));
   g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.lineWidth = 3; g.beginPath(); g.moveTo(0, -14); g.lineTo(10, 11); g.lineTo(0, 5); g.lineTo(-10, 11); g.closePath(); g.stroke(); g.fill();
@@ -5451,7 +5454,7 @@ function makeZone(type, x, z, title, icon, bg, fg, ringCol, o = {}) {
     ring.position.set(x, 0.29, rz); disc.position.set(x, 0.285, rz); scene.add(ring, disc);
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: canvasTex(128, 128, g => { g.fillStyle = 'rgba(0,0,0,0.55)'; g.beginPath(); g.arc(64, 64, 60, 0, 7); g.fill(); g.font = '72px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(icon, 64, 70); }), depthTest: true }));
     sp.scale.set(1.4, 1.4, 1); sp.position.set(x, 2, rz); scene.add(sp);
-    const zone = { type, x, z: rz, r: rr, ring, disc, sp, icon, face, glow: !!o.glow, needCar: !!o.needCar, label: o.label, mapCol: '#' + new THREE.Color(ringCol).getHexString() };
+    const zone = { type, title, x, z: rz, r: rr, ring, disc, sp, icon, face, glow: !!o.glow, needCar: !!o.needCar, label: o.label, mapCol: '#' + new THREE.Color(ringCol).getHexString() };
     zone.redraw = (t, sub) => { const nt = signTex(t, sub); face.map.dispose(); face.map = face.emissiveMap = nt; face.needsUpdate = true; };
     SHOPS.push(zone); return zone;
 }
@@ -5635,7 +5638,7 @@ function saveGame() {
     localStorage.setItem(SAVE_KEY, JSON.stringify({
       money: Math.round(state.money), ammo: state.ammo.map(a => a === Infinity ? -1 : a), ownedW: state.ownedW,
       owned: cars.filter(c => c.owned && !c.dead && !c.delivery && !c.home).map(c => [c.kind, c.paintM.color.getHexString(THREE.SRGBColorSpace), c.up, c.fav ? 1 : 0]), soundMode: state.soundMode,
-      props: state.props, spawnProp: state.spawnProp, stats: state.stats, ach: state.ach, turf: state.turf, packages: state.packages, stuntsDone: state.stuntsDone, story: state.story, look: state.look, docs: state.docs, chute: state.chute, rep: state.rep || 0, inv: state.inv || {}, bmGold: !!state.bmGold, station: state.station || 0, hoverOwned: !!state.hoverOwned, lastWords: state.lastWords || '', jobs: state.jobs || {}, bestDrift: state.bestDrift || 0, biz: state.biz || null, pet: state.pet || null, petFood: state.petFood || 0, petBall: !!state.petBall, petBowls: state.petBowls || null, life7: state.life7 || null, dragBest: state.dragBest || 0, jail: state.jail ? { left: Math.ceil(state.jail.left), bail: state.jail.bail, w: state.jail.w, reason: state.jail.reason } : null, homes: state.homes || {}, spouseHomes: state.spouseHomes || {}, spouse: state.spouse || null, joint: state.joint || null, family: !!state.family, baby: state.baby || null, bag: state.bag || {}, food: Math.round(state.food ?? 100), water: Math.round(state.water ?? 100), life2: state.life2 || null, life3: state.life3 || null, life4: state.life4 || null, life5: state.life5 || null, life6: state.life6 || null, life8: state.life8 || null, life9: state.life9 || null, life10: state.life10 || null, life11: state.life11 || null, stall: state.stall || null, life12: state.life12 || null, life13: state.life13 || null, life14: state.life14 || null, life15: state.life15 || null, life16: state.life16 || null, life17: state.life17 || null, resto: state.resto || null, paintings: state.paintings || []
+      props: state.props, spawnProp: state.spawnProp, stats: state.stats, ach: state.ach, turf: state.turf, packages: state.packages, stuntsDone: state.stuntsDone, story: state.story, look: state.look, docs: state.docs, chute: state.chute, rep: state.rep || 0, inv: state.inv || {}, bmGold: !!state.bmGold, station: state.station || 0, hoverOwned: !!state.hoverOwned, lastWords: state.lastWords || '', jobs: state.jobs || {}, bestDrift: state.bestDrift || 0, biz: state.biz || null, pet: state.pet || null, petFood: state.petFood || 0, petBall: !!state.petBall, petBowls: state.petBowls || null, life7: state.life7 || null, dragBest: state.dragBest || 0, jail: state.jail ? { left: Math.ceil(state.jail.left), bail: state.jail.bail, w: state.jail.w, reason: state.jail.reason } : null, homes: state.homes || {}, spouseHomes: state.spouseHomes || {}, spouse: state.spouse || null, joint: state.joint || null, family: !!state.family, baby: state.baby || null, bag: state.bag || {}, food: Math.round(state.food ?? 100), water: Math.round(state.water ?? 100), life2: state.life2 || null, life3: state.life3 || null, life4: state.life4 || null, life5: state.life5 || null, life6: state.life6 || null, life8: state.life8 || null, life9: state.life9 || null, life10: state.life10 || null, life11: state.life11 || null, stall: state.stall || null, life12: state.life12 || null, life13: state.life13 || null, life14: state.life14 || null, life15: state.life15 || null, life16: state.life16 || null, life17: state.life17 || null, life18: state.life18 || null, resto: state.resto || null, paintings: state.paintings || []
     }));
     accountSaved();
   } catch (e) { }
@@ -5650,7 +5653,7 @@ function loadGame() {
     state.props = d.props || {}; state.spawnProp = d.spawnProp || null; state.ach = d.ach || {}; Object.assign(state.stats, d.stats || {});
     state.turf = d.turf || {}; state.packages = d.packages || {}; state.stuntsDone = d.stuntsDone || {};
     state.story = d.story || 0; state.look = d.look || null; state.docs = d.docs || {}; state.chute = d.chute || 0;
-    state.rep = d.rep || 0; state.inv = d.inv || {}; state.bmGold = !!d.bmGold; state.station = d.station || 0; state.hoverOwned = !!d.hoverOwned; state.lastWords = d.lastWords || ''; state.jail = d.jail || null; state.jobs = d.jobs || {}; state.bestDrift = d.bestDrift || 0; state.pet = d.pet && BREEDS[d.pet.breed] ? d.pet : null; state.petFood = d.petFood || 0; state.petBall = !!d.petBall; state.petBowls = d.petBowls || null; state.life7 = d.life7 || null; state.biz = d.biz && BIZ_TYPES[d.biz.type] ? d.biz : null; state.dragBest = d.dragBest || 0; state.life2 = d.life2 || null; state.life3 = d.life3 || null; state.life4 = d.life4 || null; state.life5 = d.life5 || null; state.life6 = d.life6 || null; state.life8 = d.life8 || null; state.life9 = d.life9 || null; state.life10 = d.life10 || null; state.life11 = d.life11 || null; state.stall = d.stall && d.stall.until > Date.now() ? d.stall : null; state.life12 = d.life12 || null; state.life13 = d.life13 || null; state.life14 = d.life14 || null; state.life15 = d.life15 || null; state.life16 = d.life16 || null; state.life17 = d.life17 || null; state.resto = d.resto && typeof d.resto === 'object' ? d.resto : null; state.paintings = Array.isArray(d.paintings) ? d.paintings.slice(0, 6) : [];
+    state.rep = d.rep || 0; state.inv = d.inv || {}; state.bmGold = !!d.bmGold; state.station = d.station || 0; state.hoverOwned = !!d.hoverOwned; state.lastWords = d.lastWords || ''; state.jail = d.jail || null; state.jobs = d.jobs || {}; state.bestDrift = d.bestDrift || 0; state.pet = d.pet && BREEDS[d.pet.breed] ? d.pet : null; state.petFood = d.petFood || 0; state.petBall = !!d.petBall; state.petBowls = d.petBowls || null; state.life7 = d.life7 || null; state.biz = d.biz && BIZ_TYPES[d.biz.type] ? d.biz : null; state.dragBest = d.dragBest || 0; state.life2 = d.life2 || null; state.life3 = d.life3 || null; state.life4 = d.life4 || null; state.life5 = d.life5 || null; state.life6 = d.life6 || null; state.life8 = d.life8 || null; state.life9 = d.life9 || null; state.life10 = d.life10 || null; state.life11 = d.life11 || null; state.stall = d.stall && d.stall.until > Date.now() ? d.stall : null; state.life12 = d.life12 || null; state.life13 = d.life13 || null; state.life14 = d.life14 || null; state.life15 = d.life15 || null; state.life16 = d.life16 || null; state.life17 = d.life17 || null; state.life18 = d.life18 || null; state.resto = d.resto && typeof d.resto === 'object' ? d.resto : null; state.paintings = Array.isArray(d.paintings) ? d.paintings.slice(0, 6) : [];
     state.homes = d.homes || {}; state.bag = d.bag || {}; state.spouseHomes = d.spouseHomes || {}; state.spouse = d.spouse || null; state.joint = d.joint || { bal: 0, ts: 0 }; state.family = !!d.family; state.baby = d.baby || null; state.food = d.food ?? 100; state.water = d.water ?? 100;
     return d;
   } catch (e) { return null; }
@@ -6016,7 +6019,7 @@ function cleanupRico(m) {
 }
 
 // ============================================================ SMARTPHONE UI
-const APPS = [['call', '📞', 'Telefon', '#1a8a3a'], ['valet', '🚗', 'Vale', '#1e6ad8'], ['bank', '🏦', 'Banka', '#1a9a50'], ['contracts', '🎯', 'Kontrat', '#c8283a'], ['props', '🏠', 'Emlak', '#d88a10'], ['world', '🗺', 'Dünya', '#6a3ac8'], ['wallet', '🪪', 'Cüzdan', '#3a5a8a'], ['photo', '📷', 'Foto', '#3a3a48'], ['vg', '📸', 'VistaGram', '#c13584'], ['news', '📰', 'Haberler', '#b01822'], ['family', '👪', 'Aile', '#c8508a'], ['jobs', '💼', 'Meslek', '#1a5a9a'], ['pets', '🐾', 'Evcil', '#2a6a3a'], ['biz', '🏢', 'Şirket', '#3a4a8a'], ['city', '🏛', 'Belediye', '#7a5a1a'], ['tech', '📱', 'Tekno', '#0a4a7a'], ['cine', '🎬', 'Sinema', '#8a1a2a'], ['settings', '⚙', 'Ayarlar', '#5a5f6a']];
+const APPS = [['call', '📞', 'Telefon', '#1a8a3a'], ['maps', '🗺', 'Haritalar', '#1a73e8'], ['web', '🌐', 'İnternet', '#4a5ad8'], ['valet', '🚗', 'Vale', '#1e6ad8'], ['bank', '🏦', 'Banka', '#1a9a50'], ['contracts', '🎯', 'Kontrat', '#c8283a'], ['props', '🏠', 'Emlak', '#d88a10'], ['world', '🗺', 'Dünya', '#6a3ac8'], ['wallet', '🪪', 'Cüzdan', '#3a5a8a'], ['photo', '📷', 'Foto', '#3a3a48'], ['vg', '📸', 'VistaGram', '#c13584'], ['news', '📰', 'Haberler', '#b01822'], ['family', '👪', 'Aile', '#c8508a'], ['jobs', '💼', 'Meslek', '#1a5a9a'], ['pets', '🐾', 'Evcil', '#2a6a3a'], ['biz', '🏢', 'Şirket', '#3a4a8a'], ['city', '🏛', 'Belediye', '#7a5a1a'], ['tech', '📱', 'Tekno', '#0a4a7a'], ['cine', '🎬', 'Sinema', '#8a1a2a'], ['settings', '⚙', 'Ayarlar', '#5a5f6a']];
 function togglePhone() { if (state.phoneOpen) closePhone(); else openPhone(); }
 function openPhone() {
   if (state.shopOpen || state.dead || state.dialog || state.photo) return;
@@ -6118,7 +6121,9 @@ function initPhone() {
     const t = e.target.closest('button'); if (!t) return;
     e.preventDefault(); e.stopPropagation();
     const d = t.dataset;
-    if (d.app === 'photo') startPhoto();
+    if (d.app === 'maps') openGMap();
+    else if (d.app === 'web') openWeb(false);
+    else if (d.app === 'photo') startPhoto();
     else if (d.vglike) { vgLike(d.vglike); renderPhone('vg'); }
     else if (d.app) renderPhone(d.app);
     else if (d.set) { settings[d.set] = !settings[d.set]; saveSettings(); $('fps').style.display = settings.fps ? 'block' : 'none'; renderPhone('settings'); }
@@ -8619,6 +8624,7 @@ function furnMesh(F) {
     case 'table': B(0, 0.72, 0, 1.9, 0.06, 1.0, c); for (const [x, z] of [[-0.85, -0.42], [0.85, -0.42], [-0.85, 0.42], [0.85, 0.42]]) B(x, 0, z, 0.07, 0.72, 0.07, c); for (const [x, z] of [[-0.45, -0.75], [0.45, -0.75], [-0.45, 0.75], [0.45, 0.75]]) { B(x, 0.42, z, 0.45, 0.05, 0.45, c); B(x, 0, z, 0.05, 0.42, 0.05, c); B(x, 0.45, z + (z > 0 ? 0.2 : -0.2), 0.45, 0.5, 0.05, c); } break;
     case 'coffee': B(0, 0.36, 0, 1.2, 0.06, 0.65, c); for (const [x, z] of [[-0.52, -0.25], [0.52, -0.25], [-0.52, 0.25], [0.52, 0.25]]) B(x, 0, z, 0.05, 0.36, 0.05, '#1a1a1a'); B(0.25, 0.42, 0, 0.18, 0.14, 0.18, '#c83a3a'); break;
     case 'lamp': Cy(0, 0, 0, 0.2, 0.04, '#1a1a1a'); Cy(0, 0.04, 0, 0.025, 1.35, '#2a2a2a'); GL.push(C(new THREE.CylinderGeometry(0.16, 0.24, 0.32, 14, 1, true).translate(0, 1.55, 0), c)); break;
+    case 'pc': B(0, 0.72, 0, 1.3, 0.05, 0.7, c); B(-0.6, 0, 0, 0.05, 0.72, 0.65, c); B(0.6, 0, 0, 0.05, 0.72, 0.65, c); B(0, 0.77, -0.18, 0.08, 0.12, 0.08, '#1a1a1a'); B(0, 0.86, -0.17, 0.72, 0.46, 0.04, '#111114'); B(0, 0.89, -0.145, 0.66, 0.4, 0.01, '#3a7ad8'); B(0.48, 0.77, -0.1, 0.18, 0.42, 0.4, '#2a2a2e'); B(-0.05, 0.77, 0.12, 0.5, 0.02, 0.16, '#d8d8d4'); B(0.3, 0.77, 0.14, 0.07, 0.02, 0.1, '#d8d8d4'); break;
     case 'easel': B(-0.32, 0, 0, 0.05, 1.7, 0.05, c); B(0.32, 0, 0, 0.05, 1.7, 0.05, c); B(0, 0, -0.35, 0.05, 1.6, 0.05, c); B(0, 0.75, 0.04, 0.8, 0.6, 0.04, '#f4f4f0'); B(0, 0.7, 0.07, 0.8, 0.04, 0.12, c); break;
     case 'painting': { B(0, -0.47, 0, 1.3, 0.94, 0.05, '#3a2618'); const pm = new THREE.Mesh(new THREE.PlaneGeometry(1.16, 0.8), new THREE.MeshBasicMaterial({ map: paintingTex(c), color: 0xbbbbbb })); pm.position.set(0, 0, 0.03); g.add(pm); break; }
     case 'plant': Cy(0, 0, 0, 0.22, 0.45, '#b05a3a', 0.17); P.push(C(new THREE.IcosahedronGeometry(0.4, 1).scale(1, 1.3, 1).translate(0, 0.95, 0), c)); break;
@@ -8809,6 +8815,7 @@ function updateHomeInside(dt, I) {
   else if (F.k === 'bed') state.interact = { label: '🛏 UYU & KAYDET', fn: () => { state.health = 100; state.time = (state.time + 8) % 24; state.lastHour = Math.floor(state.time); state.food = Math.max(10, state.food - 10); state.water = Math.max(10, state.water - 15); saveGame(); showBig('İYİ UYUDUN', '#7dff9a', 2.5, '8 saat geçti · can doldu · kaydedildi'); } };
   else if (F.k === 'tv') state.interact = { label: F.on ? '📺 TV\'Yİ KAPAT' : '📺 TV AÇ · VISTA HABER', fn: () => { F.on = !F.on; const g = I.furnMeshes.find(m => m.userData.F === F); if (g && g.userData.screen) { g.userData.screen.material = F.on ? new THREE.MeshBasicMaterial() : FURN_GLOW; } if (F.on && typeof NEWS !== 'undefined' && NEWS.last.length) floatText('📺 ' + NEWS.last[0].m.slice(0, 80)); saveGame(); } };
   else if (F.k === 'lamp') state.interact = { label: F.on === false ? '💡 LAMBAYI AÇ' : '💡 LAMBAYI KAPAT', fn: () => { F.on = F.on === false; rebuildFurniture(I); saveGame(); } };
+  else if (F.k === 'pc') state.interact = { label: '🖥 BİLGİSAYAR · internete gir', fn: () => openWeb(true) };
   else if (F.k === 'easel') state.interact = { label: '🎨 RESİM YAP · şöveledeki tuval', fn: () => openArt('home') };
   else if (F.k === 'wardrobe') state.interact = { label: '👕 GARDIROP · kıyafet değiştir', fn: () => openShop('clothes') };
   else if (F.k === 'kitchen' && Object.keys(myHome(I.home).fridge).length) state.interact = { label: '🍳 YEMEK PİŞİR · buzdolabından', fn: () => { const own = myHome(I.home), k = ['meat', 'chicken', 'eggs', 'sausage'].find(q => own.fridge[q]); if (!k) { floatText('🍳 Pişirecek et/yumurta yok'); return; } eatItem(k, own.fridge); state.food = Math.min(100, state.food + 15); floatText('🍳 Sıcak yemek · ekstra +15 tokluk'); refreshFridge(); } };
@@ -14828,6 +14835,377 @@ function addM48Ach() {
 }
 function buildM48() { buildHangar11(); addM48Ach(); }
 
+// ============================================================ 🗺 VISTA HARİTALAR (Google-Maps style full-screen map: pan / zoom / search / categories / directions)
+// + 🧭 GPS route along the street grid, drawn on the minimap like GTA and on the big map like a navigation app
+const GMAP = { open: false, cx: 0, cz: 0, z: 1, base: null, pois: [], cat: 'all', sel: null, pin: null, q: '', drag: null, pinch: null, route: null, routeT: 0, routeKey: '' };
+const GCATS = { all: ['🔎', 'Tümü'], yemek: ['🍔', 'Yeme-içme'], arac: ['🚗', 'Araç'], eglence: ['🎡', 'Eğlence'], hizmet: ['🏛', 'Hizmetler'], ulasim: ['✈', 'Ulaşım'], gorev: ['⭐', 'Görevler'] };
+// ---------------- light "map style" base layer (1 px = 1 m)
+function buildGMapBase() {
+  const S = Math.round(MAP.size), cv = document.createElement('canvas'); cv.width = cv.height = S; const g = cv.getContext('2d');
+  const X = x => x - MAP.x0, Z = z => z - MAP.z0;
+  g.fillStyle = '#f1efe9'; g.fillRect(0, 0, S, S);
+  // nature park & hill
+  const hg = g.createRadialGradient(X(HILL.x), Z(HILL.z), 10, X(HILL.x), Z(HILL.z), HILL.R); hg.addColorStop(0, '#a8d5a0'); hg.addColorStop(1, '#cfe8c8'); g.fillStyle = hg; g.beginPath(); g.arc(X(HILL.x), Z(HILL.z), HILL.R, 0, 7); g.fill();
+  g.fillStyle = '#f5e9c8'; g.fillRect(X(BEACH_X0), 0, S, S);
+  g.fillStyle = '#aadaff'; g.fillRect(X(WATERLINE), 0, S, S);
+  // islands
+  for (const I of ISLES) { g.fillStyle = '#f5e9c8'; g.beginPath(); g.arc(X(I.x), Z(I.z), I.R, 0, 7); g.fill(); g.fillStyle = '#c8e6c0'; g.beginPath(); g.arc(X(I.x), Z(I.z), I.R * 0.78, 0, 7); g.fill(); if (I.strip) { const [sx, sz, len] = I.strip; g.fillStyle = '#9aa0a6'; g.fillRect(X(I.x + sx - len / 2), Z(I.z + sz - 9), len, 18); } }
+  // airport
+  g.fillStyle = '#e3e5e8'; g.fillRect(X(AIR.x0), Z(AIR.z0), AIR.x1 - AIR.x0, AIR.z1 - AIR.z0);
+  if (AIRPORT.rwy) { const R = AIRPORT.rwy; g.fillStyle = '#9aa0a6'; g.fillRect(X(Math.min(R.x0, R.x1 ?? R.x0)), Z(R.z - 15), Math.abs((R.x1 ?? R.x0 + 600) - R.x0) || 600, 30); }
+  // city: roads white, blocks land coloured by district, buildings, parks
+  const gx0 = nodeP(0) - ROAD / 2, gw = N * CELL + ROAD;
+  g.fillStyle = '#ffffff'; g.fillRect(X(gx0), Z(gx0), gw, gw);
+  const DCOL = { downtown: '#e8e4ee', midtown: '#ebe7e0', mixed: '#efe8dc', beach: '#f3ecd8', residential: '#eef0e2', industrial: '#e6e2da', dealer: '#ece6dc' };
+  for (const row of blocks) for (const b of row) {
+    g.fillStyle = b.park ? '#c5e8c0' : DCOL[b.dist] || '#ebe8e1'; g.fillRect(X(b.cx - BLOCK / 2), Z(b.cz - BLOCK / 2), BLOCK, BLOCK);
+    if (!b.park) { g.fillStyle = '#dcd8cf'; g.strokeStyle = '#cfcac0'; g.lineWidth = 1; for (const o of b.bld) { g.fillRect(X(o.x0), Z(o.z0), o.x1 - o.x0, o.z1 - o.z0); g.strokeRect(X(o.x0), Z(o.z0), o.x1 - o.x0, o.z1 - o.z0); } }
+  }
+  // ring road & avenues in the map's "major road" yellow
+  g.strokeStyle = '#fde293'; g.lineWidth = ROAD * 0.55; g.lineCap = 'square';
+  for (const i of [0, N]) { g.beginPath(); g.moveTo(X(nodeP(0)), Z(nodeP(i))); g.lineTo(X(nodeP(N)), Z(nodeP(i))); g.stroke(); g.beginPath(); g.moveTo(X(nodeP(i)), Z(nodeP(0))); g.lineTo(X(nodeP(i)), Z(nodeP(N))); g.stroke(); }
+  g.strokeStyle = '#f9d56e'; g.lineWidth = 2; g.setLineDash([]);
+  // the north road to the nature park & studios
+  g.strokeStyle = '#ffffff'; g.lineWidth = 12; g.beginPath(); g.moveTo(X(HILL.x), Z(nodeP(0))); g.lineTo(X(HILL.x), Z(-392)); g.stroke();
+  // district labels
+  g.font = '600 22px "Barlow Semi Condensed", Arial'; g.textAlign = 'center'; g.fillStyle = '#5f6368'; g.strokeStyle = '#ffffffcc'; g.lineWidth = 5;
+  const seen = new Set(); for (const row of blocks) for (const b of row) { const n = AREA_NAMES[b.dist]; if (!n || seen.has(b.dist + Math.round(b.cx / 300))) continue; seen.add(b.dist + Math.round(b.cx / 300)); g.strokeText(n.toUpperCase(), X(b.cx), Z(b.cz)); g.fillText(n.toUpperCase(), X(b.cx), Z(b.cz)); }
+  const lbl = (t, x, z, col = '#3c4043', size = 20) => { g.font = `600 ${size}px "Barlow Semi Condensed", Arial`; g.fillStyle = col; g.strokeText(t, X(x), Z(z)); g.fillText(t, X(x), Z(z)); };
+  lbl('Doğa Parkı', HILL.x, HILL.z, '#2e7d32', 26); lbl('Vista Bay Havalimanı', (AIR.x0 + AIR.x1) / 2, AIR.z0 + 60, '#5f6368', 24); lbl('Vista Okyanusu', WATERLINE + 500, 0, '#1a73e8', 30); lbl('Sahil', BEACH_X0 + 55, -200, '#a07a30', 22);
+  for (const I of ISLES) lbl(I.name, I.x, I.z + I.R + 26, '#1a73e8', 20);
+  GMAP.base = cv;
+}
+// ---------------- places
+function gatherPOIs() {
+  const P = [], add = (n, cat, ic, x, z, sub = '') => { if (isFinite(x) && isFinite(z)) P.push({ n, cat, ic, x, z, sub }); };
+  const SHOPN = { gun: ['Silah & Ekipman', 'hizmet', '🔫'], car: ['Vista Motors Galeri', 'arac', '🚗'], garage: ['Garaj & Boya', 'arac', '🔧'], fuel: ['Vista Petrol', 'arac', '⛽'], clothes: ['Vista Moda', 'hizmet', '👕'], rent: ['Rent a Car', 'arac', '🔑'], bm: ['?', 'hizmet', '🕶'], prop: null };
+  for (const s of SHOPS) { if (s.type === 'prop' || s.type === 'bm') continue; const d = SHOPN[s.type]; add(d ? d[0] : (s.title || s.type), d ? d[1] : 'hizmet', d ? d[2] : (s.icon || '📍'), s.x, s.z); }
+  const tryAdd = f => { try { f(); } catch (e) { } };
+  tryAdd(() => { for (const p of PROPERTIES) if (p.zone) add(p.name, 'hizmet', p.icon, p.zone.x, p.zone.z, state.props[p.id] ? 'Mülkün' : `Satılık $${p.price.toLocaleString('tr-TR')}`); });
+  tryAdd(() => CAS.door && add('Vista Casino', 'eglence', '🎰', CAS.door.x, CAS.door.z));
+  tryAdd(() => JOB.center && add('İş Kurumu', 'hizmet', '💼', JOB.center.x, JOB.center.z));
+  tryAdd(() => JOB.hospital && add('Vista Bay Hastanesi', 'hizmet', '🏥', JOB.hospital.x, JOB.hospital.z));
+  tryAdd(() => PET.shelter && add('Hayvan Barınağı & Pet Shop', 'hizmet', '🐾', PET.shelter.x, PET.shelter.z));
+  tryAdd(() => COP.station && add('Karakol', 'hizmet', '👮', COP.station.x, COP.station.z));
+  tryAdd(() => add('Nüfus Müdürlüğü', 'hizmet', '🏛', DOCS_POS.x, DOCS_POS.z));
+  tryAdd(() => add('Uçuş Okulu', 'ulasim', '🎓', SCHOOL_POS.x, SCHOOL_POS.z));
+  tryAdd(() => CITYC.hall && add('Belediye', 'hizmet', '🏛', CITYC.hall.x, CITYC.hall.z));
+  tryAdd(() => add('Vista Bay Havalimanı', 'ulasim', '✈', AIRPORT.icon[0], AIRPORT.icon[1]));
+  tryAdd(() => add('Sahil İskelesi & Feribot', 'ulasim', '⛴', DOCK.x1 - 6, DOCK.z));
+  tryAdd(() => add('Teleferik · Kuzey Kapı', 'ulasim', '🚡', HILL.x, -390));
+  tryAdd(() => add('Doğa Parkı & Gözlem Kulesi', 'eglence', '🌲', HILL.x, HILL.z));
+  tryAdd(() => SPACE.I && add('Uzay Merkezi', 'ulasim', '🚀', SPACE.I.x, SPACE.I.z, 'Ay seferleri'));
+  tryAdd(() => { for (const I of ISLES) if (I.id !== 'uzay') add(I.name, 'ulasim', '🏝', I.x, I.z, I.desc); });
+  tryAdd(() => add('Şehir Müzesi', 'eglence', '🏛', MUS.x, MUS.z));
+  tryAdd(() => add('Vista Bay Studios', 'eglence', '🎬', STUDIO.x, STUDIO.z + 55));
+  tryAdd(() => STUDIO.door && add('Vista Sinema Salonu', 'eglence', '🎞', STUDIO.door.x, STUDIO.door.z));
+  tryAdd(() => CA.door && add('Vista Oto Müzayede', 'arac', '🔨', CA.door.x, CA.door.z));
+  tryAdd(() => add('Pati Çeviklik Parkuru', 'eglence', '🐕', AGC.x, AGC.z));
+  tryAdd(() => { for (const k in RS.v) add(VENUES[k].n.replace(/^\S+\s/, ''), 'yemek', k === 'cafe' ? '☕' : '🍔', RS.v[k].door[0], RS.v[k].door[1], rsOwn(k) ? 'Senin mekanın' : 'Satılık'); });
+  tryAdd(() => { for (const M2 of LIFE.markets || []) add(M2.name + ' Market', 'yemek', '🛒', M2.door.x, M2.door.z); });
+  tryAdd(() => add('Şehir Mezarlığı', 'hizmet', '🕯', CEM.gate[0], CEM.gate[1]));
+  tryAdd(() => add('Evlendirme Dairesi', 'hizmet', '💍', WED.x, WED.z));
+  tryAdd(() => { if (!state.mission && STORY[state.story]) { const [x, z] = storyGiverPos(); add(`Hikâye: ${STORY[state.story].title}`, 'gorev', '⭐', x, z, `${CHARS[STORY[state.story].giver].name} seni bekliyor`); } });
+  tryAdd(() => { if (state.mission) { const [x, z] = missionPos(); add('Aktif görev hedefi', 'gorev', '🎯', x, z); } });
+  tryAdd(() => { for (const st of STARTS) add(st.name || 'Görev', 'gorev', '❗', st.x, st.z); });
+  tryAdd(() => { if (DIS.cur) for (const S of DIS.cur.spots) if (!S.done) add(`${DIS_INFO[DIS.cur.k].name} · yardım noktası`, 'gorev', '🆘', S.x, S.z); });
+  tryAdd(() => { for (const c of ownedCars()) if (!c.dead) add(`Aracın · ${carName(c)}`, 'arac', '🚙', c.group.position.x, c.group.position.z); });
+  return P;
+}
+// ---------------- open / close / draw
+function gmapUI() {
+  let el = $('gmap'); if (el) return el;
+  el = document.createElement('div'); el.id = 'gmap';
+  el.innerHTML = `<canvas id="gmCv"></canvas>
+    <div class="gmTop"><div class="gmSearch"><span>🔎</span><input id="gmQ" placeholder="Vista Haritalar'da ara" autocomplete="off"><button data-g="close">✕</button></div>
+    <div class="gmChips">${Object.entries(GCATS).map(([k, [i, n]]) => `<button data-gc="${k}">${i} ${n}</button>`).join('')}</div><div id="gmRes"></div></div>
+    <div class="gmCtl"><button data-g="me" title="Konumum">◎</button><button data-g="in">＋</button><button data-g="out">－</button></div>
+    <div id="gmCard"></div><div class="gmHint">Sürükle: kaydır · tekerlek / iki parmak: yakınlaş · haritaya dokun: iğne bırak · M: kapat</div>`;
+  document.body.appendChild(el);
+  const cv = el.querySelector('#gmCv');
+  const toW = (px, py) => { const r = cv.getBoundingClientRect(); return [GMAP.cx + (px - r.left - r.width / 2) / GMAP.z, GMAP.cz + (py - r.top - r.height / 2) / GMAP.z]; };
+  cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); GMAP.ptrs = GMAP.ptrs || new Map(); GMAP.ptrs.set(e.pointerId, [e.clientX, e.clientY]); GMAP.drag = { x: e.clientX, y: e.clientY, cx: GMAP.cx, cz: GMAP.cz, moved: 0 }; if (GMAP.ptrs.size === 2) { const [a, b] = [...GMAP.ptrs.values()]; GMAP.pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), z: GMAP.z }; } });
+  cv.addEventListener('pointermove', e => {
+    if (!GMAP.ptrs || !GMAP.ptrs.has(e.pointerId)) return; GMAP.ptrs.set(e.pointerId, [e.clientX, e.clientY]);
+    if (GMAP.pinch && GMAP.ptrs.size === 2) { const [a, b] = [...GMAP.ptrs.values()]; GMAP.z = clamp(GMAP.pinch.z * Math.hypot(a[0] - b[0], a[1] - b[1]) / GMAP.pinch.d, 0.25, 6); GMAP.drag = null; drawGMap(); return; }
+    const D = GMAP.drag; if (!D) return; D.moved = Math.max(D.moved, Math.hypot(e.clientX - D.x, e.clientY - D.y)); GMAP.cx = D.cx - (e.clientX - D.x) / GMAP.z; GMAP.cz = D.cz - (e.clientY - D.y) / GMAP.z; GMAP.follow = false; drawGMap();
+  });
+  const up = e => { if (!GMAP.ptrs) return; GMAP.ptrs.delete(e.pointerId); if (GMAP.ptrs.size < 2) GMAP.pinch = null; const D = GMAP.drag; GMAP.drag = null; if (D && D.moved < 6 && e.type === 'pointerup') gmapTap(...toW(e.clientX, e.clientY)); };
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  cv.addEventListener('wheel', e => { e.preventDefault(); const [wx, wz] = toW(e.clientX, e.clientY), f = Math.exp(-e.deltaY * 0.0015), nz = clamp(GMAP.z * f, 0.25, 6); GMAP.cx = wx - (wx - GMAP.cx) * GMAP.z / nz; GMAP.cz = wz - (wz - GMAP.cz) * GMAP.z / nz; GMAP.z = nz; GMAP.follow = false; drawGMap(); }, { passive: false });
+  el.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return; e.stopPropagation();
+    const d = b.dataset;
+    if (d.g === 'close') closeGMap();
+    else if (d.g === 'me') { GMAP.cx = player.pos.x; GMAP.cz = player.pos.z; GMAP.follow = true; GMAP.z = Math.max(GMAP.z, 1.6); }
+    else if (d.g === 'in' || d.g === 'out') GMAP.z = clamp(GMAP.z * (d.g === 'in' ? 1.5 : 1 / 1.5), 0.25, 6);
+    else if (d.gc) { GMAP.cat = d.gc; GMAP.q = ''; $('gmQ').value = ''; gmapResults(); }
+    else if (d.gp != null) { const P = GMAP.shown[+d.gp]; gmapSelect(P); }
+    else if (d.go) gmapDirections();
+    else if (d.gx) { GMAP.sel = null; GMAP.pin = null; gmapCard(); }
+    else if (d.gclr) { state.waypoint = null; GMAP.route = null; gmapCard(); }
+    drawGMap();
+  });
+  el.querySelector('#gmQ').addEventListener('input', e => { GMAP.q = e.target.value; GMAP.cat = 'all'; gmapResults(); drawGMap(); });
+  el.querySelector('#gmQ').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter' && GMAP.shown && GMAP.shown[0]) { gmapSelect(GMAP.shown[0]); drawGMap(); } if (e.key === 'Escape') closeGMap(); });
+  return el;
+}
+function openGMap() {
+  if (state.shopOpen || state.dead || state.dialog) return;
+  if (state.phoneOpen) closePhone();
+  if (!GMAP.base) buildGMapBase();
+  const el = gmapUI(); GMAP.open = true; GMAP.pois = gatherPOIs(); GMAP.cx = player.pos.x; GMAP.cz = player.pos.z; GMAP.follow = true; GMAP.z = onMoon() ? 0.5 : 1.3;
+  for (const k in keys) keys[k] = false; try { document.exitPointerLock && document.exitPointerLock(); } catch (e) { }
+  el.classList.add('on'); gmapResults(); gmapCard(); drawGMap(); AudioSys.tone(900, 0.05, 0.06, 'sine');
+}
+function closeGMap() { GMAP.open = false; const el = $('gmap'); if (el) el.classList.remove('on'); const q = $('gmQ'); if (q) q.blur(); }
+function gmapResults() {
+  const q = GMAP.q.trim().toLocaleLowerCase('tr'), cat = GMAP.cat;
+  let list = GMAP.pois.filter(p => (cat === 'all' || p.cat === cat) && (!q || (p.n + ' ' + p.sub).toLocaleLowerCase('tr').includes(q)));
+  list = list.map(p => ({ ...p, d: Math.hypot(p.x - player.pos.x, p.z - player.pos.z) })).sort((a, b) => a.d - b.d);
+  GMAP.shown = list; const el = $('gmRes');
+  document.querySelectorAll('#gmap [data-gc]').forEach(b => b.classList.toggle('on', b.dataset.gc === cat && !GMAP.q));
+  el.innerHTML = (q || cat !== 'all') ? (list.length ? list.slice(0, 8).map((p, i) => `<button data-gp="${i}"><i>${p.ic}</i><span><b>${esc(p.n)}</b><small>${fmtDist(p.d)}${p.sub ? ' · ' + esc(p.sub) : ''}</small></span></button>`).join('') : '<div class="gmNone">Sonuç bulunamadı</div>') : '';
+}
+const fmtDist = d => d >= 1000 ? (d / 1000).toFixed(1).replace('.', ',') + ' km' : Math.round(d) + ' m';
+function gmapSelect(P) { GMAP.sel = P; GMAP.pin = null; GMAP.cx = P.x; GMAP.cz = P.z; GMAP.follow = false; GMAP.z = Math.max(GMAP.z, 1.6); $('gmRes').innerHTML = ''; gmapCard(); }
+function gmapTap(x, z) {
+  const near = GMAP.pois.filter(p => (GMAP.cat === 'all' || p.cat === GMAP.cat)).find(p => Math.hypot(p.x - x, p.z - z) * GMAP.z < 18);
+  if (near) { GMAP.sel = near; GMAP.pin = null; } else { GMAP.pin = { x, z }; GMAP.sel = null; }
+  gmapCard();
+}
+function gpsLen(pts) { let L = 0; for (let i = 1; i < pts.length; i++) L += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); return L; }
+function gmapCard() {
+  const el = $('gmCard'); if (!el) return; const T = GMAP.sel || GMAP.pin;
+  if (!T) { el.innerHTML = state.waypoint ? `<div class="gmC"><b>🧭 ${esc(state.waypoint.label || 'Hedef')}</b><small>${GMAP.route ? fmtDist(gpsLen(GMAP.route)) + ' · ' + etaStr(gpsLen(GMAP.route)) : ''}</small><div><button data-gclr="1" class="sec">Rotayı kapat</button></div></div>` : ''; return; }
+  const pts = gpsRoute(player.pos.x, player.pos.z, T.x, T.z), L = gpsLen(pts);
+  el.innerHTML = `<div class="gmC"><b>${T.ic ? T.ic + ' ' : '📍 '}${esc(T.n || 'İşaretli yer')}</b><small>${T.sub ? esc(T.sub) + ' · ' : ''}${fmtDist(L)} · ${etaStr(L)}</small><div><button data-go="1">🧭 Yol tarifi</button><button data-gx="1" class="sec">Kapat</button></div></div>`;
+}
+const etaStr = L => { const car = state.inCar ? 14 : 5.5; const m = Math.max(1, Math.round(L / car / 60 * 2.4)); return `${state.inCar ? '🚗' : '🚶'} ~${m} dk (oyun)`; };
+function gmapDirections() {
+  const T = GMAP.sel || GMAP.pin; if (!T) return;
+  state.waypoint = { x: T.x, z: T.z, label: T.n || 'İşaretli yer' }; GMAP.routeKey = ''; updateGps(0, true);
+  floatText('🧭 Rota oluşturuldu · mini haritada mor çizgiyi takip et'); GMAP.sel = GMAP.pin = null; gmapCard();
+}
+function drawGMap() {
+  if (!GMAP.open) return; const cv = $('gmCv'); if (!cv) return;
+  const W = cv.clientWidth, H = cv.clientHeight, dpr = Math.min(2, devicePixelRatio || 1);
+  if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.fillStyle = onMoon() ? '#1a1a1e' : '#aadaff'; g.fillRect(0, 0, W, H);
+  const z = GMAP.z, sx = x => W / 2 + (x - GMAP.cx) * z, sz = y => H / 2 + (y - GMAP.cz) * z;
+  if (!onMoon()) { g.imageSmoothingEnabled = z < 2; g.drawImage(GMAP.base, sx(MAP.x0), sz(MAP.z0), MAP.size * z, MAP.size * z); }
+  // route
+  const R = GMAP.route; if (R && R.length > 1) { g.lineJoin = g.lineCap = 'round'; for (const [w, c] of [[9, '#1967d2'], [6, '#4285f4']]) { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); R.forEach(([x, y], i) => i ? g.lineTo(sx(x), sz(y)) : g.moveTo(sx(x), sz(y))); g.stroke(); } }
+  // places
+  const list = GMAP.pois.filter(p => GMAP.cat === 'all' || p.cat === GMAP.cat), small = z < 0.7;
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (const p of list) {
+    const x = sx(p.x), y = sz(p.z); if (x < -30 || y < -30 || x > W + 30 || y > H + 30) continue;
+    const sel = GMAP.sel && GMAP.sel.n === p.n && GMAP.sel.x === p.x;
+    const col = { yemek: '#f29900', arac: '#1a73e8', eglence: '#d93a8a', hizmet: '#5f6368', ulasim: '#12b5cb', gorev: '#9334e6' }[p.cat] || '#5f6368';
+    if (small && !sel && p.cat !== 'gorev') { g.fillStyle = col; g.beginPath(); g.arc(x, y, 4, 0, 7); g.fill(); continue; }
+    const r = sel ? 17 : 13; g.fillStyle = col; g.strokeStyle = '#fff'; g.lineWidth = 2.5; g.beginPath(); g.arc(x, y - (sel ? 10 : 0), r, 0, 7); g.fill(); g.stroke();
+    if (sel) { g.beginPath(); g.moveTo(x - 7, y + 2); g.lineTo(x, y + 12); g.lineTo(x + 7, y + 2); g.fill(); }
+    g.font = `${sel ? 17 : 14}px sans-serif`; g.fillStyle = '#fff'; g.fillText(p.ic, x, y - (sel ? 10 : 0) + 1);
+    if (z > 1.1 || sel) { g.font = '600 12px "Barlow Semi Condensed", Arial'; g.lineWidth = 3; g.strokeStyle = '#ffffffdd'; g.strokeText(p.n, x, y + r + 9); g.fillStyle = '#202124'; g.fillText(p.n, x, y + r + 9); }
+  }
+  // dropped pin & waypoint
+  const pinAt = (x, y, col) => { g.fillStyle = col; g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.arc(x, y - 18, 10, Math.PI * 0.85, Math.PI * 2.15); g.lineTo(x, y); g.closePath(); g.fill(); g.stroke(); g.fillStyle = '#fff'; g.beginPath(); g.arc(x, y - 18, 3.5, 0, 7); g.fill(); };
+  if (state.waypoint) pinAt(sx(state.waypoint.x), sz(state.waypoint.z), '#ea4335');
+  if (GMAP.pin) pinAt(sx(GMAP.pin.x), sz(GMAP.pin.z), '#9334e6');
+  // other players
+  for (const r of MP.remotes.values()) { g.fillStyle = r.info.color; g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.arc(sx(r.x), sz(r.z), 6, 0, 7); g.fill(); g.stroke(); g.font = '600 11px Arial'; g.fillStyle = '#202124'; g.fillText(r.info.name, sx(r.x), sz(r.z) - 13); }
+  // me: blue dot with heading cone
+  const px = sx(player.pos.x), py = sz(player.pos.z), yaw = state.inCar ? state.inCar.h : player.yaw;
+  g.fillStyle = '#4285f433'; g.beginPath(); g.arc(px, py, 22, 0, 7); g.fill();
+  g.save(); g.translate(px, py); g.rotate(-yaw + Math.PI); g.fillStyle = '#4285f466'; g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, 30, -Math.PI / 2 - 0.5, -Math.PI / 2 + 0.5); g.closePath(); g.fill(); g.restore();
+  g.fillStyle = '#4285f4'; g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.arc(px, py, 8, 0, 7); g.fill(); g.stroke();
+  // scale bar
+  const m = [10, 25, 50, 100, 250, 500, 1000].find(v => v * z > 70) || 1000; g.fillStyle = '#202124'; g.fillRect(W - 24 - m * z, H - 30, m * z, 3); g.font = '600 11px Arial'; g.textAlign = 'right'; g.fillText(fmtDist(m), W - 24, H - 40);
+}
+// ---------------- 🧭 GPS route along the road grid
+const nodeIdx = v => clamp(Math.round((v - nodeP(0)) / CELL), 0, N);
+function gpsRoute(x0, z0, x1, z1) {
+  const inGrid = (x, z) => x > nodeP(0) - 30 && x < nodeP(N) + 30 && z > nodeP(0) - 30 && z < nodeP(N) + 30, D = Math.hypot(x1 - x0, z1 - z0);
+  if (D < 40 || (!inGrid(x0, z0) && !inGrid(x1, z1) && D < 400)) return [[x0, z0], [x1, z1]];
+  const lo = nodeP(0), hi = nodeP(N);
+  // snap a point onto the nearest street: { x, z, v } (v = the street runs north-south)
+  const snap = (x, z) => { const ix = nodeP(nodeIdx(x)), iz = nodeP(nodeIdx(z)), cx = clamp(x, lo, hi), cz = clamp(z, lo, hi); return Math.abs(cx - ix) <= Math.abs(cz - iz) ? { x: ix, z: cz, v: true } : { x: cx, z: iz, v: false }; };
+  const s = snap(x0, z0), e = snap(x1, z1), pts = [[x0, z0], [s.x, s.z]];
+  if (s.v && e.v) { if (s.x !== e.x) { const hz = nodeP(nodeIdx((s.z + e.z) / 2)); pts.push([s.x, hz], [e.x, hz]); } }
+  else if (!s.v && !e.v) { if (s.z !== e.z) { const vx = nodeP(nodeIdx((s.x + e.x) / 2)); pts.push([vx, s.z], [vx, e.z]); } }
+  else if (s.v) pts.push([s.x, e.z]);
+  else pts.push([e.x, s.z]);
+  pts.push([e.x, e.z], [x1, z1]);
+  return pts.filter((p, i) => i === 0 || Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) > 0.5);
+}
+function updateGps(dt, force) {
+  const w = state.waypoint;
+  if (!w || onMoon() || state.interior) { GMAP.route = null; } else {
+    GMAP.routeT -= dt || 0;
+    const key = Math.round(w.x) + ',' + Math.round(w.z);
+    if (force || GMAP.routeT <= 0 || key !== GMAP.routeKey) { GMAP.routeT = 0.8; GMAP.routeKey = key; const p = state.inCar ? state.inCar.group.position : player.pos; GMAP.route = gpsRoute(p.x, p.z, w.x, w.z); }
+  }
+  // distance pill under the minimap
+  let el = $('gpsPill'); if (!el) { el = document.createElement('div'); el.id = 'gpsPill'; el.addEventListener('click', e => { e.stopPropagation(); openGMap(); }); document.body.appendChild(el); }
+  if (GMAP.route && w) { const t = `🧭 ${w.label || 'Hedef'} · ${fmtDist(gpsLen(GMAP.route))}`; if (el.textContent !== t) el.textContent = t; el.style.display = 'block'; } else el.style.display = 'none';
+  if (GMAP.open) { if (GMAP.follow) { GMAP.cx = player.pos.x; GMAP.cz = player.pos.z; } drawGMap(); }
+}
+// drawn on the rotating minimap (GTA-style purple line)
+function drawGpsMinimap(g, toMap) {
+  const R = GMAP.route; if (!R || R.length < 2) return;
+  const p = state.inCar ? state.inCar.group.position : player.pos;
+  g.save(); g.beginPath(); g.arc(150, 150, 146, 0, 7); g.clip(); g.lineJoin = g.lineCap = 'round';
+  for (const [w, c] of [[9, '#3a1060'], [5, '#c060ff']]) { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.moveTo(...toMap(p.x, p.z)); for (let i = 1; i < R.length; i++) g.lineTo(...toMap(R[i][0], R[i][1])); g.stroke(); }
+  g.restore();
+}
+function gmapKey(e) { if (e.code === 'KeyM' && !state.phoneOpen && !state.shopOpen && !(document.activeElement && document.activeElement.tagName === 'INPUT')) { e.preventDefault(); if (GMAP.open) closeGMap(); else openGMap(); return true; } if (GMAP.open && e.code === 'Escape') { closeGMap(); return true; } return GMAP.open; }
+function buildM49() { const mm = $('minimap'); if (mm) { mm.style.cursor = 'pointer'; mm.addEventListener('click', e => { e.stopPropagation(); openGMap(); }); } }
+
+// ============================================================ 🖥 PC & 🌐 VISTA NET: an in-game internet (phone app + a computer you can put in your home)
+// search portal, news, car shop, stock market (same prices for everyone, real-time), real estate, weather, social feed, bank, hidden sites
+const L18 = () => state.life18 || (state.life18 = { stocks: {}, profit: 0, visited: {}, posts: [], deep: false });
+const WEB = { open: false, pc: false, url: 'vistabul.vb', hist: [] };
+const STOCKS = [
+  { s: 'VMOT', n: 'Vista Motor', base: 120, vol: 0.22, seed: 1.3, ic: '🚗' },
+  { s: 'SGDA', n: 'Sahil Gıda', base: 46, vol: 0.12, seed: 2.9, ic: '🍔' },
+  { s: 'UZAY', n: 'Vista Uzay Teknolojileri', base: 310, vol: 0.34, seed: 4.1, ic: '🚀' },
+  { s: 'KSIG', n: 'Kartal Sigorta', base: 82, vol: 0.16, seed: 5.7, ic: '🛡' },
+  { s: 'LMN', n: 'Liman Lojistik', base: 61, vol: 0.18, seed: 7.2, ic: '⛴' },
+  { s: 'NEON', n: 'Neon Eğlence', base: 24, vol: 0.4, seed: 8.8, ic: '🎰' },
+];
+function stockPrice(S, t = Date.now() / 1000) {
+  const w = Math.sin(t / 3600 * 2 * Math.PI / 6 + S.seed) * 0.55 + Math.sin(t / 900 * 2 * Math.PI / 4 + S.seed * 2.3) * 0.3 + Math.sin(t / 180 + S.seed * 4.1) * 0.15;
+  let f = 1;
+  if (S.s === 'KSIG' && DIS.cur) f *= 0.86;
+  if (S.s === 'UZAY' && SPACE.flight) f *= 1.12;
+  if (S.s === 'NEON' && nightF > 0.6) f *= 1.07;
+  if (S.s === 'VMOT') f *= 1 + Math.min(6, CA.list.filter(o => !o.settled).length) * 0.015;
+  if (S.s === 'SGDA' && state.weather === 'storm') f *= 0.95;
+  return Math.round(S.base * Math.exp(S.vol * w) * f * 100) / 100;
+}
+const money = v => '$' + Math.round(v).toLocaleString('tr-TR');
+// ---------------- the sites
+const SITES = {
+  'vistabul.vb': { t: 'VistaBul', ic: '🔎', render: () => {
+    const links = Object.entries(SITES).filter(([, S]) => !S.hidden && S.t !== 'VistaBul');
+    return `<div class="wPortal"><div class="wLogo"><span style="color:#4285f4">V</span><span style="color:#ea4335">i</span><span style="color:#fbbc05">s</span><span style="color:#4285f4">t</span><span style="color:#34a853">a</span><span style="color:#ea4335">B</span><span style="color:#4285f4">u</span><span style="color:#34a853">l</span></div>
+      <form class="wSearch" data-wf="search"><input name="q" placeholder="Vista Bay'de ara ya da adres yaz" value="${esc(WEB.q || '')}"><button>Ara</button></form>
+      ${WEB.q ? searchResults(WEB.q) : `<div class="wTiles">${links.map(([h, S]) => `<button data-wa="nav:${h}"><i>${S.ic}</i><b>${S.t}</b><small>${h}</small></button>`).join('')}</div>`}</div>`;
+  } },
+  'haber.vb': { t: 'Vista Haber', ic: '📰', render: () => {
+    const extra = [DIS.cur && `${DIS_INFO[DIS.cur.k].icon} SON DAKİKA: ${DIS_INFO[DIS.cur.k].news}`, AG.ev && '🐾 Doğa Parkı\'nda Pati Şampiyonası sürüyor, dereceler tabelada!', CA.list.filter(o => !o.settled).length && `🔨 Oto müzayedede ${CA.list.filter(o => !o.settled).length} araç satışta; en yüksek teklif ${money(Math.max(...CA.list.filter(o => !o.settled).map(o => o.bid || o.start)))}.`, state.wanted > 0 && '🚨 Emniyet: şehirde aranan bir şüpheli var, vatandaşlar dikkatli olmalı.', `📈 Borsa: ${STOCKS.map(S => `${S.s} ${stockPrice(S).toFixed(2)}`).join(' · ')}`].filter(Boolean);
+    return `<div class="wNews"><h1>📰 VİSTA HABER</h1><p class="wSub">${clockStr()} · ${seasonLabel()} · ${WEATHERS[state.weather].icon} ${WEATHERS[state.weather].name}</p>${[...extra.map(m => ({ t: 'şimdi', m })), ...NEWS.last].slice(0, 12).map((n, i) => `<article class="${i ? '' : 'top'}"><small>${n.t}</small><p>${esc(n.m)}</p></article>`).join('') || '<p>Bugün şehir sakin.</p>'}</div>`;
+  } },
+  'otopazar.vb': { t: 'OtoPazar', ic: '🚗', render: () => {
+    const live = CA.list.filter(o => !o.settled && o.ends > Date.now() + CA.now);
+    return `<div class="wShop"><h1>🚗 OtoPazar <small>internetten sıfır araç · galerinin önüne teslim</small></h1><div class="wGrid">${CAR_ITEMS.map(([k, n, p]) => `<div class="wCard"><b>${n}</b><small>Azami ${Math.round(CAR_SPECS[k].max * 3.6)} km/s</small><span>${money(p)}</span><button data-wa="car:${k}" ${state.money < p ? 'disabled' : ''}>Satın al</button></div>`).join('')}</div>
+      <h2>🔨 Şu an müzayedede</h2>${live.length ? live.map(o => `<div class="wRow"><b>${esc(o.car.name)}</b><small>${esc(o.seller)} · ${o.bid ? 'teklif ' + money(o.bid) : 'başlangıç ' + money(o.start)} · ${Math.max(0, Math.ceil((o.ends - Date.now() - CA.now) / 60000))} dk</small></div>`).join('') + `<button data-wa="wp:carhall">📍 Müzayede salonuna yol tarifi</button>` : '<p>Açık müzayede yok.</p>'}</div>`;
+  } },
+  'borsa.vb': { t: 'VBX Borsa', ic: '📈', render: () => {
+    const L = L18(); let val = 0;
+    const rows = STOCKS.map(S => {
+      const p = stockPrice(S), p1 = stockPrice(S, Date.now() / 1000 - 3600), ch = (p / p1 - 1) * 100, h = L.stocks[S.s] || { n: 0, cost: 0 }; val += h.n * p;
+      const pts = Array.from({ length: 25 }, (_, i) => stockPrice(S, Date.now() / 1000 - (24 - i) * 300)), mn = Math.min(...pts), mx = Math.max(...pts);
+      const svg = `<svg viewBox="0 0 120 34" class="wSpark"><polyline fill="none" stroke="${ch >= 0 ? '#34a853' : '#ea4335'}" stroke-width="2" points="${pts.map((v, i) => `${i * 5},${32 - (v - mn) / Math.max(0.01, mx - mn) * 30}`).join(' ')}"/></svg>`;
+      return `<div class="wStock"><div><b>${S.ic} ${S.s}</b><small>${S.n}</small></div>${svg}<div class="wPx"><b>${p.toFixed(2)}</b><small style="color:${ch >= 0 ? '#34a853' : '#ea4335'}">${ch >= 0 ? '▲' : '▼'} ${Math.abs(ch).toFixed(2)}%</small></div>
+        <div class="wHold">${h.n ? `${h.n} lot · ort. ${(h.cost / h.n).toFixed(2)}` : '—'}</div><div class="wBtns">${[1, 10, 100].map(q => `<button data-wa="buy:${S.s}:${q}" ${state.money < p * q ? 'disabled' : ''}>+${q}</button>`).join('')}<button data-wa="sell:${S.s}" ${h.n ? '' : 'disabled'} class="sell">Sat</button></div></div>`;
+    }).join('');
+    return `<div class="wBorsa"><h1>📈 VBX · Vista Bay Borsası</h1><p class="wSub">Fiyatlar gerçek zamanlı ve herkes için aynı · şehirde olanlar fiyatları etkiler (afet → sigorta, roket fırlatması → uzay, gece → eğlence)</p>
+      <div class="wPort"><span>Portföy <b>${money(val)}</b></span><span>Gerçekleşen kâr <b style="color:${L.profit >= 0 ? '#34a853' : '#ea4335'}">${money(L.profit)}</b></span><span>Nakit <b>${money(state.money)}</b></span></div>${rows}</div>`;
+  } },
+  'emlak.vb': { t: 'Emlak Vista', ic: '🏠', render: () => `<div class="wShop"><h1>🏠 Emlak Vista <small>işletmeler · saatlik gelir</small></h1>${PROPERTIES.map(p => `<div class="wRow"><b>${p.icon} ${p.name}</b><small>${p.desc} · ${state.props[p.id] ? '✅ senin' : money(p.price)} · +${money(p.income)}/saat</small><button data-wa="wp:prop:${p.id}">📍 Yol tarifi</button></div>`).join('')}</div>` },
+  'hava.vb': { t: 'Vista Hava', ic: '⛅', render: () => { const W = WEATHERS[state.weather]; return `<div class="wWx"><div class="wBig">${W.icon}</div><h1>${W.name}</h1><p>${clockStr()} · ${seasonLabel()}</p><h2>Sonraki saatler</h2><div class="wGrid">${(W.next || []).slice(0, 3).map((k, i) => `<div class="wCard"><b>${WEATHERS[k].icon}</b><small>+${i + 1} saat</small><span>${WEATHERS[k].name}</span></div>`).join('')}</div>${DIS.cur ? `<p class="wAlert">⚠ ${DIS_INFO[DIS.cur.k].name} uyarısı!</p>` : ''}</div>`; } },
+  'civil.vb': { t: 'Cıvıl', ic: '🐦', render: () => {
+    const L = L18(), posts = civilFeed();
+    return `<div class="wSocial"><h1>🐦 Cıvıl</h1><div class="wCompose">${QUICK_MSGS.slice(0, 6).map((m, i) => `<button data-wa="post:${i}">${esc(m)}</button>`).join('')}</div>${posts.map(p => `<div class="wPost"><b>${esc(p.n)}</b> <small>@${esc(p.h)}</small><p>${esc(p.m)}</p></div>`).join('')}</div>`;
+  } },
+  'banka.vb': { t: 'Vista Bank', ic: '🏦', render: () => { const st = S(); return `<div class="wShop"><h1>🏦 Vista Bank İnternet Şubesi</h1><div class="wPort"><span>Bakiye <b>${money(state.money)}</b></span><span>Mülk geliri <b>+${money(propIncome())}/saat</b></span><span>Toplam kazanç <b>${money(st.earned)}</b></span></div><h2>Son hareketler</h2>${(state.ledger || []).map(l => `<div class="wRow"><b>${esc(l.label)}</b><small>${l.t}</small><span style="color:${l.amt >= 0 ? '#34a853' : '#ea4335'}">${l.amt >= 0 ? '+' : ''}${money(l.amt)}</span></div>`).join('') || '<p>Hareket yok.</p>'}</div>`; } },
+  // hidden sites: typed into the address bar only
+  'hangar11.gov': { t: 'GİZLİ', ic: '⬛', hidden: true, render: () => { const L = L18(); if (!L.deep) { L.deep = true; saveGame(); } return `<div class="wClass"><h1>⬛ HANGAR 11 · GİZLİ</h1><p>PROJE: <b>F-11 "HAYALET"</b> — deneysel avcı jeti.</p><p>KONUM: Vista Bay Havalimanı, ███████ köşe. Hiçbir haritada gösterilmez.</p><p>ERİŞİM: Güvenlik hattı <b>555-F11</b>. Ses kaydı ile doğrulama.</p><p class="wRed">BU BELGEYİ OKUDUYSANIZ, OKUMADINIZ.</p></div>`; } },
+  'ufo.vb': { t: 'Onlar Aramızda', ic: '👽', hidden: true, render: () => `<div class="wClass"><h1>👽 ONLAR ARAMIZDA</h1><p>Sis Adası'ndaki ışıklar tesadüf değil. Gece üçte 666'yı arayanlar bir daha aynı olmadı.</p><p>Gökyüzündekilerle iletişim hattı: <b>1-999-UFO</b>.</p><p>Hükümet yer çekimini de saklıyor: <b>1-999-ZIPLA</b>.</p><p>Bu siteyi paylaşın! (paylaşmayın)</p></div>` },
+};
+function searchResults(q) {
+  const s = q.toLocaleLowerCase('tr'), hits = Object.entries(SITES).filter(([h, S]) => !S.hidden && (h + ' ' + S.t).toLocaleLowerCase('tr').includes(s));
+  const kw = { araba: 'otopazar.vb', araç: 'otopazar.vb', borsa: 'borsa.vb', hisse: 'borsa.vb', haber: 'haber.vb', hava: 'hava.vb', ev: 'emlak.vb', mülk: 'emlak.vb', banka: 'banka.vb', para: 'banka.vb', sosyal: 'civil.vb' };
+  for (const k in kw) if (s.includes(k) && !hits.find(([h]) => h === kw[k])) hits.push([kw[k], SITES[kw[k]]]);
+  const places = (GMAP.pois.length ? GMAP.pois : gatherPOIs()).filter(p => p.n.toLocaleLowerCase('tr').includes(s)).slice(0, 5);
+  return `<div class="wResults">${hits.map(([h, S]) => `<button data-wa="nav:${h}" class="wRes"><small>${h}</small><b>${S.ic} ${S.t}</b></button>`).join('')}${places.map(p => `<button data-wa="place:${p.x}:${p.z}:${encodeURIComponent(p.n)}" class="wRes"><small>🗺 Vista Haritalar</small><b>${p.ic} ${esc(p.n)}</b></button>`).join('')}${!hits.length && !places.length ? '<p>Sonuç bulunamadı. Bazı siteler arama motorlarında görünmez…</p>' : ''}</div>`;
+}
+function civilFeed() {
+  const L = L18(), out = [], who = ['Ayşe', 'Mert', 'Zeynep', 'Can', 'Ece', 'Deniz', 'Burak', 'Selin'], h = n => n.toLowerCase().replace(/[^a-z]/g, '') + (n.length * 7);
+  const r = mulberry32(Math.floor(Date.now() / 600000)), npc = m => { const n = who[Math.floor(r() * who.length)]; out.push({ n, h: h(n), m }); };
+  for (const p of L.posts.slice(0, 5)) out.push({ n: MP.name || 'Sen', h: 'sen', m: p });
+  if (DIS.cur) npc(`${DIS_INFO[DIS.cur.k].icon} Şu an dışarı çıkmayın! ${DIS_INFO[DIS.cur.k].name.toLowerCase()} var #VistaBay`);
+  if (state.wanted >= 2) npc('🚨 Az önce polis kovalamacası gördüm, adam çılgın sürüyordu');
+  if (AG.ev) npc('🐾 Pati Şampiyonası başladı, köpeğim hazır! #PatiKupası');
+  if (SPACE.flight) npc('🚀 Uzay Adası\'ndan roket kalktı!! Biri Ay\'a gidiyor');
+  for (const rr of MP.remotes.values()) npc(`${rr.info.name} denen birini gördüm, çok havalıydı 😎`);
+  for (const m of ['Sahildeki kafenin tostu efsane ☕', 'Teleferikten manzara harika 🚡', 'Borsada NEON uçuyor mu düşüyor mu anlamadım 📈', 'Kalede film çeken birileri vardı 🎬', 'Gece 3\'te Sis Adası\'na gitmeyin. Ciddiyim.', 'Havalimanının köşesinde kocaman kapalı bir hangar var, hiç açıldığını görmedim 🤔', 'Annem 1-999 ile başlayan numaraları aramamı yasakladı 😂']) if (r() < 0.6) npc(m);
+  return out.slice(0, 12);
+}
+// ---------------- browser window
+function webUI() {
+  let el = $('webUI'); if (el) return el;
+  el = document.createElement('div'); el.id = 'webUI';
+  el.innerHTML = `<div class="wWin"><div class="wBar"><button data-wa="back">‹</button><button data-wa="home">⌂</button><button data-wa="reload">↻</button><form data-wf="url"><input id="wUrl" spellcheck="false" autocomplete="off"></form><button data-wa="close" class="x">✕</button></div><div id="wPage"></div></div><div class="wTask"><b>⊞ Vista OS</b><span id="wClock"></span></div>`;
+  document.body.appendChild(el);
+  el.addEventListener('click', e => { const b = e.target.closest('[data-wa]'); if (!b || b.tagName === 'FORM') return; e.preventDefault(); e.stopPropagation(); webAct(b.dataset.wa); });
+  el.addEventListener('submit', e => { e.preventDefault(); const f = e.target; if (f.dataset.wf === 'url') webNav($('wUrl').value); else if (f.dataset.wf === 'search') { const q = f.q.value.trim(); if (/\.(vb|gov)$/i.test(q)) webNav(q); else { WEB.q = q; renderWeb(); } } });
+  el.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape') closeWeb(); });
+  return el;
+}
+function openWeb(pc) {
+  if (state.phoneOpen) closePhone(); if (state.shopOpen || state.dead) return;
+  const el = webUI(); WEB.open = true; WEB.pc = !!pc; el.classList.toggle('pc', WEB.pc); el.classList.add('on');
+  for (const k in keys) keys[k] = false; try { document.exitPointerLock && document.exitPointerLock(); } catch (e) { }
+  if (!WEB.url) WEB.url = 'vistabul.vb'; renderWeb(); AudioSys.tone(1000, 0.05, 0.05, 'sine');
+}
+function closeWeb() { WEB.open = false; const el = $('webUI'); if (el) el.classList.remove('on'); }
+function webNav(u) {
+  u = String(u || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/.*$/, '');
+  if (!u) return; if (WEB.url !== u) WEB.hist.push(WEB.url); WEB.url = u; if (u === 'vistabul.vb') WEB.q = ''; renderWeb();
+}
+function renderWeb() {
+  const S = SITES[WEB.url], L = L18(); $('wUrl').value = 'www.' + WEB.url; $('wClock').textContent = clockStr();
+  if (S && !L.visited[WEB.url]) { L.visited[WEB.url] = true; saveGame(); }
+  $('wPage').innerHTML = S ? S.render() : `<div class="w404"><h1>404</h1><p><b>www.${esc(WEB.url)}</b> bulunamadı.</p><p>Adresi kontrol edin ya da <button data-wa="home">VistaBul</button>'da arayın.</p></div>`;
+  $('wPage').scrollTop = 0;
+}
+function webAct(a) {
+  const [k, x, y, z] = a.split(':');
+  if (k === 'close') { closeWeb(); return; }
+  if (k === 'back') { if (WEB.hist.length) { WEB.url = WEB.hist.pop(); renderWeb(); } return; }
+  if (k === 'home') { webNav('vistabul.vb'); WEB.q = ''; renderWeb(); return; }
+  if (k === 'reload') { renderWeb(); return; }
+  if (k === 'nav') { webNav(x); return; }
+  if (k === 'car') { const it = CAR_ITEMS.find(c => c[0] === x); if (!it || state.money < it[2]) return; state.money -= it[2]; S().spent += it[2]; ledger('🚗 OtoPazar', -it[2]); buyCar(it[0], it[1], dealerSpot(cars.filter(c => c.owned).length), 'Vista Motors galerisinin önünde'); AudioSys.cash(); saveGame(); renderWeb(); return; }
+  if (k === 'buy' || k === 'sell') {
+    const St = STOCKS.find(q => q.s === x), L = L18(), p = stockPrice(St), h = L.stocks[x] || (L.stocks[x] = { n: 0, cost: 0 });
+    if (k === 'buy') { const q = +y, c = Math.round(p * q * 100) / 100; if (state.money < c) return; state.money -= c; h.n += q; h.cost += c; ledger(`📈 ${x} ×${q}`, -Math.round(c)); }
+    else { const v = Math.round(p * h.n * 100) / 100, pr = v - h.cost; state.money += v; L.profit += pr; ledger(`📈 ${x} satış`, Math.round(v)); floatText(`📈 ${x} sattın · ${pr >= 0 ? 'kâr' : 'zarar'} ${money(Math.abs(pr))}`); delete L.stocks[x]; }
+    AudioSys.cash(); saveGame(); renderWeb(); return;
+  }
+  if (k === 'wp') {
+    let t = null;
+    if (x === 'carhall' && CA.door) t = { x: CA.door.x, z: CA.door.z, label: 'Vista Oto Müzayede' };
+    if (x === 'prop') { const p = PROPERTIES.find(q => q.id === y); if (p && p.zone) t = { x: p.zone.x, z: p.zone.z, label: p.name }; }
+    if (t) { state.waypoint = t; floatText(`📍 ${t.label} · rota çizildi`); closeWeb(); }
+    return;
+  }
+  if (k === 'place') { state.waypoint = { x: +x, z: +y, label: decodeURIComponent(z) }; floatText('📍 Rota çizildi'); closeWeb(); return; }
+  if (k === 'post') { const m = QUICK_MSGS[+x], L = L18(); L.posts.unshift(m); if (L.posts.length > 5) L.posts.pop(); if (MP.on) mpSend({ t: 'chat', m: '🐦 ' + m }); floatText('🐦 Paylaşıldı'); renderWeb(); return; }
+}
+// ---------------- 🖥 the computer furniture
+FURN.pc = { n: 'Bilgisayar (internet)', i: '🖥', p: 1200, w: 1.3, d: 0.7, h: 1.25, cols: ['#2a2a2e', '#e8e8e4'] };
+function addM50Ach() {
+  ACHIEVEMENTS.push(
+    { id: 'surfer', name: 'İnternet Kurdu', desc: '6 farklı siteye gir', reward: 600, test: () => Object.keys(L18().visited).length >= 6 },
+    { id: 'investor', name: 'Borsacı', desc: 'Borsada toplam $5.000 kâr et', reward: 2500, test: () => L18().profit >= 5000 },
+    { id: 'deepweb', name: 'Derin Web', desc: 'Hiçbir arama motorunda çıkmayan bir siteyi bul', reward: 1500, test: () => L18().deep });
+}
+function buildM50() { addM50Ach(); }
+
 // ============================================================ COMPANIES: taxi firm, haulage, restaurant — premises, employees, pricing, ads, hourly P&L, rivals
 const BIZ_TYPES = {
   taxi: { n: 'Taksi Şirketi', icon: '🚕', unit: 'Taksi', unitCost: 8000, caps: [4, 8, 14], role: 'Şoför', wage: 60, rev: 270, upkeep: 20, perStaff: 1, price: 30000, rival: { name: 'Sarı Kaplan Taksi', rating: 55, units: 6 } },
@@ -18008,7 +18386,7 @@ function loop(now) {
   updateBiz(dt);
   updateM27(dt);
   updateM28(dt);
-  updateM29(dt); updateM30(dt); updateM32(dt); updateM33(dt); updateCity(dt); updateM35(dt); updateM36(dt); updateM37(dt); updateTech(dt); updateCable(dt); updateTower(dt); updateFerry(dt); updateMuseum(dt); updateSpace(dt); updateMoon(dt); updateResto(dt); updateRescue(dt); updateStudio(dt); updateAgility(dt); updateRarePets(dt); updateCarHall(dt); updateCalls(dt);
+  updateM29(dt); updateM30(dt); updateM32(dt); updateM33(dt); updateCity(dt); updateM35(dt); updateM36(dt); updateM37(dt); updateTech(dt); updateCable(dt); updateTower(dt); updateFerry(dt); updateMuseum(dt); updateSpace(dt); updateMoon(dt); updateResto(dt); updateRescue(dt); updateStudio(dt); updateAgility(dt); updateRarePets(dt); updateCarHall(dt); updateCalls(dt); updateGps(dt);
   updateSurrender();
   updatePrisonOutside();
   document.body.classList.toggle('inHome', state.interior === 'home');
@@ -18072,6 +18450,7 @@ function loop(now) {
 
 initLobby();
 addEventListener('beforeunload', () => { if (MP.on) mpLeave(true); });
+
 
 
 
