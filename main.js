@@ -16628,6 +16628,81 @@ function lbPhoneHtml(head) {
 }
 function lbPhoneClick(d) { if (d.lbc) { lbFetch(d.lbc); return true; } if (d.lbopen) { renderPhone('lb'); lbFetch(LBC.c); return true; } return false; }
 
+// ============================================================ 🛡 ADMIN 2: manage everything — per-player detail panel with life-state actions (live, through the room
+// host), announcements, mute/freeze, and editing offline accounts' saves on the server
+const ADM2 = {
+  adult: ['🧑 Bebeklikten çıkar', () => { if (state.baby) { state.baby = null; sendInfo(); saveGame(); showBig('🧑 ARTIK YETİŞKİNSİN', '#7dff9a', 3, 'Admin seni büyüttü · araç ve silah kullanabilirsin'); } }],
+  unjail: ['🔓 Hapisten çıkar', () => { if (state.jail) releaseFromJail(false); }],
+  jail: ['⛓ Hapse at', () => { if (!state.jail && !state.dead) goToJail('🛡 Admin seni hapse attı'); }],
+  clearw: ['⭐ Aranmayı sil', () => { state.heat = 0; state.wanted = 0; floatText('🛡 Admin aranma seviyeni sildi'); }],
+  uncop: ['👮 Rozetini al', () => { if (state.cop) { setCop(false); floatText('🛡 Admin polis rozetini aldı'); } }],
+  divorce: ['💔 Evliliği bitir', () => { if (state.spouse || state.family) { state.spouse = null; state.family = false; state.spouseHomes = {}; sendInfo(); saveGame(); showBig('💔 BOŞANDIN', '#ffb060', 3, 'Admin evliliğini sonlandırdı'); } }],
+  revive: ['💚 Dirilt', () => { if (state.dead) respawn(); state.health = 100; floatText('🛡 Admin seni diriltti'); }],
+  down: ['💤 Bayılt', () => { if (!state.dead && !state.god) playerDown('🛡 BAYILDIN', 'Admin seni bayılttı'); }],
+  freeze: ['🧊 Dondur / çöz', () => { if (state.admFreeze) { state.admFreeze = null; floatText('🛡 Artık hareket edebilirsin'); } else { if (state.inCar) exitCar(false); state.admFreeze = player.pos.clone(); showBig('🧊 DONDURULDUN', '#6ab0ff', 3, 'Admin seni dondurdu'); } }],
+  mute: ['🔇 Sustur / aç', () => { state.admMute = !state.admMute; floatText(state.admMute ? '🔇 Admin sohbetini kapattı' : '🔊 Sohbetin açıldı'); }],
+  endm: ['🚫 Görevini iptal et', () => { if (state.mission) missionEnd(false, '🛡 Admin görevi iptal etti'); }],
+  unbounty: ['☠ Başındaki ödülü sil', () => { SB.streak = 0; sendScore(); floatText('🛡 Başındaki ödül silindi'); }],
+  nocost: ['🎭 Kostümü çıkar', () => { state.costume = null; if (state.look) delete state.look.mask; applyLook(); }],
+  take: ['💸 Para al (miktar)', d => { const p = Math.min(state.money, Math.max(0, d.amt | 0)); state.money -= p; ledger('🛡 Admin kesintisi', -p); floatText(`🛡 Admin $${p.toLocaleString('tr-TR')} aldı`); }],
+  setm: ['🏦 Parayı ayarla (miktar)', d => { state.money = Math.max(0, d.amt | 0); ledger('🛡 Admin ayarı', 0); floatText(`🛡 Paran $${state.money.toLocaleString('tr-TR')} olarak ayarlandı`); }],
+  say: ['📣 Duyuru', d => { const t = String(d.text || '').slice(0, 120); if (t) { showBig('📣 ADMİN DUYURUSU', '#ffd23a', 5, esc(t)); AudioSys.tone(880, 0.2, 0.08, 'triangle'); mpFeed && mpFeed(`📣 <b>Admin:</b> ${esc(t)}`); } }],
+};
+{ const _ae = applyAdmEffect; applyAdmEffect = function (d) { const A = ADM2[d.cmd]; if (A) { try { A[1](d); } catch (e) { } return; } return _ae(d); }; }
+{ const _ha = hostAdmin; hostAdmin = function (d) {
+  if (!ADM2[d.cmd]) return _ha(d);
+  if (MP.on && d.id !== 'h') { const v = ACC.verified.get(d.id); if (!v || v.role !== 'admin') { mpSend({ t: 'admx', to: d.id, cmd: 'denied' }); return; } }
+  if (!MP.on && !isAdmin()) return;
+  const msg = { cmd: d.cmd, amt: Math.max(0, Math.min(1e9, Math.round(+d.amt || 0))), text: String(d.text || '').slice(0, 120) };
+  if (d.cmd === 'say') { applyAdmEffect(msg); if (MP.on) mpSend({ ...msg, t: 'admx' }); return; }
+  const t = d.target; if (t === 'h' || !MP.on) applyAdmEffect(msg); else mpSend({ ...msg, t: 'admx', to: t });
+}; }
+{ const _sc = sendChat; sendChat = function (i) { if (state.admMute) { floatText('🔇 Admin sohbetini kapattı'); return; } return _sc(i); }; }
+function updateAdmin2() { const F = state.admFreeze; if (F) { if (state.inCar) exitCar(false); player.pos.x = F.x; player.pos.z = F.z; player.vy = 0; } }
+// ---------------- panel: player detail, account editor
+const ADM_ACC_OPS = [['summary', '🔄 Yenile'], ['money_add', '💵 Para ekle (miktar)'], ['money_set', '🏦 Parayı ayarla (miktar)'], ['adult', '🧑 Bebeklikten çıkar'], ['unjail', '🔓 Hapisten çıkar'], ['divorce', '💔 Evliliği bitir'], ['unpet', '🐾 Evcil hayvanı kaldır'], ['story_reset', '📖 Hikayeyi sıfırla'], ['heist_reset', '💰 Soygunları sıfırla'], ['police_reset', '👮 Polis kariyerini sıfırla'], ['wipe', '🗑 Kaydı tamamen sil']];
+function admAmtVal() { return Math.max(0, Math.min(1e9, Math.round(+($('admAmt') || {}).value || 10000))); }
+function admHead(t) { return `<div class="admHead"><b>${t}</b><small>${esc(ACC.user || '')}</small><button data-adm="back">‹ Geri</button><button data-adm="close">✕</button></div>`; }
+function renderAdmPlayer(id) {
+  const r = MP.remotes.get(id), p = $('admPanel'); if (!r) { renderAdmin(); return; }
+  const I = r.info || {}, acc = r.acct || ACC.verified.get(id), st = [
+    ['Hesap', acc && acc.user ? `${acc.user}${acc.role === 'admin' ? ' 🛡' : ''}` : 'misafir'], ['Mesafe', Math.round(Math.hypot(r.x - player.pos.x, r.z - player.pos.z)) + ' m'],
+    ['Durum', I.baby != null && I.baby < 100 ? `👶 bebek (%${Math.round(I.baby)})` : 'yetişkin'], ['Hapis', I.jail ? '⛓ içeride' : '—'], ['Polis', I.cop ? '👮 görevde' : '—'],
+    ['Aranma', r.wn ? '★'.repeat(r.wn) : '—'], ['Eş', I.spouse || '—'], ['Ekip', I.crew ? I.crew.name || I.crew.tag || '✓' : '—'], ['Evcil', I.pet ? I.pet.name || I.pet.breed : '—'], ['Şirket', I.company ? I.company.name || I.company.type : '—']];
+  p.innerHTML = `<div class="admBox">${admHead(`⚙ ${esc(r.info.name)}`)}
+    <div class="admGrid admStat">${st.map(([k, v]) => `<div><small>${k}</small><b>${esc(String(v))}</b></div>`).join('')}</div>
+    <div class="admSec">Hayat</div><div class="admGrid">${Object.entries(ADM2).filter(([k]) => k !== 'say').map(([k, [l]]) => `<button data-adm="act:${k}:${esc(id)}" class="${['jail', 'down', 'take', 'freeze'].includes(k) ? 'red' : ''}">${l}</button>`).join('')}</div>
+    <div class="admSec">Hızlı</div><div class="admGrid"><button data-adm="goto:${esc(id)}">Git</button><button data-adm="bring:${esc(id)}">Yanıma çek</button><button data-adm="heal:${esc(id)}">❤ İyileştir</button><button data-adm="money:${esc(id)}">💵 Para ver</button><button data-adm="weapons:${esc(id)}">🔫 Silah</button><button data-adm="veh:${esc(id)}">🚗 Araç</button><button data-adm="kick:${esc(id)}" class="red">Odadan at</button><button data-adm="ban:${esc(id)}" class="red">Yasakla</button></div>
+    <div class="admRow"><input id="admAmt" type="number" min="0" value="${ADMX.amt}"><span><small>miktar (para işlemleri için)</small></span></div></div>`;
+  p.style.display = 'flex'; ADMX.view = ['pl', id];
+}
+async function renderAdmAcc(user, op) {
+  const p = $('admPanel'); ADMX.view = ['acc', user];
+  p.innerHTML = `<div class="admBox">${admHead(`👤 ${esc(user)} · kayıt düzenle`)}<div id="admAccSum"><div class="admRow"><span>${op && op !== 'summary' ? '⏳ Uygulanıyor…' : 'Yükleniyor…'}</span></div></div>
+    <div class="admSec">İşlemler (hesap çevrimdışıyken yapın; oyundaysa bir sonraki kaydı bunun üstüne yazar)</div><div class="admGrid">${ADM_ACC_OPS.map(([k, l]) => `<button data-adm="aced:${k}:${esc(user)}" class="${k === 'wipe' ? 'red' : ''}">${l}</button>`).join('')}</div>
+    <div class="admRow"><input id="admAmt" type="number" value="${ADMX.amt}"><span><small>miktar</small></span></div></div>`;
+  p.style.display = 'flex';
+  try {
+    const res = await api('/admin/edit', { user, op: op || 'summary', amount: ADMX.amt }), S = res.sum || {}, el = $('admAccSum'); if (!el) return;
+    if (op && op !== 'summary') floatText(`🛡 ${user}: ${(ADM_ACC_OPS.find(q => q[0] === op) || [op, op])[1]} ✓`);
+    el.innerHTML = S.empty ? '<div class="admRow"><span>Bu hesapta kayıt yok</span></div>' : `<div class="admGrid admStat">${[['Para', '$' + (S.money || 0).toLocaleString('tr-TR')], ['Hikaye', `${S.story} bölüm`], ['Durum', S.baby != null ? `👶 bebek (%${S.baby})` : 'yetişkin'], ['Hapis', S.jail ? '⛓ içeride' : '—'], ['Eş', S.spouse || '—'], ['Aile', S.family ? '✓' : '—'], ['Evcil', S.pet || '—'], ['Soygun', S.heists], ['Polis XP', S.police]].map(([k, v]) => `<div><small>${k}</small><b>${esc(String(v))}</b></div>`).join('')}</div>`;
+  } catch (e) { const el = $('admAccSum'); if (el) el.innerHTML = `<div class="admRow"><span>❌ ${esc(/Bilinmeyen|not found|404/i.test(e.message) ? 'Sunucu bu özelliği desteklemiyor (güncellenmeli)' : e.message)}</span></div>`; }
+}
+const ADMX = { view: null, amt: 10000 };
+{ const _ac = admClick; admClick = async function (v) {
+  const [k, a, b] = v.split(':'); if ($('admAmt')) ADMX.amt = admAmtVal();
+  if (k === 'pl') { renderAdmPlayer(a); return; }
+  if (k === 'acc') { renderAdmAcc(a); return; }
+  if (k === 'back') { ADMX.view = null; renderAdmin(); return; }
+  if (k === 'act') { if (b === 'freeze' || b === 'jail' || b === 'down' || b === 'take') { if (!confirm(`${ADM2[a][0]} · emin misin?`)) return; } admCmd(a, b, { amt: ADMX.amt }); floatText(`🛡 ${ADM2[a][0]} → ${nameOf(b)}`); setTimeout(() => { if (ADMX.view && ADMX.view[0] === 'pl') renderAdmPlayer(b); }, 600); return; }
+  if (k === 'aced') { if (a === 'wipe' && !confirm(`${b} hesabının bütün kaydı silinsin mi? Geri alınamaz.`)) return; if ((a === 'story_reset' || a === 'heist_reset' || a === 'police_reset') && !confirm('Bu ilerleme sıfırlansın mı?')) return; renderAdmAcc(b, a); return; }
+  if (k === 'say') { const t = (prompt('Duyuru metni (herkesin ekranında görünür):') || '').trim(); if (t) admCmd('say', null, { text: t }); return; }
+  if (k === 'close') ADMX.view = null;
+  const inDetail = ADMX.view && ADMX.view[0] === 'pl', id = inDetail ? ADMX.view[1] : null;
+  await _ac(v);
+  if (inDetail && k !== 'close' && k !== 'kick' && k !== 'ban' && $('admPanel').style.display === 'flex') renderAdmPlayer(id);
+}; }
+
 function polMapDots(dot) { const E = PCR.call; if (!E || state.interior) return; const w = state.waypoint; if (w && w.pol) dot(w.x, w.z, Math.sin(state.now * 8) > 0 ? '#3a7aff' : '#ff3040', 10, true); }
 // ---------------- station: rank, vehicles by rank, dispatch toggle
 { const _si = stationItems;
@@ -19627,10 +19702,10 @@ async function renderAdmin() {
   let players = '';
   if (MP.on) {
     players = [...MP.remotes.values()].map(r => { const a = r.acct || ACC.verified.get(r.id); return `<div class="admRow"><span><i style="background:${r.info.color}"></i>${esc(r.info.name)} <small>${a && a.user ? (a.role === 'admin' ? '🛡 admin' : '👤 hesap') : 'misafir'} · ${Math.round(Math.hypot(r.x - player.pos.x, r.z - player.pos.z))} m</small></span>
-      <button data-adm="goto:${esc(r.id)}">Git</button><button data-adm="bring:${esc(r.id)}">Çek</button><button data-adm="heal:${esc(r.id)}">❤</button><button data-adm="money:${esc(r.id)}">💵</button><button data-adm="weapons:${esc(r.id)}">🔫</button><button data-adm="veh:${esc(r.id)}">🚗</button><button data-adm="kick:${esc(r.id)}" class="red">At</button><button data-adm="ban:${esc(r.id)}" class="red">Yasakla</button></div>`; }).join('') || '<div class="admRow"><span>Odada başka oyuncu yok</span></div>';
+      <button data-adm="goto:${esc(r.id)}">Git</button><button data-adm="bring:${esc(r.id)}">Çek</button><button data-adm="heal:${esc(r.id)}">❤</button><button data-adm="money:${esc(r.id)}">💵</button><button data-adm="weapons:${esc(r.id)}">🔫</button><button data-adm="veh:${esc(r.id)}">🚗</button><button data-adm="pl:${esc(r.id)}">⚙</button><button data-adm="kick:${esc(r.id)}" class="red">At</button><button data-adm="ban:${esc(r.id)}" class="red">Yasakla</button></div>`; }).join('') || '<div class="admRow"><span>Odada başka oyuncu yok</span></div>';
   } else players = '<div class="admRow"><span>Oyuncu yönetimi için online bir oda kur ya da katıl</span></div>';
   p.innerHTML = `<div class="admBox"><div class="admHead"><b>🛡 ADMİN PANELİ</b><small>${esc(ACC.user)}${MP.on ? ' · ' + (MP.host ? 'oda sahibi' : 'oda: ' + MP.code) : ''}</small><button data-adm="close">✕</button></div>
-    <div class="admSec">Güçler</div><div class="admGrid">${tg('god', '🛡 Tanrı modu')}${tg('richMode', '💰 Sınırsız para')}${tg('fly', '🕊 Uçma / duvardan geçme')}<button data-adm="self:weapons">🔫 Tüm silahlar</button><button data-adm="self:veh">🚗 Süper araç</button><button data-adm="self:wanted">⭐ Aranmayı sil</button></div>
+    <div class="admSec">Güçler</div><div class="admGrid">${tg('god', '🛡 Tanrı modu')}${tg('richMode', '💰 Sınırsız para')}${tg('fly', '🕊 Uçma / duvardan geçme')}<button data-adm="say">📣 Duyuru</button><button data-adm="self:weapons">🔫 Tüm silahlar</button><button data-adm="self:veh">🚗 Süper araç</button><button data-adm="self:wanted">⭐ Aranmayı sil</button></div>
     <div class="admSec">Hava durumu</div><div class="admGrid">${Object.keys(WEATHERS).map(w => `<button data-adm="weather:${w}" class="${state.weather === w ? 'on' : ''}">${WEATHERS[w].icon} ${WEATHERS[w].name}</button>`).join('')}</div>
     <div class="admSec">Mevsim · ${seasonLabel()}</div><div class="admGrid">${SEASONS.map((S, i) => `<button data-adm="season:${i}" class="${SEASON.override === i ? 'on' : ''}">${S.i} ${S.n}</button>`).join('')}<button data-adm="season:-1" class="${SEASON.override < 0 ? 'on' : ''}">🗓 Takvime göre</button></div>
     <div class="admSec">Saat</div><div class="admGrid">${ADM_TIMES.map(([h, l]) => `<button data-adm="time:${h}">${l}</button>`).join('')}</div>
@@ -19643,7 +19718,7 @@ async function renderAdmin() {
   try {
     const { users } = await api('/admin/users');
     const el = $('admUsers'); if (!el) return;
-    el.innerHTML = users.map(u => `<div class="admRow"><span>${u.role === 'admin' ? '🛡' : '👤'} ${esc(u.user)} <small>$${(u.money || 0).toLocaleString('tr-TR')}${u.banned ? ' · <b class="bad">YASAKLI</b>' : ''}</small></span>${u.role === 'admin' ? '' : `<button data-adm="acmoney:${esc(u.user)}">💵</button><button data-adm="acban:${esc(u.user)}:${u.banned ? 0 : 1}" class="${u.banned ? '' : 'red'}">${u.banned ? 'Yasağı kaldır' : 'Yasakla'}</button>`}</div>`).join('');
+    el.innerHTML = users.map(u => `<div class="admRow"><span>${u.role === 'admin' ? '🛡' : '👤'} ${esc(u.user)} <small>$${(u.money || 0).toLocaleString('tr-TR')}${u.banned ? ' · <b class="bad">YASAKLI</b>' : ''}</small></span>${u.role === 'admin' ? '' : `<button data-adm="acc:${esc(u.user)}">⚙</button><button data-adm="acmoney:${esc(u.user)}">💵</button><button data-adm="acban:${esc(u.user)}:${u.banned ? 0 : 1}" class="${u.banned ? '' : 'red'}">${u.banned ? 'Yasağı kaldır' : 'Yasakla'}</button>`}</div>`).join('');
   } catch (e) { const el = $('admUsers'); if (el) el.innerHTML = `<div class="admRow"><span>❌ ${esc(e.message)}</span></div>`; }
 }
 function toggleAdmin() { if (!isAdmin()) return; const p = $('admPanel'); if (p.style.display === 'flex') p.style.display = 'none'; else { try { document.exitPointerLock && document.exitPointerLock(); } catch (e) { } renderAdmin(); } }
@@ -20660,7 +20735,7 @@ function loop(now) {
   updateBiz(dt);
   updateM27(dt);
   updateM28(dt);
-  updateM29(dt); updateM30(dt); updateM32(dt); updateM33(dt); updateCity(dt); updateM35(dt); updateM36(dt); updateM37(dt); updateTech(dt); updateCable(dt); updateTower(dt); updateFerry(dt); updateMuseum(dt); updateSpace(dt); updateMoon(dt); updateResto(dt); updateRescue(dt); updateStudio(dt); updateAgility(dt); updateRarePets(dt); updateCarHall(dt); updateCalls(dt); updateGps(dt); updateRev(dt); updateHParty(dt); updateDj(dt); updateHomeActs(dt); updateGangWars(dt); updatePolCareer(dt); updatePol2(dt); updateStory2(dt); updateSide(dt); updateOnline2(dt); if (!state.mission && H2.allies.length) despawnAllies(); updateH2Masks();
+  updateM29(dt); updateM30(dt); updateM32(dt); updateM33(dt); updateCity(dt); updateM35(dt); updateM36(dt); updateM37(dt); updateTech(dt); updateCable(dt); updateTower(dt); updateFerry(dt); updateMuseum(dt); updateSpace(dt); updateMoon(dt); updateResto(dt); updateRescue(dt); updateStudio(dt); updateAgility(dt); updateRarePets(dt); updateCarHall(dt); updateCalls(dt); updateGps(dt); updateRev(dt); updateHParty(dt); updateDj(dt); updateHomeActs(dt); updateGangWars(dt); updatePolCareer(dt); updatePol2(dt); updateStory2(dt); updateSide(dt); updateOnline2(dt); updateAdmin2(); if (!state.mission && H2.allies.length) despawnAllies(); updateH2Masks();
   updateSurrender();
   updatePrisonOutside();
   document.body.classList.toggle('inHome', state.interior === 'home');
@@ -20724,6 +20799,7 @@ function loop(now) {
 
 initLobby();
 addEventListener('beforeunload', () => { if (MP.on) mpLeave(true); });
+
 
 
 

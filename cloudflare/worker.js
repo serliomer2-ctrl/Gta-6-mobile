@@ -177,6 +177,22 @@ const routes = {
     if (ban) await db.prepare('DELETE FROM tokens WHERE k = ?').bind(k).run();
     return [200, { ok: true, user: u.name, banned: !!ban }];
   },
+  'POST /api/admin/edit': async (req, env, db) => {
+    const a = await userFromReq(req, db); if (!a || a.u.role !== 'admin') return [403, { error: 'Yetki yok' }];
+    if (limited(req, 'admedit', 60, a.key)) return [429, { error: 'Çok sık' }];
+    const { user, op, amount } = await body(req, 1024), k = String(user || '').toLowerCase(), u = await getUser(db, k), amt = Math.round(+amount || 0);
+    if (!u) return [404, { error: 'Böyle bir hesap yok' }];
+    if (!ADM_OPS.includes(op)) return [400, { error: 'Bilinmeyen işlem' }];
+    if (u.role === 'admin' && op === 'wipe' && k !== a.key) return [400, { error: 'Başka bir adminin kaydı silinemez' }];
+    if (!Number.isFinite(amt) || Math.abs(amt) > 1e9) return [400, { error: 'Geçersiz miktar' }];
+    let data = u.data ? JSON.parse(u.data) : null;
+    if (op !== 'summary') {
+      data = admApply(data, op, amt); const now = Date.now();
+      await db.prepare('UPDATE users SET data = ?, saved = ? WHERE k = ?').bind(data ? JSON.stringify(data) : null, now, k).run();
+      if (data) await db.prepare('INSERT OR REPLACE INTO lb (k, name, s, t) VALUES (?, ?, ?, ?)').bind(k, u.name || k, JSON.stringify(lbStats(data)), now).run(); else await db.prepare('DELETE FROM lb WHERE k = ?').bind(k).run();
+    }
+    return [200, { ok: true, user: u.name || k, op, sum: admSummary(data) }];
+  },
   'POST /api/admin/money': async (req, env, db) => {
     const a = await userFromReq(req, db); if (!a || a.u.role !== 'admin') return [403, { error: 'Yetki yok' }];
     const { user, amount } = await body(req, 1024), k = String(user || '').toLowerCase(), u = await getUser(db, k), amt = Math.round(+amount);
@@ -290,6 +306,27 @@ function lbStats(d) {
     police: lbNum(o.life22 && o.life22.xp, 1e7), duel: lbNum(l26.duW, 1e5), side: Object.values(side).reduce((a, v) => a + lbNum(v, 9), 0), treasure: lbNum(l26.found, 1e5) };
   for (const k of ['jewel', 'casino', 'convoy', 'museum', 'cargo', 'finale']) { const t = lbNum(rec[k], 36000); if (t >= 20) s['rec_' + k] = t; }
   return s;
+}
+// ---------------- 🛡 admin save editing (same operations in server/server.js and cloudflare/worker.js)
+const ADM_OPS = ['summary', 'money_set', 'money_add', 'adult', 'unjail', 'divorce', 'unpet', 'story_reset', 'heist_reset', 'police_reset', 'wipe'];
+function admSummary(d) {
+  if (!d) return { empty: true };
+  return { money: d.money || 0, story: d.story || 0, baby: d.baby ? Math.round(d.baby.grow || 0) : null, jail: !!d.jail, spouse: d.spouse ? d.spouse.name || '?' : null, family: !!d.family,
+    pet: d.pet ? d.pet.name || d.pet.breed || 'evcil' : null, heists: d.life23 ? d.life23.total || 0 : 0, police: d.life22 ? d.life22.xp || 0 : 0, rank: d.life22 ? d.life22.rank || 0 : 0 };
+}
+function admApply(d, op, amt) {
+  if (op === 'wipe') return null;
+  d = d || {};
+  if (op === 'money_set') d.money = Math.max(0, Math.min(1e9, amt));
+  else if (op === 'money_add') d.money = Math.max(0, Math.min(1e9, (d.money || 0) + amt));
+  else if (op === 'adult') d.baby = null;
+  else if (op === 'unjail') d.jail = null;
+  else if (op === 'divorce') { d.spouse = null; d.family = false; d.spouseHomes = {}; }
+  else if (op === 'unpet') { d.pet = null; }
+  else if (op === 'story_reset') { d.story = 0; d.life24 = null; d.life25 = null; }
+  else if (op === 'heist_reset') d.life23 = null;
+  else if (op === 'police_reset') d.life22 = null;
+  return d;
 }
 async function lbView(db, c, a) {
   const dir = LB_CATS[c]; if (!dir) return null; const path = '$.' + c, ord = dir > 0 ? 'DESC' : 'ASC';

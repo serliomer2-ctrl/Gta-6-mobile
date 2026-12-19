@@ -372,6 +372,13 @@ Yeni aşama türleri: görev içi telefon araması, fark edilmeden takip, sürel
   4. *Kara Kutu* — holding sunucusuna **bağlan** (E basılı tutarken güvenlik saldırır), sonra veriyi süre bitmeden kontrol noktalarından geçerek Deniz'e götür.
   5. *Son Teklif* — Baran'ın rüşvet teklifini reddet, rüşvetçi polisleri atlat, havalimanında Baran'ı durdur.
 
+## 🛡 Admin 2 — oyundaki her şeyi yönet
+Admin hesabıyla giriş yapınca admin panelinde (🛡 düğmesi) yeni yetkiler:
+- **Oyuncu detay paneli (⚙):** odadaki her oyuncunun durumu (hesap, bebek mi, hapiste mi, polis mi, aranma, eş, ekip, evcil hayvan, şirket) ve canlı işlemler: 🧑 **bebeklikten çıkar**, 🔓 hapisten çıkar / ⛓ hapse at, ⭐ aranmayı sil, 👮 rozetini al, 💔 evliliği bitir, 💚 dirilt / 💤 bayılt, 🧊 dondur, 🔇 sustur, 🚫 görevini iptal et, ☠ başındaki ödülü sil, 🎭 kostümü çıkar, 💸 para al / 🏦 parayı ayarla; ayrıca git, yanına çek, iyileştir, para/silah/araç ver, at, yasakla.
+- **📣 Duyuru:** herkesin ekranında büyük bir admin mesajı ve sohbet akışında kayıt.
+- **Hesap düzenleyici (⚙, sunucu):** çevrimdışı hesapların kaydını doğrudan düzenle — özet, para ekle/ayarla, bebeklikten çıkar, hapisten çıkar, evliliği bitir, evcil hayvanı kaldır, hikaye / soygun / polis kariyerini sıfırla, kaydı tamamen sil. (Oyuncu o sırada oyundaysa bir sonraki kaydı bunun üstüne yazar; canlı oyuncular için detay panelini kullan.)
+- Tüm canlı işlemler oda sahibinden geçer ve sunucuda doğrulanmış admin hesabı ister. ⚠ Hesap düzenleyici için sunucunun güncellenmesi gerekir (Cloudflare: `worker.js` yeniden dağıt · Node: yeniden başlat).
+
 ## 🌐 Online 2 (telefonda yeni **Online** uygulaması)
 - **⚔ Bahisli düello:** odadaki bir oyuncuyu $1.000 ya da $5.000 bahisle düelloya davet et (telefonla aranır, Y ile kabul). İkiniz de havalimanı pistine ışınlanırsınız, 3 saniyelik geri sayımdan sonra 1'e 1. Ölen bahsi kaybeder, kazanan alır; arenadan 90 m uzaklaşan kaybeder, 2 dakikada biten berabere. Aynı ekipten oyuncularla düello yapılamaz.
 - **🗝 Hazine avı:** oda sahibi birkaç dakikada bir hazine saklar (tek başına oynarken de çalışır). Haritada yanıp sönen altın bir alan çıkar; "❄ soğuk / ♨ sıcak / 🔥 çok sıcak" ipuçlarıyla tam yeri bul, E basılı tutarak kaz. İlk kazan $3.000–7.500 alır, 5 dakikada kimse bulamazsa kaybolur.

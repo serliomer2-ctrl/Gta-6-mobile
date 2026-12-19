@@ -671,3 +671,4 @@ body.cinemode #polHud{display:none!important}
 .lbChips{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px;scrollbar-width:none}.lbChips::-webkit-scrollbar{display:none}
 .lbChip{flex:0 0 auto;white-space:nowrap;opacity:.7}.lbChip.on{opacity:1;outline:2px solid #ffd23a}
 .lbRow .lbV{margin-left:auto;font-variant-numeric:tabular-nums;color:#ffd23a}.lbRow.me{background:#ffd23a22;border-radius:10px}
+.admStat{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr))}.admStat>div{background:#ffffff10;border-radius:8px;padding:6px 8px;display:flex;flex-direction:column;gap:2px}.admStat small{opacity:.6;font-size:11px}.admStat b{font-size:13px}
