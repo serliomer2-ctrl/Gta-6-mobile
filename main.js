@@ -588,7 +588,7 @@ function init() {
   buildM27();
   buildM28();
   buildM29();
-  buildM30(); buildM32(); buildM33(); buildM34(); buildM36(); buildM37(); buildM38(); buildM39(); buildFerry(); buildM41(); buildM42(); buildM43(); addM44Ach(); buildM45(); buildM46(); buildM47(); buildM48(); buildM49(); buildM50(); buildM51(); addM53Ach(); buildM35();
+  buildM30(); buildM32(); buildM33(); buildM34(); buildM36(); buildM37(); buildM38(); buildM39(); buildFerry(); buildM41(); buildM42(); buildM43(); addM44Ach(); buildM45(); buildM46(); buildM47(); buildM48(); buildM49(); buildM50(); buildM51(); addM53Ach(); addM54Ach(); buildM35();
   buildParkBeds();
   markWorld();
   initOnlineUI();
@@ -3136,7 +3136,7 @@ function drawMinimap() {
   if (JOB.wp && !state.interior) dot(JOB.wp.x, JOB.wp.z, '#ffd23a', 10, true);
   if (!state.interior) for (const Pm of BIZ.prem) { const o = premOwner(Pm); dot(Pm.d.x, Pm.d.z, o ? (o.me ? '#7dff9a' : o.color) : '#40a0ff', o && o.me ? 8 : 6, !!(o && o.me)); }
   if (!state.interior && PET.shelter) dot(PET.shelter.x, PET.shelter.z, '#40c060', 7, false);
-  m27MapDots(dot); m28MapDots(dot); m29MapDots(dot); m30MapDots(dot); if (!state.interior) { m32MapDots(dot); m33MapDots(dot); m34MapDots(dot); m36MapDots(dot); m38MapDots(dot); m39MapDots(dot); m40MapDots(dot); m41MapDots(dot); m42MapDots(dot); m43MapDots(dot); m44MapDots(dot); m45MapDots(dot); m46MapDots(dot); m47MapDots(dot); revMapDots(dot); }
+  m27MapDots(dot); m28MapDots(dot); m29MapDots(dot); m30MapDots(dot); if (!state.interior) { m32MapDots(dot); m33MapDots(dot); m34MapDots(dot); m36MapDots(dot); m38MapDots(dot); m39MapDots(dot); m40MapDots(dot); m41MapDots(dot); m42MapDots(dot); m43MapDots(dot); m44MapDots(dot); m45MapDots(dot); m46MapDots(dot); m47MapDots(dot); revMapDots(dot); hpartyMapDots(dot); }
   if (!state.interior && DRAG.ring) { dot(DRAG.ring[0], DRAG.ring[1], '#ffd040', 7, false); dot(CLUB.x, CLUB.z, '#ff40c0', 7, false); }
   if (!state.interior && CAS.door) dot(CAS.door.x, CAS.door.z, '#ffd040', 8, false);
   if (!state.interior && JOB.center) { dot(JOB.center.x, JOB.center.z, '#2a8aff', 7, false); if (JOB.hospital) dot(JOB.hospital.x, JOB.hospital.z, '#ff3040', 7, false); }
@@ -8467,7 +8467,7 @@ const HOME_TIERS = [null,
   { name: 'Lüks Villa', W: 20, D: 15, nF: 2, cap: 55, up: 75000 },
 ];
 const HFH = 3.4;
-const myHome = H => (state.homes && state.homes[H.id]) || (state.spouseHomes && state.spouseHomes[H.id]);
+const myHome = H => (typeof HPARTY !== 'undefined' && HPARTY.visit && HPARTY.visit.hid === H.id ? HPARTY.visit.home : null) || (state.homes && state.homes[H.id]) || (state.spouseHomes && state.spouseHomes[H.id]);
 function buildHomes() {
   const kindOf = d => d.type === 'home' || d.type === 'apt' ? 'home' : d.type === 'shop' && (d.blk.dist === 'downtown' || d.blk.dist === 'midtown') ? 'apt' : null;
   const r = mulberry32(777), cand = DOORS.filter(d => d.y0 < 1 && d.blk && d.blk.dist && !d.blk.park && !d.market && kindOf(d) && lifeDoorFree(d)).map(d => [r(), d]).sort((a, b) => a[0] - b[0]).map(a => a[1]);
@@ -8516,7 +8516,7 @@ function upgradeHome(H, t) {
 }
 // local room coordinates: the door is at (0, 0), the room extends to z = -D, x ∈ [-W/2, W/2]
 const stairRect = T => ({ x0: -T.W / 2 + 0.2, x1: -T.W / 2 + 1.8, z0: -2.4 - 6, z1: -2.4 });
-function homeOrigin(H) { const own = (state.homes && state.homes[H.id] ? (MP.on ? MP.name : 'me') : (state.spouse ? state.spouse.name : 'me')).split('').reduce((a, c) => a + c.charCodeAt(0), 0) % 6; return [-5600 - H.k * 90, -2400 - own * 70]; }
+function homeOrigin(H) { const own = (typeof HPARTY !== 'undefined' && HPARTY.visit && HPARTY.visit.hid === H.id ? HPARTY.visit.name : state.homes && state.homes[H.id] ? (MP.on ? MP.name : 'me') : (state.spouse ? state.spouse.name : 'me')).split('').reduce((a, c) => a + c.charCodeAt(0), 0) % 6; return [-5600 - H.k * 90, -2400 - own * 70]; }
 let homeGroup = null;
 function disposeHome() {
   if (!homeGroup) return;
@@ -8673,6 +8673,7 @@ const DEC = { on: false, ghost: null, sel: null, rot: 0, tab: 'shop', ok: false 
 let GHOST_OK = null, GHOST_BAD = null;
 function openDecor() {
   if (state.interior !== 'home') { floatText('🛋 Dekorasyon için evinin içinde ol'); return; }
+  if (HPARTY.visit) { floatText('🛋 Misafirken dekorasyon yapamazsın'); return; }
   DEC.on = true; DEC.tab = 'shop'; document.body.classList.add('decor'); try { document.exitPointerLock && document.exitPointerLock(); } catch (e) { }
   renderDecor(); $('decor').style.display = 'flex';
 }
@@ -15610,6 +15611,93 @@ function addM53Ach() {
     { id: 'green', name: 'Yeşil Parmak', desc: 'Bir bitkiyi tam büyüt', reward: 500, test: () => Object.values(L20().plants).some(p => p.lvl >= 5) });
 }
 
+// ============================================================ 🎉 ONLINE HOUSE PARTY: the host's party is announced to the room, guests walk to the door and enter
+// the host's home (same furniture, same coordinates → everyone sees each other), lights & beat in sync, dancing is shared
+const HPARTY = { visit: null, remote: new Map(), guests: new Set(), bcastT: 0, danceT: 0, confT: 0, pill: null };
+Object.assign(PEOPLE, { party: { n: 'Parti daveti', ic: '🎉' } });
+function hpHomeData(H) { const own = state.homes && state.homes[H.id]; return own ? { tier: own.tier, furn: own.furn.map(F => ({ k: F.k, c: F.c, x: F.x, z: F.z, r: F.r, f: F.f || 0 })), fridge: {} } : null; }
+function hpBroadcast(on) {
+  if (!MP.on) return; const H = LIFE.curHome; if (!H) return;
+  if (!on) { mpSend({ t: 'party', on: 0, hid: H.id }); return; }
+  const home = hpHomeData(H); if (!home) return;
+  mpSend({ t: 'party', on: 1, hid: H.id, name: MP.name, home, t0: HOMEX.party.t0, n: HPARTY.guests.size });
+}
+// host side: wrap the existing start / stop so the room hears about it
+{ const _start = startParty, _stop = stopParty;
+  startParty = function (I) { if (HPARTY.visit) return; _start(I); HOMEX.party.t0 = Date.now(); HPARTY.guests.clear(); HPARTY.bcastT = 0; if (MP.on) floatText('🎉 Odadaki herkese davet gitti · kapında bekleyeceğim'); };
+  stopParty = function (I) { const was = !!HOMEX.party && !HPARTY.visit; _stop(I); if (was) { hpBroadcast(false); HPARTY.guests.clear(); } };
+}
+function hpLights(I) {
+  HOMEX.party = { lights: [], t: 0, t0: HPARTY.visit ? HPARTY.visit.t0 : Date.now(), guest: !!HPARTY.visit };
+  for (let i = 0; i < 3; i++) { const l = new THREE.PointLight(0xff00ff, 10, 14, 1.4); l.position.set(MR(I.x0 + 1, I.x1 - 1), genFloorOf(I) * (I.FH || 0) + 2.6, MR(I.z0 + 1, I.z1 - 1)); scene.add(l); HOMEX.party.lights.push(l); }
+}
+// guest side
+function hpJoin(hid) {
+  const P = HPARTY.remote.get(hid), H = LIFE.homes.find(h => h.id === hid); if (!P || !H) return;
+  if (state.inCar) { floatText('🚗 Önce araçtan in'); return; }
+  HPARTY.visit = { hid, host: P.id, name: P.name, home: P.home, t0: P.t0, at: Date.now() }; L20().visited = true;
+  enterHome(H);
+  setTimeout(() => { if (state.interior === 'home' && HPARTY.visit) { hpLights(INTERIORS.home); mpSend({ t: 'party_join', to: P.id }); showBig(`🎉 PARTİ · ${P.name.toUpperCase()}`, '#ff40c0', 3, 'Hoparlörün yanında E: dans · çıkış kapısından ayrıl'); } }, 600);
+}
+function hpLeave(msg) {
+  const V = HPARTY.visit; if (!V) return;
+  if (HOMEX.party) { for (const l of HOMEX.party.lights) scene.remove(l); HOMEX.party = null; HOMEX.dance = 0; }
+  if (!V.left) { V.left = true; mpSend({ t: 'party_leave', to: V.host }); }
+  if (state.interior === 'home') V.ending = true; else HPARTY.visit = null;      // keep the home data until we walk out
+  if (msg) floatText(msg);
+}
+// guests can dance and use the fun stuff, not the host's bed, fridge or wardrobe
+{ const _hai = homeActInteract;
+  homeActInteract = function (F, I) {
+    if (HPARTY.visit) {
+      if (F.k === 'speaker') { state.interact = { label: HOMEX.dance > 0 ? '💃 Dans ediyorsun' : '💃 DANS ET', fn: () => { HOMEX.dance = 6; mpSend({ t: 'emote', e: 'dance' }); } }; return true; }
+      if (['bed', 'fridge', 'kitchen', 'wardrobe', 'plant', 'pc', 'easel'].includes(F.k)) { state.interact = { label: `🚫 Misafirsin · ev sahibi ${HPARTY.visit.name}`, fn: null }; return true; }
+    }
+    const r = _hai(F, I);
+    if (r && F.k === 'speaker' && HOMEX.party && state.interact && state.interact.fn) { const fn = state.interact.fn; state.interact.fn = () => { const wasDance = HOMEX.dance > 0; fn(); if (!wasDance && HOMEX.dance > 0) mpSend({ t: 'emote', e: 'dance' }); }; }
+    return r;
+  };
+}
+function updateHParty(dt) {
+  const P = HOMEX.party, V = HPARTY.visit;
+  if (V && V.ending && state.interior === 'home' && Date.now() - (V.endAt || (V.endAt = Date.now())) > 4000) exitInterior();
+  // shared clock: lights and the beat line up for everyone in the room
+  if (P && P.t0) { P.t = (Date.now() - P.t0) / 1000 - dt; HOMEX.beatT = 0.47 - ((P.t + dt) % 0.47); }
+  if (V && state.interior !== 'home' && Date.now() - V.at > 2000) { hpLeave(); HPARTY.visit = null; }
+  if (P) {
+    HPARTY.confT -= dt; if (HPARTY.confT <= 0 && INTERIORS.home) { HPARTY.confT = 1.6; const I = INTERIORS.home, y = genFloorOf(I) * (I.FH || 0) + 2.8; for (let k = 0; k < 18; k++) FX.add.spawn(MR(I.x0 + 1, I.x1 - 1), y, MR(I.z0 + 1, I.z1 - 1), MR(-0.5, 0.5), MR(-1.5, -0.5), MR(-0.5, 0.5), 2.5, 0.07, 0, Math.random(), Math.random(), Math.random(), 1, 1.2); }
+    if (HOMEX.dance > 0 && MP.on) { HPARTY.danceT -= dt; if (HPARTY.danceT <= 0) { HPARTY.danceT = 3; mpSend({ t: 'emote', e: 'dance' }); } }
+    // host: keep the invitation fresh for late arrivals
+    if (!P.guest && MP.on) { HPARTY.bcastT -= dt; if (HPARTY.bcastT <= 0) { HPARTY.bcastT = 8; hpBroadcast(true); } }
+  }
+  // remote parties expire if the host goes quiet
+  for (const [hid, R] of HPARTY.remote) if (Date.now() - R.seen > 30000 || !MP.remotes.has(R.id)) { HPARTY.remote.delete(hid); if (V && V.hid === hid) { hpLeave(); if (state.interior === 'home') { showBig('🎉 PARTİ BİTTİ', '#ff40c0', 2.5, 'Ev sahibi ayrıldı'); setTimeout(() => { if (state.interior === 'home' && HPARTY.visit && HPARTY.visit.ending) exitInterior(); }, 1500); } } }
+  // party pill
+  let el = $('partyPill'); const txt = P ? (P.guest ? `🎉 Parti · ev sahibi ${V ? V.name : ''}` : `🎉 Parti · ${HPARTY.guests.size} misafir`) : (HPARTY.remote.size && !state.interior ? `🎉 ${[...HPARTY.remote.values()][0].name} parti veriyor · haritada pembe nokta` : '');
+  if (txt) { if (!el) { el = document.createElement('div'); el.id = 'partyPill'; document.body.appendChild(el); } if (el.textContent !== txt) el.textContent = txt; el.style.display = 'block'; } else if (el) el.style.display = 'none';
+  // the host's door
+  if (!state.interior && !state.dead && !state.inCar) for (const [hid, R] of HPARTY.remote) { const H = LIFE.homes.find(h => h.id === hid); if (H && Math.hypot(player.pos.x - H.door.x, player.pos.z - H.door.z) < 2) { state.interact = { label: `🎉 PARTİYE KATIL · ${R.name}`, fn: () => hpJoin(hid) }; break; } }
+}
+function handleHParty(d) {
+  switch (d.t) {
+    case 'party': {
+      const H = LIFE.homes.find(h => h.id === d.hid);
+      if (!d.on) { const had = HPARTY.remote.get(d.hid); HPARTY.remote.delete(d.hid); if (HPARTY.visit && HPARTY.visit.hid === d.hid && HPARTY.visit.host === d.id) { hpLeave(); showBig('🎉 PARTİ BİTTİ', '#ff40c0', 2.5, 'Ev sahibi partiyi bitirdi'); setTimeout(() => { if (state.interior === 'home' && HPARTY.visit && HPARTY.visit.ending) exitInterior(); }, 1500); } else if (had) floatText(`🎉 Parti bitti · ${had.name}`); return true; }
+      if (!H || !homeSane(d.home) || typeof d.name !== 'string') return true;
+      const first = !HPARTY.remote.has(d.hid);
+      HPARTY.remote.set(d.hid, { id: d.id, name: d.name.slice(0, 14), home: d.home, t0: +d.t0 || Date.now(), seen: Date.now(), n: d.n | 0 });
+      if (HPARTY.visit && HPARTY.visit.hid === d.hid) { HPARTY.visit.t0 = +d.t0 || HPARTY.visit.t0; if (HOMEX.party) HOMEX.party.t0 = HPARTY.visit.t0; }
+      if (first && !(HPARTY.visit)) placeCall({ who: 'party', info: { n: d.name.slice(0, 14), ic: '🎉' }, lines: [['party', `Hey! ${H.name}'de parti veriyorum, müzik bende, sen de gel!`]], offer: { label: 'Yol tarifi', yes: () => { state.waypoint = { x: H.door.x, z: H.door.z, label: `🎉 Parti · ${d.name.slice(0, 14)}` }; floatText('📍 Kapıda E ile partiye katıl'); }, no: 'Sonra' } });
+      return true;
+    }
+    case 'party_join': if (HOMEX.party && !HOMEX.party.guest) { if (!HPARTY.guests.has(d.id)) { HPARTY.guests.add(d.id); addRep(3); const L = L20(); L.maxGuests = Math.max(L.maxGuests || 0, HPARTY.guests.size); } floatText(`🎉 ${nameOf(d.id)} partiye geldi · ${HPARTY.guests.size} misafir`); AudioSys.tone(1046, 0.1, 0.1, 'triangle'); } return true;
+    case 'party_leave': if (HPARTY.guests.delete(d.id)) floatText(`👋 ${nameOf(d.id)} partiden ayrıldı`); return true;
+  }
+  return false;
+}
+function hpartyMapDots(dot) { if (state.interior) return; for (const [hid] of HPARTY.remote) { const H = LIFE.homes.find(h => h.id === hid); if (H) dot(H.door.x, H.door.z, Math.sin(state.now * 6) > 0 ? '#ff40c0' : '#ffffff', 10, true); } }
+function addM54Ach() { ACHIEVEMENTS.push({ id: 'popular', name: 'Popüler', desc: 'Evindeki partiye aynı anda 3 misafir gelsin', reward: 2500, test: () => (L20().maxGuests || 0) >= 3 }, { id: 'partygoer', name: 'Parti Kuşu', desc: 'Başka bir oyuncunun ev partisine katıl', reward: 600, test: () => !!L20().visited }); }
+
 // ============================================================ COMPANIES: taxi firm, haulage, restaurant — premises, employees, pricing, ads, hourly P&L, rivals
 const BIZ_TYPES = {
   taxi: { n: 'Taksi Şirketi', icon: '🚕', unit: 'Taksi', unitCost: 8000, caps: [4, 8, 14], role: 'Şoför', wage: 60, rev: 270, upkeep: 20, perStaff: 1, price: 30000, rival: { name: 'Sarı Kaplan Taksi', rating: 55, units: 6 } },
@@ -16307,6 +16395,7 @@ function applyPacket(d) {
   if (handleCarAuc(d)) return;
   if (handleCall(d)) return;
   if (handleHomeActs(d)) return;
+  if (handleHParty(d)) return;
   if (handleStage2(d)) return;
   const r = MP.remotes.get(d.id); if (!r) return;
   if (d.t === 'st') { d.rt = mpNow(); r.snaps.push(d); if (r.snaps.length > 30) r.snaps.shift(); return; }
@@ -18791,7 +18880,7 @@ function loop(now) {
   updateBiz(dt);
   updateM27(dt);
   updateM28(dt);
-  updateM29(dt); updateM30(dt); updateM32(dt); updateM33(dt); updateCity(dt); updateM35(dt); updateM36(dt); updateM37(dt); updateTech(dt); updateCable(dt); updateTower(dt); updateFerry(dt); updateMuseum(dt); updateSpace(dt); updateMoon(dt); updateResto(dt); updateRescue(dt); updateStudio(dt); updateAgility(dt); updateRarePets(dt); updateCarHall(dt); updateCalls(dt); updateGps(dt); updateRev(dt); updateHomeActs(dt);
+  updateM29(dt); updateM30(dt); updateM32(dt); updateM33(dt); updateCity(dt); updateM35(dt); updateM36(dt); updateM37(dt); updateTech(dt); updateCable(dt); updateTower(dt); updateFerry(dt); updateMuseum(dt); updateSpace(dt); updateMoon(dt); updateResto(dt); updateRescue(dt); updateStudio(dt); updateAgility(dt); updateRarePets(dt); updateCarHall(dt); updateCalls(dt); updateGps(dt); updateRev(dt); updateHParty(dt); updateHomeActs(dt);
   updateSurrender();
   updatePrisonOutside();
   document.body.classList.toggle('inHome', state.interior === 'home');
@@ -18855,6 +18944,7 @@ function loop(now) {
 
 initLobby();
 addEventListener('beforeunload', () => { if (MP.on) mpLeave(true); });
+
 
 
 

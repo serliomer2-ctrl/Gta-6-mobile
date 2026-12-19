@@ -295,6 +295,14 @@ Yeni mobilyalar dekorasyon menüsünde (K / 🛋). Evde mobilyanın yanında E:
 - **🔊 Parti hoparlörü**: renkli ışıklar ve ritim; tekrar E ile dans et. Online'da sohbete "evimde parti var" düşer.
 - **🏆** Müzisyen, Oyuncu, Ev Sahibi, Yeşil Parmak.
 
+## 🎉 Online ev partisi
+- **Parti vermek**: evine 🔊 parti hoparlörü koy, yanında E → **Parti modu**. Odadaki herkese davet gider: telefonları çalar ("Evimde parti var, sen de gel!" → yol tarifi), haritada evinin kapısında yanıp sönen pembe nokta çıkar. Davet 8 saniyede bir yenilenir, geç gelenler de görür.
+- **Partiye katılmak**: ev sahibinin kapısında E → **Partiye katıl**. Ev sahibinin evine girersin: aynı mobilyalar, aynı koordinatlar, yani içeridekiler birbirini görür.
+- **Senkron**: ışıkların rengi, ritim ve konfeti herkeste aynı saatle akar. Hoparlörün yanında E ile dans edersin; dansın diğer oyunculara da görünür.
+- **Misafir kuralları**: TV, konsol, piyano, gitar, koltuk, dart ve akvaryum serbest. Yatak, buzdolabı, mutfak, gardırop, bilgisayar ve dekorasyon ev sahibine ait.
+- Ev sahibi partiyi bitirince ya da oyundan çıkınca misafirler nazikçe kapıya yönlendirilir. Gelen her yeni misafir ev sahibine itibar kazandırır.
+- **🏆** Popüler (aynı anda 3 misafir), Parti Kuşu (başkasının partisine katıl).
+
 ## 🏠 Gerçek Hayat (Life RP)
 - **🔑 Ev satın alma**: şehirde 7 satılık ev var (Merkez/Midtown'da 🏢 Rezidans daireleri $18.000, Banliyö'de 🏡 evler $30.000). Kapının üstünde **SATILIK** tabelası, mini haritada kırmızı nokta (senin evin yeşil), telefonda 🏠 Emlak → konum işaretle. Ev, yatak + buzdolabı + koltukla teslim edilir
 - **⬆ Ev geliştirme**: **1+1 Daire** (10×8 m, 16 mobilya) → **Dublex** (14×11 m, merdivenli 2 kat, 32 mobilya, $30.000) → **Lüks Villa** (20×15 m, 2 kat, mermer zemin, deniz manzaralı cam cephe, kapalı havuz, 55 mobilya, $75.000)
