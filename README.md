@@ -267,6 +267,21 @@ Saha girişindeki halkadan E ile antrenman ya da maç seçilir. Maçta **ATEŞ**
   - Adres çubuğuna yazılınca açılan, arama motorunda çıkmayan **gizli siteler** de var.
 - **🏆** İnternet Kurdu, Borsacı, Derin Web.
 
+## 🔵 Rastgele sokak olayları & 💈 Berber / Dövme
+- **🔵 Sokak olayları** (GTA tarzı): şehirde gezerken birkaç dakikada bir yakınında bir olay çıkar. Mini haritada yanıp sönen mavi nokta olarak görünür; yaklaşınca başlar.
+  - 👜 **Kapkaç**: hırsızı kovala, yakala (E), çantayı sahibine götür (+$180 ve itibar). Ya da çantayı saklayıp $450 al; o zaman aranırsın.
+  - 🚗 **Yolda kalan sürücü**: dumanı tüten arabanın motoruna bak (E basılı, 4 sn).
+  - 🙋 **Otostopçu**: araçla yanaş, al. Hedefe GPS rotası çizilir, mesafeye göre ödeme.
+  - 🔫 **Market soygunu**: kaçarken ateş eden soyguncuyu durdur. Ödül $500; aranma yıldızı vermez.
+  - 🩹 **Yaralı yaya**: ilk yardım (E basılı, 3 sn).
+  - 👰 **Kaçan gelin**: süre dolmadan havalimanına yetiştir. Ne kadar erken varırsan o kadar bahşiş.
+  - **🏆** İyi Samiriyeli, Taksi Gibi, Mahalle Bekçisi.
+- **💈 Berber & Dövme** (Vista Moda'nın yanında):
+  - Saç: kısa/uzun ve 10 renk (platin, kızıl, elektrik mavisi, pembe…).
+  - Sakal: kirli sakal, keçi sakal, bıyık, gür sakal.
+  - Dövme: kol bandı, kabile, gül, ejderha, tam kol, boyun. Lazerle silmek ücretsiz.
+  - Görünüşün kayda yazılır, online herkes görür. Yüksek grafikte dövmeler bileklerde ve boyunda görünür.
+
 ## 🏠 Gerçek Hayat (Life RP)
 - **🔑 Ev satın alma**: şehirde 7 satılık ev var (Merkez/Midtown'da 🏢 Rezidans daireleri $18.000, Banliyö'de 🏡 evler $30.000). Kapının üstünde **SATILIK** tabelası, mini haritada kırmızı nokta (senin evin yeşil), telefonda 🏠 Emlak → konum işaretle. Ev, yatak + buzdolabı + koltukla teslim edilir
 - **⬆ Ev geliştirme**: **1+1 Daire** (10×8 m, 16 mobilya) → **Dublex** (14×11 m, merdivenli 2 kat, 32 mobilya, $30.000) → **Lüks Villa** (20×15 m, 2 kat, mermer zemin, deniz manzaralı cam cephe, kapalı havuz, 55 mobilya, $75.000)

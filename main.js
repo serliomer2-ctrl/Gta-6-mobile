@@ -588,7 +588,7 @@ function init() {
   buildM27();
   buildM28();
   buildM29();
-  buildM30(); buildM32(); buildM33(); buildM34(); buildM36(); buildM37(); buildM38(); buildM39(); buildFerry(); buildM41(); buildM42(); buildM43(); addM44Ach(); buildM45(); buildM46(); buildM47(); buildM48(); buildM49(); buildM50(); buildM35();
+  buildM30(); buildM32(); buildM33(); buildM34(); buildM36(); buildM37(); buildM38(); buildM39(); buildFerry(); buildM41(); buildM42(); buildM43(); addM44Ach(); buildM45(); buildM46(); buildM47(); buildM48(); buildM49(); buildM50(); buildM51(); buildM35();
   buildParkBeds();
   markWorld();
   initOnlineUI();
@@ -1322,8 +1322,9 @@ function makeHuman(look) {
   parts.push(C(S(0.1, 10, 7).scale(0.95, 0.9, 0.8).translate(0, 1.79, -0.045), H));                     // back of head
   for (const s of [-1, 1]) parts.push(C(new THREE.BoxGeometry(0.012, 0.05, 0.03).translate(s * 0.1, 1.79, 0.035), H));   // sideburns
   if (look.longHair) { parts.push(C(new THREE.CapsuleGeometry(0.1, 0.22, 4, 10).scale(1.25, 1, 0.55).translate(0, 1.66, -0.085), H)); for (const s of [-1, 1]) parts.push(C(new THREE.CapsuleGeometry(0.035, 0.16, 3, 8).translate(s * 0.105, 1.72, 0.0), H)); }
+  parts.push(...neckTattoo(look, C));
   const accMark = parts.length, back = [];
-  if (look.beard) parts.push(C(S(0.085, 10, 6).scale(1.02, 0.6, 1).translate(0, 1.705, 0.03), shade(H, 0.95)));
+  if (look.beard) parts.push(...beardParts(look, C, S, shade, H));
   // ---- headwear / accessories
   if (look.hat === 'fedora') parts.push(C(new THREE.CylinderGeometry(0.1, 0.118, 0.12, 16).translate(0, 1.92, -0.005), look.hatColor), C(new THREE.CylinderGeometry(0.2, 0.2, 0.012, 20).translate(0, 1.865, -0.005), look.hatColor), C(new THREE.CylinderGeometry(0.119, 0.119, 0.025, 16).translate(0, 1.875, -0.005), '#0a0a0a'));
   else if (look.hat === 'beanie') parts.push(C(new THREE.SphereGeometry(0.132, 16, 8, 0, Math.PI * 2, 0, Math.PI * 0.55).scale(1, 1.15, 1.05).translate(0, 1.8, -0.01), look.hatColor), C(new THREE.CylinderGeometry(0.133, 0.133, 0.045, 16).translate(0, 1.8, -0.01), look.hatColor));
@@ -1354,6 +1355,7 @@ function makeHuman(look) {
     hp.push(C(new RoundedBoxGeometry(0.075, 0.085, 0.032, 1, 0.012).translate(0, -0.3, 0.004), skin));          // palm
     for (let k = 0; k < 4; k++) hp.push(C(new THREE.CapsuleGeometry(0.008, 0.045 - Math.abs(k - 1.5) * 0.006, 1, 4).rotateX(0.35).translate(-0.027 + k * 0.018, -0.36, 0.012), skin));   // fingers
     hp.push(C(new THREE.CapsuleGeometry(0.0095, 0.035, 1, 4).rotateZ(side * 0.6).rotateX(0.4).translate(side * 0.04, -0.31, 0.018), skin));                                               // thumb (inner side)
+    if (!longSleeve) hp.push(...tattooParts(look, side, C));
     return merge(hp);
   };
   const foreArmL = mkForearm(-1), foreArmR = mkForearm(1);
@@ -1488,6 +1490,7 @@ function buildGlb(h) {
     const m = new THREE.Mesh(geo, M.human); m.castShadow = true; root.add(m); root.updateMatrixWorld(true); bones.spine_03.attach(m);
   }
   h.g.add(wrap);
+  if (h.look && h.look.tattoo) { try { glbTattoo(h.look.tattoo, root, bones); } catch (e) { } }
   h.glb = { wrap, root, bones, T, k };
   // the limb pivots move onto the model's shoulders / hips so things held in the hand line up
   const s = T.shoulder, hp = T.hip;
@@ -2120,7 +2123,7 @@ function killPed(p, byPlayer) {
   spawnCash(p.x + MR(-0.5, 0.5), p.z + MR(-0.5, 0.5), Math.round(MR(10, 90)));
   if (p.npc === 'gang') { gangAggro(); p.respawnT = 60; }
   if (p.heistIdx >= 0) heistGuardKilledLocally(p);
-  if (byPlayer) { if (p.npc !== 'turf') addHeat(p.npc === 'gang' ? 0.3 : p.cop ? 1.5 : 0.7); state.stats.kills++; }
+  if (byPlayer) { if (p.npc !== 'turf' && p.npc !== 'robber') addHeat(p.npc === 'gang' ? 0.3 : p.cop ? 1.5 : 0.7); state.stats.kills++; }
 }
 function addHeat(v) { if (state.cop) return; state.heat = clamp(Math.max(state.heat, 1) + (state.heat >= 1 ? v : 0), 0, 5.99); state.crimeTimer = 0; }
 
@@ -3132,7 +3135,7 @@ function drawMinimap() {
   if (JOB.wp && !state.interior) dot(JOB.wp.x, JOB.wp.z, '#ffd23a', 10, true);
   if (!state.interior) for (const Pm of BIZ.prem) { const o = premOwner(Pm); dot(Pm.d.x, Pm.d.z, o ? (o.me ? '#7dff9a' : o.color) : '#40a0ff', o && o.me ? 8 : 6, !!(o && o.me)); }
   if (!state.interior && PET.shelter) dot(PET.shelter.x, PET.shelter.z, '#40c060', 7, false);
-  m27MapDots(dot); m28MapDots(dot); m29MapDots(dot); m30MapDots(dot); if (!state.interior) { m32MapDots(dot); m33MapDots(dot); m34MapDots(dot); m36MapDots(dot); m38MapDots(dot); m39MapDots(dot); m40MapDots(dot); m41MapDots(dot); m42MapDots(dot); m43MapDots(dot); m44MapDots(dot); m45MapDots(dot); m46MapDots(dot); m47MapDots(dot); }
+  m27MapDots(dot); m28MapDots(dot); m29MapDots(dot); m30MapDots(dot); if (!state.interior) { m32MapDots(dot); m33MapDots(dot); m34MapDots(dot); m36MapDots(dot); m38MapDots(dot); m39MapDots(dot); m40MapDots(dot); m41MapDots(dot); m42MapDots(dot); m43MapDots(dot); m44MapDots(dot); m45MapDots(dot); m46MapDots(dot); m47MapDots(dot); revMapDots(dot); }
   if (!state.interior && DRAG.ring) { dot(DRAG.ring[0], DRAG.ring[1], '#ffd040', 7, false); dot(CLUB.x, CLUB.z, '#ff40c0', 7, false); }
   if (!state.interior && CAS.door) dot(CAS.door.x, CAS.door.z, '#ffd040', 8, false);
   if (!state.interior && JOB.center) { dot(JOB.center.x, JOB.center.z, '#2a8aff', 7, false); if (JOB.hospital) dot(JOB.hospital.x, JOB.hospital.z, '#ff3040', 7, false); }
@@ -5504,7 +5507,7 @@ function openShop(type, zone = null) {
   state.shopOpen = type; try { document.exitPointerLock && document.exitPointerLock(); } catch (e) { }
   for (const k in keys) keys[k] = false;
   touchState.joyId = null; touchState.jdx = touchState.jdy = 0; $('joy').style.display = 'none';
-  $('shopTitle').textContent = type === 'prop' ? '🏠 ' + zone.prop.name.toUpperCase() : type === 'clothes' ? '👕 VISTA MODA' : type === 'bm' ? '🕶 GİZLİ KARA BORSA' : type === 'grocery' ? `🛒 ${LIFE.curMkt ? LIFE.curMkt.name : ''} MARKET` : type === 'fridge' ? '🧊 BUZDOLABI' : type === 'bag' ? '🛍 POŞET' : type === 'homebuy' ? '🏠 EMLAK' : type === 'wed' ? '💍 EVLENDİRME DAİRESİ' : type === 'jobs' ? '💼 VİSTA BAY İŞ KURUMU' : type === 'drag' ? '🏁 VISTA DRAG STRIP' : type === 'pets' ? '🐾 HAYVAN BARINAĞI' : type === 'fuel' ? '⛽ VISTA PETROL' : type === 'gym' ? '💪 IRON GYM' : type === 'fish' ? '🎣 BALIKÇI' : type === 'loto' ? '🍀 VISTA LOTO' : type === 'metro' ? '🚇 VISTA METRO' : type === 'bank' ? '🏦 VISTA BANK' : type === 'rent' ? '🔑 VISTA RENT A CAR' : type === 'cinema' ? '🎬 AÇIK HAVA SİNEMASI' : type === 'concert' ? '🎤 SAHİL SAHNESİ' : type === 'seeds' ? '🌱 TOHUMLAR' : type === 'farm' ? '🌱 HOBİ BAHÇESİ' : type === 'arcade' ? '🕹 ATARİ SALONU' : type === 'biz' ? '🏢 ' + (state.biz ? state.biz.name.toUpperCase() : 'İŞYERİ') : type === 'elev' ? '🛗 ASANSÖR' : type === 'ticket' ? '✈ VISTA BAY AIR · BİLET' : type === 'docs' ? '🏛 NÜFUS MÜDÜRLÜĞÜ' : type === 'school' ? '🎓 VISTA BAY UÇUŞ OKULU' : type === 'station' ? '👮 VISTA BAY KARAKOLU' : { gun: '🔫 SİLAH & EKİPMAN', car: '🚗 VISTA MOTORS', garage: '🔧 GARAJ & BOYA' }[type];
+  $('shopTitle').textContent = type === 'prop' ? '🏠 ' + zone.prop.name.toUpperCase() : type === 'clothes' ? '👕 VISTA MODA' : type === 'bm' ? '🕶 GİZLİ KARA BORSA' : type === 'grocery' ? `🛒 ${LIFE.curMkt ? LIFE.curMkt.name : ''} MARKET` : type === 'fridge' ? '🧊 BUZDOLABI' : type === 'bag' ? '🛍 POŞET' : type === 'homebuy' ? '🏠 EMLAK' : type === 'wed' ? '💍 EVLENDİRME DAİRESİ' : type === 'jobs' ? '💼 VİSTA BAY İŞ KURUMU' : type === 'drag' ? '🏁 VISTA DRAG STRIP' : type === 'pets' ? '🐾 HAYVAN BARINAĞI' : type === 'fuel' ? '⛽ VISTA PETROL' : type === 'gym' ? '💪 IRON GYM' : type === 'fish' ? '🎣 BALIKÇI' : type === 'loto' ? '🍀 VISTA LOTO' : type === 'metro' ? '🚇 VISTA METRO' : type === 'bank' ? '🏦 VISTA BANK' : type === 'rent' ? '🔑 VISTA RENT A CAR' : type === 'cinema' ? '🎬 AÇIK HAVA SİNEMASI' : type === 'concert' ? '🎤 SAHİL SAHNESİ' : type === 'seeds' ? '🌱 TOHUMLAR' : type === 'farm' ? '🌱 HOBİ BAHÇESİ' : type === 'arcade' ? '🕹 ATARİ SALONU' : type === 'biz' ? '🏢 ' + (state.biz ? state.biz.name.toUpperCase() : 'İŞYERİ') : type === 'elev' ? '🛗 ASANSÖR' : type === 'ticket' ? '✈ VISTA BAY AIR · BİLET' : type === 'docs' ? '🏛 NÜFUS MÜDÜRLÜĞÜ' : type === 'school' ? '🎓 VISTA BAY UÇUŞ OKULU' : type === 'station' ? '👮 VISTA BAY KARAKOLU' : { gun: '🔫 SİLAH & EKİPMAN', car: '🚗 VISTA MOTORS', garage: '🔧 GARAJ & BOYA', barber: '💈 BERBER & DÖVME' }[type];
   $('shop').dataset.type = type; renderShop(); $('shop').style.display = 'flex';
 }
 function closeShop() { if (state.shopOpen === 'casino') { closeGame(); return; } state.shopOpen = null; $('shop').style.display = 'none'; saveGame(); }
@@ -5541,6 +5544,7 @@ function shopItems(type) {
   if (type === 'agility') return agilityItems();
   if (type === 'carlot') return carLotItems();
   if (type === 'carauc') return carAucItems();
+  if (type === 'barber') return barberItems();
   if (type === 'srace') return raceItems();
   if (type === 'drag') return dragItems();
   if (type === 'pets') return petShopItems();
@@ -5638,7 +5642,7 @@ function saveGame() {
     localStorage.setItem(SAVE_KEY, JSON.stringify({
       money: Math.round(state.money), ammo: state.ammo.map(a => a === Infinity ? -1 : a), ownedW: state.ownedW,
       owned: cars.filter(c => c.owned && !c.dead && !c.delivery && !c.home).map(c => [c.kind, c.paintM.color.getHexString(THREE.SRGBColorSpace), c.up, c.fav ? 1 : 0]), soundMode: state.soundMode,
-      props: state.props, spawnProp: state.spawnProp, stats: state.stats, ach: state.ach, turf: state.turf, packages: state.packages, stuntsDone: state.stuntsDone, story: state.story, look: state.look, docs: state.docs, chute: state.chute, rep: state.rep || 0, inv: state.inv || {}, bmGold: !!state.bmGold, station: state.station || 0, hoverOwned: !!state.hoverOwned, lastWords: state.lastWords || '', jobs: state.jobs || {}, bestDrift: state.bestDrift || 0, biz: state.biz || null, pet: state.pet || null, petFood: state.petFood || 0, petBall: !!state.petBall, petBowls: state.petBowls || null, life7: state.life7 || null, dragBest: state.dragBest || 0, jail: state.jail ? { left: Math.ceil(state.jail.left), bail: state.jail.bail, w: state.jail.w, reason: state.jail.reason } : null, homes: state.homes || {}, spouseHomes: state.spouseHomes || {}, spouse: state.spouse || null, joint: state.joint || null, family: !!state.family, baby: state.baby || null, bag: state.bag || {}, food: Math.round(state.food ?? 100), water: Math.round(state.water ?? 100), life2: state.life2 || null, life3: state.life3 || null, life4: state.life4 || null, life5: state.life5 || null, life6: state.life6 || null, life8: state.life8 || null, life9: state.life9 || null, life10: state.life10 || null, life11: state.life11 || null, stall: state.stall || null, life12: state.life12 || null, life13: state.life13 || null, life14: state.life14 || null, life15: state.life15 || null, life16: state.life16 || null, life17: state.life17 || null, life18: state.life18 || null, resto: state.resto || null, paintings: state.paintings || []
+      props: state.props, spawnProp: state.spawnProp, stats: state.stats, ach: state.ach, turf: state.turf, packages: state.packages, stuntsDone: state.stuntsDone, story: state.story, look: state.look, docs: state.docs, chute: state.chute, rep: state.rep || 0, inv: state.inv || {}, bmGold: !!state.bmGold, station: state.station || 0, hoverOwned: !!state.hoverOwned, lastWords: state.lastWords || '', jobs: state.jobs || {}, bestDrift: state.bestDrift || 0, biz: state.biz || null, pet: state.pet || null, petFood: state.petFood || 0, petBall: !!state.petBall, petBowls: state.petBowls || null, life7: state.life7 || null, dragBest: state.dragBest || 0, jail: state.jail ? { left: Math.ceil(state.jail.left), bail: state.jail.bail, w: state.jail.w, reason: state.jail.reason } : null, homes: state.homes || {}, spouseHomes: state.spouseHomes || {}, spouse: state.spouse || null, joint: state.joint || null, family: !!state.family, baby: state.baby || null, bag: state.bag || {}, food: Math.round(state.food ?? 100), water: Math.round(state.water ?? 100), life2: state.life2 || null, life3: state.life3 || null, life4: state.life4 || null, life5: state.life5 || null, life6: state.life6 || null, life8: state.life8 || null, life9: state.life9 || null, life10: state.life10 || null, life11: state.life11 || null, stall: state.stall || null, life12: state.life12 || null, life13: state.life13 || null, life14: state.life14 || null, life15: state.life15 || null, life16: state.life16 || null, life17: state.life17 || null, life18: state.life18 || null, life19: state.life19 || null, resto: state.resto || null, paintings: state.paintings || []
     }));
     accountSaved();
   } catch (e) { }
@@ -5653,7 +5657,7 @@ function loadGame() {
     state.props = d.props || {}; state.spawnProp = d.spawnProp || null; state.ach = d.ach || {}; Object.assign(state.stats, d.stats || {});
     state.turf = d.turf || {}; state.packages = d.packages || {}; state.stuntsDone = d.stuntsDone || {};
     state.story = d.story || 0; state.look = d.look || null; state.docs = d.docs || {}; state.chute = d.chute || 0;
-    state.rep = d.rep || 0; state.inv = d.inv || {}; state.bmGold = !!d.bmGold; state.station = d.station || 0; state.hoverOwned = !!d.hoverOwned; state.lastWords = d.lastWords || ''; state.jail = d.jail || null; state.jobs = d.jobs || {}; state.bestDrift = d.bestDrift || 0; state.pet = d.pet && BREEDS[d.pet.breed] ? d.pet : null; state.petFood = d.petFood || 0; state.petBall = !!d.petBall; state.petBowls = d.petBowls || null; state.life7 = d.life7 || null; state.biz = d.biz && BIZ_TYPES[d.biz.type] ? d.biz : null; state.dragBest = d.dragBest || 0; state.life2 = d.life2 || null; state.life3 = d.life3 || null; state.life4 = d.life4 || null; state.life5 = d.life5 || null; state.life6 = d.life6 || null; state.life8 = d.life8 || null; state.life9 = d.life9 || null; state.life10 = d.life10 || null; state.life11 = d.life11 || null; state.stall = d.stall && d.stall.until > Date.now() ? d.stall : null; state.life12 = d.life12 || null; state.life13 = d.life13 || null; state.life14 = d.life14 || null; state.life15 = d.life15 || null; state.life16 = d.life16 || null; state.life17 = d.life17 || null; state.life18 = d.life18 || null; state.resto = d.resto && typeof d.resto === 'object' ? d.resto : null; state.paintings = Array.isArray(d.paintings) ? d.paintings.slice(0, 6) : [];
+    state.rep = d.rep || 0; state.inv = d.inv || {}; state.bmGold = !!d.bmGold; state.station = d.station || 0; state.hoverOwned = !!d.hoverOwned; state.lastWords = d.lastWords || ''; state.jail = d.jail || null; state.jobs = d.jobs || {}; state.bestDrift = d.bestDrift || 0; state.pet = d.pet && BREEDS[d.pet.breed] ? d.pet : null; state.petFood = d.petFood || 0; state.petBall = !!d.petBall; state.petBowls = d.petBowls || null; state.life7 = d.life7 || null; state.biz = d.biz && BIZ_TYPES[d.biz.type] ? d.biz : null; state.dragBest = d.dragBest || 0; state.life2 = d.life2 || null; state.life3 = d.life3 || null; state.life4 = d.life4 || null; state.life5 = d.life5 || null; state.life6 = d.life6 || null; state.life8 = d.life8 || null; state.life9 = d.life9 || null; state.life10 = d.life10 || null; state.life11 = d.life11 || null; state.stall = d.stall && d.stall.until > Date.now() ? d.stall : null; state.life12 = d.life12 || null; state.life13 = d.life13 || null; state.life14 = d.life14 || null; state.life15 = d.life15 || null; state.life16 = d.life16 || null; state.life17 = d.life17 || null; state.life18 = d.life18 || null; state.life19 = d.life19 || null; state.resto = d.resto && typeof d.resto === 'object' ? d.resto : null; state.paintings = Array.isArray(d.paintings) ? d.paintings.slice(0, 6) : [];
     state.homes = d.homes || {}; state.bag = d.bag || {}; state.spouseHomes = d.spouseHomes || {}; state.spouse = d.spouse || null; state.joint = d.joint || { bal: 0, ts: 0 }; state.family = !!d.family; state.baby = d.baby || null; state.food = d.food ?? 100; state.water = d.water ?? 100;
     return d;
   } catch (e) { return null; }
@@ -15206,6 +15210,192 @@ function addM50Ach() {
 }
 function buildM50() { addM50Ach(); }
 
+// ============================================================ 🔵 RANDOM STREET EVENTS (GTA style): bag snatcher, broken-down driver, hitchhiker,
+// shop robber, injured pedestrian, runaway bride · a blue blip appears near you, walk up to it and decide what to do
+const L19 = () => state.life19 || (state.life19 = { done: {}, total: 0, kept: 0, earned: 0 });
+const REV = { cur: null, nextT: 100, robber: null };
+const REV_INFO = {
+  kapkac: { n: '👜 Kapkaç!', sub: 'Hırsızı yakala, çantayı sahibine geri ver' },
+  ariza: { n: '🚗 Yolda kalan sürücü', sub: 'Arabası bozulmuş, yardım ister misin?' },
+  otostop: { n: '🙋 Otostopçu', sub: 'Bir araçla yanına yanaş ve onu al' },
+  soygun: { n: '🔫 Market soygunu!', sub: 'Silahlı soyguncu kaçıyor, onu durdur' },
+  yarali: { n: '🩹 Yaralı yaya', sub: 'Yerde biri var, ilk yardım yap' },
+  gelin: { n: '👰 Kaçan gelin', sub: '"Beni havalimanına yetiştir!" · bir araçla al' },
+};
+const DESTS = () => [[AIRPORT.icon[0], AIRPORT.icon[1], 'Havalimanı'], ...(JOB.hospital ? [[JOB.hospital.x, JOB.hospital.z, 'Hastane']] : []), [DOCK.x1 - 6, DOCK.z, 'Sahil iskelesi'], [HILL.x, -392, 'Doğa Parkı'], ...(CAS.door ? [[CAS.door.x, CAS.door.z, 'Casino']] : []), ...(STUDIO.door ? [[STUDIO.door.x, STUDIO.door.z, 'Sinema']] : [])];
+function revFree() { return !state.mission && !state.dead && !state.interior && !onMoon() && !DIS.cur && !(typeof ANOM !== 'undefined' && ANOM.cur) && !state.heist && !state.mpRace && !(typeof AG !== 'undefined' && AG.run); }
+function spawnRev() {
+  let spot = null; for (let t = 0; t < 30; t++) { const s = randomSidewalk(), d = Math.hypot(s[0] - player.pos.x, s[1] - player.pos.z); if (d > 70 && d < 200 && !collide(s[0], s[1], 1, 0.5).hit) { spot = s; break; } }
+  if (!spot) return;
+  const k = pick(['kapkac', 'kapkac', 'ariza', 'otostop', 'otostop', 'soygun', 'yarali', 'gelin']), [x, z] = spot;
+  const E = REV.cur = { k, x, z, st: 'wait', t: 0, actors: [] };
+  const npc = (look, px = x, pz = z) => { const h = makeHuman(look || randLook()); h.g.position.set(px, groundY(px, pz), pz); E.actors.push(h); return h; };
+  if (k === 'kapkac') { E.victim = npc(); E.thief = npc({ ...randLook(), shirt: '#1a1a1e', jacket: '#1a1a1e', cap: '#101010' }, x + 1.5, z); E.tx = x + 1.5; E.tz = z; }
+  else if (k === 'ariza') { const r = collide(x + 3, z, 1.5, 0.5); E.car = createCar(pick(['sedan', 'suv', 'van']), pick(CAR_COLORS), r.x, r.z, Math.random() * 6, 'free'); E.car.locked = true; E.car.revCar = true; E.victim = npc(null, x, z + 1.5); }
+  else if (k === 'otostop' || k === 'gelin') { E.victim = npc(k === 'gelin' ? { skin: pick(SKIN), shirt: '#f8f8f4', pants: '#f8f8f4', jacket: null, hair: pick(['#2a1a10', '#d8b060', '#6a2a1a']), shoes: '#f2f2f2', longHair: true } : null); const D = pick(k === 'gelin' ? [DESTS()[0]] : DESTS().filter(d => Math.hypot(d[0] - x, d[1] - z) > 250)); E.dest = D || DESTS()[0]; }
+  else if (k === 'soygun') {
+    if (!REV.robber) REV.robber = npcPed({ skin: pick(SKIN), shirt: '#20242a', pants: '#14161a', hair: '#101010', shoes: '#101010', glasses: true, cap: '#101010', gun: true }, 0, 0);
+    const p = REV.robber, r = collide(x, z, 0.4, 0.5); p.x = r.x; p.z = r.z; p.dead = false; p.npc = 'robber'; p.hp = 3; p.shootT = 1.5; p.yaw = Math.random() * 6; p.h.g.rotation.set(0, p.yaw, 0); p.h.g.visible = true; E.robber = p; E.tx = x; E.tz = z;
+  }
+  else if (k === 'yarali') { E.victim = npc(); E.victim.g.rotation.x = -Math.PI / 2; E.victim.g.position.y += 0.15; const r = collide(x + 1.2, z + 0.8, 0.6, 0.5); E.bike = createCar('bicycle', pick(CAR_COLORS), r.x, r.z, 1.2, 'free'); E.bike.revCar = true; }
+}
+function endRev(msg, col) {
+  const E = REV.cur; if (!E) return; REV.cur = null; REV.nextT = MR(150, 260);
+  for (const h of E.actors) if (!E.keepActor || h !== E.keepActor) disposeHuman(h);
+  if (E.car && cars.includes(E.car)) { const c = E.car; setTimeout(() => { if (cars.includes(c) && Math.hypot(c.group.position.x - player.pos.x, c.group.position.z - player.pos.z) > 40) removeCar(c); else if (cars.includes(c)) { c.locked = false; } }, 20000); }
+  if (E.bike && cars.includes(E.bike)) { const c = E.bike; setTimeout(() => { if (cars.includes(c) && c !== state.inCar) removeCar(c); }, 30000); }
+  if (E.robber && !E.robber.dead) { E.robber.dead = true; E.robber.h.g.visible = false; }
+  if (E.waypoint && state.waypoint === E.waypoint) state.waypoint = null;
+  if (msg) showBig(msg, col || '#7dff9a', 3);
+  const el = $('revHud'); if (el) el.remove();
+}
+function revWin(amt, txt) { const E = REV.cur, L = L19(); L.done[E.k] = (L.done[E.k] || 0) + 1; L.total++; L.earned += amt; earn(amt, `🔵 ${REV_INFO[E.k].n.replace(/^\S+\s/, '')}`); addRep(8); AudioSys.success(); endRev(`${REV_INFO[E.k].n.split(' ')[0]} +$${amt}`, '#7dff9a'); if (txt) floatText(txt); saveGame(); }
+const runH = (h, x, z, tx, tz, sp, dt) => { const dx = tx - x, dz = tz - z, d = Math.hypot(dx, dz); if (d < 0.05) { animHuman(h, 0, dt, false); return [x, z]; } const r = collide(x + dx / d * Math.min(d, sp * dt), z + dz / d * Math.min(d, sp * dt), 0.35, 0.5); h.g.position.set(r.x, groundY(r.x, r.z), r.z); h.g.rotation.y = Math.atan2(dx, dz); animHuman(h, sp, dt, false); return [r.x, r.z]; };
+function revHud(t) { let el = $('revHud'); if (!el) { el = document.createElement('div'); el.id = 'revHud'; document.body.appendChild(el); } if (el.textContent !== t) el.textContent = t; }
+function updateRev(dt) {
+  const E = REV.cur;
+  if (!E) { if (!revFree() || state.shopOpen) return; REV.nextT -= dt; if (REV.nextT <= 0) { REV.nextT = MR(60, 120); spawnRev(); if (REV.cur) floatText('🔵 Yakında bir şey oluyor · haritadaki mavi noktaya bak'); } return; }
+  E.t += dt;
+  const pd = Math.hypot(player.pos.x - E.x, player.pos.z - E.z), I = REV_INFO[E.k], P = state.inCar ? state.inCar.group.position : player.pos;
+  if (E.st === 'wait') {
+    if (state.mission || state.dead || state.interior || onMoon()) { endRev(); return; }
+    if (E.t > 240 || pd > 420) { endRev(); return; }
+    if (E.victim && !E.thief) { E.victim.phase = (E.victim.phase || 0) + dt * 3; if (E.k !== 'yarali') { E.victim.armR.rotation.x = -2.6 + Math.sin(E.victim.phase) * 0.4; } }
+    if (E.k === 'ariza' && Math.random() < dt * 6) FX.norm.spawn(E.car.group.position.x + MR(-0.5, 0.5), 1.4, E.car.group.position.z + MR(-0.5, 0.5), 0, MR(1, 2), 0, 1.6, 0.8, 1.5, 0.75, 0.75, 0.75, 0.5, -0.3);
+    if (pd < 30) { E.st = 'on'; E.t = 0; showBig(I.n.toUpperCase(), '#40a0ff', 3, I.sub); AudioSys.tone(660, 0.1, 0.12, 'triangle'); if (E.k === 'kapkac') { floatText('👜 "İmdaaat! Çantam!"'); E.thiefRun = true; } if (E.k === 'soygun') floatText('🔫 Soyguncu ateş ediyor!'); }
+    return;
+  }
+  // ---- active
+  if (state.dead) { endRev('🔵 Olay kaçtı', '#ffd23a'); return; }
+  if (E.k === 'kapkac') {
+    if (E.thiefRun) {
+      const T = E.thief.g.position; let ax = T.x - player.pos.x, az = T.z - player.pos.z; const l = Math.hypot(ax, az) || 1;
+      if (!E.goal || Math.hypot(T.x - E.goal[0], T.z - E.goal[1]) < 3) { const a = Math.atan2(ax, az) + MR(-0.8, 0.8); E.goal = [T.x + Math.sin(a) * 25, T.z + Math.cos(a) * 25]; }
+      [E.tx, E.tz] = runH(E.thief, T.x, T.z, E.goal[0], E.goal[1], state.inCar ? 6.5 : 5.6, dt);
+      if (l < 1.8 && !state.inCar && !state.interact) state.interact = { label: '🤼 HIRSIZI YAKALA', fn: () => { E.thiefRun = false; E.wallet = true; E.thief.g.rotation.x = -0.4; floatText('👜 Çantayı aldın · sahibine götür (ya da kendine sakla)'); AudioSys.thud(); } };
+      if (l > 140 || E.t > 70) { endRev('👜 Hırsız kaçtı', '#ff8080'); return; }
+      revHud(`👜 Hırsızı yakala · ${Math.round(l)} m`);
+    } else if (E.wallet) {
+      animHuman(E.thief, 0, dt, false);
+      const vd = Math.hypot(player.pos.x - E.victim.g.position.x, player.pos.z - E.victim.g.position.z);
+      revHud(`👜 Çanta sende · sahibine götür (${Math.round(vd)} m) · uzaklaşırsan senin olur`);
+      if (vd < 2 && !state.inCar && !state.interact) state.interact = { label: '👜 ÇANTAYI GERİ VER', fn: () => revWin(180, '🙏 "Çok teşekkür ederim, Allah razı olsun!"') };
+      if (vd > 160) { const L = L19(); L.kept++; state.money += 450; ledger('👜 Çalıntı çanta', 450); addHeat(0.4); endRev('👜 Çantayı sakladın +$450', '#ffb040'); }
+    }
+  } else if (E.k === 'ariza') {
+    const cp = E.car.group.position, d = Math.hypot(player.pos.x - cp.x, player.pos.z - cp.z);
+    if (Math.random() < dt * 6) FX.norm.spawn(cp.x + MR(-0.5, 0.5), 1.4, cp.z + MR(-0.5, 0.5), 0, MR(1, 2), 0, 1.6, 0.8, 1.5, 0.75, 0.75, 0.75, 0.5, -0.3);
+    if (d < 3 && !state.inCar) { E.hold = (keys.KeyE || keys.TA) ? (E.hold || 0) + dt : Math.max(0, (E.hold || 0) - dt); state.interact = { label: `🔧 MOTORA BAK · basılı tut ${Math.round(Math.min(1, E.hold / 4) * 100)}%`, fn: () => { } }; if (Math.random() < dt * 8 && E.hold > 0) FX.add.spawn(cp.x, 1.1, cp.z, MR(-1, 1), MR(1, 2), MR(-1, 1), 0.3, 0.1, 0, 1, 0.8, 0.3, 1, 6); if (E.hold >= 4) revWin(220, '🚗 "Hayatımı kurtardın, al şu harçlığı!"'); }
+    else revHud('🚗 Bozuk arabaya git, motora bak (E basılı)');
+    if (pd > 300) endRev();
+  } else if (E.k === 'otostop' || E.k === 'gelin') {
+    if (!E.inCar) {
+      const vp = E.victim.g.position, d = Math.hypot(P.x - vp.x, P.z - vp.z);
+      E.victim.g.rotation.y = Math.atan2(P.x - vp.x, P.z - vp.z); E.victim.armR.rotation.x = -1.4; E.victim.armR.rotation.z = -0.5;
+      revHud(state.inCar ? (d < 7 ? '🚗 Dur ve E ile al' : `🙋 Yanına yanaş · ${Math.round(d)} m`) : '🚗 Önce bir araca bin');
+      if (state.inCar && d < 7 && Math.abs(carFwd(state.inCar)) < 3 && !state.inCar.spec.bike && !state.inCar.spec.plane && !state.inCar.spec.heli && !state.inCar.spec.boat && !state.interact) state.interact = { label: E.k === 'gelin' ? '👰 GELİNİ AL' : '🙋 OTOSTOPÇUYU AL', fn: () => { E.inCar = true; E.victim.g.visible = false; E.t = 0; E.limit = E.k === 'gelin' ? Math.max(70, Math.hypot(E.dest[0] - P.x, E.dest[1] - P.z) / 9) : 9999; E.waypoint = state.waypoint = { x: E.dest[0], z: E.dest[1], label: `${E.k === 'gelin' ? '👰' : '🙋'} ${E.dest[2]}` }; floatText(E.k === 'gelin' ? '👰 "Bas gaza! Damadın ailesi peşimizde!"' : `🙋 "Beni ${E.dest[2]}'na bırakır mısın?"`); AudioSys.tone(880, 0.1, 0.1, 'sine'); } };
+      if (E.t > 150) { endRev('🙋 Başka bir araç onu aldı', '#ffd23a'); return; }
+    } else {
+      const d = Math.hypot(P.x - E.dest[0], P.z - E.dest[1]), left = E.limit - E.t;
+      revHud(`${E.k === 'gelin' ? '👰' : '🙋'} ${E.dest[2]} · ${Math.round(d)} m${E.k === 'gelin' ? ` · ⏱ ${Math.max(0, Math.ceil(left))} sn` : ''}`);
+      if (!state.inCar) { E.victim.g.position.set(player.pos.x + 1, groundY(player.pos.x + 1, player.pos.z), player.pos.z); E.victim.g.visible = true; endRev('🙋 Yolcun indi ve yürüyerek gitti', '#ffd23a'); return; }
+      if (E.k === 'gelin' && left <= 0) { const pay = 80; earn(pay, '👰 Kaçan gelin'); E.victim.g.position.set(P.x + 2, groundY(P.x + 2, P.z), P.z); E.victim.g.visible = true; endRev(`👰 Geç kaldın… damat yetişti · +$${pay}`, '#ffd23a'); return; }
+      if (d < 14) {
+        const pay = E.k === 'gelin' ? Math.round(600 + Math.max(0, left) * 5) : Math.round(80 + Math.hypot(E.dest[0] - E.x, E.dest[1] - E.z) * 0.45);
+        E.victim.g.position.set(P.x + 2.5, groundY(P.x + 2.5, P.z), P.z); E.victim.g.visible = true; E.victim.g.rotation.x = 0;
+        revWin(pay, E.k === 'gelin' ? '👰 "Özgürüm! Uçağa yetiştim, sağ ol!"' : '🙋 "Teşekkürler, iyi yolculuklar!"');
+      }
+    }
+  } else if (E.k === 'soygun') {
+    const p = E.robber;
+    if (p.dead) { revWin(500, '🔫 Soyguncu etkisiz · market sahibi ödül verdi'); state.heat = Math.max(0, state.heat - 1); return; }
+    const dx = player.pos.x - p.x, dz = player.pos.z - p.z, d = Math.hypot(dx, dz);
+    // runs away, turning to shoot now and then
+    if (!E.goal || Math.hypot(p.x - E.goal[0], p.z - E.goal[1]) < 3) { const a = Math.atan2(-dx, -dz) + MR(-0.7, 0.7); E.goal = [p.x + Math.sin(a) * 30, p.z + Math.cos(a) * 30]; }
+    p.shootT -= dt; let sp = 4.6;
+    if (d < 32 && p.shootT <= 0 && los(p.x, 1.4, p.z, player.pos.x, 1.3, player.pos.z)) { p.shootT = MR(1.1, 2); sp = 0; p.yaw = Math.atan2(dx, dz); const hit = Math.random() < 0.3; FX.tracer(p.x, 1.45, p.z, player.pos.x + (hit ? 0 : MR(-2.5, 2.5)), player.pos.y + 1.2, player.pos.z + (hit ? 0 : MR(-2.5, 2.5)), true); AudioSys.shot(0.4); if (hit) { if (state.inCar) damageCar(state.inCar, 4); else applyDamage(6); } }
+    else { const ex = E.goal[0] - p.x, ez = E.goal[1] - p.z, el = Math.hypot(ex, ez) || 1, r = collide(p.x + ex / el * sp * dt, p.z + ez / el * sp * dt, 0.35, 0.5); p.x = r.x; p.z = r.z; p.yaw = Math.atan2(ex, ez); }
+    const c = state.inCar; if (c && carSpeed(c) > 6 && Math.hypot(c.group.position.x - p.x, c.group.position.z - p.z) < 1.7) { killPed(p, false); return; }
+    p.h.g.position.set(p.x, groundY(p.x, p.z), p.z); p.h.g.rotation.y = p.yaw; animHuman(p.h, sp, dt, sp === 0);
+    revHud(`🔫 Soyguncuyu durdur · ${Math.round(d)} m`);
+    if (d > 160 || E.t > 90) { endRev('🔫 Soyguncu kaçtı', '#ff8080'); }
+  } else if (E.k === 'yarali') {
+    const vp = E.victim.g.position, d = Math.hypot(player.pos.x - vp.x, player.pos.z - vp.z);
+    if (d < 2 && !state.inCar) { E.hold = (keys.KeyE || keys.TA) ? (E.hold || 0) + dt : Math.max(0, (E.hold || 0) - dt); state.interact = { label: `🩹 İLK YARDIM · basılı tut ${Math.round(Math.min(1, E.hold / 3) * 100)}%`, fn: () => { } }; if (E.hold >= 3) { E.victim.g.rotation.x = 0; E.victim.g.position.y = groundY(vp.x, vp.z); revWin(150, '🩹 "Kendime geldim… çok teşekkürler!"'); } }
+    else revHud(`🩹 Yaralıya ulaş · ${Math.round(d)} m`);
+    if (E.t > 120) endRev('🚑 Ambulans geldi ve yaralıyı aldı', '#ffd23a');
+  }
+}
+function revMapDots(dot) { const E = REV.cur; if (!E || state.interior) return; const x = E.thief && E.thiefRun ? E.thief.g.position.x : E.robber && !E.robber.dead ? E.robber.x : E.x, z = E.thief && E.thiefRun ? E.thief.g.position.z : E.robber && !E.robber.dead ? E.robber.z : E.z; if (!(E.inCar)) dot(x, z, Math.sin(state.now * 5) > 0 ? '#40a0ff' : '#a0d0ff', E.st === 'on' ? 9 : 7, true); }
+function addM51Ach() {
+  ACHIEVEMENTS.push(
+    { id: 'samaritan', name: 'İyi Samiriyeli', desc: '10 sokak olayında yardım et', reward: 2500, test: () => L19().total >= 10 },
+    { id: 'hitch', name: 'Taksi Gibi', desc: '5 otostopçuyu ya da gelini hedefine götür', reward: 1200, test: () => (L19().done.otostop || 0) + (L19().done.gelin || 0) >= 5 },
+    { id: 'hero_rob', name: 'Mahalle Bekçisi', desc: '3 soyguncuyu durdur', reward: 1500, test: () => (L19().done.soygun || 0) >= 3 });
+}
+
+// ============================================================ 💈 BERBER & DÖVME: hair colour & length, beard styles, tattoos (saved in your look, everyone online sees them)
+const HAIR_COLS = [['Siyah', '#141010'], ['Koyu kahve', '#3a2414'], ['Kumral', '#7a5232'], ['Sarı', '#e0c070'], ['Platin', '#f0ece0'], ['Kızıl', '#b0401a'], ['Gri', '#9a9a9a'], ['Elektrik mavi', '#2a6aff'], ['Pembe', '#ff5ab0'], ['Yeşil', '#2ac060']];
+const BEARDS = [['none', 'Sinek kaydı', 0], ['stubble', 'Kirli sakal', 40], ['goatee', 'Keçi sakal', 60], ['mustache', 'Bıyık', 50], ['full', 'Gür sakal', 80]];
+const TATTOOS = [['none', 'Dövme yok', 0], ['band', 'Kol bandı', 250], ['tribal', 'Kabile deseni', 450], ['rose', 'Gül', 400], ['dragon', 'Ejderha (renkli)', 900], ['sleeve', 'Tam kol', 1500], ['neck', 'Boyun yıldızları', 350]];
+// beard geometry (called from makeHuman)
+function beardParts(look, C, S, shade, H) {
+  const b = look.beard === true ? 'full' : look.beard, col = shade(look.beardColor || H, 0.95);
+  if (!b || b === 'none') return [];
+  if (b === 'full') return [C(S(0.085, 10, 6).scale(1.02, 0.6, 1).translate(0, 1.705, 0.03), col)];
+  if (b === 'stubble') return [C(new THREE.SphereGeometry(0.087, 10, 6, 0, Math.PI * 2, Math.PI * 0.45, Math.PI * 0.55).scale(1, 0.62, 1).translate(0, 1.722, 0.03), shade(col, 1.5))];
+  if (b === 'goatee') return [C(S(0.03, 8, 6).scale(1.2, 1.4, 0.9).translate(0, 1.675, 0.08), col), C(new THREE.BoxGeometry(0.06, 0.012, 0.015).translate(0, 1.742, 0.108), col)];
+  if (b === 'mustache') return [C(new THREE.CapsuleGeometry(0.009, 0.07, 2, 6).rotateZ(Math.PI / 2).translate(0, 1.742, 0.108), col)];
+  return [];
+}
+// tattoo bands / motifs on the bare forearm & neck
+function tattooParts(look, side, C) {
+  const t = look.tattoo; if (!t || t === 'none') return [];
+  const ink = '#1a2838', out = [], ring = (y, w = 0.012, r = 0.0505) => out.push(C(new THREE.CylinderGeometry(r, r, w, 12, 1, true).translate(0, y, 0), ink));
+  if (t === 'band' && side > 0) { ring(-0.06); ring(-0.08, 0.006); }
+  if (t === 'tribal' && side > 0) for (let k = 0; k < 5; k++) out.push(C(new THREE.BoxGeometry(0.012, 0.07, 0.004).rotateZ(k % 2 ? 0.5 : -0.5).translate(Math.sin(k * 1.25) * 0.05, -0.1 - (k % 2) * 0.02, Math.cos(k * 1.25) * 0.05).rotateY(0), ink));
+  if (t === 'rose' && side > 0) out.push(C(new THREE.SphereGeometry(0.018, 8, 6).scale(1, 1, 0.4).translate(0, -0.11, 0.048), '#c81e3a'), C(new THREE.BoxGeometry(0.006, 0.05, 0.004).translate(0, -0.15, 0.05), '#1a7a3a'));
+  if (t === 'dragon' && side > 0) { for (let k = 0; k < 6; k++) out.push(C(new THREE.SphereGeometry(0.011, 6, 4).scale(1, 1, 0.4).translate(Math.sin(k) * 0.045, -0.05 - k * 0.025, Math.cos(k) * 0.045), k % 2 ? '#1a7a3a' : '#c8a020')); }
+  if (t === 'sleeve') { for (let y = -0.05; y > -0.22; y -= 0.035) ring(y, 0.014); if (side > 0) out.push(C(new THREE.SphereGeometry(0.016, 8, 6).scale(1, 1, 0.4).translate(0, -0.12, 0.049), '#2a6aff')); }
+  return out;
+}
+function neckTattoo(look, C) { return look.tattoo === 'neck' ? [0, 1, 2].map(k => C(new THREE.SphereGeometry(0.009, 5, 4).scale(1, 1, 0.3).translate(-0.04 + k * 0.03, 1.63 + (k % 2) * 0.02, 0.05), '#1a2838')) : []; }
+function barberItems() {
+  const L = state.look, it = [{ sec: `💈 Vista Berber & Dövme · saç ${L.longHair ? 'uzun' : 'kısa'} · sakal: ${(BEARDS.find(b => b[0] === (L.beard === true ? 'full' : L.beard || 'none')) || BEARDS[0])[1]} · dövme: ${(TATTOOS.find(t => t[0] === (L.tattoo || 'none')) || TATTOOS[0])[1]}` }];
+  const set = (k, v, msg) => () => { state.look[k] = v; applyLook(); saveGame(); floatText(msg); AudioSys.tone(900, 0.05, 0.06, 'sine'); };
+  it.push({ sec: '✂ Saç' });
+  it.push({ name: L.longHair ? '✂ Kısa kesim' : '💇 Saç uzatma (kaynak)', desc: 'Saç modelini değiştir', price: 60, buy: set('longHair', !L.longHair, '💈 Yeni saç modelin hazır') });
+  for (const [n, c] of HAIR_COLS) it.push({ name: `<i class="sw" style="background:${c};display:inline-block;width:14px;height:14px;border-radius:50%;vertical-align:middle;margin-right:6px"></i>Boya: ${n}`, desc: 'Saç ve kaş rengi', price: 120, dis: L.hair === c ? 'MEVCUT' : null, buy: set('hair', c, `🎨 Saçın artık ${n.toLowerCase()}`) });
+  it.push({ sec: '🧔 Sakal & bıyık' });
+  for (const [k, n, p] of BEARDS) it.push({ name: n, desc: k === 'none' ? 'Sinek kaydı tıraş' : 'Berber şekillendirir', price: p, dis: (L.beard === true ? 'full' : L.beard || 'none') === k ? 'MEVCUT' : null, buy: set('beard', k === 'none' ? false : k, `🧔 ${n}`) });
+  it.push({ sec: '🖋 Dövme · kısa kollu üstlerde görünür · lazerle silmek ücretsiz' });
+  for (const [k, n, p] of TATTOOS) it.push({ name: k === 'none' ? '✖ Lazerle sil' : `🖋 ${n}`, desc: k === 'neck' ? 'Boyun' : k === 'none' ? 'Tüm dövmeleri kaldır' : 'Kol', price: p, dis: (L.tattoo || 'none') === k ? 'MEVCUT' : null, buy: set('tattoo', k === 'none' ? null : k, k === 'none' ? '✨ Dövmen silindi' : `🖋 ${n} dövmen yapıldı`) });
+  return it;
+}
+function buildBarber() { const b = blocks[2][3]; makeZone('barber', b.cx - 16, b.cz + BLOCK / 2 - 4, 'BERBER & DÖVME', '💈', '#101a2a', '#ff4a4a', 0xff4a4a, { glow: true, label: '💈 BERBER & DÖVME' }); }
+function buildM51() { addM51Ach(); buildBarber(); }
+
+// tattoos on the 3D model: ink bands round the bare wrists (they follow the arm bones) and stars on the neck
+function glbTattoo(t, root, bones) {
+  if (!t || t === 'none') return;
+  root.updateMatrixWorld(true);
+  const ink = new THREE.MeshStandardMaterial({ color: 0x1a2838, roughness: 0.7 }), cols = { rose: 0xc81e3a, dragon: 0x1a8a3a, sleeve: 0x2a6aff };
+  const band = (side, f, w, mat) => {
+    const la = bones['lowerarm_' + side], ha = bones['hand_' + side]; if (!la || !ha) return;
+    const a = new THREE.Vector3(), b = new THREE.Vector3(); la.getWorldPosition(a); ha.getWorldPosition(b);
+    const dir = b.clone().sub(a), len = dir.length(); dir.normalize();
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(len * 0.15, len * 0.15, w, 14, 1, true), mat); m.material.side = THREE.DoubleSide;
+    m.position.copy(a).addScaledVector(dir, len * f); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir); m.updateMatrixWorld(true); (f >= 1 ? ha : la).attach(m);
+  };
+  const arms = t === 'sleeve' ? ['r', 'l'] : t === 'neck' ? [] : ['r'];
+  for (const sd of arms) {
+    band(sd, 1.03, 0.016, ink);
+    if (t !== 'band') band(sd, 1.11, 0.012, t in cols ? new THREE.MeshStandardMaterial({ color: cols[t], roughness: 0.7 }) : ink);
+    if (t === 'tribal' || t === 'sleeve') band(sd, 1.18, 0.01, ink);
+  }
+  if (t === 'neck') { const nb = bones.neck_01 || bones.Head; if (nb) { const p = new THREE.Vector3(); nb.getWorldPosition(p); for (let k = 0; k < 3; k++) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.012, 6, 4), ink); m.position.set(p.x - 0.03 + k * 0.03, p.y - 0.01 + (k % 2) * 0.02, p.z + 0.055); m.updateMatrixWorld(true); nb.attach(m); } } }
+}
+
 // ============================================================ COMPANIES: taxi firm, haulage, restaurant — premises, employees, pricing, ads, hourly P&L, rivals
 const BIZ_TYPES = {
   taxi: { n: 'Taksi Şirketi', icon: '🚕', unit: 'Taksi', unitCost: 8000, caps: [4, 8, 14], role: 'Şoför', wage: 60, rev: 270, upkeep: 20, perStaff: 1, price: 30000, rival: { name: 'Sarı Kaplan Taksi', rating: 55, units: 6 } },
@@ -18386,7 +18576,7 @@ function loop(now) {
   updateBiz(dt);
   updateM27(dt);
   updateM28(dt);
-  updateM29(dt); updateM30(dt); updateM32(dt); updateM33(dt); updateCity(dt); updateM35(dt); updateM36(dt); updateM37(dt); updateTech(dt); updateCable(dt); updateTower(dt); updateFerry(dt); updateMuseum(dt); updateSpace(dt); updateMoon(dt); updateResto(dt); updateRescue(dt); updateStudio(dt); updateAgility(dt); updateRarePets(dt); updateCarHall(dt); updateCalls(dt); updateGps(dt);
+  updateM29(dt); updateM30(dt); updateM32(dt); updateM33(dt); updateCity(dt); updateM35(dt); updateM36(dt); updateM37(dt); updateTech(dt); updateCable(dt); updateTower(dt); updateFerry(dt); updateMuseum(dt); updateSpace(dt); updateMoon(dt); updateResto(dt); updateRescue(dt); updateStudio(dt); updateAgility(dt); updateRarePets(dt); updateCarHall(dt); updateCalls(dt); updateGps(dt); updateRev(dt);
   updateSurrender();
   updatePrisonOutside();
   document.body.classList.toggle('inHome', state.interior === 'home');
@@ -18450,6 +18640,7 @@ function loop(now) {
 
 initLobby();
 addEventListener('beforeunload', () => { if (MP.on) mpLeave(true); });
+
 
 
 

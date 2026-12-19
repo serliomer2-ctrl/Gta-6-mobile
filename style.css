@@ -644,3 +644,5 @@ body.cinemode #gpsPill{display:none!important}
 .wClass{background:#111;color:#ddd;font-family:monospace;padding:20px;border-radius:6px}.wClass h1{color:#fff}.wRed{color:#ff5050}
 .w404{text-align:center;margin-top:10vh}.w404 h1{font-size:72px!important;color:#dadce0}
 #minimap{pointer-events:auto;cursor:pointer}
+#revHud{position:fixed;left:50%;top:64px;transform:translateX(-50%);z-index:20;background:#0a1a3acc;color:#fff;border:1px solid #40a0ff80;border-radius:12px;padding:6px 14px;font:700 15px Barlow,sans-serif;white-space:nowrap;max-width:94vw;overflow:hidden;text-overflow:ellipsis}
+body.cinemode #revHud{display:none}
