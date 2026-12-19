@@ -346,7 +346,7 @@ Yeni aşama türleri: görev içi telefon araması, fark edilmeden takip, sürel
 
 ## 💰 Soygun Görevleri (GTA tarzı)
 - **Soygun planlama masası** (sanayi bölgesi, haritada turuncu nokta): hedef seç, yaklaşım seç, hazırlıkları yap, ekibini kur, başlat.
-- **Hedefler:** 💎 *Vista Mücevher* (6 vitrin), 🎰 *Vista Casino kasası* (hack ya da C4, altın tepsileri), 🚛 *Zırhlı konvoy* (kamyonu %50 hasara indir, korumalar, arka kapı).
+- **Hedefler:** 💎 *Vista Mücevher* (6 vitrin), 🎰 *Vista Casino kasası* (hack ya da C4, altın tepsileri), 🚛 *Zırhlı konvoy* (kamyonu %50 hasara indir, korumalar, arka kapı), 🏛 *Müze · Vista Yıldızı* (112 karatlık elmas: sessizde yanıp sönen lazer ızgarasından kapalıyken geç ve camı kes, lazere değersen alarm; gürültülüde kubbeyi kır ve 4 güvenlikle çatış). Hazırlıklar: müze planları (3 belge), lazer bozucu, ağır zırh, kaçış arabası. Başarımlar: *Gece Ziyaretçisi*, *Hayalet* (lazerlere hiç değmeden).
 - **Yaklaşım:** 🤫 Sessiz (uyutucu gaz / güvenlik kartı + hack cihazı, süre aşılırsa alarm) ya da 💥 Gürültülü (alarm, C4, çatışma).
 - **Hazırlık görevleri:** kaçış aracı çalıp masaya getirme, kart taşıyan görevliyi indirip kartı alma, keşif aracını fark edilmeden takip etme, karaborsadan ekipman.
 - **Ekip ve paylar:** Hacker (casino; hack süresi), Silahşor (yanında savaşan NPC), Şoför (kaçış aracı kalitesi, en iyisi 1★ daha az polis). Her üyenin payı ödülden düşer.
