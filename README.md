@@ -333,6 +333,17 @@ Yeni mobilyalar dekorasyon menüsünde (K / 🛋). Evde mobilyanın yanında E:
 - Çağrı sürerken rastgele sokak olayları bekler. Online'da oyuncu tutuklamak ve aranan oyuncuyu etkisiz hale getirmek de XP verir. Karakolda istatistikler ve telsiz çağrılarını açıp kapatma var.
 - **🏆** Görev Aşkı (10 çağrı), Takip Ustası, Emniyet Müdürü.
 
+## 📖 Hikâye 3. Perde: "Gölge Ağı"
+Kartel'den sonra şehrin telefonlarını ele geçiren gizemli hacker **Selim "Gölge" Aras** ortaya çıkar. Yeni müttefik **Dedektif Ayla Demir** karakolun önünde bekler. Bölümler telefonla da gelir; aramayı kabul edince olduğun yerden başlar.
+1. **Gizemli Arama** (Nina): görevin ortasında Gölge seni arar → 5 dakikada şehre saklanmış 3 veri çubuğunu topla → Nina'ya getir.
+2. **İz Sürme** (Ayla): kurye aracını **fark edilmeden takip et** (18–110 m arası; çok yaklaşırsan fark edilirsin, uzaklaşırsan kaybedersin) → sığınaktaki çatışma.
+3. **Hangar 11** (Rico): süre dolmadan gizli hangara yetiş, hangarı temizle. Ödül: **F-11 jeti senin olur**.
+4. **Yayın Kesintisi** (Nina): Vista Bay Studios'taki çatışma → sinema salonunda Gölge'nin yayınını durdur.
+5. **Karanlık Ada** (Ayla): Uzay Adası'ndaki kontrol merkezine yetiş (uçak, tekne ya da helikopter), merkezi savun.
+6. **Gölgenin Sonu** (Rico): sahte ihbarla 3 yıldızla aranırsın → polisi atlat → Doğa Parkı zirvesinde Gölge ile hesaplaşma.
+
+Yeni aşama türleri: görev içi telefon araması, fark edilmeden takip, süreli kanıt toplama, silahlı çatışma, süreli varış, sahte ihbar. Toplam ödül $110.000. Hikâye artık 15 bölüm; "Vista Bay Efsanesi" başarımı için hepsi gerekir.
+
 ## 🏠 Gerçek Hayat (Life RP)
 - **🔑 Ev satın alma**: şehirde 7 satılık ev var (Merkez/Midtown'da 🏢 Rezidans daireleri $18.000, Banliyö'de 🏡 evler $30.000). Kapının üstünde **SATILIK** tabelası, mini haritada kırmızı nokta (senin evin yeşil), telefonda 🏠 Emlak → konum işaretle. Ev, yatak + buzdolabı + koltukla teslim edilir
 - **⬆ Ev geliştirme**: **1+1 Daire** (10×8 m, 16 mobilya) → **Dublex** (14×11 m, merdivenli 2 kat, 32 mobilya, $30.000) → **Lüks Villa** (20×15 m, 2 kat, mermer zemin, deniz manzaralı cam cephe, kapalı havuz, 55 mobilya, $75.000)

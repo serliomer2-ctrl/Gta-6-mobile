@@ -588,7 +588,7 @@ function init() {
   buildM27();
   buildM28();
   buildM29();
-  buildM30(); buildM32(); buildM33(); buildM34(); buildM36(); buildM37(); buildM38(); buildM39(); buildFerry(); buildM41(); buildM42(); buildM43(); addM44Ach(); buildM45(); buildM46(); buildM47(); buildM48(); buildM49(); buildM50(); buildM51(); addM53Ach(); addM54Ach(); addM56Ach(); addM57Ach(); buildM55(); buildM35();
+  buildM30(); buildM32(); buildM33(); buildM34(); buildM36(); buildM37(); buildM38(); buildM39(); buildFerry(); buildM41(); buildM42(); buildM43(); addM44Ach(); buildM45(); buildM46(); buildM47(); buildM48(); buildM49(); buildM50(); buildM51(); addM53Ach(); addM54Ach(); addM56Ach(); addM57Ach(); buildM55(); buildM58(); buildM35();
   buildParkBeds();
   markWorld();
   initOnlineUI();
@@ -16121,6 +16121,174 @@ function addM57Ach() {
     { id: 'chief', name: 'Emniyet Müdürü', desc: 'En yüksek rütbeye ulaş', reward: 5000, test: () => L22().rank >= 4 });
 }
 
+// ============================================================ 📖 ACT 3 · "GÖLGE AĞI": six new story chapters with new stage kinds
+// (phone call mid-mission, tailing a car unseen, timed evidence pickup, shoot-outs, rush to a place) and a new ally: Detective Ayla
+Object.assign(CHARS, { sel: { name: 'Selim "Gölge" Aras', icon: '🕶', col: '#40e0c0' }, ayla: { name: 'Dedektif Ayla Demir', icon: '🕵', col: '#ffd23a' } });
+STORY_SPOTS.ayla = () => COP.station ? [COP.station.x + 3, COP.station.z + 3] : [24, 12];
+const SX = { pickups: [], thugs: [] };
+// ---------------- new stage kinds
+const STAGE_X = {
+  call: {
+    setup(m, st) { m.callDone = false; m.ringT = 0.5; },
+    tick(dt, m, st) {
+      m.tx = player.pos.x; m.tz = player.pos.z;
+      if (!m.callDone && !CALL.cur) { m.ringT -= dt; if (m.ringT <= 0) { m.ringT = 8; placeCall({ who: st.who, num: st.num || '', lines: st.lines, after: () => { m.callDone = true; } }); } }
+      return { ok: m.callDone && !CALL.cur, extra: CALL.cur ? ' · 📞 Y ile cevapla' : '' };
+    },
+  },
+  collect: {
+    setup(m, st) {
+      SX.pickups = []; const c0 = st.center ? st.center() : [player.pos.x, player.pos.z];
+      for (let i = 0; i < st.n; i++) {
+        let s = null; for (let t = 0; t < 40; t++) { const q = randomSidewalk(), d = Math.hypot(q[0] - c0[0], q[1] - c0[1]); if (d < (st.radius || 260) && d > 40 && !SX.pickups.some(p => Math.hypot(p.x - q[0], p.z - q[1]) < 60)) { s = q; break; } }
+        if (!s) s = [c0[0] + MR(-80, 80), c0[1] + MR(-80, 80)];
+        const g = new THREE.Group(), y = groundY(s[0], s[1]); g.position.set(s[0], y, s[1]);
+        g.add(new THREE.Mesh(new THREE.OctahedronGeometry(0.35, 0).translate(0, 1.1, 0), new THREE.MeshBasicMaterial({ color: 0x40e0c0 })), new THREE.Mesh(new THREE.RingGeometry(1.2, 1.5, 28).rotateX(-Math.PI / 2).translate(0, 0.05, 0), new THREE.MeshBasicMaterial({ color: 0x40e0c0, transparent: true, opacity: 0.7, depthWrite: false })));
+        scene.add(g); SX.pickups.push({ x: s[0], z: s[1], g, got: false });
+      }
+      m.limitT = st.limit || 0; m.got = 0;
+    },
+    tick(dt, m, st) {
+      const P = state.inCar ? state.inCar.group.position : player.pos; let near = null, nd = 1e9;
+      for (const p of SX.pickups) { if (p.got) continue; p.g.children[0].rotation.y += dt * 3; p.g.children[0].position.y = Math.sin(state.now * 3) * 0.15; const d = Math.hypot(P.x - p.x, P.z - p.z); if (d < 3) { p.got = true; m.got++; scene.remove(p.g); AudioSys.pickup(); floatText(`💾 ${st.item || 'Kanıt'} ${m.got}/${st.n}`); continue; } if (d < nd) { nd = d; near = p; } }
+      if (near) { m.tx = near.x; m.tz = near.z; markerGroup.visible = true; markerGroup.position.set(near.x, groundY(near.x, near.z), near.z); }
+      if (st.limit) { m.limitT -= dt; if (m.limitT <= 0) return { fail: 'Süre doldu, kanıtlar silindi' }; }
+      return { ok: m.got >= st.n, extra: ` · ${m.got}/${st.n}${near ? ' · ' + Math.round(nd) + ' m' : ''}${st.limit ? ' · ⏱ ' + Math.ceil(m.limitT) + ' sn' : ''}` };
+    },
+    end() { for (const p of SX.pickups) scene.remove(p.g); SX.pickups = []; },
+  },
+  follow: {
+    setup(m, st) {
+      const cand = cars.filter(c => c.active && c.mode === 'ai' && c.ai && !c.dead && !c.event).map(c => [c, Math.hypot(c.group.position.x - player.pos.x, c.group.position.z - player.pos.z)]).filter(([, d]) => d > 45 && d < 160).sort((a, b) => a[1] - b[1]);
+      let c = cand.length ? cand[0][0] : null;
+      if (!c) { c = createCar('suv', '#1a1a1e', 0, 0, 0, 'ai'); placeOnRoad(c, 'near'); }
+      m.target = c; c.event = true; m.cruise0 = c.ai ? c.ai.cruise : 9; if (c.ai) c.ai.cruise = 10.5; m.prog = 0; m.spot = 0;
+      c.paintM = c.paintM; floatText('🚙 Hedef araç işaretlendi · çok yaklaşma, kaybetme');
+    },
+    tick(dt, m, st) {
+      const c = m.target; if (!c || !cars.includes(c) || c.dead) return { fail: 'Hedef araç kayboldu' };
+      const p = c.group.position, P = state.inCar ? state.inCar.group.position : player.pos, d = Math.hypot(P.x - p.x, P.z - p.z);
+      m.tx = p.x; m.tz = p.z; markerGroup.visible = true; markerGroup.position.set(p.x, c.y, p.z); if (c.ai) c.ai.panic = 0;
+      if (d < 18) { m.spot += dt; if (m.spot > 3) return { fail: 'Fark edildin! Hedef kaçtı' }; } else m.spot = Math.max(0, m.spot - dt);
+      if (d > 150) return { fail: 'Hedefi kaybettin' };
+      if (d < 110) m.prog += dt;
+      m.lastPos = [p.x, p.z];
+      return { ok: m.prog >= st.t, extra: ` · ${Math.round(d)} m${d < 18 ? ' · ⚠ ÇOK YAKIN' : d > 110 ? ' · ⚠ uzaklaşıyor' : ''} · ⏱ ${Math.max(0, Math.ceil(st.t - m.prog))} sn` };
+    },
+    end(m) { const c = m.target; if (c && cars.includes(c)) { c.event = false; if (c.ai) { c.ai.cruise = 0; setTimeout(() => { if (c.ai) c.ai.cruise = m.cruise0 || 9; }, 25000); } } },
+  },
+  shootout: {
+    setup(m, st) {
+      const [x, z] = st.pos(m); SX.thugs = SX.thugs.filter(p => p.dead);
+      for (let i = 0; i < st.n; i++) {
+        const p = SX.pool && SX.pool[i] || ((SX.pool = SX.pool || [])[i] = npcPed({ skin: pick(SKIN), shirt: '#0e2a2a', pants: '#14161a', hair: '#101010', shoes: '#101010', cap: '#0e2a2a', glasses: true, gun: true }, 0, 0));
+        const a = i / st.n * Math.PI * 2, r = collide(x + Math.cos(a) * MR(4, 9), z + Math.sin(a) * MR(4, 9), 0.4, 0.5);
+        Object.assign(p, { x: r.x, z: r.z, dead: false, npc: 'robber', hp: 3, shootT: MR(1, 2.5), yaw: 0 }); p.h.g.rotation.set(0, 0, 0); p.h.g.visible = true;
+      }
+      m.thugs = SX.pool.slice(0, st.n); m.sx = x; m.sz = z;
+    },
+    tick(dt, m, st) {
+      const alive = m.thugs.filter(p => !p.dead); if (!alive.length) return { ok: true };
+      for (const p of alive) {
+        const dx = player.pos.x - p.x, dz = player.pos.z - p.z, d = Math.hypot(dx, dz); let spd = 0;
+        if (d < 50) { p.yaw = Math.atan2(dx, dz); p.shootT -= dt; if (d > 12) { spd = 2.6; const r = collide(p.x + dx / d * spd * dt, p.z + dz / d * spd * dt, 0.35, 0.5); p.x = r.x; p.z = r.z; } if (p.shootT <= 0 && !state.dead && los(p.x, 1.4, p.z, player.pos.x, 1.3, player.pos.z)) { p.shootT = MR(1, 1.9); const hit = Math.random() < 0.27; FX.tracer(p.x, 1.45, p.z, player.pos.x + (hit ? 0 : MR(-2.5, 2.5)), player.pos.y + 1.2, player.pos.z + (hit ? 0 : MR(-2.5, 2.5)), true); AudioSys.shot(0.4); if (hit) { if (state.inCar) damageCar(state.inCar, 4); else applyDamage(6); } } }
+        const c = state.inCar; if (c && carSpeed(c) > 6 && Math.hypot(c.group.position.x - p.x, c.group.position.z - p.z) < 1.7) { killPed(p, false); continue; }
+        p.h.g.position.set(p.x, groundY(p.x, p.z), p.z); p.h.g.rotation.y = p.yaw; animHuman(p.h, spd, dt, d < 50);
+      }
+      m.tx = alive[0].x; m.tz = alive[0].z; markerGroup.visible = true; markerGroup.position.set(m.tx, 0, m.tz);
+      return { extra: ` · 🔫 ${alive.length}/${st.n} · ${Math.round(Math.hypot(player.pos.x - m.tx, player.pos.z - m.tz))} m` };
+    },
+    end(m) { setTimeout(() => { for (const p of (m.thugs || [])) if (!(state.mission && state.mission.thugs === m.thugs)) { p.dead = true; p.h.g.visible = false; p.h.g.rotation.x = 0; } }, 6000); },
+  },
+  framed: {
+    setup(m, st) { state.heat = Math.max(state.heat || 0, 3.3); state.wanted = Math.max(state.wanted, 3); state.crimeTimer = 0; showBig('🚨 SAHTE İHBAR!', '#ff3040', 3, 'Gölge seni polise ihbar etti · 3 yıldızla aranıyorsun'); m.tx = player.pos.x; m.tz = player.pos.z; },
+    tick(dt, m) { m.tx = player.pos.x; m.tz = player.pos.z; return { ok: true }; },
+  },
+  rush: {
+    setup(m, st) { [m.tx, m.tz] = st.pos(); m.limitT = st.limit; setMarker(m.tx, m.tz, 'race'); },
+    tick(dt, m, st) { const d = Math.hypot(player.pos.x - m.tx, player.pos.z - m.tz); m.limitT -= dt; if (m.limitT <= 0) return { fail: 'Geç kaldın' }; return { ok: d < st.r, extra: ` · ${Math.round(d)} m · ⏱ ${Math.ceil(m.limitT)} sn` }; },
+  },
+};
+{ const _ns = nextStoryStage;
+  nextStoryStage = function (m) {
+    const prev = m.stage; if (prev && STAGE_X[prev.kind] && STAGE_X[prev.kind].end) STAGE_X[prev.kind].end(m, prev);
+    _ns(m);
+    const st = m.stage; if (state.mission === m && st && st !== prev && m.si < STORY[m.ch].stages.length && STAGE_X[st.kind]) STAGE_X[st.kind].setup(m, st);
+  };
+}
+{ const _us = updateStory;
+  updateStory = function (dt, m) {
+    const st = m.stage; if (!st || !STAGE_X[st.kind]) return _us(dt, m);
+    if (state.dead) return missionEnd(false, 'Bayıldın · hikaye noktasından tekrar dene');
+    const r = STAGE_X[st.kind].tick(dt, m, st) || {};
+    $('mission').textContent = `📖 ${STORY[m.ch].title}: ${st.text}${r.extra || ''} · 💵 $${m.reward}`;
+    if (r.fail) return missionEnd(false, r.fail);
+    if (r.ok) nextStoryStage(m);
+  };
+}
+{ const _me = missionEnd;
+  missionEnd = function (ok, sub) {
+    const m = state.mission;
+    if (m && m.type === 'story' && m.stage && STAGE_X[m.stage.kind] && STAGE_X[m.stage.kind].end) STAGE_X[m.stage.kind].end(m, m.stage);
+    const r = _me(ok, sub);
+    if (m && m.type === 'story' && ok && STORY[m.ch] && STORY[m.ch].onDone) setTimeout(() => STORY[m.ch].onDone(), 600);
+    return r;
+  };
+}
+// ---------------- ACT 3 chapters
+STORY[STORY.length - 1].onDone = () => showBig('2. PERDE TAMAMLANDI', '#c080ff', 5, '3. Perde: Gölge Ağı · Nina seni arayacak…');
+STORY.push(
+  { title: 'Gizemli Arama', giver: 'nina', reward: 9000,
+    intro: [['nina', 'Bir haftadır telefonuma şifreli mesajlar geliyor. Hep aynı imza: "Gölge".'], ['nina', 'Garajın kameraları da birden kapandı. Biri şehri dinliyor.'], ['you', 'Telefonumu açık tutarım.']],
+    stages: [
+      { kind: 'call', who: 'sel', num: '0000000', text: 'Telefonuna gelen aramayı cevapla', lines: [['sel', 'Merhaba, kahraman. Vista Bay\'in bütün telefonları artık bana çalışıyor.'], ['sel', 'Kral\'ı devirdin, Kartel\'i dağıttın. Şimdi şehir bir boşluk… ve boşlukları ben doldururum.'], ['you', 'Sen de kimsin?'], ['sel', 'Gölge. Şehre üç veri çubuğu bıraktım. Bul bakalım, saat işliyor.']] },
+      { kind: 'collect', n: 3, item: 'Veri çubuğu', limit: 300, radius: 300, text: 'Gölge\'nin şehre bıraktığı 3 veri çubuğunu topla' },
+      { kind: 'goto', pos: () => { const [x, z] = garagePos(); return [x + 6, z - 3]; }, r: 6, text: 'Veri çubuklarını Nina\'ya getir' }],
+    outro: [['nina', 'Çubuklarda polis telsiz kayıtları var… ve bir isim: Dedektif Ayla Demir.'], ['nina', 'Gölge onu izliyor. Karakola git, onu uyar.']] },
+  { title: 'İz Sürme', giver: 'ayla', reward: 11000,
+    intro: [['ayla', 'Demek Nina\'nın gönderdiği sensin. Gölge\'yi iki yıldır kovalıyorum.'], ['ayla', 'Kuryelerinden biri şu an şehirde siyah bir araçla dolaşıyor. Onu takip et ama fark edilme.'], ['ayla', 'Bizi saklandıkları yere götürecek.']],
+    stages: [
+      { kind: 'getin', what: 'car', text: 'Bir araca bin' },
+      { kind: 'follow', t: 70, text: 'Kurye aracını fark edilmeden takip et (18–110 m arası)' },
+      { kind: 'shootout', n: 4, pos: m => m.lastPos || [player.pos.x + 30, player.pos.z], text: 'Kurye bir sığınağa girdi · Gölge\'nin adamlarını etkisiz hale getir' }],
+    outro: [['ayla', 'Sığınakta bir plan var: "Hangar 11". Havalimanının haritada olmayan hangarı.'], ['ayla', 'Orada deneysel bir jet duruyor. Gölge onu çalmak istiyor.']] },
+  { title: 'Hangar 11', giver: 'rico', reward: 14000,
+    intro: [['rico', 'Ayla aradı. Gölge\'nin adamları havalimanındaki gizli hangara giriyormuş.'], ['rico', 'O jet Gölge\'nin eline geçerse şehri tepeden izler. Önce biz davranalım!']],
+    stages: [
+      { kind: 'rush', pos: () => [H11.x, H11.z - 25], r: 20, limit: 300, text: 'Havalimanının güneybatısındaki Hangar 11\'e yetiş' },
+      { kind: 'shootout', n: 5, pos: () => [H11.x, H11.z - 16], text: 'Hangarı Gölge\'nin adamlarından temizle' },
+      { kind: 'talk', lines: [['rico', 'Hangarı tuttuk! Jet artık bizim.'], ['ayla', 'İyi iş. Ama Gölge hep bir adım önde… sinyalini izledim: film stüdyosundan yayın yapıyor.']] }],
+    outro: [['rico', 'F-11 artık senin, kardeşim. Hangar kapısı sana açık.']], onDone: () => { if (typeof unlockF11 === 'function') unlockF11(); showBig('✈ F-11 SENİN', '#c8d0d8', 3.5, 'Hangar 11 artık her zaman açık · uçmak için pilot lisansı'); } },
+  { title: 'Yayın Kesintisi', giver: 'nina', reward: 16000,
+    intro: [['nina', 'Gölge, Vista Bay Studios\'u ele geçirmiş! Sinema salonunda şehre canlı yayın yapacakmış.'], ['nina', 'Stüdyoya git, adamlarını temizle. Sonra salona gir ve yayını durdur.']],
+    stages: [
+      { kind: 'goto', pos: () => [STUDIO.x, STUDIO.z + 50], r: 14, text: 'Vista Bay Studios\'a git (şehrin kuzeyi)' },
+      { kind: 'shootout', n: 5, pos: () => [STUDIO.x, STUDIO.z + 10], text: 'Stüdyodaki Gölge adamlarını etkisiz hale getir' },
+      { kind: 'interior', id: 'cinehall', text: 'Şehir merkezindeki Vista Sinema Salonu\'na gir' },
+      { kind: 'talk', lines: [['sel', '(perdede) Vista Bay halkı… kahramanınız sizi kurtaramaz.'], ['sel', 'Yarın gece Uzay Adası\'ndaki kontrol merkezinden bütün şehri karartacağım.'], ['you', 'Yayın kesildi, Gölge. Sıra sende.']] }],
+    outro: [['nina', 'Uzay Adası mı?! Ayla\'ya haber veriyorum. Bu sefer hazırlıklı olmalıyız.']] },
+  { title: 'Karanlık Ada', giver: 'ayla', reward: 20000,
+    intro: [['ayla', 'Gölge, Uzay Merkezi\'nin uydu antenleriyle şehrin elektriğini kesmeye çalışıyor.'], ['ayla', 'Havalimanından uç, tekneyle git, nasıl olursa! Kontrol merkezine yetiş.']],
+    stages: [
+      { kind: 'rush', pos: () => SPACE.ctrl || [SPACE.I.x, SPACE.I.z], r: 12, limit: 420, text: 'Uzay Adası\'ndaki kontrol merkezine yetiş (uçak bileti, tekne ya da helikopter)' },
+      { kind: 'shootout', n: 6, pos: () => SPACE.ctrl || [SPACE.I.x, SPACE.I.z], text: 'Kontrol merkezini savun' },
+      { kind: 'talk', lines: [['ayla', 'Merkez güvende! Gölge\'nin bilgisayarında bir konum var: Doğa Parkı zirvesi.'], ['ayla', 'Son hamlesini oradan yapacak. Ama dikkat: polise senin hakkında sahte ihbar verdi.']] }],
+    outro: [['ayla', 'Hazır ol. Bu iş bu gece bitecek.']] },
+  { title: 'Gölgenin Sonu', giver: 'rico', reward: 40000,
+    intro: [['rico', 'Bütün şehir seni arıyor, Gölge\'nin sahte ihbarları yüzünden.'], ['rico', 'Önce polisi atlat, sonra zirveye çık. Gölge orada.'], ['sel', '(telefonda) Gel bakalım, kahraman. Manzara buradan çok güzel.']],
+    stages: [
+      { kind: 'framed', text: 'Gölge polise sahte ihbar verdi' },
+      { kind: 'lose', text: 'Polisi atlat' },
+      { kind: 'goto', pos: () => [HILL.x + 8, HILL.z + 18], r: 14, text: 'Doğa Parkı\'nın zirvesine çık (teleferik ya da araçla)' },
+      { kind: 'boss', guards: 4, pos: () => [HILL.x + 2, HILL.z + 4], text: 'Selim "Gölge" Aras\'ı ve korumalarını etkisiz hale getir' }],
+    outro: [['sel', 'Telefonlar… hâlâ… bende…'], ['ayla', 'Artık değil. Bütün ağını kapattık. Vista Bay temiz.'], ['nina', 'Garajın kameraları geri geldi! 😄'], ['rico', 'Kral, Kartel, şimdi de Gölge… Bu şehrin efsanesi sensin, kardeşim.']],
+    onDone: () => { showBig('🏆 VISTA BAY EFSANESİ', '#ffd23a', 6, '3. Perde tamamlandı · bütün hikâyeyi bitirdin'); if (typeof breakingNews === 'function') breakingNews('Gölge olarak bilinen hacker Selim Aras yakalandı. Vista Bay telefon ağı yeniden güvende.'); } },
+);
+function buildM58() {
+  storyNpcs.ayla = makeHuman({ skin: '#c89070', shirt: '#e8e4da', jacket: '#5a4a3a', pants: '#1a1a22', hair: '#1a1010', longHair: true, shoes: '#2a2018', glasses: false });
+  storyNpcs.ayla.g.visible = false;
+}
+
 // ============================================================ COMPANIES: taxi firm, haulage, restaurant — premises, employees, pricing, ads, hourly P&L, rivals
 const BIZ_TYPES = {
   taxi: { n: 'Taksi Şirketi', icon: '🚕', unit: 'Taksi', unitCost: 8000, caps: [4, 8, 14], role: 'Şoför', wage: 60, rev: 270, upkeep: 20, perStaff: 1, price: 30000, rival: { name: 'Sarı Kaplan Taksi', rating: 55, units: 6 } },
@@ -19368,6 +19536,7 @@ function loop(now) {
 
 initLobby();
 addEventListener('beforeunload', () => { if (MP.on) mpLeave(true); });
+
 
 
 
