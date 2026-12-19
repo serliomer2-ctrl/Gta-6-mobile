@@ -6113,6 +6113,8 @@ function renderPhone(app) {
     h = storyPhoneHtml(head);
   } else if (app === 'online') {
     h = onlinePhoneHtml(head);
+  } else if (app === 'lb') {
+    h = lbPhoneHtml(head);
   } else if (app === 'call') {
     h = callPhoneHtml(head);
   } else if (app === 'city') {
@@ -6164,6 +6166,7 @@ function initPhone() {
     else if (d.cine && cinePhoneClick(d)) { }
     else if ((d.sgo || d.srep || d.side) && storyPhoneClick(d)) { }
     else if ((d.duel || d.help || d.hquit || d.thgo) && onlinePhoneClick(d)) { }
+    else if ((d.lbc || d.lbopen) && lbPhoneClick(d)) { }
     else if ((d.ctab || d.dialc || d.dialn || d.dk || d.dialgo || d.dialp) && callPhoneClick(d)) { }
     else if ((d.drone || d.scoot || d.charger) && techPhoneClick(d)) { }
     else if (d.hall) { state.waypoint = { x: CITYC.hall.x, z: CITYC.hall.z, label: 'Belediye' }; floatText('📍 Belediye işaretlendi'); closePhone(); }
@@ -16565,7 +16568,7 @@ function handleOnline2(d) {
   return true;
 }
 function onlinePhoneHtml(head) {
-  const L = L26(); let h = head('🌐 Online', '#2a5ad8') + `<div class="phBody"><div class="phBal"><small>⚔ ${L.duW}G/${L.duL}M düello · 🗝 ${L.found} hazine · 🤝 ${L.helped} yardım</small><b>${MP.on ? `${MP.remotes.size + 1} oyuncu` : 'Çevrimdışı'}</b></div>`;
+  const L = L26(); let h = head('🌐 Online', '#2a5ad8') + `<div class="phBody"><div class="phBal"><small>⚔ ${L.duW}G/${L.duL}M düello · 🗝 ${L.found} hazine · 🤝 ${L.helped} yardım</small><b>${MP.on ? `${MP.remotes.size + 1} oyuncu` : 'Çevrimdışı'}</b></div><button class="phBig" data-lbopen="1">🏆 Liderlik tablosu</button>`;
   const H = ONL.th; if (H) h += `<div class="phRow"><i class="phIc">🗝</i><div><b>Hazine avı sürüyor</b><small>Ödül $${H.pay.toLocaleString('tr-TR')} · ${Math.ceil(H.t)} sn kaldı</small></div><button class="phBtn" data-thgo="1">📍 Bölge</button></div>`;
   else h += `<p class="phNote">🗝 Hazine avı ${thHost() ? `yaklaşık ${Math.max(1, Math.ceil(ONL.thNext / 60))} dk sonra` : 'oda sahibi tarafından'} başlar.</p>`;
   if (ONL.help) h += `<div class="phRow"><i class="phIc">🤝</i><div><b>${esc(nameOf(ONL.help.host))}'e yardım ediyorsun</b><small>${esc(ONL.help.txt || ONL.help.title)}</small></div><button class="phBtn" data-hquit="1">Bırak</button></div>`;
@@ -16589,6 +16592,41 @@ function onlinePhoneClick(d) {
 function updateOnline2(dt) { updateDuel(dt); updateHunt(dt); updateHelp(dt); }
 function onlMapDots(dot) { if (state.interior) return; const H = ONL.th; if (H) dot(H.cx, H.cz, Math.sin(state.now * 5) > 0 ? '#ffd23a' : '#a07010', 12, true); }
 function addM70Ach() { ACHIEVEMENTS.push({ id: 'duel_win', name: 'Pistin Hakimi', desc: 'Bir düello kazan', reward: 1500, test: () => (L26().duW || 0) >= 1 }, { id: 'treasure3', name: 'Define Kokusu', desc: '3 hazine avını kazan', reward: 3000, test: () => (L26().found || 0) >= 3 }, { id: 'helper', name: 'Yardımsever', desc: 'Bir arkadaşının görevine yardım et', reward: 1000, test: () => (L26().helped || 0) >= 1 }); }
+
+// ============================================================ 🏆 ONLINE LEADERBOARDS (phone → Online → Liderlik): computed by the account server from cloud saves
+const LB_UI = [['money', '💰 Servet'], ['heist', '💼 En büyük vurgun'], ['heists', '🔫 Soygun sayısı'], ['story', '📖 Hikaye'], ['police', '👮 Polis XP'], ['duel', '⚔ Düello'], ['side', '🧭 Yan görev'], ['treasure', '🗝 Hazine'],
+  ['rec_jewel', '⏱ Mücevher'], ['rec_casino', '⏱ Casino'], ['rec_convoy', '⏱ Konvoy'], ['rec_museum', '⏱ Müze'], ['rec_cargo', '⏱ Kargo'], ['rec_finale', '⏱ Final']];
+const LBC = { c: 'money', data: {}, err: null, busy: false, at: {} };
+function lbFmt(c, v) {
+  if (c === 'money' || c === 'heist') return '$' + Math.round(v).toLocaleString('tr-TR');
+  if (c === 'story') return `${Math.floor(v / 100)} bölüm${v % 100 ? ` · ${v % 100}🥇` : ''}`;
+  if (c.startsWith('rec_')) return `${Math.floor(v / 60)}:${String(Math.floor(v % 60)).padStart(2, '0')}`;
+  return Math.round(v).toLocaleString('tr-TR');
+}
+async function lbFetch(c) {
+  LBC.c = c; if (LBC.busy) return;
+  if (!ACC.ok || !loggedIn()) { LBC.err = ACC.ok ? 'login' : 'offline'; if (state.phoneApp === 'lb') renderPhone('lb'); return; }
+  if (LBC.data[c] && Date.now() - (LBC.at[c] || 0) < 20000) { if (state.phoneApp === 'lb') renderPhone('lb'); return; }
+  LBC.busy = true; LBC.err = null; if (state.phoneApp === 'lb') renderPhone('lb');
+  try { ACC.dirty = true; await flushSave(); } catch (e) { }
+  try { LBC.data[c] = await api('/lb?c=' + encodeURIComponent(c)); LBC.at[c] = Date.now(); } catch (e) { LBC.err = /bilinmeyen|not found|404/i.test(e.message) ? 'old' : e.message; }
+  LBC.busy = false; if (state.phoneApp === 'lb') renderPhone('lb');
+  try { const on = document.querySelector('.lbChip.on'); if (on) on.scrollIntoView({ inline: 'center', block: 'nearest' }); } catch (e) { }
+}
+function lbPhoneHtml(head) {
+  const c = LBC.c, D = LBC.data[c], name = (LB_UI.find(q => q[0] === c) || [c, c])[1];
+  let h = head('🏆 Liderlik', '#b08010') + `<div class="phBody"><div class="lbChips">${LB_UI.map(([k, n]) => `<button class="phBtn lbChip${k === c ? ' on' : ''}" data-lbc="${k}">${n}</button>`).join('')}</div>`;
+  if (LBC.err === 'offline') return h + `<p class="phNote">Hesap sunucusuna bağlanılamadı. Liderlik tablosu çevrimiçi hesap gerektirir.</p></div>`;
+  if (LBC.err === 'login') return h + `<p class="phNote">Liderlik tablosunda yer almak için ana menüden hesabınla giriş yap. İlerlemen kaydedildikçe sıralaman otomatik güncellenir.</p></div>`;
+  if (LBC.err === 'old') return h + `<p class="phNote">Sunucu henüz liderlik tablosunu desteklemiyor (sunucunun güncellenmesi gerekiyor).</p></div>`;
+  if (LBC.err) return h + `<p class="phNote">⚠ ${esc(LBC.err)}</p></div>`;
+  if (!D) return h + `<p class="phNote">${LBC.busy ? '⏳ Yükleniyor…' : ''}</p></div>`;
+  h += `<div class="phBal"><small>${esc(name)} · ${D.total} oyuncu${c.startsWith('rec_') ? ' · en hızlı süre' : ''}</small><b>${D.me ? `Sen: ${D.me.r}. · ${lbFmt(c, D.me.v)}` : 'Henüz sıralamada değilsin'}</b></div>`;
+  if (!D.top.length) h += `<p class="phNote">Bu kategoride henüz kimse yok. İlk sen ol!</p>`;
+  for (const r of D.top) h += `<div class="phRow lbRow${r.me ? ' me' : ''}"><i class="phIc">${r.r === 1 ? '🥇' : r.r === 2 ? '🥈' : r.r === 3 ? '🥉' : r.r}</i><div><b>${esc(r.name)}${r.me ? ' (sen)' : ''}</b></div><b class="lbV">${lbFmt(c, r.v)}</b></div>`;
+  return h + `<p class="phNote">Sıralama bulut kaydından hesaplanır, birkaç saniyede güncellenir.${LBC.busy ? ' ⏳' : ''}</p></div>`;
+}
+function lbPhoneClick(d) { if (d.lbc) { lbFetch(d.lbc); return true; } if (d.lbopen) { renderPhone('lb'); lbFetch(LBC.c); return true; } return false; }
 
 function polMapDots(dot) { const E = PCR.call; if (!E || state.interior) return; const w = state.waypoint; if (w && w.pol) dot(w.x, w.z, Math.sin(state.now * 8) > 0 ? '#3a7aff' : '#ff3040', 10, true); }
 // ---------------- station: rank, vehicles by rank, dispatch toggle
@@ -20686,6 +20724,7 @@ function loop(now) {
 
 initLobby();
 addEventListener('beforeunload', () => { if (MP.on) mpLeave(true); });
+
 
 
 

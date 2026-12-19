@@ -153,6 +153,27 @@ const artPublic = o => ({ id: o.id, seller: o.seller, title: o.title, start: o.s
 // ---------------- 🚗 used-car auctions (same credits as the art auction)
 const CAR_LEN = +process.env.CAR_AUCTION_MS || 20 * 60 * 1000;
 db.carAuc = db.carAuc || []; db.carSeq = db.carSeq || 0;
+// ---------------- 🏆 leaderboards: computed from each cloud save (same rules in server/server.js and cloudflare/worker.js)
+const LB_CATS = { money: 1, heist: 1, heists: 1, story: 1, police: 1, duel: 1, side: 1, treasure: 1, rec_jewel: -1, rec_casino: -1, rec_convoy: -1, rec_museum: -1, rec_cargo: -1, rec_finale: -1 };
+const lbNum = (v, max) => { v = +v; return Number.isFinite(v) && v > 0 ? Math.min(Math.round(v), max) : 0; };
+function lbStats(d) {
+  const o = d || {}, h = o.life23 || {}, med = (o.life24 && o.life24.med) || {}, rec = h.rec || {}, side = (o.life25 && o.life25.done) || {}, l26 = o.life26 || {};
+  const s = { money: lbNum(o.money, 1e9), heist: lbNum(h.best, 1e6), heists: lbNum(h.total, 1e5), story: lbNum(o.story, 99) * 100 + Math.min(99, Object.values(med).filter(v => v >= 3).length),
+    police: lbNum(o.life22 && o.life22.xp, 1e7), duel: lbNum(l26.duW, 1e5), side: Object.values(side).reduce((a, v) => a + lbNum(v, 9), 0), treasure: lbNum(l26.found, 1e5) };
+  for (const k of ['jewel', 'casino', 'convoy', 'museum', 'cargo', 'finale']) { const t = lbNum(rec[k], 36000); if (t >= 20) s['rec_' + k] = t; }
+  return s;
+}
+db.lb = db.lb || {};
+for (const [k, u] of Object.entries(db.users)) if (u.data && !db.lb[k]) db.lb[k] = { name: u.name || k, s: lbStats(u.data), t: u.saved || 0 };
+function lbView(c, a) {
+  const dir = LB_CATS[c]; if (!dir) return null;
+  const rows = Object.entries(db.lb).filter(([k, e]) => e.s && e.s[c] > 0 && db.users[k] && !db.users[k].banned).map(([k, e]) => ({ k, name: e.name, v: e.s[c] }));
+  rows.sort((x, y) => dir > 0 ? y.v - x.v : x.v - y.v);
+  const top = rows.slice(0, 20).map((r, i) => ({ r: i + 1, name: r.name, v: r.v, me: !!(a && r.k === a.key) }));
+  let me = null; if (a) { const i = rows.findIndex(r => r.k === a.key); if (i >= 0) me = { r: i + 1, v: rows[i].v }; }
+  return { c, total: rows.length, top, me };
+}
+
 const carPublic = o => ({ id: o.id, seller: o.seller, car: o.car, start: o.start, bid: o.bid, bidder: o.bidder, ends: o.ends, settled: o.settled });
 // the car is stored as data only: kind, colour and the mod levels (whitelisted, clamped)
 const CAR_KINDS = ['sedan', 'sport', 'suv', 'pickup', 'van', 'super', 'bike', 'taxi', 'armored', 'stunt', 'ev', 'bus', 'cargo'];
@@ -212,7 +233,7 @@ const routes = {
     if (limited(req, 'save', 30, a.key)) return [429, { error: 'Çok sık kayıt' }];
     const { data } = await body(req);
     if (!data || typeof data !== 'object') return [400, { error: 'Kayıt verisi yok' }];
-    a.u.data = data; a.u.saved = Date.now(); persist();
+    a.u.data = data; a.u.saved = Date.now(); db.lb[a.key] = { name: a.u.name || a.key, s: lbStats(data), t: a.u.saved }; persist();
     return [200, { ok: true, saved: a.u.saved }];
   },
   // a short-lived, signed proof of identity for one multiplayer room (aud = room code)
@@ -311,6 +332,8 @@ const routes = {
     S.mayor = { k, name: u.name || k, since: Date.now(), votes: 0, total: 0, appointed: true }; S.tax = CITY.defTax; persist(); return [200, cityView(a)];
   },
   // ---------------- 🏛 museum donations (first donor's name stays on the showcase) · 🎨 painting auctions
+  // ---------------- 🏆 leaderboards
+  'GET /api/lb': async (req) => { if (limited(req, 'lb', 60)) return [429, { error: 'Çok sık' }]; const c = new URL(req.url, 'http://x').searchParams.get('c') || 'money', v = lbView(c, userFromReq(req)); return v ? [200, v] : [400, { error: 'Bilinmeyen kategori' }]; },
   'GET /api/museum': async () => [200, { items: museumPublic() }],
   'POST /api/museum/donate': async (req) => {
     const a = userFromReq(req); if (!a) return [401, { error: 'Bağış için giriş yap' }];

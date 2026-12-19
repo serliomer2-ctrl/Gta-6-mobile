@@ -41,6 +41,7 @@ async function schema(db) {
     db.prepare('CREATE TABLE IF NOT EXISTS museum (id TEXT PRIMARY KEY, k TEXT, name TEXT, t INTEGER)'),
     db.prepare('CREATE TABLE IF NOT EXISTS art (id INTEGER PRIMARY KEY AUTOINCREMENT, k TEXT, seller TEXT, title TEXT, img TEXT, start INTEGER, bid INTEGER DEFAULT 0, bk TEXT, bidder TEXT, ends INTEGER, settled INTEGER DEFAULT 0, owner TEXT, collected INTEGER DEFAULT 1)'),
     db.prepare('CREATE TABLE IF NOT EXISTS credits (k TEXT PRIMARY KEY, amount INTEGER)'),
+    db.prepare('CREATE TABLE IF NOT EXISTS lb (k TEXT PRIMARY KEY, name TEXT, s TEXT, t INTEGER)'),
     db.prepare('CREATE TABLE IF NOT EXISTS cars (id INTEGER PRIMARY KEY AUTOINCREMENT, k TEXT, seller TEXT, car TEXT, start INTEGER, bid INTEGER DEFAULT 0, bk TEXT, bidder TEXT, ends INTEGER, settled INTEGER DEFAULT 0, owner TEXT, collected INTEGER DEFAULT 1)'),
   ]);
   schemaReady = true;
@@ -110,6 +111,7 @@ const routes = {
     const { data } = await body(req);
     if (!data || typeof data !== 'object') return [400, { error: 'Kayıt verisi yok' }];
     const now = Date.now(); await db.prepare('UPDATE users SET data = ?, saved = ? WHERE k = ?').bind(JSON.stringify(data), now, a.key).run();
+    await db.prepare('INSERT OR REPLACE INTO lb (k, name, s, t) VALUES (?, ?, ?, ?)').bind(a.key, a.u.name || a.key, JSON.stringify(lbStats(data)), now).run();
     return [200, { ok: true, saved: now }];
   },
   'POST /api/ticket': async (req, env, db) => {
@@ -279,6 +281,25 @@ const cityRoutes = {
   },
 };
 Object.assign(routes, cityRoutes);
+// ---------------- 🏆 leaderboards: computed from each cloud save (same rules in server/server.js and cloudflare/worker.js)
+const LB_CATS = { money: 1, heist: 1, heists: 1, story: 1, police: 1, duel: 1, side: 1, treasure: 1, rec_jewel: -1, rec_casino: -1, rec_convoy: -1, rec_museum: -1, rec_cargo: -1, rec_finale: -1 };
+const lbNum = (v, max) => { v = +v; return Number.isFinite(v) && v > 0 ? Math.min(Math.round(v), max) : 0; };
+function lbStats(d) {
+  const o = d || {}, h = o.life23 || {}, med = (o.life24 && o.life24.med) || {}, rec = h.rec || {}, side = (o.life25 && o.life25.done) || {}, l26 = o.life26 || {};
+  const s = { money: lbNum(o.money, 1e9), heist: lbNum(h.best, 1e6), heists: lbNum(h.total, 1e5), story: lbNum(o.story, 99) * 100 + Math.min(99, Object.values(med).filter(v => v >= 3).length),
+    police: lbNum(o.life22 && o.life22.xp, 1e7), duel: lbNum(l26.duW, 1e5), side: Object.values(side).reduce((a, v) => a + lbNum(v, 9), 0), treasure: lbNum(l26.found, 1e5) };
+  for (const k of ['jewel', 'casino', 'convoy', 'museum', 'cargo', 'finale']) { const t = lbNum(rec[k], 36000); if (t >= 20) s['rec_' + k] = t; }
+  return s;
+}
+async function lbView(db, c, a) {
+  const dir = LB_CATS[c]; if (!dir) return null; const path = '$.' + c, ord = dir > 0 ? 'DESC' : 'ASC';
+  const { results } = await db.prepare(`SELECT l.k AS k, l.name AS name, json_extract(l.s, ?) AS v FROM lb l JOIN users u ON u.k = l.k WHERE u.banned = 0 AND json_extract(l.s, ?) > 0 ORDER BY v ${ord} LIMIT 20`).bind(path, path).all();
+  const total = (await db.prepare('SELECT COUNT(*) AS n FROM lb l JOIN users u ON u.k = l.k WHERE u.banned = 0 AND json_extract(l.s, ?) > 0').bind(path).first()).n;
+  const top = results.map((r, i) => ({ r: i + 1, name: r.name, v: r.v, me: !!(a && r.k === a.key) }));
+  let me = null;
+  if (a) { const mine = await db.prepare('SELECT json_extract(s, ?) AS v FROM lb WHERE k = ?').bind(path, a.key).first(); if (mine && mine.v > 0) { const better = await db.prepare(`SELECT COUNT(*) AS n FROM lb l JOIN users u ON u.k = l.k WHERE u.banned = 0 AND json_extract(l.s, ?) ${dir > 0 ? '>' : '<'} ? AND json_extract(l.s, ?) > 0`).bind(path, mine.v, path).first(); me = { r: better.n + 1, v: mine.v }; } }
+  return { c, total, top, me };
+}
 // ---------------- 🏛 museum donations & 🎨 painting auctions (same rules as server/server.js)
 const ARTIFACT_IDS = ['trex', 'amonit', 'mamut', 'pterodaktil', 'sikke', 'amfora', 'migfer', 'mozaik', 'sandik', 'kadeh', 'mucevher', 'pusula'];
 const artLen = env => (+env.ART_AUCTION_MIN || 30) * 60000;
@@ -293,6 +314,7 @@ async function settleArt(db) {
 }
 async function museumItems(db) { const { results } = await db.prepare('SELECT id, name, t FROM museum').all(); const o = {}; for (const r of results) o[r.id] = { name: r.name, t: r.t }; return o; }
 const artRoutes = {
+  'GET /api/lb': async (req, env, db) => { if (limited(req, 'lb', 60)) return [429, { error: 'Çok sık' }]; const c = new URL(req.url).searchParams.get('c') || 'money', v = await lbView(db, c, await userFromReq(req, db)); return v ? [200, v] : [400, { error: 'Bilinmeyen kategori' }]; },
   'GET /api/museum': async (req, env, db) => [200, { items: await museumItems(db) }],
   'POST /api/museum/donate': async (req, env, db) => {
     const a = await userFromReq(req, db); if (!a) return [401, { error: 'Bağış için giriş yap' }];
