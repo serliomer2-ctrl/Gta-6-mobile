@@ -588,7 +588,7 @@ function init() {
   buildM27();
   buildM28();
   buildM29();
-  buildM30(); buildM32(); buildM33(); buildM34(); buildM36(); buildM37(); buildM38(); buildM39(); buildFerry(); buildM41(); buildM42(); buildM43(); addM44Ach(); buildM45(); buildM46(); buildM47(); buildM48(); buildM49(); buildM50(); buildM51(); addM53Ach(); addM54Ach(); addM56Ach(); addM57Ach(); addM65Ach(); addM66Ach(); addM68Ach();
+  buildM30(); buildM32(); buildM33(); buildM34(); buildM36(); buildM37(); buildM38(); buildM39(); buildFerry(); buildM41(); buildM42(); buildM43(); addM44Ach(); buildM45(); buildM46(); buildM47(); buildM48(); buildM49(); buildM50(); buildM51(); addM53Ach(); addM54Ach(); addM56Ach(); addM57Ach(); addM65Ach(); addM66Ach(); addM68Ach(); addM70Ach();
   document.addEventListener('keydown', e => { if (e.code === 'KeyO' && STRY.retry && !state.mission && !state.shopOpen && !state.dialog && !state.phoneOpen) retryStory(); }); buildM55(); buildM58(); buildM59(); buildM61(); buildM62(); buildM63(); buildM67(); buildM35();
   buildParkBeds();
   markWorld();
@@ -3140,7 +3140,7 @@ function drawMinimap() {
   if (JOB.wp && !state.interior) dot(JOB.wp.x, JOB.wp.z, '#ffd23a', 10, true);
   if (!state.interior) for (const Pm of BIZ.prem) { const o = premOwner(Pm); dot(Pm.d.x, Pm.d.z, o ? (o.me ? '#7dff9a' : o.color) : '#40a0ff', o && o.me ? 8 : 6, !!(o && o.me)); }
   if (!state.interior && PET.shelter) dot(PET.shelter.x, PET.shelter.z, '#40c060', 7, false);
-  m27MapDots(dot); m28MapDots(dot); m29MapDots(dot); m30MapDots(dot); if (!state.interior) { m32MapDots(dot); m33MapDots(dot); m34MapDots(dot); m36MapDots(dot); m38MapDots(dot); m39MapDots(dot); m40MapDots(dot); m41MapDots(dot); m42MapDots(dot); m43MapDots(dot); m44MapDots(dot); m45MapDots(dot); m46MapDots(dot); m47MapDots(dot); revMapDots(dot); hpartyMapDots(dot); gangMapDots(dot); polMapDots(dot); h2MapDots(dot); sideMapDots(dot); }
+  m27MapDots(dot); m28MapDots(dot); m29MapDots(dot); m30MapDots(dot); if (!state.interior) { m32MapDots(dot); m33MapDots(dot); m34MapDots(dot); m36MapDots(dot); m38MapDots(dot); m39MapDots(dot); m40MapDots(dot); m41MapDots(dot); m42MapDots(dot); m43MapDots(dot); m44MapDots(dot); m45MapDots(dot); m46MapDots(dot); m47MapDots(dot); revMapDots(dot); hpartyMapDots(dot); gangMapDots(dot); polMapDots(dot); h2MapDots(dot); sideMapDots(dot); onlMapDots(dot); }
   if (!state.interior && DRAG.ring) { dot(DRAG.ring[0], DRAG.ring[1], '#ffd040', 7, false); dot(CLUB.x, CLUB.z, '#ff40c0', 7, false); }
   if (!state.interior && CAS.door) dot(CAS.door.x, CAS.door.z, '#ffd040', 8, false);
   if (!state.interior && JOB.center) { dot(JOB.center.x, JOB.center.z, '#2a8aff', 7, false); if (JOB.hospital) dot(JOB.hospital.x, JOB.hospital.z, '#ff3040', 7, false); }
@@ -5654,7 +5654,7 @@ function saveGame() {
     localStorage.setItem(SAVE_KEY, JSON.stringify({
       money: Math.round(state.money), ammo: state.ammo.map(a => a === Infinity ? -1 : a), ownedW: state.ownedW,
       owned: cars.filter(c => c.owned && !c.dead && !c.delivery && !c.home).map(c => [c.kind, c.paintM.color.getHexString(THREE.SRGBColorSpace), c.up, c.fav ? 1 : 0]), soundMode: state.soundMode,
-      props: state.props, spawnProp: state.spawnProp, stats: state.stats, ach: state.ach, turf: state.turf, packages: state.packages, stuntsDone: state.stuntsDone, story: state.story, look: state.look, docs: state.docs, chute: state.chute, rep: state.rep || 0, inv: state.inv || {}, bmGold: !!state.bmGold, station: state.station || 0, hoverOwned: !!state.hoverOwned, lastWords: state.lastWords || '', jobs: state.jobs || {}, bestDrift: state.bestDrift || 0, biz: state.biz || null, pet: state.pet || null, petFood: state.petFood || 0, petBall: !!state.petBall, petBowls: state.petBowls || null, life7: state.life7 || null, dragBest: state.dragBest || 0, jail: state.jail ? { left: Math.ceil(state.jail.left), bail: state.jail.bail, w: state.jail.w, reason: state.jail.reason } : null, homes: state.homes || {}, spouseHomes: state.spouseHomes || {}, spouse: state.spouse || null, joint: state.joint || null, family: !!state.family, baby: state.baby || null, bag: state.bag || {}, food: Math.round(state.food ?? 100), water: Math.round(state.water ?? 100), life2: state.life2 || null, life3: state.life3 || null, life4: state.life4 || null, life5: state.life5 || null, life6: state.life6 || null, life8: state.life8 || null, life9: state.life9 || null, life10: state.life10 || null, life11: state.life11 || null, stall: state.stall || null, life12: state.life12 || null, life13: state.life13 || null, life14: state.life14 || null, life15: state.life15 || null, life16: state.life16 || null, life17: state.life17 || null, life18: state.life18 || null, life19: state.life19 || null, life20: state.life20 || null, life21: state.life21 || null, life22: state.life22 || null, life23: state.life23 || null, life24: state.life24 || null, life25: state.life25 || null, resto: state.resto || null, paintings: state.paintings || []
+      props: state.props, spawnProp: state.spawnProp, stats: state.stats, ach: state.ach, turf: state.turf, packages: state.packages, stuntsDone: state.stuntsDone, story: state.story, look: state.look, docs: state.docs, chute: state.chute, rep: state.rep || 0, inv: state.inv || {}, bmGold: !!state.bmGold, station: state.station || 0, hoverOwned: !!state.hoverOwned, lastWords: state.lastWords || '', jobs: state.jobs || {}, bestDrift: state.bestDrift || 0, biz: state.biz || null, pet: state.pet || null, petFood: state.petFood || 0, petBall: !!state.petBall, petBowls: state.petBowls || null, life7: state.life7 || null, dragBest: state.dragBest || 0, jail: state.jail ? { left: Math.ceil(state.jail.left), bail: state.jail.bail, w: state.jail.w, reason: state.jail.reason } : null, homes: state.homes || {}, spouseHomes: state.spouseHomes || {}, spouse: state.spouse || null, joint: state.joint || null, family: !!state.family, baby: state.baby || null, bag: state.bag || {}, food: Math.round(state.food ?? 100), water: Math.round(state.water ?? 100), life2: state.life2 || null, life3: state.life3 || null, life4: state.life4 || null, life5: state.life5 || null, life6: state.life6 || null, life8: state.life8 || null, life9: state.life9 || null, life10: state.life10 || null, life11: state.life11 || null, stall: state.stall || null, life12: state.life12 || null, life13: state.life13 || null, life14: state.life14 || null, life15: state.life15 || null, life16: state.life16 || null, life17: state.life17 || null, life18: state.life18 || null, life19: state.life19 || null, life20: state.life20 || null, life21: state.life21 || null, life22: state.life22 || null, life23: state.life23 || null, life24: state.life24 || null, life25: state.life25 || null, life26: state.life26 || null, resto: state.resto || null, paintings: state.paintings || []
     }));
     accountSaved();
   } catch (e) { }
@@ -5669,7 +5669,7 @@ function loadGame() {
     state.props = d.props || {}; state.spawnProp = d.spawnProp || null; state.ach = d.ach || {}; Object.assign(state.stats, d.stats || {});
     state.turf = d.turf || {}; state.packages = d.packages || {}; state.stuntsDone = d.stuntsDone || {};
     state.story = d.story || 0; state.look = d.look || null; state.docs = d.docs || {}; state.chute = d.chute || 0;
-    state.rep = d.rep || 0; state.inv = d.inv || {}; state.bmGold = !!d.bmGold; state.station = d.station || 0; state.hoverOwned = !!d.hoverOwned; state.lastWords = d.lastWords || ''; state.jail = d.jail || null; state.jobs = d.jobs || {}; state.bestDrift = d.bestDrift || 0; state.pet = d.pet && BREEDS[d.pet.breed] ? d.pet : null; state.petFood = d.petFood || 0; state.petBall = !!d.petBall; state.petBowls = d.petBowls || null; state.life7 = d.life7 || null; state.biz = d.biz && BIZ_TYPES[d.biz.type] ? d.biz : null; state.dragBest = d.dragBest || 0; state.life2 = d.life2 || null; state.life3 = d.life3 || null; state.life4 = d.life4 || null; state.life5 = d.life5 || null; state.life6 = d.life6 || null; state.life8 = d.life8 || null; state.life9 = d.life9 || null; state.life10 = d.life10 || null; state.life11 = d.life11 || null; state.stall = d.stall && d.stall.until > Date.now() ? d.stall : null; state.life12 = d.life12 || null; state.life13 = d.life13 || null; state.life14 = d.life14 || null; state.life15 = d.life15 || null; state.life16 = d.life16 || null; state.life17 = d.life17 || null; state.life18 = d.life18 || null; state.life19 = d.life19 || null; state.life20 = d.life20 || null; state.life21 = d.life21 || null; state.life22 = d.life22 || null; state.life23 = d.life23 || null; state.life24 = d.life24 || null; state.life25 = d.life25 || null; state.resto = d.resto && typeof d.resto === 'object' ? d.resto : null; state.paintings = Array.isArray(d.paintings) ? d.paintings.slice(0, 6) : [];
+    state.rep = d.rep || 0; state.inv = d.inv || {}; state.bmGold = !!d.bmGold; state.station = d.station || 0; state.hoverOwned = !!d.hoverOwned; state.lastWords = d.lastWords || ''; state.jail = d.jail || null; state.jobs = d.jobs || {}; state.bestDrift = d.bestDrift || 0; state.pet = d.pet && BREEDS[d.pet.breed] ? d.pet : null; state.petFood = d.petFood || 0; state.petBall = !!d.petBall; state.petBowls = d.petBowls || null; state.life7 = d.life7 || null; state.biz = d.biz && BIZ_TYPES[d.biz.type] ? d.biz : null; state.dragBest = d.dragBest || 0; state.life2 = d.life2 || null; state.life3 = d.life3 || null; state.life4 = d.life4 || null; state.life5 = d.life5 || null; state.life6 = d.life6 || null; state.life8 = d.life8 || null; state.life9 = d.life9 || null; state.life10 = d.life10 || null; state.life11 = d.life11 || null; state.stall = d.stall && d.stall.until > Date.now() ? d.stall : null; state.life12 = d.life12 || null; state.life13 = d.life13 || null; state.life14 = d.life14 || null; state.life15 = d.life15 || null; state.life16 = d.life16 || null; state.life17 = d.life17 || null; state.life18 = d.life18 || null; state.life19 = d.life19 || null; state.life20 = d.life20 || null; state.life21 = d.life21 || null; state.life22 = d.life22 || null; state.life23 = d.life23 || null; state.life24 = d.life24 || null; state.life25 = d.life25 || null; state.life26 = d.life26 || null; state.resto = d.resto && typeof d.resto === 'object' ? d.resto : null; state.paintings = Array.isArray(d.paintings) ? d.paintings.slice(0, 6) : [];
     state.homes = d.homes || {}; state.bag = d.bag || {}; state.spouseHomes = d.spouseHomes || {}; state.spouse = d.spouse || null; state.joint = d.joint || { bal: 0, ts: 0 }; state.family = !!d.family; state.baby = d.baby || null; state.food = d.food ?? 100; state.water = d.water ?? 100;
     return d;
   } catch (e) { return null; }
@@ -6036,7 +6036,7 @@ function cleanupRico(m) {
 }
 
 // ============================================================ SMARTPHONE UI
-const APPS = [['call', '📞', 'Telefon', '#1a8a3a'], ['maps', '🗺', 'Haritalar', '#1a73e8'], ['web', '🌐', 'İnternet', '#4a5ad8'], ['valet', '🚗', 'Vale', '#1e6ad8'], ['bank', '🏦', 'Banka', '#1a9a50'], ['contracts', '🎯', 'Kontrat', '#c8283a'], ['props', '🏠', 'Emlak', '#d88a10'], ['world', '🗺', 'Dünya', '#6a3ac8'], ['wallet', '🪪', 'Cüzdan', '#3a5a8a'], ['photo', '📷', 'Foto', '#3a3a48'], ['vg', '📸', 'VistaGram', '#c13584'], ['news', '📰', 'Haberler', '#b01822'], ['family', '👪', 'Aile', '#c8508a'], ['jobs', '💼', 'Meslek', '#1a5a9a'], ['pets', '🐾', 'Evcil', '#2a6a3a'], ['biz', '🏢', 'Şirket', '#3a4a8a'], ['city', '🏛', 'Belediye', '#7a5a1a'], ['tech', '📱', 'Tekno', '#0a4a7a'], ['cine', '🎬', 'Sinema', '#8a1a2a'], ['story', '📖', 'Hikaye', '#7a3ac8'], ['settings', '⚙', 'Ayarlar', '#5a5f6a']];
+const APPS = [['call', '📞', 'Telefon', '#1a8a3a'], ['maps', '🗺', 'Haritalar', '#1a73e8'], ['web', '🌐', 'İnternet', '#4a5ad8'], ['valet', '🚗', 'Vale', '#1e6ad8'], ['bank', '🏦', 'Banka', '#1a9a50'], ['contracts', '🎯', 'Kontrat', '#c8283a'], ['props', '🏠', 'Emlak', '#d88a10'], ['world', '🗺', 'Dünya', '#6a3ac8'], ['wallet', '🪪', 'Cüzdan', '#3a5a8a'], ['photo', '📷', 'Foto', '#3a3a48'], ['vg', '📸', 'VistaGram', '#c13584'], ['news', '📰', 'Haberler', '#b01822'], ['family', '👪', 'Aile', '#c8508a'], ['jobs', '💼', 'Meslek', '#1a5a9a'], ['pets', '🐾', 'Evcil', '#2a6a3a'], ['biz', '🏢', 'Şirket', '#3a4a8a'], ['city', '🏛', 'Belediye', '#7a5a1a'], ['tech', '📱', 'Tekno', '#0a4a7a'], ['cine', '🎬', 'Sinema', '#8a1a2a'], ['story', '📖', 'Hikaye', '#7a3ac8'], ['online', '🌐', 'Online', '#2a5ad8'], ['settings', '⚙', 'Ayarlar', '#5a5f6a']];
 function togglePhone() { if (state.phoneOpen) closePhone(); else openPhone(); }
 function openPhone() {
   if (state.shopOpen || state.dead || state.dialog || state.photo) return;
@@ -6111,6 +6111,8 @@ function renderPhone(app) {
     h = cinePhoneHtml(head);
   } else if (app === 'story') {
     h = storyPhoneHtml(head);
+  } else if (app === 'online') {
+    h = onlinePhoneHtml(head);
   } else if (app === 'call') {
     h = callPhoneHtml(head);
   } else if (app === 'city') {
@@ -6161,6 +6163,7 @@ function initPhone() {
     else if (d.mech) { closePhone(); requestMechanic(); }
     else if (d.cine && cinePhoneClick(d)) { }
     else if ((d.sgo || d.srep || d.side) && storyPhoneClick(d)) { }
+    else if ((d.duel || d.help || d.hquit || d.thgo) && onlinePhoneClick(d)) { }
     else if ((d.ctab || d.dialc || d.dialn || d.dk || d.dialgo || d.dialp) && callPhoneClick(d)) { }
     else if ((d.drone || d.scoot || d.charger) && techPhoneClick(d)) { }
     else if (d.hall) { state.waypoint = { x: CITYC.hall.x, z: CITYC.hall.z, label: 'Belediye' }; floatText('📍 Belediye işaretlendi'); closePhone(); }
@@ -16446,6 +16449,147 @@ for (const k of ['kerem', 'fikret', 'sabri', 'ilgaz', 'cemal']) CHARS[k] = { nam
 
 function addM68Ach() { ACHIEVEMENTS.push({ id: 'side_all', name: 'Tuhaf Dostlar', desc: 'Bütün yan görevleri bitir', reward: 6000, test: () => !sideLeft().length }, { id: 'side_ufo', name: 'Gerçek Dışarıda', desc: 'Ufuk\'un iki görevini de bitir', reward: 1500, test: () => sideStep('ufuk') >= 2 }, { id: 'side_treasure', name: 'Arrr!', desc: 'Kaptan Cemal\'in definesini bul', reward: 2000, test: () => sideStep('cemal') >= 2 }, { id: 'side_cold', name: 'Soğuk Dava', desc: 'Dedektif Fikret\'in davasını kapat', reward: 2000, test: () => sideStep('fikret') >= 2 }); }
 
+// ============================================================ 🌐 ONLINE 2: wagered 1v1 duels on the runway, a host-run treasure hunt for the whole room
+// (also works solo), and calling a friend in as a helper on your mission. Phone app "Online".
+// Packets: du_inv/du_ok/du_no/du_go/du_end · th_new/th_claim/th_won/th_end · hp_inv/hp_ok/hp_wp/hp_end/hp_quit
+const ONL = { du: null, th: null, thNext: 200, chest: null, helpers: new Set(), help: null, wpT: 0 };
+const meId = () => myNetId();
+const isMe = id => id === myNetId() || (MP.myId && id === MP.myId);
+function onlPill(on, t) { let el = $('onlPill'); if (!el) { el = document.createElement('div'); el.id = 'onlPill'; document.body.appendChild(el); } el.style.display = on ? 'block' : 'none'; if (on && el.textContent !== t) el.textContent = t; }
+// ---------------- duel
+function duInvite(id, bet) {
+  const r = MP.remotes.get(id); if (!r) return;
+  if (ONL.du || state.mission) { floatText('Şu an düello başlatamazsın'); return; }
+  if (sameCrew(r)) { floatText('Kendi ekibinle düello yapamazsın'); return; }
+  if (state.money < bet) { floatText(`Bahis için $${bet} gerekli`); return; }
+  mpSend({ t: 'du_inv', to: id, bet }); floatText(`⚔ ${r.info.name} düelloya davet edildi · $${bet}`);
+}
+function startDuel(op, bet, ax, az, side) {
+  if (state.inCar) exitCar(false); if (state.interior) exitInterior();
+  player.pos.set(ax + side * 14, 0.3, az); player.yaw = side > 0 ? -Math.PI / 2 : Math.PI / 2;
+  state.health = 100; state.armor = 0; state.spawnProt = 3.2; state.heat = 0; state.wanted = 0;
+  ONL.du = { op, bet, ax, az, t: 0, st: 'count' };
+  showBig('⚔ DÜELLO', '#ff5050', 3, `${nameOf(op)} · bahis $${bet.toLocaleString('tr-TR')} · 3…`); AudioSys.tone(440, 0.2, 0.08, 'square');
+}
+function endDuel(res, why) {
+  const D = ONL.du; if (!D) return; ONL.du = null; onlPill(false);
+  if (res === 'win') { earn(D.bet, '⚔ Düello'); L26().duW = (L26().duW || 0) + 1; showBig('🏆 DÜELLOYU KAZANDIN', '#7dff9a', 3.5, `${nameOf(D.op)} · +$${D.bet.toLocaleString('tr-TR')}`); AudioSys.success(); }
+  else if (res === 'lose') { const p = Math.min(state.money, D.bet); state.money -= p; ledger('⚔ Düello kaybı', -p); L26().duL = (L26().duL || 0) + 1; showBig('💀 DÜELLOYU KAYBETTİN', '#ff5050', 3.5, `${why || nameOf(D.op) + ' kazandı'} · -$${p.toLocaleString('tr-TR')}`); }
+  else showBig('🤝 BERABERE', '#ffd23a', 3, why || 'Süre doldu · bahisler iade');
+  saveGame();
+}
+function updateDuel(dt) {
+  const D = ONL.du; if (!D) return;
+  if (!MP.remotes.has(D.op)) { endDuel('draw', 'Rakip oyundan çıktı'); return; }
+  D.t += dt;
+  if (D.st === 'count') { const n = 3 - Math.floor(D.t); if (D.t >= 3) { D.st = 'fight'; showBig('BAŞLA!', '#ff5050', 1.2); AudioSys.tone(880, 0.3, 0.1, 'square'); } else if (n !== D.n) { D.n = n; if (D.t > 0.9) { floatText(`${n}…`); AudioSys.tone(440, 0.12, 0.06, 'square'); } } }
+  const d = Math.hypot(player.pos.x - D.ax, player.pos.z - D.az);
+  if (D.st === 'fight' && d > 90) { mpSend({ t: 'du_end', to: D.op, res: 'win' }); endDuel('lose', 'Arenadan kaçtın'); return; }
+  if (D.t > 123) { mpSend({ t: 'du_end', to: D.op, res: 'draw' }); endDuel('draw'); return; }
+  onlPill(true, `⚔ Düello · ${nameOf(D.op)} · $${D.bet.toLocaleString('tr-TR')} · ⏱ ${Math.max(0, Math.ceil(123 - D.t))} sn${d > 60 ? ' · ⚠ arenadan çıkma' : ''}`);
+}
+{ const _ld = onLocalDeath; onLocalDeath = function () { const D = ONL.du; if (D && D.st === 'fight') { mpSend({ t: 'du_end', to: D.op, res: 'win' }); endDuel('lose'); } return _ld(); }; }
+// ---------------- treasure hunt (host decides; solo when offline)
+const L26 = () => state.life26 || (state.life26 = { found: 0, duW: 0, duL: 0, helped: 0 });
+const thHost = () => !MP.on || MP.host;
+function thStart() {
+  let s = null; for (let t = 0; t < 60; t++) { const q = randomSidewalk(), d = Math.hypot(q[0] - player.pos.x, q[1] - player.pos.z); if (d > 140 && d < 420) { s = q; break; } } if (!s) s = randomSidewalk(); if (!s) return;
+  const msg = { t: 'th_new', hk: Date.now().toString(36), x: Math.round(s[0]), z: Math.round(s[1]), cx: Math.round(s[0] + MR(-40, 40)), cz: Math.round(s[1] + MR(-40, 40)), pay: pick([3000, 4000, 5000, 7500]) };
+  thApply(msg); mpSend(msg);
+}
+function thApply(d) {
+  ONL.th = { hk: d.hk, x: +d.x, z: +d.z, cx: +d.cx, cz: +d.cz, pay: +d.pay || 4000, t: 300, hold: 0 };
+  if (!ONL.chest) { const g = new THREE.Group(), w = new THREE.MeshStandardMaterial({ color: 0x6a4020, roughness: 0.7 }), gd = new THREE.MeshStandardMaterial({ color: 0xe0b030, metalness: 0.9, roughness: 0.25, emissive: 0x403000 }); g.add(new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.45, 0.5).translate(0, 0.22, 0), w), new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.08, 0.54).translate(0, 0.47, 0), gd), new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.16, 0.04).translate(0, 0.38, 0.26), gd)); scene.add(g); ONL.chest = g; }
+  ONL.chest.position.set(ONL.th.x, groundY(ONL.th.x, ONL.th.z) - 0.2, ONL.th.z); ONL.chest.visible = false;
+  showBig('🗝 HAZİNE AVI BAŞLADI', '#ffd23a', 3, `Haritadaki altın alanda ara · ödül $${ONL.th.pay.toLocaleString('tr-TR')} · ilk bulan alır!`); AudioSys.tone(660, 0.15, 0.08, 'triangle'); AudioSys.tone(990, 0.2, 0.08, 'triangle', 1, 0.15);
+}
+function thWon(d) {
+  const H = ONL.th; if (!H || H.hk !== d.hk) return; ONL.th = null; if (ONL.chest) ONL.chest.visible = false; if (!ONL.du) onlPill(false); ONL.thNext = MR(360, 540);
+  if (isMe(d.by)) { L26().found++; earn(H.pay, '🗝 Hazine avı'); showBig('🗝 HAZİNEYİ BULDUN!', '#ffd23a', 3.5, `+$${H.pay.toLocaleString('tr-TR')}`); AudioSys.cash(); saveGame(); }
+  else floatText(`🗝 ${nameOf(d.by)} hazineyi buldu!`);
+}
+function updateHunt(dt) {
+  if (thHost() && !ONL.th && !state.interior && !onMoon()) { ONL.thNext -= dt; if (ONL.thNext <= 0) { ONL.thNext = 60; thStart(); } }
+  const H = ONL.th; if (!H) return;
+  H.t -= dt; if (H.t <= 0) { if (thHost()) { mpSend({ t: 'th_end', hk: H.hk }); } ONL.th = null; ONL.thNext = MR(300, 480); if (ONL.chest) ONL.chest.visible = false; if (!ONL.du) onlPill(false); floatText('🗝 Hazine avı sona erdi, kimse bulamadı'); return; }
+  const d = Math.hypot(player.pos.x - H.x, player.pos.z - H.z), hot = d < 6 ? '🔥 çok sıcak' : d < 20 ? '♨ sıcak' : d < 50 ? '🌤 ılık' : '❄ soğuk';
+  ONL.chest.visible = d < 6; if (ONL.chest.visible) ONL.chest.position.y = groundY(H.x, H.z) - 0.2 + Math.min(0.2, H.hold * 0.07);
+  if (d < 25 && Math.random() < dt * 3) FX.add.spawn(H.x + MR(-0.5, 0.5), groundY(H.x, H.z) + 0.3, H.z + MR(-0.5, 0.5), 0, MR(0.3, 0.8), 0, 0.6, 0.1, 0, 1, 0.85, 0.3, 1, 0);
+  if (!ONL.du && !state.mission) onlPill(true, `🗝 Hazine avı · ${hot} · $${H.pay.toLocaleString('tr-TR')} · ⏱ ${Math.ceil(H.t)} sn`);
+  if (d < 2.4 && !state.inCar && !state.dead && !state.interact) {
+    H.hold = (keys.KeyE || keys.TA) ? H.hold + dt : Math.max(0, H.hold - dt); state.interact = { label: `⛏ HAZİNEYİ KAZ · basılı tut ${Math.round(Math.min(1, H.hold / 3) * 100)}%`, fn: () => { } };
+    if (Math.random() < dt * 6 && H.hold > 0) AudioSys.tone(200 + Math.random() * 120, 0.05, 0.05, 'square');
+    if (H.hold >= 3 && !H.claimed) { H.claimed = true; if (thHost()) { const w = { t: 'th_won', hk: H.hk, by: meId() }; mpSend(w); thWon(w); } else mpSend({ t: 'th_claim', hk: H.hk }); }
+  }
+}
+// ---------------- helper on a mission
+function helpInvite(id) {
+  const m = state.mission, r = MP.remotes.get(id); if (!m || !r) { floatText('Önce bir göreve başla'); return; }
+  mpSend({ t: 'hp_inv', to: id, title: String(m.title || (m.type === 'story' && STORY[m.ch] ? STORY[m.ch].title : 'Görev')).slice(0, 60) }); floatText(`🤝 ${r.info.name} göreve çağrıldı`);
+}
+function updateHelp(dt) {
+  const m = state.mission;
+  if (ONL.helpers.size) {
+    if (!m) ONL.helpers.clear();
+    else { ONL.wpT -= dt; if (ONL.wpT <= 0) { ONL.wpT = 1; let x = m.tx, z = m.tz; try { [x, z] = missionPos(); } catch (e) { } const txt = ($('mission').textContent || '').slice(0, 90); for (const id of ONL.helpers) { if (!MP.remotes.has(id)) { ONL.helpers.delete(id); continue; } mpSend({ t: 'hp_wp', to: id, x: Math.round(x), z: Math.round(z), txt }); } } }
+  }
+  const H = ONL.help; if (!H) return;
+  H.t += dt; if (H.t - H.last > 12 || !MP.remotes.has(H.host)) { ONL.help = null; onlPill(false); if (state.waypoint && state.waypoint.help) state.waypoint = null; floatText('🤝 Yardım bağlantısı koptu'); return; }
+  if (!ONL.du && !ONL.th) onlPill(true, `🤝 ${nameOf(H.host)}'e yardım · ${H.txt || H.title}`);
+}
+{ const _me = missionEnd; missionEnd = function (ok, sub) { const m = state.mission; if (m && ONL.helpers.size) { const pay = ok ? Math.round((m.reward || 0) * 0.25 / 10) * 10 : 0; for (const id of ONL.helpers) mpSend({ t: 'hp_end', to: id, ok: !!ok, pay }); ONL.helpers.clear(); } return _me(ok, sub); }; }
+function handleOnline2(d) {
+  if (!d.t || !/^(du|th|hp)_/.test(d.t)) return false;
+  const r = MP.remotes.get(d.id), nm = r ? r.info.name : 'Oyuncu';
+  switch (d.t) {
+    case 'du_inv': { const bet = clamp(d.bet | 0, 100, 50000); if (ONL.du || state.mission || CALL.cur || !r) { mpSend({ t: 'du_no', to: d.id }); return true; }
+      placeCall({ who: nm, info: { n: `${nm} · düello`, ic: '⚔' }, lines: [[nm, `Seni $${bet.toLocaleString('tr-TR')} bahisli düelloya çağırıyorum. Pist, sen ve ben. Var mısın?`]], offer: { label: `Kabul · $${bet.toLocaleString('tr-TR')}`, no: 'Korkak değilim ama hayır', yes: () => { if (state.money < bet) { floatText(`Bahis için $${bet} gerekli`); mpSend({ t: 'du_no', to: d.id }); return; } mpSend({ t: 'du_ok', to: d.id, bet }); } } }); return true; }
+    case 'du_ok': { const bet = clamp(d.bet | 0, 100, 50000); if (ONL.du || state.mission || state.money < bet || !r) { mpSend({ t: 'du_no', to: d.id }); return true; } const R = AIRPORT.rwy, ax = Math.round(MR(R.x0 + 120, R.x1 - 120)), az = R.z; mpSend({ t: 'du_go', to: d.id, bet, ax, az }); startDuel(d.id, bet, ax, az, -1); return true; }
+    case 'du_go': if (!ONL.du && r) startDuel(d.id, clamp(d.bet | 0, 100, 50000), +d.ax, +d.az, 1); return true;
+    case 'du_no': floatText(`⚔ ${nm} düelloyu kabul etmedi`); return true;
+    case 'du_end': if (ONL.du && ONL.du.op === d.id) endDuel(d.res === 'win' ? 'win' : 'draw', d.res === 'draw' ? 'Süre doldu · bahisler iade' : null); return true;
+    case 'th_new': if (!MP.host) thApply(d); return true;
+    case 'th_claim': if (MP.host && ONL.th && ONL.th.hk === d.hk && !ONL.th.claimed) { ONL.th.claimed = true; const w = { t: 'th_won', hk: d.hk, by: d.id }; mpSend(w); thWon(w); } return true;
+    case 'th_won': if (!MP.host) thWon(d); return true;
+    case 'th_end': if (ONL.th && ONL.th.hk === d.hk) { ONL.th = null; if (ONL.chest) ONL.chest.visible = false; onlPill(false); floatText('🗝 Hazine avı sona erdi'); } return true;
+    case 'hp_inv': if (ONL.help || state.mission || CALL.cur || !r) return true;
+      placeCall({ who: nm, info: { n: `${nm} · yardım`, ic: '🤝' }, lines: [[nm, `"${String(d.title || 'Görev').slice(0, 60)}" görevindeyim, yardımına ihtiyacım var! Ödülün dörtte biri senin.`]], offer: { label: 'Yardıma git', no: 'Şimdi olmaz', yes: () => { ONL.help = { host: d.id, title: String(d.title || '').slice(0, 60), t: 0, last: 0 }; mpSend({ t: 'hp_ok', to: d.id }); floatText(`🤝 ${nm}'e yardıma gidiyorsun · haritadaki işareti takip et`); } } }); return true;
+    case 'hp_ok': if (state.mission && r) { ONL.helpers.add(d.id); ONL.wpT = 0; floatText(`🤝 ${nm} yardıma geliyor!`); } return true;
+    case 'hp_wp': { const H = ONL.help; if (!H || H.host !== d.id) return true; H.last = H.t; H.txt = String(d.txt || '').slice(0, 90); state.waypoint = { x: +d.x, z: +d.z, label: '🤝 ' + nm, help: true }; return true; }
+    case 'hp_end': { const H = ONL.help; if (!H || H.host !== d.id) return true; ONL.help = null; onlPill(false); if (state.waypoint && state.waypoint.help) state.waypoint = null;
+      const near = r && Math.hypot(r.x - player.pos.x, r.z - player.pos.z) < 300, pay = clamp(d.pay | 0, 0, 25000);
+      if (d.ok && pay && near) { earn(pay, '🤝 Yardım payı'); L26().helped++; showBig('🤝 GÖREV TAMAM', '#7dff9a', 3, `${nm} sana payını yolladı · +$${pay.toLocaleString('tr-TR')}`); saveGame(); }
+      else if (d.ok && pay) floatText(`🤝 ${nm} görevi bitirdi ama sen çok uzaktaydın, pay yok`); else floatText(`🤝 ${nm}'in görevi başarısız oldu`); return true; }
+    case 'hp_quit': ONL.helpers.delete(d.id); floatText(`🤝 ${nm} yardımı bıraktı`); return true;
+  }
+  return true;
+}
+function onlinePhoneHtml(head) {
+  const L = L26(); let h = head('🌐 Online', '#2a5ad8') + `<div class="phBody"><div class="phBal"><small>⚔ ${L.duW}G/${L.duL}M düello · 🗝 ${L.found} hazine · 🤝 ${L.helped} yardım</small><b>${MP.on ? `${MP.remotes.size + 1} oyuncu` : 'Çevrimdışı'}</b></div>`;
+  const H = ONL.th; if (H) h += `<div class="phRow"><i class="phIc">🗝</i><div><b>Hazine avı sürüyor</b><small>Ödül $${H.pay.toLocaleString('tr-TR')} · ${Math.ceil(H.t)} sn kaldı</small></div><button class="phBtn" data-thgo="1">📍 Bölge</button></div>`;
+  else h += `<p class="phNote">🗝 Hazine avı ${thHost() ? `yaklaşık ${Math.max(1, Math.ceil(ONL.thNext / 60))} dk sonra` : 'oda sahibi tarafından'} başlar.</p>`;
+  if (ONL.help) h += `<div class="phRow"><i class="phIc">🤝</i><div><b>${esc(nameOf(ONL.help.host))}'e yardım ediyorsun</b><small>${esc(ONL.help.txt || ONL.help.title)}</small></div><button class="phBtn" data-hquit="1">Bırak</button></div>`;
+  if (!MP.on) return h + `<p class="phNote">Düello ve göreve yardım çağırmak için çok oyunculu bir odaya katıl (ana menü → Çok Oyunculu).</p></div>`;
+  h += `<div class="phSec">Odadaki oyuncular</div>`;
+  for (const [id, r] of MP.remotes) {
+    const d = Math.round(Math.hypot(r.x - player.pos.x, r.z - player.pos.z));
+    h += `<div class="phRow"><i class="sw" style="background:${esc(r.info.color || '#888')}"></i><div><b>${esc(r.info.name)}</b><small>${d} m${sameCrew(r) ? ' · ekibinden' : ''}${ONL.helpers.has(id) ? ' · 🤝 yardımcın' : ''}</small></div>
+      <button class="phBtn" data-duel="${esc(id)}:1000" ${ONL.du || sameCrew(r) ? 'disabled' : ''}>⚔ $1K</button><button class="phBtn" data-duel="${esc(id)}:5000" ${ONL.du || sameCrew(r) ? 'disabled' : ''}>⚔ $5K</button>${state.mission ? `<button class="phBtn" data-help="${esc(id)}">🤝</button>` : ''}</div>`;
+  }
+  if (!MP.remotes.size) h += `<p class="phNote">Odada henüz başka oyuncu yok.</p>`;
+  return h + `<p class="phNote">⚔ Düello: havalimanı pistinde 1'e 1, kazanan bahsi alır, arenadan kaçan kaybeder. 🤝 Bir görevdeyken arkadaşını çağır: görev hedefini haritasında görür, görev başarılı olursa ödülün %25'i ona gider.</p></div>`;
+}
+function onlinePhoneClick(d) {
+  if (d.duel) { const i = d.duel.lastIndexOf(':'); duInvite(d.duel.slice(0, i), +d.duel.slice(i + 1)); closePhone(); return true; }
+  if (d.help) { helpInvite(d.help); closePhone(); return true; }
+  if (d.hquit) { if (ONL.help) mpSend({ t: 'hp_quit', to: ONL.help.host }); ONL.help = null; onlPill(false); renderPhone('online'); return true; }
+  if (d.thgo) { const H = ONL.th; if (H) { state.waypoint = { x: H.cx, z: H.cz, label: '🗝 Hazine bölgesi' }; floatText('📍 Hazine bölgesi işaretlendi'); } closePhone(); return true; }
+  return false;
+}
+function updateOnline2(dt) { updateDuel(dt); updateHunt(dt); updateHelp(dt); }
+function onlMapDots(dot) { if (state.interior) return; const H = ONL.th; if (H) dot(H.cx, H.cz, Math.sin(state.now * 5) > 0 ? '#ffd23a' : '#a07010', 12, true); }
+function addM70Ach() { ACHIEVEMENTS.push({ id: 'duel_win', name: 'Pistin Hakimi', desc: 'Bir düello kazan', reward: 1500, test: () => (L26().duW || 0) >= 1 }, { id: 'treasure3', name: 'Define Kokusu', desc: '3 hazine avını kazan', reward: 3000, test: () => (L26().found || 0) >= 3 }, { id: 'helper', name: 'Yardımsever', desc: 'Bir arkadaşının görevine yardım et', reward: 1000, test: () => (L26().helped || 0) >= 1 }); }
+
 function polMapDots(dot) { const E = PCR.call; if (!E || state.interior) return; const w = state.waypoint; if (w && w.pol) dot(w.x, w.z, Math.sin(state.now * 8) > 0 ? '#3a7aff' : '#ff3040', 10, true); }
 // ---------------- station: rank, vehicles by rank, dispatch toggle
 { const _si = stationItems;
@@ -17993,6 +18137,7 @@ function applyPacket(d) {
   if (handleHParty(d)) return;
   if (handleDj(d)) return;
   if (handleH2Co(d)) return;
+  if (handleOnline2(d)) return;
   if (handleStage2(d)) return;
   const r = MP.remotes.get(d.id); if (!r) return;
   if (d.t === 'st') { d.rt = mpNow(); r.snaps.push(d); if (r.snaps.length > 30) r.snaps.shift(); return; }
@@ -20477,7 +20622,7 @@ function loop(now) {
   updateBiz(dt);
   updateM27(dt);
   updateM28(dt);
-  updateM29(dt); updateM30(dt); updateM32(dt); updateM33(dt); updateCity(dt); updateM35(dt); updateM36(dt); updateM37(dt); updateTech(dt); updateCable(dt); updateTower(dt); updateFerry(dt); updateMuseum(dt); updateSpace(dt); updateMoon(dt); updateResto(dt); updateRescue(dt); updateStudio(dt); updateAgility(dt); updateRarePets(dt); updateCarHall(dt); updateCalls(dt); updateGps(dt); updateRev(dt); updateHParty(dt); updateDj(dt); updateHomeActs(dt); updateGangWars(dt); updatePolCareer(dt); updatePol2(dt); updateStory2(dt); updateSide(dt); if (!state.mission && H2.allies.length) despawnAllies(); updateH2Masks();
+  updateM29(dt); updateM30(dt); updateM32(dt); updateM33(dt); updateCity(dt); updateM35(dt); updateM36(dt); updateM37(dt); updateTech(dt); updateCable(dt); updateTower(dt); updateFerry(dt); updateMuseum(dt); updateSpace(dt); updateMoon(dt); updateResto(dt); updateRescue(dt); updateStudio(dt); updateAgility(dt); updateRarePets(dt); updateCarHall(dt); updateCalls(dt); updateGps(dt); updateRev(dt); updateHParty(dt); updateDj(dt); updateHomeActs(dt); updateGangWars(dt); updatePolCareer(dt); updatePol2(dt); updateStory2(dt); updateSide(dt); updateOnline2(dt); if (!state.mission && H2.allies.length) despawnAllies(); updateH2Masks();
   updateSurrender();
   updatePrisonOutside();
   document.body.classList.toggle('inHome', state.interior === 'home');
@@ -20541,6 +20686,7 @@ function loop(now) {
 
 initLobby();
 addEventListener('beforeunload', () => { if (MP.on) mpLeave(true); });
+
 
 
 

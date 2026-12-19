@@ -667,3 +667,4 @@ body.cinemode #polHud{display:none!important}
 #h2res tr.tot td{border-top:1px solid #ffb02080;padding-top:6px;font-weight:900;font-size:18px;color:#7dff9a}
 #h2res .h2r-i{font-size:13px;opacity:.85}#h2res .h2r-c{font-size:11px;opacity:.5;margin-top:6px}
 #storyRetry{position:fixed;left:50%;bottom:120px;transform:translateX(-50%);z-index:25;display:none;background:#3a1a5acc;color:#fff;border:2px solid #c080ff;border-radius:14px;padding:10px 18px;font:800 16px Barlow,sans-serif;cursor:pointer;white-space:nowrap;animation:recBlink 1.4s infinite;pointer-events:auto}
+#onlPill{position:fixed;left:50%;top:128px;transform:translateX(-50%);z-index:20;display:none;background:#1a2a4acc;color:#fff;border:1px solid #5a8aff;border-radius:12px;padding:6px 14px;font:700 15px Barlow,sans-serif;white-space:nowrap;max-width:94vw;overflow:hidden;text-overflow:ellipsis;pointer-events:none}

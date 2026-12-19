@@ -372,6 +372,12 @@ Yeni aşama türleri: görev içi telefon araması, fark edilmeden takip, sürel
   4. *Kara Kutu* — holding sunucusuna **bağlan** (E basılı tutarken güvenlik saldırır), sonra veriyi süre bitmeden kontrol noktalarından geçerek Deniz'e götür.
   5. *Son Teklif* — Baran'ın rüşvet teklifini reddet, rüşvetçi polisleri atlat, havalimanında Baran'ı durdur.
 
+## 🌐 Online 2 (telefonda yeni **Online** uygulaması)
+- **⚔ Bahisli düello:** odadaki bir oyuncuyu $1.000 ya da $5.000 bahisle düelloya davet et (telefonla aranır, Y ile kabul). İkiniz de havalimanı pistine ışınlanırsınız, 3 saniyelik geri sayımdan sonra 1'e 1. Ölen bahsi kaybeder, kazanan alır; arenadan 90 m uzaklaşan kaybeder, 2 dakikada biten berabere. Aynı ekipten oyuncularla düello yapılamaz.
+- **🗝 Hazine avı:** oda sahibi birkaç dakikada bir hazine saklar (tek başına oynarken de çalışır). Haritada yanıp sönen altın bir alan çıkar; "❄ soğuk / ♨ sıcak / 🔥 çok sıcak" ipuçlarıyla tam yeri bul, E basılı tutarak kaz. İlk kazan $3.000–7.500 alır, 5 dakikada kimse bulamazsa kaybolur.
+- **🤝 Göreve yardımcı çağır:** herhangi bir görevdeyken (hikaye, soygun, yan görev, kontrat…) Online uygulamasından bir arkadaşını çağır. Görev hedefi onun haritasında da canlı görünür; görev başarılı olursa ve yakındaysa ödülün %25'i ona gider (senin ödülün azalmaz).
+- Başarımlar: *Pistin Hakimi*, *Define Kokusu*, *Yardımsever*.
+
 ## 🧭 Yan Görevler (tuhaf karakterler)
 Haritada turuncu noktalar ve başlarının üstünde **❓** olan 10 karakter, her birinin 2 bölümlük kendi hikayesi var (toplam 20 görev). Telefondaki **📖 Hikaye** uygulamasında "Yan görevler" bölümünden ilerlemeni görüp "📍 Git" ile işaretleyebilirsin.
 - 👽 **Ufuk "Uzaylı Avcısı"** (sahil): UFO iz çemberlerini fotoğrafla · ordudan önce düşen uzay enkazını süreli topla.
