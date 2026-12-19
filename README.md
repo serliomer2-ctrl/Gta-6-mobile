@@ -372,6 +372,15 @@ Yeni aşama türleri: görev içi telefon araması, fark edilmeden takip, sürel
   4. *Kara Kutu* — holding sunucusuna **bağlan** (E basılı tutarken güvenlik saldırır), sonra veriyi süre bitmeden kontrol noktalarından geçerek Deniz'e götür.
   5. *Son Teklif* — Baran'ın rüşvet teklifini reddet, rüşvetçi polisleri atlat, havalimanında Baran'ı durdur.
 
+## 🧭 Yan Görevler (tuhaf karakterler)
+Haritada turuncu noktalar ve başlarının üstünde **❓** olan 5 karakter, her birinin 2 bölümlük kendi hikayesi var (toplam 10 görev). Telefondaki **📖 Hikaye** uygulamasında "Yan görevler" bölümünden ilerlemeni görüp "📍 Git" ile işaretleyebilirsin.
+- 👽 **Ufuk "Uzaylı Avcısı"** (sahil): UFO iz çemberlerini fotoğrafla · ordudan önce düşen uzay enkazını süreli topla.
+- 👵 **Hatice Nine** (konut bölgesi): onu pazara götür (yaya ya da araçla, yanından ayırma) · kayıp kedisi Pamuk'u bul.
+- 🏁 **Tuna "Yanık Lastik"** (sanayi): 4 noktalı gece yarışı · 6 noktalı şehir turu.
+- 📸 **Paparazzi Melis**: ünlünün arabasını fark edilmeden takip et · 3 gizli partinin fotoğrafını çek.
+- 🌳 **Doğa "Ağaç Kalkanı"** (park): parkı kaçak kesimcilere karşı savun · kütük dolu kamyonu durdur.
+Başarımlar: *Gerçek Dışarıda*, *Tuhaf Dostlar* (hepsini bitir).
+
 ## 👮 Polis Kariyeri 2
 - **Yeni telsiz çağrıları:**
   - 🧍 *Rehine krizi* (Komiser ve üstü): yaklaşınca rehineci seni arar. **Müzakere et** (başarı şansı rütbeyle artar; başarırsa şüpheliler ellerini kaldırır, tek tek kelepçele) ya da **baskın yap** (30 saniyede rehineyi kurtar). Çok yaklaşırsan ateş açarlar.
