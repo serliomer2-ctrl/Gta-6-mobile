@@ -321,6 +321,18 @@ Yeni mobilyalar dekorasyon menüsünde (K / 🛋). Evde mobilyanın yanında E:
 - **🔥 Bölge baskınları**: bölgen varsa rakip çeteler zaman zaman birine saldırır. Çetenden biri arar ("4 dakikan var!"), haritada kırmızı nokta ve geri sayım çıkar. Bayrağın başına gelince 2 dalgalık **savunma** başlar. Kazanırsan ödül ve itibar alırsın; gelmezsen ya da kaçarsan bölge rakibe geçer, bayrakta yeniden savaşarak geri alabilirsin.
 - **🏆** Çete Lideri, Duvar Sanatçısı (12 etiketin hepsi), Kale Gibi (3 savunma).
 
+## 👮 Polis kariyeri
+- **Rütbeler**: 🔰 Polis Memuru → ⭐ Komiser Yardımcısı (100 XP) → ⭐⭐ Komiser (300) → ⭐⭐⭐ Başkomiser (700) → 🎖 Emniyet Müdürü (1500). Maaş rütbeyle artar (memur $300 → müdür $900). Terfiler haberlerde duyurulur.
+- **Rütbe araçları** (karakol): 🚓 devriye aracı herkese; 🏎 **önleme aracı** (turbo, tam motor) Komiser Yardımcısı'ndan itibaren; 🚁 polis helikopteri Komiser'den; 🛡 **SWAT zırhlısı** Başkomiser'den.
+- **📻 Telsiz çağrıları** (tek başına oynarken de): rozetliyken merkez 45–90 saniyede bir telsizden arar; kabul edince haritada mavi/kırmızı işaret çıkar.
+  - 🚗 **Trafik denetimi**: hız yapan aracı polis aracıyla yakala. Çoğu kenara çeker, ceza kesersin. Bazıları kaçar 🚨: çarparak ya da ateş ederek %55 hasara getir, durunca sürücüyü tutukla.
+  - 🔫 **Silahlı soygun**: ateş eden iki soyguncuyu etkisiz hale getir.
+  - 🏃 **Kaçak şüpheli**: yaya kovala, E basılı tutup kelepçele.
+  - 🚙 **Çalıntı araç**: arama bölgesinde aracı bul, karakola getir.
+  - 👊 **Kavga ihbarı**: tarafları ayır.
+- Çağrı sürerken rastgele sokak olayları bekler. Online'da oyuncu tutuklamak ve aranan oyuncuyu etkisiz hale getirmek de XP verir. Karakolda istatistikler ve telsiz çağrılarını açıp kapatma var.
+- **🏆** Görev Aşkı (10 çağrı), Takip Ustası, Emniyet Müdürü.
+
 ## 🏠 Gerçek Hayat (Life RP)
 - **🔑 Ev satın alma**: şehirde 7 satılık ev var (Merkez/Midtown'da 🏢 Rezidans daireleri $18.000, Banliyö'de 🏡 evler $30.000). Kapının üstünde **SATILIK** tabelası, mini haritada kırmızı nokta (senin evin yeşil), telefonda 🏠 Emlak → konum işaretle. Ev, yatak + buzdolabı + koltukla teslim edilir
 - **⬆ Ev geliştirme**: **1+1 Daire** (10×8 m, 16 mobilya) → **Dublex** (14×11 m, merdivenli 2 kat, 32 mobilya, $30.000) → **Lüks Villa** (20×15 m, 2 kat, mermer zemin, deniz manzaralı cam cephe, kapalı havuz, 55 mobilya, $75.000)

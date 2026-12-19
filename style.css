@@ -656,3 +656,5 @@ body.cinemode #revHud{display:none}
 body.cinemode #partyPill{display:none!important}
 #gwHud{position:fixed;left:50%;top:96px;transform:translateX(-50%);z-index:20;display:none;background:#3a0a0acc;color:#fff;border:1px solid #ff3040;border-radius:12px;padding:6px 14px;font:700 15px Barlow,sans-serif;white-space:nowrap;animation:recBlink 1.2s infinite}
 body.cinemode #gwHud{display:none!important}
+#polHud{position:fixed;left:50%;top:64px;transform:translateX(-50%);z-index:20;display:none;background:#0a1a3acc;color:#fff;border:1px solid #3a7aff;border-radius:12px;padding:6px 14px;font:700 15px Barlow,sans-serif;white-space:nowrap;max-width:94vw;overflow:hidden;text-overflow:ellipsis}
+body.cinemode #polHud{display:none!important}

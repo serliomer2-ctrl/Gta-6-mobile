@@ -588,7 +588,7 @@ function init() {
   buildM27();
   buildM28();
   buildM29();
-  buildM30(); buildM32(); buildM33(); buildM34(); buildM36(); buildM37(); buildM38(); buildM39(); buildFerry(); buildM41(); buildM42(); buildM43(); addM44Ach(); buildM45(); buildM46(); buildM47(); buildM48(); buildM49(); buildM50(); buildM51(); addM53Ach(); addM54Ach(); addM56Ach(); buildM55(); buildM35();
+  buildM30(); buildM32(); buildM33(); buildM34(); buildM36(); buildM37(); buildM38(); buildM39(); buildFerry(); buildM41(); buildM42(); buildM43(); addM44Ach(); buildM45(); buildM46(); buildM47(); buildM48(); buildM49(); buildM50(); buildM51(); addM53Ach(); addM54Ach(); addM56Ach(); addM57Ach(); buildM55(); buildM35();
   buildParkBeds();
   markWorld();
   initOnlineUI();
@@ -3136,7 +3136,7 @@ function drawMinimap() {
   if (JOB.wp && !state.interior) dot(JOB.wp.x, JOB.wp.z, '#ffd23a', 10, true);
   if (!state.interior) for (const Pm of BIZ.prem) { const o = premOwner(Pm); dot(Pm.d.x, Pm.d.z, o ? (o.me ? '#7dff9a' : o.color) : '#40a0ff', o && o.me ? 8 : 6, !!(o && o.me)); }
   if (!state.interior && PET.shelter) dot(PET.shelter.x, PET.shelter.z, '#40c060', 7, false);
-  m27MapDots(dot); m28MapDots(dot); m29MapDots(dot); m30MapDots(dot); if (!state.interior) { m32MapDots(dot); m33MapDots(dot); m34MapDots(dot); m36MapDots(dot); m38MapDots(dot); m39MapDots(dot); m40MapDots(dot); m41MapDots(dot); m42MapDots(dot); m43MapDots(dot); m44MapDots(dot); m45MapDots(dot); m46MapDots(dot); m47MapDots(dot); revMapDots(dot); hpartyMapDots(dot); gangMapDots(dot); }
+  m27MapDots(dot); m28MapDots(dot); m29MapDots(dot); m30MapDots(dot); if (!state.interior) { m32MapDots(dot); m33MapDots(dot); m34MapDots(dot); m36MapDots(dot); m38MapDots(dot); m39MapDots(dot); m40MapDots(dot); m41MapDots(dot); m42MapDots(dot); m43MapDots(dot); m44MapDots(dot); m45MapDots(dot); m46MapDots(dot); m47MapDots(dot); revMapDots(dot); hpartyMapDots(dot); gangMapDots(dot); polMapDots(dot); }
   if (!state.interior && DRAG.ring) { dot(DRAG.ring[0], DRAG.ring[1], '#ffd040', 7, false); dot(CLUB.x, CLUB.z, '#ff40c0', 7, false); }
   if (!state.interior && CAS.door) dot(CAS.door.x, CAS.door.z, '#ffd040', 8, false);
   if (!state.interior && JOB.center) { dot(JOB.center.x, JOB.center.z, '#2a8aff', 7, false); if (JOB.hospital) dot(JOB.hospital.x, JOB.hospital.z, '#ff3040', 7, false); }
@@ -5649,7 +5649,7 @@ function saveGame() {
     localStorage.setItem(SAVE_KEY, JSON.stringify({
       money: Math.round(state.money), ammo: state.ammo.map(a => a === Infinity ? -1 : a), ownedW: state.ownedW,
       owned: cars.filter(c => c.owned && !c.dead && !c.delivery && !c.home).map(c => [c.kind, c.paintM.color.getHexString(THREE.SRGBColorSpace), c.up, c.fav ? 1 : 0]), soundMode: state.soundMode,
-      props: state.props, spawnProp: state.spawnProp, stats: state.stats, ach: state.ach, turf: state.turf, packages: state.packages, stuntsDone: state.stuntsDone, story: state.story, look: state.look, docs: state.docs, chute: state.chute, rep: state.rep || 0, inv: state.inv || {}, bmGold: !!state.bmGold, station: state.station || 0, hoverOwned: !!state.hoverOwned, lastWords: state.lastWords || '', jobs: state.jobs || {}, bestDrift: state.bestDrift || 0, biz: state.biz || null, pet: state.pet || null, petFood: state.petFood || 0, petBall: !!state.petBall, petBowls: state.petBowls || null, life7: state.life7 || null, dragBest: state.dragBest || 0, jail: state.jail ? { left: Math.ceil(state.jail.left), bail: state.jail.bail, w: state.jail.w, reason: state.jail.reason } : null, homes: state.homes || {}, spouseHomes: state.spouseHomes || {}, spouse: state.spouse || null, joint: state.joint || null, family: !!state.family, baby: state.baby || null, bag: state.bag || {}, food: Math.round(state.food ?? 100), water: Math.round(state.water ?? 100), life2: state.life2 || null, life3: state.life3 || null, life4: state.life4 || null, life5: state.life5 || null, life6: state.life6 || null, life8: state.life8 || null, life9: state.life9 || null, life10: state.life10 || null, life11: state.life11 || null, stall: state.stall || null, life12: state.life12 || null, life13: state.life13 || null, life14: state.life14 || null, life15: state.life15 || null, life16: state.life16 || null, life17: state.life17 || null, life18: state.life18 || null, life19: state.life19 || null, life20: state.life20 || null, life21: state.life21 || null, resto: state.resto || null, paintings: state.paintings || []
+      props: state.props, spawnProp: state.spawnProp, stats: state.stats, ach: state.ach, turf: state.turf, packages: state.packages, stuntsDone: state.stuntsDone, story: state.story, look: state.look, docs: state.docs, chute: state.chute, rep: state.rep || 0, inv: state.inv || {}, bmGold: !!state.bmGold, station: state.station || 0, hoverOwned: !!state.hoverOwned, lastWords: state.lastWords || '', jobs: state.jobs || {}, bestDrift: state.bestDrift || 0, biz: state.biz || null, pet: state.pet || null, petFood: state.petFood || 0, petBall: !!state.petBall, petBowls: state.petBowls || null, life7: state.life7 || null, dragBest: state.dragBest || 0, jail: state.jail ? { left: Math.ceil(state.jail.left), bail: state.jail.bail, w: state.jail.w, reason: state.jail.reason } : null, homes: state.homes || {}, spouseHomes: state.spouseHomes || {}, spouse: state.spouse || null, joint: state.joint || null, family: !!state.family, baby: state.baby || null, bag: state.bag || {}, food: Math.round(state.food ?? 100), water: Math.round(state.water ?? 100), life2: state.life2 || null, life3: state.life3 || null, life4: state.life4 || null, life5: state.life5 || null, life6: state.life6 || null, life8: state.life8 || null, life9: state.life9 || null, life10: state.life10 || null, life11: state.life11 || null, stall: state.stall || null, life12: state.life12 || null, life13: state.life13 || null, life14: state.life14 || null, life15: state.life15 || null, life16: state.life16 || null, life17: state.life17 || null, life18: state.life18 || null, life19: state.life19 || null, life20: state.life20 || null, life21: state.life21 || null, life22: state.life22 || null, resto: state.resto || null, paintings: state.paintings || []
     }));
     accountSaved();
   } catch (e) { }
@@ -5664,7 +5664,7 @@ function loadGame() {
     state.props = d.props || {}; state.spawnProp = d.spawnProp || null; state.ach = d.ach || {}; Object.assign(state.stats, d.stats || {});
     state.turf = d.turf || {}; state.packages = d.packages || {}; state.stuntsDone = d.stuntsDone || {};
     state.story = d.story || 0; state.look = d.look || null; state.docs = d.docs || {}; state.chute = d.chute || 0;
-    state.rep = d.rep || 0; state.inv = d.inv || {}; state.bmGold = !!d.bmGold; state.station = d.station || 0; state.hoverOwned = !!d.hoverOwned; state.lastWords = d.lastWords || ''; state.jail = d.jail || null; state.jobs = d.jobs || {}; state.bestDrift = d.bestDrift || 0; state.pet = d.pet && BREEDS[d.pet.breed] ? d.pet : null; state.petFood = d.petFood || 0; state.petBall = !!d.petBall; state.petBowls = d.petBowls || null; state.life7 = d.life7 || null; state.biz = d.biz && BIZ_TYPES[d.biz.type] ? d.biz : null; state.dragBest = d.dragBest || 0; state.life2 = d.life2 || null; state.life3 = d.life3 || null; state.life4 = d.life4 || null; state.life5 = d.life5 || null; state.life6 = d.life6 || null; state.life8 = d.life8 || null; state.life9 = d.life9 || null; state.life10 = d.life10 || null; state.life11 = d.life11 || null; state.stall = d.stall && d.stall.until > Date.now() ? d.stall : null; state.life12 = d.life12 || null; state.life13 = d.life13 || null; state.life14 = d.life14 || null; state.life15 = d.life15 || null; state.life16 = d.life16 || null; state.life17 = d.life17 || null; state.life18 = d.life18 || null; state.life19 = d.life19 || null; state.life20 = d.life20 || null; state.life21 = d.life21 || null; state.resto = d.resto && typeof d.resto === 'object' ? d.resto : null; state.paintings = Array.isArray(d.paintings) ? d.paintings.slice(0, 6) : [];
+    state.rep = d.rep || 0; state.inv = d.inv || {}; state.bmGold = !!d.bmGold; state.station = d.station || 0; state.hoverOwned = !!d.hoverOwned; state.lastWords = d.lastWords || ''; state.jail = d.jail || null; state.jobs = d.jobs || {}; state.bestDrift = d.bestDrift || 0; state.pet = d.pet && BREEDS[d.pet.breed] ? d.pet : null; state.petFood = d.petFood || 0; state.petBall = !!d.petBall; state.petBowls = d.petBowls || null; state.life7 = d.life7 || null; state.biz = d.biz && BIZ_TYPES[d.biz.type] ? d.biz : null; state.dragBest = d.dragBest || 0; state.life2 = d.life2 || null; state.life3 = d.life3 || null; state.life4 = d.life4 || null; state.life5 = d.life5 || null; state.life6 = d.life6 || null; state.life8 = d.life8 || null; state.life9 = d.life9 || null; state.life10 = d.life10 || null; state.life11 = d.life11 || null; state.stall = d.stall && d.stall.until > Date.now() ? d.stall : null; state.life12 = d.life12 || null; state.life13 = d.life13 || null; state.life14 = d.life14 || null; state.life15 = d.life15 || null; state.life16 = d.life16 || null; state.life17 = d.life17 || null; state.life18 = d.life18 || null; state.life19 = d.life19 || null; state.life20 = d.life20 || null; state.life21 = d.life21 || null; state.life22 = d.life22 || null; state.resto = d.resto && typeof d.resto === 'object' ? d.resto : null; state.paintings = Array.isArray(d.paintings) ? d.paintings.slice(0, 6) : [];
     state.homes = d.homes || {}; state.bag = d.bag || {}; state.spouseHomes = d.spouseHomes || {}; state.spouse = d.spouse || null; state.joint = d.joint || { bal: 0, ts: 0 }; state.family = !!d.family; state.baby = d.baby || null; state.food = d.food ?? 100; state.water = d.water ?? 100;
     return d;
   } catch (e) { return null; }
@@ -15981,6 +15981,146 @@ function handleDj(d) {
 }
 function addM56Ach() { ACHIEVEMENTS.push({ id: 'dj', name: 'Gecenin DJ\'i', desc: 'Ev partisinde 10 şarkı çal', reward: 1000, test: () => (L20().djSongs || 0) >= 10 }, { id: 'djfire', name: 'Pist Yanıyor', desc: 'Çaldığın şarkılar toplam 10 beğeni alsın', reward: 2000, test: () => (L20().djVotes || 0) >= 10 }); }
 
+// ============================================================ 👮 POLICE CAREER: ranks & XP, radio dispatch calls in single player too
+// (traffic stop → pursuit, armed robbers, fleeing suspect on foot, stolen car, street fight), rank vehicles, salary by rank
+const L22 = () => state.life22 || (state.life22 = { xp: 0, rank: 0, calls: 0, done: {}, arrests: 0, fines: 0, pursuits: 0 });
+const POL_RANKS = [['Polis Memuru', 0, '🔰'], ['Komiser Yardımcısı', 100, '⭐'], ['Komiser', 300, '⭐⭐'], ['Başkomiser', 700, '⭐⭐⭐'], ['Emniyet Müdürü', 1500, '🎖']];
+const PCR = { call: null, nextT: 30, dispatch: true, robbers: [] };
+Object.assign(PEOPLE, { merkez: { n: 'Merkez · Telsiz', ic: '📻' } });
+const polRank = () => POL_RANKS[L22().rank];
+const polSalary = () => Math.round(COP_SALARY * (1 + L22().rank * 0.5));
+function polXp(n, why) {
+  const L = L22(); L.xp += n; floatText(`👮 +${n} XP${why ? ' · ' + why : ''}`);
+  while (L.rank < POL_RANKS.length - 1 && L.xp >= POL_RANKS[L.rank + 1][1]) { L.rank++; const R = POL_RANKS[L.rank]; showBig(`${R[2]} TERFİ: ${R[0].toUpperCase()}`, '#4a8aff', 4.5, `Maaş $${polSalary()} · ${['', 'önleme aracı açıldı', 'polis helikopteri açıldı', 'SWAT zırhlısı açıldı', 'şehrin emniyeti sende'][L.rank]}`); AudioSys.success(); addRep(20); if (typeof breakingNews === 'function') breakingNews(`Vista Bay Emniyeti'nde terfi: ${MP.on ? MP.name : 'bir memur'} ${R[0].toLowerCase()} rütbesine yükseldi.`); }
+  saveGame();
+}
+const POL_CALLS = {
+  trafik: { n: '🚗 Trafik denetimi', txt: 'Merkez\'den tüm ekiplere: hız sınırını aşan bir araç var, durdurun.', xp: 10 },
+  soygun: { n: '🔫 Silahlı soygun', txt: 'Acil! Silahlı iki şüpheli bir dükkânı soydu, bölgedeki ekipler müdahale etsin.', xp: 30 },
+  kacak: { n: '🏃 Kaçak şüpheli', txt: 'Aranan bir şüpheli yaya olarak görüldü. Yakalayıp kelepçeleyin.', xp: 20 },
+  calinti: { n: '🚙 Çalıntı araç', txt: 'Çalıntı ihbarı yapılan araç bölgede park halinde görüldü. Bulup karakola getirin.', xp: 15 },
+  kavga: { n: '👊 Kavga ihbarı', txt: 'Sokakta kavga ihbarı var. Tarafları ayırın.', xp: 10 },
+};
+function polSpot(min = 120, max = 320) { for (let t = 0; t < 40; t++) { const s = randomSidewalk(), d = Math.hypot(s[0] - player.pos.x, s[1] - player.pos.z); if (d > min && d < max && !collide(s[0], s[1], 1, 0.5).hit) return s; } return null; }
+function offerCall() {
+  const k = pick(['trafik', 'trafik', 'soygun', 'kacak', 'calinti', 'kavga']), C = POL_CALLS[k];
+  if (k === 'trafik' && !cars.some(c => c.mode === 'ai' && c.ai && c.active && !c.event && !c.dead && Math.hypot(c.group.position.x - player.pos.x, c.group.position.z - player.pos.z) < 300)) return;
+  placeCall({ who: 'merkez', info: { n: 'Merkez · Telsiz', ic: '📻' }, lines: [['merkez', C.txt], ['merkez', `${polRank()[0]}, çağrıyı alıyor musun?`]], offer: { label: 'Kabul · ' + C.n.split(' ').slice(1).join(' '), yes: () => startPolCall(k), no: 'Meşgulüm' } });
+}
+function startPolCall(k) {
+  if (PCR.call || state.mission) { floatText('📻 Önce mevcut görevini bitir'); return; }
+  const E = PCR.call = { k, t: 0, st: 'go', actors: [] }, C = POL_CALLS[k];
+  if (k === 'trafik') {
+    const c = cars.filter(c => c.mode === 'ai' && c.ai && c.active && !c.event && !c.dead && Math.hypot(c.group.position.x - player.pos.x, c.group.position.z - player.pos.z) < 300).sort((a, b) => Math.hypot(b.group.position.x - player.pos.x, b.group.position.z - player.pos.z) - Math.hypot(a.group.position.x - player.pos.x, a.group.position.z - player.pos.z))[0];
+    if (!c) { PCR.call = null; return; } E.car = c; c.event = true; c.suspect = true; E.cruise0 = c.ai.cruise; c.ai.cruise = 25; E.flee = Math.random() < 0.35;
+  } else {
+    const s = polSpot(); if (!s) { PCR.call = null; floatText('📻 Çağrı iptal'); return; } [E.x, E.z] = s;
+    if (k === 'soygun') { E.rob = []; for (let i = 0; i < 2; i++) { const p = PCR.robbers[i] || (PCR.robbers[i] = npcPed({ skin: pick(SKIN), shirt: '#20242a', pants: '#14161a', hair: '#101010', shoes: '#101010', cap: '#101010', glasses: true, gun: true }, 0, 0)); const r = collide(E.x + i * 2, E.z + 1, 0.4, 0.5); Object.assign(p, { x: r.x, z: r.z, dead: false, npc: 'robber', hp: 3, shootT: MR(1, 2), yaw: 0 }); p.h.g.rotation.set(0, 0, 0); p.h.g.visible = true; E.rob.push(p); } }
+    if (k === 'kacak') { const h = makeHuman({ ...randLook(), shirt: '#e8a020', pants: '#3a3a3a' }); h.g.position.set(E.x, groundY(E.x, E.z), E.z); E.sus = h; E.actors.push(h); E.sx = E.x; E.sz = E.z; }
+    if (k === 'calinti') { const r = collide(E.x + 3, E.z, 1.5, 0.5); E.car = createCar(pick(['sport', 'suv', 'sedan']), pick(CAR_COLORS), r.x, r.z, Math.random() * 6, 'free'); E.car.stolen = true; E.cx = E.x + MR(-35, 35); E.cz = E.z + MR(-35, 35); }
+    if (k === 'kavga') { for (let i = 0; i < 2; i++) { const h = makeHuman(randLook()); h.g.position.set(E.x + i * 1.1, groundY(E.x, E.z), E.z); h.g.rotation.y = i ? -Math.PI / 2 : Math.PI / 2; E.actors.push(h); } }
+  }
+  L22().calls++; showBig(C.n.toUpperCase(), '#4a8aff', 2.5, 'Telsiz çağrısı kabul edildi · haritada mavi işaret');
+}
+function endPolCall(ok, msg, xp, pay) {
+  const E = PCR.call; if (!E) return; PCR.call = null; PCR.nextT = MR(45, 90);
+  for (const h of E.actors) disposeHuman(h);
+  if (E.rob) for (const p of E.rob) { p.dead = true; p.h.g.visible = false; p.h.g.rotation.x = 0; }
+  if (E.car && E.k === 'trafik') { const c = E.car; c.suspect = false; c.event = false; if (c.ai) { c.ai.cruise = E.cruise0 || 9; c.ai.panic = 0; } }
+  if (E.car && E.k === 'calinti' && cars.includes(E.car) && E.car !== state.inCar) { const c = E.car; setTimeout(() => { if (cars.includes(c) && c !== state.inCar) removeCar(c); }, ok ? 15000 : 1000); }
+  if (state.waypoint && state.waypoint.pol) state.waypoint = null;
+  const el = $('polHud'); if (el) el.style.display = 'none';
+  if (ok) { const L = L22(); L.done[E.k] = (L.done[E.k] || 0) + 1; if (pay) earn(pay, `👮 ${POL_CALLS[E.k].n.split(' ').slice(1).join(' ')}`); showBig('✅ ÇAĞRI TAMAM', '#4a8aff', 2.5, msg + (pay ? ` · +$${pay}` : '')); polXp(xp); AudioSys.success(); }
+  else showBig('📻 ÇAĞRI KAPANDI', '#ffb040', 2.5, msg);
+}
+const copVehicle = c => c && (c.copVeh || c.kind === 'police' || c.police);
+function polHud(t) { let el = $('polHud'); if (!el) { el = document.createElement('div'); el.id = 'polHud'; document.body.appendChild(el); } el.style.display = 'block'; if (el.textContent !== t) el.textContent = t; }
+function updatePolCall(dt) {
+  const E = PCR.call; if (!E) return;
+  if (!state.cop) { endPolCall(false, 'Rozetini çıkardın'); return; }
+  E.t += dt; const P = state.inCar ? state.inCar.group.position : player.pos;
+  const wp = (x, z, label) => { state.waypoint = { x, z, label, pol: true }; };
+  if (E.k === 'trafik') {
+    const c = E.car; if (!cars.includes(c)) { endPolCall(false, 'Araç kayboldu'); return; }
+    const cp = c.group.position, d = Math.hypot(P.x - cp.x, P.z - cp.z); wp(cp.x, cp.z, '🚗 Şüpheli araç');
+    if (E.st === 'go') {
+      polHud(`🚗 Hız ihlali yapan aracı yakala · ${Math.round(d)} m${copVehicle(state.inCar) ? '' : ' · polis aracıyla git'}`);
+      if (copVehicle(state.inCar) && d < 14) { E.near = (E.near || 0) + dt; if (E.near > 2) { if (E.flee) { E.st = 'flee'; c.ai.panic = 9999; c.ai.cruise = 26; showBig('🚨 KAÇIYOR!', '#ff3040', 2.5, 'Araca çarparak ya da ateş ederek durdur'); L22().pursuits++; } else { E.st = 'stop'; c.ai.cruise = 0; c.ai.panic = 0; floatText('🚗 Sürücü kenara çekti · araçtan in, yanına git'); } } } else E.near = 0;
+      if (d > 500 || E.t > 240) endPolCall(false, 'Araç izini kaybettirdi');
+    } else if (E.st === 'flee') {
+      c.ai.panic = 9999; const hp = c.health / (c.maxHealth || 100);
+      polHud(`🚨 TAKİP · ${Math.round(d)} m · araç hasarı %${Math.round((1 - hp) * 100)} (durdurmak için %55)`);
+      if (hp < 0.45 || c.dead) { E.st = 'stop'; c.ai.panic = 0; c.ai.cruise = 0; showBig('🚗 ŞÜPHELİ DURDU', '#4a8aff', 2, 'Araçtan in ve tutukla'); }
+      if (d > 450) endPolCall(false, 'Şüpheli kaçtı');
+    } else if (E.st === 'stop') {
+      c.ai.cruise = 0; c.ai.panic = 0; polHud(`🚗 Sürücünün yanına git · ${Math.round(d)} m`);
+      if (!state.inCar && d < 4 && !state.interact) {
+        if (E.flee) { E.hold = (keys.KeyE || keys.TA) ? (E.hold || 0) + dt : 0; state.interact = { label: `🔗 SÜRÜCÜYÜ TUTUKLA · basılı tut ${Math.round(Math.min(1, E.hold / 2) * 100)}%`, fn: () => { } }; if (E.hold >= 2) { L22().arrests++; endPolCall(true, 'Kaçan sürücü tutuklandı', 30, 500); } }
+        else state.interact = { label: '🧾 CEZA KES', fn: () => { L22().fines++; endPolCall(true, 'Hız cezası kesildi', 10, 250); } };
+      }
+    }
+  } else if (E.k === 'soygun') {
+    const alive = E.rob.filter(p => !p.dead); if (!alive.length) { endPolCall(true, 'Soyguncular etkisiz hale getirildi', 30, 600); return; }
+    const d0 = Math.hypot(P.x - E.x, P.z - E.z); wp(alive[0].x, alive[0].z, '🔫 Soyguncular'); polHud(`🔫 Soyguncular · ${alive.length} kişi · ${Math.round(d0)} m`);
+    for (const p of alive) {
+      const dx = player.pos.x - p.x, dz = player.pos.z - p.z, d = Math.hypot(dx, dz); let spd = 0;
+      if (d < 45) { p.yaw = Math.atan2(dx, dz); p.shootT -= dt; if (d > 14) { spd = 2.4; const r = collide(p.x + dx / d * spd * dt, p.z + dz / d * spd * dt, 0.35, 0.5); p.x = r.x; p.z = r.z; } if (p.shootT <= 0 && !state.dead && los(p.x, 1.4, p.z, player.pos.x, 1.3, player.pos.z)) { p.shootT = MR(1, 1.8); const hit = Math.random() < 0.28; FX.tracer(p.x, 1.45, p.z, player.pos.x + (hit ? 0 : MR(-2.5, 2.5)), player.pos.y + 1.2, player.pos.z + (hit ? 0 : MR(-2.5, 2.5)), true); AudioSys.shot(0.4); if (hit) { if (state.inCar) damageCar(state.inCar, 4); else applyDamage(6); } } }
+      const c = state.inCar; if (c && carSpeed(c) > 6 && Math.hypot(c.group.position.x - p.x, c.group.position.z - p.z) < 1.7) { killPed(p, false); continue; }
+      p.h.g.position.set(p.x, groundY(p.x, p.z), p.z); p.h.g.rotation.y = p.yaw; animHuman(p.h, spd, dt, d < 45);
+    }
+    if (E.t > 300) endPolCall(false, 'Şüpheliler kaçtı');
+  } else if (E.k === 'kacak') {
+    const T = E.sus.g.position, d = Math.hypot(player.pos.x - T.x, player.pos.z - T.z); wp(T.x, T.z, '🏃 Şüpheli');
+    if (E.st === 'go' && Math.hypot(P.x - T.x, P.z - T.z) < 28) { E.st = 'run'; floatText('🏃 Şüpheli kaçıyor! Yaya olarak yakala'); }
+    if (E.st === 'run') {
+      if (!E.goal || Math.hypot(T.x - E.goal[0], T.z - E.goal[1]) < 3) { const a = Math.atan2(T.x - player.pos.x, T.z - player.pos.z) + MR(-0.8, 0.8); E.goal = [T.x + Math.sin(a) * 25, T.z + Math.cos(a) * 25]; }
+      runH(E.sus, T.x, T.z, E.goal[0], E.goal[1], state.inCar ? 6.8 : 5.4, dt);
+      if (!state.inCar && d < 1.8) { E.hold = (keys.KeyE || keys.TA) ? (E.hold || 0) + dt : 0; if (!state.interact) state.interact = { label: `🔗 KELEPÇELE · basılı tut ${Math.round(Math.min(1, E.hold / 1.5) * 100)}%`, fn: () => { } }; if (E.hold > 0) { E.sus.g.rotation.x = -0.3; } if (E.hold >= 1.5) { L22().arrests++; endPolCall(true, 'Şüpheli kelepçelendi', 20, 350); return; } }
+      polHud(`🏃 Şüpheliyi yakala · ${Math.round(d)} m`);
+      if (d > 160) endPolCall(false, 'Şüpheli kaçtı');
+    } else polHud(`🏃 Şüphelinin görüldüğü yere git · ${Math.round(d)} m`);
+  } else if (E.k === 'calinti') {
+    const c = E.car; if (!cars.includes(c)) { endPolCall(false, 'Araç kayboldu'); return; }
+    const cp = c.group.position, d = Math.hypot(P.x - cp.x, P.z - cp.z);
+    if (state.inCar === c) { const [sx, sz] = COP.station.car, ds = Math.hypot(cp.x - sx, cp.z - sz); wp(sx, sz, '👮 Karakol'); polHud(`🚙 Aracı karakola getir · ${Math.round(ds)} m`); if (ds < 14) { endPolCall(true, 'Çalıntı araç sahibine teslim edildi', 15, 300); } }
+    else if (d < 18 || E.found) { E.found = true; wp(cp.x, cp.z, '🚙 Çalıntı araç'); polHud('🚙 Araç bulundu · bin ve karakola götür'); }
+    else { wp(E.cx, E.cz, '🔎 Arama bölgesi'); polHud(`🔎 Çalıntı aracı ara · bölgeye ${Math.round(Math.hypot(P.x - E.cx, P.z - E.cz))} m · ${carName(c)}`); }
+    if (E.t > 360) endPolCall(false, 'Araç bulunamadı');
+  } else if (E.k === 'kavga') {
+    const d = Math.hypot(player.pos.x - E.x, player.pos.z - E.z); wp(E.x, E.z, '👊 Kavga');
+    E.actors.forEach((h, i) => { const ph = state.now * 9 + i * 3; h.armR.rotation.x = -1.5 + Math.sin(ph) * 0.8; h.armL.rotation.x = -1.2 + Math.cos(ph) * 0.6; });
+    polHud(`👊 Kavgaya git · ${Math.round(d)} m`);
+    if (!state.inCar && d < 3.5 && !state.interact) state.interact = { label: '✋ TARAFLARI AYIR', fn: () => endPolCall(true, 'Kavga sona erdi, taraflar uyarıldı', 10, 150) };
+    if (E.t > 240) endPolCall(false, 'Başka ekip müdahale etti');
+  }
+}
+function updatePolCareer(dt) {
+  if (state.cop && PCR.dispatch && !PCR.call && !CALL.cur && !state.mission && !state.interior && !onMoon() && !state.dead && !REV.cur) { PCR.nextT -= dt; if (PCR.nextT <= 0) { PCR.nextT = MR(45, 90); offerCall(); } }
+  updatePolCall(dt);
+}
+function polMapDots(dot) { const E = PCR.call; if (!E || state.interior) return; const w = state.waypoint; if (w && w.pol) dot(w.x, w.z, Math.sin(state.now * 8) > 0 ? '#3a7aff' : '#ff3040', 10, true); }
+// ---------------- station: rank, vehicles by rank, dispatch toggle
+{ const _si = stationItems;
+  stationItems = function () {
+    const it = _si(); if (!state.cop) { it.splice(1, 0, { sec: `${polRank()[2]} ${polRank()[0]} · ${L22().xp} XP · ${L22().calls} çağrı` }); return it; }
+    const L = L22(), R = polRank(), nx = POL_RANKS[L.rank + 1];
+    const extra = [{ sec: `${R[2]} ${R[0]} · ${L.xp} XP${nx ? ` · sonraki rütbe ${nx[0]}: ${nx[1]} XP` : ' · en yüksek rütbe'} · maaş $${polSalary()}` },
+      { sec: `📊 ${L.calls} çağrı · 🔗 ${L.arrests} tutuklama · 🧾 ${L.fines} ceza · 🚨 ${L.pursuits} takip` },
+      { name: PCR.dispatch ? '📻 Telsiz çağrıları: AÇIK' : '📻 Telsiz çağrıları: KAPALI', desc: 'Trafik denetimi, soygun, kaçak, çalıntı araç, kavga', price: 0, btn: 'DEĞİŞTİR', buy: () => { PCR.dispatch = !PCR.dispatch; } },
+      { name: '🏎 Önleme aracı', desc: 'Turbo + tam motor + sportif süspansiyon · Komiser Yardımcısı', price: 0, btn: 'AL', dis: L.rank < 1 ? '🔒 ⭐' : null, close: true, buy: () => { spawnCopVehicle('car'); const c = COP.car; Object.assign(c.up, { engine: 3, grip: 3, turbo: 1 }); c.interceptor = true; floatText('🏎 Önleme aracın karakolun önünde'); } },
+      { name: '🛡 SWAT zırhlısı', desc: 'Kurşun geçirmez · Başkomiser', price: 0, btn: 'AL', dis: L.rank < 3 ? '🔒 ⭐⭐⭐' : null, close: true, buy: () => { const [x, z] = COP.station.car, c = createCar('armored', '#14182a', x, z, 0, 'free'); c.copVeh = true; c.delivery = true; c.driver = false; floatText('🛡 SWAT zırhlısı karakolun önünde'); } }];
+    for (const i of it) if ((i.name || '').includes('helikopter') && L.rank < 2) i.dis = '🔒 ⭐⭐';
+    it.splice(1, 0, ...extra); return it;
+  };
+}
+{ const _rf = revFree; revFree = function () { return !PCR.call && _rf(); }; }
+function addM57Ach() {
+  ACHIEVEMENTS.push(
+    { id: 'cop10', name: 'Görev Aşkı', desc: '10 telsiz çağrısını tamamla', reward: 1500, test: () => Object.values(L22().done).reduce((a, b) => a + b, 0) >= 10 },
+    { id: 'pursuit', name: 'Takip Ustası', desc: 'Kaçan bir sürücüyü durdurup tutukla', reward: 1200, test: () => L22().arrests >= 1 && L22().pursuits >= 1 },
+    { id: 'chief', name: 'Emniyet Müdürü', desc: 'En yüksek rütbeye ulaş', reward: 5000, test: () => L22().rank >= 4 });
+}
+
 // ============================================================ COMPANIES: taxi firm, haulage, restaurant — premises, employees, pricing, ads, hourly P&L, rivals
 const BIZ_TYPES = {
   taxi: { n: 'Taksi Şirketi', icon: '🚕', unit: 'Taksi', unitCost: 8000, caps: [4, 8, 14], role: 'Şoför', wage: 60, rev: 270, upkeep: 20, perStaff: 1, price: 30000, rival: { name: 'Sarı Kaplan Taksi', rating: 55, units: 6 } },
@@ -18532,7 +18672,7 @@ function spawnCopVehicle(kind) {
 // arrests: the cop holds next to a wanted player on foot; the robber's client confirms
 function updateCops(dt) {
   if (!state.cop) { COP.arrest = null; return; }
-  COP.salaryT += dt; if (COP.salaryT >= COP_SALARY_SEC) { COP.salaryT = 0; earn(COP_SALARY, '👮 Polis maaşı'); floatText(`👮 Maaş +$${COP_SALARY}`); }
+  COP.salaryT += dt; if (COP.salaryT >= COP_SALARY_SEC) { COP.salaryT = 0; earn(polSalary(), '👮 Polis maaşı'); floatText(`👮 Maaş +$${polSalary()}`); }
   if (state.heat > 0) { state.heat = 0; state.wanted = 0; }
   if (!MP.on) return;
   // radio: wanted players reaching 3+ stars
@@ -18560,14 +18700,14 @@ function onArrested(d) {
 function copKill(d) {   // called on the killer's side
   const victim = MP.remotes.get(d.id);
   if (state.cop) {
-    if (d.wn > 0) { const pay = TAKEDOWN_PAY * d.wn; earn(pay, '👮 Devlet primi · etkisiz'); COP.takedowns = (COP.takedowns || 0) + 1; showBig('👮 ŞÜPHELİ ETKİSİZ', '#4a8aff', 2.5, `Devlet primi +$${pay}`); }
+    if (d.wn > 0) { polXp(25, 'şüpheli etkisiz'); const pay = TAKEDOWN_PAY * d.wn; earn(pay, '👮 Devlet primi · etkisiz'); COP.takedowns = (COP.takedowns || 0) + 1; showBig('👮 ŞÜPHELİ ETKİSİZ', '#4a8aff', 2.5, `Devlet primi +$${pay}`); }
     else { const fine = Math.min(state.money, 1000); state.money -= fine; ledger('⚠ Görevi kötüye kullanma', -fine); showBig('⚠ YETKİSİZ GÜÇ', '#ff5050', 2.5, `Aranmayan birini vurdun · -$${fine}`); }
   } else if (victim && victim.info.cop) { state.cop = false; addHeat(1.5); floatText('🚨 Polis memurunu vurdun!'); }
 }
 function handleCops(d) {
   switch (d.t) {
     case 'arrest': onArrested(d); return true;
-    case 'arrest_ok': { const r = MP.remotes.get(d.id), pay = ARREST_PAY * d.wn; earn(pay, '👮 Devlet primi · tutuklama'); COP.arrests = (COP.arrests || 0) + 1; showBig('🔗 TUTUKLANDI!', '#4a8aff', 3, `${r ? r.info.name : ''} ${'★'.repeat(d.wn)} · devlet primi +$${pay}`); AudioSys.success(); AudioSys.cash(); return true; }
+    case 'arrest_ok': { const r = MP.remotes.get(d.id), pay = ARREST_PAY * d.wn; earn(pay, '👮 Devlet primi · tutuklama'); polXp(40, 'oyuncu tutuklandı'); L22().arrests++; COP.arrests = (COP.arrests || 0) + 1; showBig('🔗 TUTUKLANDI!', '#4a8aff', 3, `${r ? r.info.name : ''} ${'★'.repeat(d.wn)} · devlet primi +$${pay}`); AudioSys.success(); AudioSys.cash(); return true; }
     case 'arrest_no': floatText('🔗 Tutuklama başarısız'); return true;
   }
   return false;
@@ -18575,7 +18715,7 @@ function handleCops(d) {
 function updateCopHud() {
   const el = $('copHud'); if (!state.cop) { if (el.style.display !== 'none') el.style.display = 'none'; return; }
   const n = [...MP.remotes.values()].filter(r => r.wn > 0).length;
-  const t = `👮 GÖREVDE · ${MP.on ? `aranan: ${n}` : 'tek oyunculu'} · 🔗 ${COP.arrests || 0} · ☠ ${COP.takedowns || 0}`;
+  const t = `${polRank()[2]} ${polRank()[0]} · GÖREVDE · ${MP.on ? `aranan: ${n}` : 'tek oyunculu'} · 🔗 ${COP.arrests || 0} · ☠ ${COP.takedowns || 0}`;
   if (t !== updateCopHud.t) { updateCopHud.t = t; el.textContent = t; el.style.display = 'block'; }
 }
 
@@ -19164,7 +19304,7 @@ function loop(now) {
   updateBiz(dt);
   updateM27(dt);
   updateM28(dt);
-  updateM29(dt); updateM30(dt); updateM32(dt); updateM33(dt); updateCity(dt); updateM35(dt); updateM36(dt); updateM37(dt); updateTech(dt); updateCable(dt); updateTower(dt); updateFerry(dt); updateMuseum(dt); updateSpace(dt); updateMoon(dt); updateResto(dt); updateRescue(dt); updateStudio(dt); updateAgility(dt); updateRarePets(dt); updateCarHall(dt); updateCalls(dt); updateGps(dt); updateRev(dt); updateHParty(dt); updateDj(dt); updateHomeActs(dt); updateGangWars(dt);
+  updateM29(dt); updateM30(dt); updateM32(dt); updateM33(dt); updateCity(dt); updateM35(dt); updateM36(dt); updateM37(dt); updateTech(dt); updateCable(dt); updateTower(dt); updateFerry(dt); updateMuseum(dt); updateSpace(dt); updateMoon(dt); updateResto(dt); updateRescue(dt); updateStudio(dt); updateAgility(dt); updateRarePets(dt); updateCarHall(dt); updateCalls(dt); updateGps(dt); updateRev(dt); updateHParty(dt); updateDj(dt); updateHomeActs(dt); updateGangWars(dt); updatePolCareer(dt);
   updateSurrender();
   updatePrisonOutside();
   document.body.classList.toggle('inHome', state.interior === 'home');
@@ -19228,6 +19368,7 @@ function loop(now) {
 
 initLobby();
 addEventListener('beforeunload', () => { if (MP.on) mpLeave(true); });
+
 
 
 
