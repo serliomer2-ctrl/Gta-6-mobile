@@ -16406,7 +16406,45 @@ function sideMapDots(dot) { if (state.interior) return; for (const id of sideLef
   return h.replace(/<\/div>$/, x + '</div>');
 }; }
 { const _sc = storyPhoneClick; storyPhoneClick = function (d) { if (d.side && STRANGERS[d.side]) { const [x, z] = sidePos(d.side); state.waypoint = { x, z, label: '❓ ' + STRANGERS[d.side].n }; floatText('📍 ' + STRANGERS[d.side].n + ' işaretlendi'); closePhone(); return true; } return _sc(d); }; }
-function addM68Ach() { ACHIEVEMENTS.push({ id: 'side_all', name: 'Tuhaf Dostlar', desc: 'Bütün yan görevleri bitir', reward: 6000, test: () => !sideLeft().length }, { id: 'side_ufo', name: 'Gerçek Dışarıda', desc: 'Ufuk\'un iki görevini de bitir', reward: 1500, test: () => sideStep('ufuk') >= 2 }); }
+// ============================================================ 🧭 SIDE MISSIONS 2: five more strangers
+Object.assign(STRANGERS, {
+  kerem: { n: 'Sokak Müzisyeni Kerem', ic: '🎸', blk: [6, 6], look: { skin: '#e0ac80', shirt: '#3a3a6a', jacket: '#6a3a1a', pants: '#2a2a3a', hair: '#2a1a10', longHair: true, shoes: '#3a2a1a', cap: '#2a2a2a' },
+    steps: [
+      { t: 'Kayıp Notalar', reward: 2500, intro: [['kerem', 'Rüzgâr bestemin sayfalarını şehre dağıttı! Bu akşam konserim var…'], ['kerem', 'Dört sayfa. Hepsini bul, yoksa doğaçlama yaparım ve bu hiç iyi bitmez.']],
+        stages: [{ kind: 'collect', n: 4, item: 'Nota sayfası', limit: 260, radius: 280, text: 'Rüzgârın dağıttığı 4 nota sayfasını topla' }], outro: [['kerem', 'Hepsi burada! Bu gece meydanda çalıyorum, sen de gel!']] },
+      { t: 'Konser Yolu', reward: 4000, intro: [['kerem', 'Rakip grup "Paslı Teller" konsere gitmemi istemiyor. Bana eşlik et!'], ['kerem', 'Gitarımı da kırmasınlar, o benim her şeyim.']],
+        stages: [{ kind: 'escort', who: 'Kerem', amb: 3, look: { skin: '#e0ac80', shirt: '#3a3a6a', jacket: '#6a3a1a', pants: '#2a2a3a', hair: '#2a1a10', longHair: true, shoes: '#3a2a1a', cap: '#2a2a2a' }, dest: () => { const b = blocks[4][3]; return [b.cx, b.cz + BLOCK / 2 - 3]; }, text: 'Kerem\'i konser meydanına götür' }],
+        outro: [['kerem', 'Ve sahnedeyiz! Bu şarkı sana gelsin, dostum. 🎶']] }] },
+  fikret: { n: 'Emekli Dedektif Fikret', ic: '🕵', blk: [2, 1], look: { skin: '#e0ac80', shirt: '#e8e4da', jacket: '#7a6a4a', pants: '#3a3a30', hair: '#c8c8c8', shoes: '#2a1a10', cap: '#5a4a3a' },
+    steps: [
+      { t: 'Eski Dosya', reward: 3000, intro: [['fikret', 'Otuz yıl önce çözemediğim tek dava… "Kırmızı Şemsiye" soygunu.'], ['fikret', 'Şüphelinin oğlu aynı arabayı kullanıyor. Takip et, ama yakalanma, evlat.']],
+        stages: [{ kind: 'getin', what: 'car', text: 'Bir araca bin' }, { kind: 'follow', t: 50, text: 'Şüphelinin arabasını fark edilmeden takip et' }], outro: [['fikret', 'Eski liman deposu… Babasının saklandığı yer orasıydı! Biliyordum.']] },
+      { t: 'Kırmızı Şemsiye', reward: 5000, intro: [['fikret', 'Depodaki eski kasada dosyalar olmalı. Ben kasayı açamam artık, ellerim titriyor.'], ['fikret', 'Sen aç, ben dışarıda… dua ederim.']],
+        stages: [{ kind: 'goto', pos: () => { const [x, z] = sidePos('fikret'); return [x - 40, z + 20]; }, r: 8, text: 'Eski depoya git' }, { kind: 'hackdef', t: 16, pos: () => { const [x, z] = sidePos('fikret'); return [x - 40, z + 20]; }, text: 'Eski kasayı aç, gelenleri püskürt' }],
+        outro: [['fikret', 'Otuz yıl… ve işte burada. Dava kapandı, evlat. Artık rahat uyuyabilirim.']] }] },
+  sabri: { n: 'Pizzacı Sabri', ic: '🍕', blk: [4, 6], look: { skin: '#c58c60', shirt: '#f4f4f4', jacket: '#c82020', pants: '#2a2a2a', hair: '#101010', shoes: '#1a1a1a', cap: '#f4f4f4' },
+    steps: [
+      { t: 'Sıcak Teslimat', reward: 2500, intro: [['sabri', 'Kuryem hasta, siparişler soğuyor! Dört adres var, hepsi sıcak gitmeli!'], ['sabri', 'Bir araç kap, uçarak git!']],
+        stages: [{ kind: 'getin', what: 'car', text: 'Bir araca bin' }, { kind: 'race', limit: 120, pts: sideRace(4), text: 'Pizzalar soğumadan 4 adrese teslim et' }], outro: [['sabri', 'Müşteriler 5 yıldız verdi! Sen kurye değil, roketsin.']] },
+      { t: 'Pizza Savaşı', reward: 4500, intro: [['sabri', 'Karşıdaki "Burger Baronu" adamlarını yolladı, dükkânımı dağıtacaklar!'], ['sabri', 'Fırın sıcak, sen de hazır ol!']],
+        stages: [{ kind: 'defend', t: 35, waves: 2, pos: () => sidePos('sabri'), text: 'Sabri\'nin pizzacısını savun' }], outro: [['sabri', 'Burger Baronu bir daha buraya gelemez! Ömür boyu bedava pizza, söz!']] }] },
+  ilgaz: { n: 'Yogi Ilgaz', ic: '🧘', blk: [2, 6], look: { skin: '#f1c7a5', shirt: '#f0e0c0', jacket: '#e0a040', pants: '#f0e0c0', hair: '#c89050', longHair: true, shoes: '#c8a070' },
+    steps: [
+      { t: 'İç Huzur', reward: 2000, intro: [['ilgaz', 'Nefes al… nefes ver… Şehrin gürültüsü ruhunu yormuş, görüyorum.'], ['ilgaz', 'Parkta beş huzur taşı sakladım. Onları bul, ama acele etme. Acele, huzurun düşmanıdır.']],
+        stages: [{ kind: 'collect', n: 5, item: 'Huzur taşı', radius: 220, text: '5 huzur taşını bul (süre yok)' }], outro: [['ilgaz', 'Taşlar seni buldu, sen taşları değil. 🙏']] },
+      { t: 'Zirvede Gün Doğumu', reward: 3500, intro: [['ilgaz', 'Gerçek huzur zirvededir. Güneş yükselmeden Doğa Parkı\'nın tepesine ulaş!'], ['ilgaz', 'Teleferik, araba, ayak… yol önemli değil, varış önemli.']],
+        stages: [{ kind: 'rush', pos: () => [HILL.x + 8, HILL.z + 18], r: 14, limit: 300, text: 'Doğa Parkı zirvesine süre bitmeden ulaş' }], outro: [['ilgaz', 'Bak… şehir ne kadar küçük buradan. Sorunlar da öyle.'], ['ilgaz', 'Artık sen de bir yogisin. Biraz.']] }] },
+  cemal: { n: 'Kaptan Cemal', ic: '🏴‍☠️', blk: [7, 5], look: { skin: '#c58c60', shirt: '#f0f0f0', jacket: '#1a2a4a', pants: '#2a2a3a', hair: '#e8e8e8', shoes: '#2a1a10', cap: '#1a1a2a' },
+    steps: [
+      { t: 'Define Haritası', reward: 3000, intro: [['cemal', 'Arrr! Dedemin dedesi bu kıyılara bir define gömmüş, haritası da üç parça!'], ['cemal', 'Parçalar şehirde bir yerlerde. Bul onları, ganimeti bölüşürüz!']],
+        stages: [{ kind: 'collect', n: 3, item: 'Harita parçası', radius: 300, text: '3 define haritası parçasını topla' }], outro: [['cemal', 'Harita tamam! X işareti… kuzey sahili! Ama başka avcılar da peşinde.']] },
+      { t: 'Kuzey Sahili', reward: 6000, intro: [['cemal', 'Rakip define avcıları haritanın kopyasını çalmış! Onlardan önce kuzey sahiline ulaş!']],
+        stages: [{ kind: 'rush', pos: () => [SHORE_X - 15, -300], r: 18, limit: 240, text: 'Kuzey sahilindeki X noktasına yetiş' }, { kind: 'shootout', n: 4, pos: () => [SHORE_X - 15, -300], text: 'Rakip define avcılarını püskürt' }, { kind: 'holdpts', pts: m => m.chest || (m.chest = [{ x: SHORE_X - 13, z: -298 }]), hold: 3, label: '⛏ Sandığı kaz', text: 'Define sandığını kaz' }],
+        outro: [['cemal', 'Altın! Gerçek altın! Dedemin dedesi yalancı değilmiş! Arrr, payın senin!']] }] },
+});
+for (const k of ['kerem', 'fikret', 'sabri', 'ilgaz', 'cemal']) CHARS[k] = { name: STRANGERS[k].n, icon: STRANGERS[k].ic, col: '#ffb060' };
+
+function addM68Ach() { ACHIEVEMENTS.push({ id: 'side_all', name: 'Tuhaf Dostlar', desc: 'Bütün yan görevleri bitir', reward: 6000, test: () => !sideLeft().length }, { id: 'side_ufo', name: 'Gerçek Dışarıda', desc: 'Ufuk\'un iki görevini de bitir', reward: 1500, test: () => sideStep('ufuk') >= 2 }, { id: 'side_treasure', name: 'Arrr!', desc: 'Kaptan Cemal\'in definesini bul', reward: 2000, test: () => sideStep('cemal') >= 2 }, { id: 'side_cold', name: 'Soğuk Dava', desc: 'Dedektif Fikret\'in davasını kapat', reward: 2000, test: () => sideStep('fikret') >= 2 }); }
 
 function polMapDots(dot) { const E = PCR.call; if (!E || state.interior) return; const w = state.waypoint; if (w && w.pol) dot(w.x, w.z, Math.sin(state.now * 8) > 0 ? '#3a7aff' : '#ff3040', 10, true); }
 // ---------------- station: rank, vehicles by rank, dispatch toggle
@@ -20503,6 +20541,7 @@ function loop(now) {
 
 initLobby();
 addEventListener('beforeunload', () => { if (MP.on) mpLeave(true); });
+
 
 
 

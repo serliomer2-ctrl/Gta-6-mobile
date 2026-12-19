@@ -373,13 +373,18 @@ Yeni aşama türleri: görev içi telefon araması, fark edilmeden takip, sürel
   5. *Son Teklif* — Baran'ın rüşvet teklifini reddet, rüşvetçi polisleri atlat, havalimanında Baran'ı durdur.
 
 ## 🧭 Yan Görevler (tuhaf karakterler)
-Haritada turuncu noktalar ve başlarının üstünde **❓** olan 5 karakter, her birinin 2 bölümlük kendi hikayesi var (toplam 10 görev). Telefondaki **📖 Hikaye** uygulamasında "Yan görevler" bölümünden ilerlemeni görüp "📍 Git" ile işaretleyebilirsin.
+Haritada turuncu noktalar ve başlarının üstünde **❓** olan 10 karakter, her birinin 2 bölümlük kendi hikayesi var (toplam 20 görev). Telefondaki **📖 Hikaye** uygulamasında "Yan görevler" bölümünden ilerlemeni görüp "📍 Git" ile işaretleyebilirsin.
 - 👽 **Ufuk "Uzaylı Avcısı"** (sahil): UFO iz çemberlerini fotoğrafla · ordudan önce düşen uzay enkazını süreli topla.
 - 👵 **Hatice Nine** (konut bölgesi): onu pazara götür (yaya ya da araçla, yanından ayırma) · kayıp kedisi Pamuk'u bul.
 - 🏁 **Tuna "Yanık Lastik"** (sanayi): 4 noktalı gece yarışı · 6 noktalı şehir turu.
 - 📸 **Paparazzi Melis**: ünlünün arabasını fark edilmeden takip et · 3 gizli partinin fotoğrafını çek.
 - 🌳 **Doğa "Ağaç Kalkanı"** (park): parkı kaçak kesimcilere karşı savun · kütük dolu kamyonu durdur.
-Başarımlar: *Gerçek Dışarıda*, *Tuhaf Dostlar* (hepsini bitir).
+- 🎸 **Sokak Müzisyeni Kerem**: rüzgârın dağıttığı 4 nota sayfasını süreli topla · rakip grubun pususuna karşı onu konser meydanına götür.
+- 🕵 **Emekli Dedektif Fikret**: 30 yıllık davanın şüphelisini takip et · eski depodaki kasayı aç, gelenleri püskürt.
+- 🍕 **Pizzacı Sabri**: pizzalar soğumadan 4 adrese teslim et · "Burger Baronu"nun adamlarına karşı dükkânı savun.
+- 🧘 **Yogi Ilgaz** (park): 5 huzur taşını süresiz bul · güneş doğmadan Doğa Parkı zirvesine çık.
+- 🏴‍☠️ **Kaptan Cemal** (sahil): 3 define haritası parçasını topla · kuzey sahiline yetiş, rakip avcıları püskürt, sandığı kaz.
+Başarımlar: *Gerçek Dışarıda*, *Arrr!*, *Soğuk Dava*, *Tuhaf Dostlar* (hepsini bitir).
 
 ## 👮 Polis Kariyeri 2
 - **Yeni telsiz çağrıları:**
