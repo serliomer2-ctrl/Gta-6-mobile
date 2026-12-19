@@ -344,6 +344,14 @@ Kartel'den sonra şehrin telefonlarını ele geçiren gizemli hacker **Selim "G�
 
 Yeni aşama türleri: görev içi telefon araması, fark edilmeden takip, süreli kanıt toplama, silahlı çatışma, süreli varış, sahte ihbar. Toplam ödül $110.000. Hikâye artık 15 bölüm; "Vista Bay Efsanesi" başarımı için hepsi gerekir.
 
+## 💰 Soygun Görevleri (GTA tarzı)
+- **Soygun planlama masası** (sanayi bölgesi, haritada turuncu nokta): hedef seç, yaklaşım seç, hazırlıkları yap, ekibini kur, başlat.
+- **Hedefler:** 💎 *Vista Mücevher* (6 vitrin), 🎰 *Vista Casino kasası* (hack ya da C4, altın tepsileri), 🚛 *Zırhlı konvoy* (kamyonu %50 hasara indir, korumalar, arka kapı).
+- **Yaklaşım:** 🤫 Sessiz (uyutucu gaz / güvenlik kartı + hack cihazı, süre aşılırsa alarm) ya da 💥 Gürültülü (alarm, C4, çatışma).
+- **Hazırlık görevleri:** kaçış aracı çalıp masaya getirme, kart taşıyan görevliyi indirip kartı alma, keşif aracını fark edilmeden takip etme, karaborsadan ekipman.
+- **Ekip ve paylar:** Hacker (casino; hack süresi), Silahşor (yanında savaşan NPC), Şoför (kaçış aracı kalitesi, en iyisi 1★ daha az polis). Her üyenin payı ödülden düşer.
+- Soygun sonrası polisi atlat ve ganimeti saklama noktasına götür. Hazırlıklar her soygundan sonra sıfırlanır; ilerleme kayıtlı (life23), 4 yeni başarım.
+
 ## 🏠 Gerçek Hayat (Life RP)
 - **🔑 Ev satın alma**: şehirde 7 satılık ev var (Merkez/Midtown'da 🏢 Rezidans daireleri $18.000, Banliyö'de 🏡 evler $30.000). Kapının üstünde **SATILIK** tabelası, mini haritada kırmızı nokta (senin evin yeşil), telefonda 🏠 Emlak → konum işaretle. Ev, yatak + buzdolabı + koltukla teslim edilir
 - **⬆ Ev geliştirme**: **1+1 Daire** (10×8 m, 16 mobilya) → **Dublex** (14×11 m, merdivenli 2 kat, 32 mobilya, $30.000) → **Lüks Villa** (20×15 m, 2 kat, mermer zemin, deniz manzaralı cam cephe, kapalı havuz, 55 mobilya, $75.000)
