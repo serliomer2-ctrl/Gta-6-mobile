@@ -646,3 +646,9 @@ body.cinemode #gpsPill{display:none!important}
 #minimap{pointer-events:auto;cursor:pointer}
 #revHud{position:fixed;left:50%;top:64px;transform:translateX(-50%);z-index:20;background:#0a1a3acc;color:#fff;border:1px solid #40a0ff80;border-radius:12px;padding:6px 14px;font:700 15px Barlow,sans-serif;white-space:nowrap;max-width:94vw;overflow:hidden;text-overflow:ellipsis}
 body.cinemode #revHud{display:none}
+#instUI{position:fixed;left:0;right:0;bottom:0;z-index:70;display:flex;justify-content:center;font-family:Barlow,sans-serif;pointer-events:none}
+#instUI .iPanel{pointer-events:auto;background:#141018ee;border:2px solid #ffd23a;border-radius:16px 16px 0 0;padding:10px;width:min(100vw,720px);color:#fff;display:flex;flex-direction:column;gap:8px}
+#instUI .iTop{display:flex;align-items:center;gap:10px}#instUI .iTop span{flex:1;color:#ffffffaa;font-size:14px}#instUI .iTop button{border:0;background:#3a3040;color:#fff;border-radius:8px;padding:6px 12px}
+#instUI .iKeys{display:grid;grid-template-columns:repeat(13,1fr);gap:3px;height:120px}#instUI .iKeys button{border:0;border-radius:0 0 8px 8px;background:#f6f4ee;color:#222;font:700 12px Barlow,sans-serif;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;padding-bottom:6px;touch-action:none}
+#instUI .iKeys button.blk{background:#1a1a1e;color:#fff;height:72%}#instUI .iKeys button small{opacity:.5;font-size:10px}#instUI .iKeys button.want{box-shadow:inset 0 -8px 0 #ffd23a}#instUI .iKeys button.hit{background:#7dff9a!important;color:#111}
+#instUI .iSongs{display:flex;flex-wrap:wrap;gap:6px}#instUI .iSongs button{border:0;border-radius:14px;padding:6px 10px;background:#2a2430;color:#fff;font:600 12px Barlow,sans-serif}#instUI .iSongs button.on{background:#ffd23a;color:#111}.iNote{color:#ffffff88}

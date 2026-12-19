@@ -588,7 +588,7 @@ function init() {
   buildM27();
   buildM28();
   buildM29();
-  buildM30(); buildM32(); buildM33(); buildM34(); buildM36(); buildM37(); buildM38(); buildM39(); buildFerry(); buildM41(); buildM42(); buildM43(); addM44Ach(); buildM45(); buildM46(); buildM47(); buildM48(); buildM49(); buildM50(); buildM51(); buildM35();
+  buildM30(); buildM32(); buildM33(); buildM34(); buildM36(); buildM37(); buildM38(); buildM39(); buildFerry(); buildM41(); buildM42(); buildM43(); addM44Ach(); buildM45(); buildM46(); buildM47(); buildM48(); buildM49(); buildM50(); buildM51(); addM53Ach(); buildM35();
   buildParkBeds();
   markWorld();
   initOnlineUI();
@@ -2978,6 +2978,7 @@ function initInput() {
     if (e.target && e.target.tagName === 'INPUT' && e.target.id !== 'mpName') return;
     keys[e.code] = true;
     if (state.kitchen) { keys[e.code] = false; kitchenKey(e); return; }
+    if (HOMEX.instKey) { keys[e.code] = false; HOMEX.instKey(e); return; }
     if (CINE.on && !state.phoneOpen && !state.shopOpen && cineKey(e)) { keys[e.code] = false; return; }
     if (CALL.cur && !state.shopOpen && callKey(e)) { keys[e.code] = false; return; }
     if (WEB.open) { if (e.code === 'Escape') closeWeb(); keys[e.code] = false; return; }
@@ -5545,6 +5546,8 @@ function shopItems(type) {
   if (type === 'carlot') return carLotItems();
   if (type === 'carauc') return carAucItems();
   if (type === 'barber') return barberItems();
+  if (type === 'tvmenu') return tvItems();
+  if (type === 'console') return consoleItems();
   if (type === 'srace') return raceItems();
   if (type === 'drag') return dragItems();
   if (type === 'pets') return petShopItems();
@@ -5642,7 +5645,7 @@ function saveGame() {
     localStorage.setItem(SAVE_KEY, JSON.stringify({
       money: Math.round(state.money), ammo: state.ammo.map(a => a === Infinity ? -1 : a), ownedW: state.ownedW,
       owned: cars.filter(c => c.owned && !c.dead && !c.delivery && !c.home).map(c => [c.kind, c.paintM.color.getHexString(THREE.SRGBColorSpace), c.up, c.fav ? 1 : 0]), soundMode: state.soundMode,
-      props: state.props, spawnProp: state.spawnProp, stats: state.stats, ach: state.ach, turf: state.turf, packages: state.packages, stuntsDone: state.stuntsDone, story: state.story, look: state.look, docs: state.docs, chute: state.chute, rep: state.rep || 0, inv: state.inv || {}, bmGold: !!state.bmGold, station: state.station || 0, hoverOwned: !!state.hoverOwned, lastWords: state.lastWords || '', jobs: state.jobs || {}, bestDrift: state.bestDrift || 0, biz: state.biz || null, pet: state.pet || null, petFood: state.petFood || 0, petBall: !!state.petBall, petBowls: state.petBowls || null, life7: state.life7 || null, dragBest: state.dragBest || 0, jail: state.jail ? { left: Math.ceil(state.jail.left), bail: state.jail.bail, w: state.jail.w, reason: state.jail.reason } : null, homes: state.homes || {}, spouseHomes: state.spouseHomes || {}, spouse: state.spouse || null, joint: state.joint || null, family: !!state.family, baby: state.baby || null, bag: state.bag || {}, food: Math.round(state.food ?? 100), water: Math.round(state.water ?? 100), life2: state.life2 || null, life3: state.life3 || null, life4: state.life4 || null, life5: state.life5 || null, life6: state.life6 || null, life8: state.life8 || null, life9: state.life9 || null, life10: state.life10 || null, life11: state.life11 || null, stall: state.stall || null, life12: state.life12 || null, life13: state.life13 || null, life14: state.life14 || null, life15: state.life15 || null, life16: state.life16 || null, life17: state.life17 || null, life18: state.life18 || null, life19: state.life19 || null, resto: state.resto || null, paintings: state.paintings || []
+      props: state.props, spawnProp: state.spawnProp, stats: state.stats, ach: state.ach, turf: state.turf, packages: state.packages, stuntsDone: state.stuntsDone, story: state.story, look: state.look, docs: state.docs, chute: state.chute, rep: state.rep || 0, inv: state.inv || {}, bmGold: !!state.bmGold, station: state.station || 0, hoverOwned: !!state.hoverOwned, lastWords: state.lastWords || '', jobs: state.jobs || {}, bestDrift: state.bestDrift || 0, biz: state.biz || null, pet: state.pet || null, petFood: state.petFood || 0, petBall: !!state.petBall, petBowls: state.petBowls || null, life7: state.life7 || null, dragBest: state.dragBest || 0, jail: state.jail ? { left: Math.ceil(state.jail.left), bail: state.jail.bail, w: state.jail.w, reason: state.jail.reason } : null, homes: state.homes || {}, spouseHomes: state.spouseHomes || {}, spouse: state.spouse || null, joint: state.joint || null, family: !!state.family, baby: state.baby || null, bag: state.bag || {}, food: Math.round(state.food ?? 100), water: Math.round(state.water ?? 100), life2: state.life2 || null, life3: state.life3 || null, life4: state.life4 || null, life5: state.life5 || null, life6: state.life6 || null, life8: state.life8 || null, life9: state.life9 || null, life10: state.life10 || null, life11: state.life11 || null, stall: state.stall || null, life12: state.life12 || null, life13: state.life13 || null, life14: state.life14 || null, life15: state.life15 || null, life16: state.life16 || null, life17: state.life17 || null, life18: state.life18 || null, life19: state.life19 || null, life20: state.life20 || null, resto: state.resto || null, paintings: state.paintings || []
     }));
     accountSaved();
   } catch (e) { }
@@ -5657,7 +5660,7 @@ function loadGame() {
     state.props = d.props || {}; state.spawnProp = d.spawnProp || null; state.ach = d.ach || {}; Object.assign(state.stats, d.stats || {});
     state.turf = d.turf || {}; state.packages = d.packages || {}; state.stuntsDone = d.stuntsDone || {};
     state.story = d.story || 0; state.look = d.look || null; state.docs = d.docs || {}; state.chute = d.chute || 0;
-    state.rep = d.rep || 0; state.inv = d.inv || {}; state.bmGold = !!d.bmGold; state.station = d.station || 0; state.hoverOwned = !!d.hoverOwned; state.lastWords = d.lastWords || ''; state.jail = d.jail || null; state.jobs = d.jobs || {}; state.bestDrift = d.bestDrift || 0; state.pet = d.pet && BREEDS[d.pet.breed] ? d.pet : null; state.petFood = d.petFood || 0; state.petBall = !!d.petBall; state.petBowls = d.petBowls || null; state.life7 = d.life7 || null; state.biz = d.biz && BIZ_TYPES[d.biz.type] ? d.biz : null; state.dragBest = d.dragBest || 0; state.life2 = d.life2 || null; state.life3 = d.life3 || null; state.life4 = d.life4 || null; state.life5 = d.life5 || null; state.life6 = d.life6 || null; state.life8 = d.life8 || null; state.life9 = d.life9 || null; state.life10 = d.life10 || null; state.life11 = d.life11 || null; state.stall = d.stall && d.stall.until > Date.now() ? d.stall : null; state.life12 = d.life12 || null; state.life13 = d.life13 || null; state.life14 = d.life14 || null; state.life15 = d.life15 || null; state.life16 = d.life16 || null; state.life17 = d.life17 || null; state.life18 = d.life18 || null; state.life19 = d.life19 || null; state.resto = d.resto && typeof d.resto === 'object' ? d.resto : null; state.paintings = Array.isArray(d.paintings) ? d.paintings.slice(0, 6) : [];
+    state.rep = d.rep || 0; state.inv = d.inv || {}; state.bmGold = !!d.bmGold; state.station = d.station || 0; state.hoverOwned = !!d.hoverOwned; state.lastWords = d.lastWords || ''; state.jail = d.jail || null; state.jobs = d.jobs || {}; state.bestDrift = d.bestDrift || 0; state.pet = d.pet && BREEDS[d.pet.breed] ? d.pet : null; state.petFood = d.petFood || 0; state.petBall = !!d.petBall; state.petBowls = d.petBowls || null; state.life7 = d.life7 || null; state.biz = d.biz && BIZ_TYPES[d.biz.type] ? d.biz : null; state.dragBest = d.dragBest || 0; state.life2 = d.life2 || null; state.life3 = d.life3 || null; state.life4 = d.life4 || null; state.life5 = d.life5 || null; state.life6 = d.life6 || null; state.life8 = d.life8 || null; state.life9 = d.life9 || null; state.life10 = d.life10 || null; state.life11 = d.life11 || null; state.stall = d.stall && d.stall.until > Date.now() ? d.stall : null; state.life12 = d.life12 || null; state.life13 = d.life13 || null; state.life14 = d.life14 || null; state.life15 = d.life15 || null; state.life16 = d.life16 || null; state.life17 = d.life17 || null; state.life18 = d.life18 || null; state.life19 = d.life19 || null; state.life20 = d.life20 || null; state.resto = d.resto && typeof d.resto === 'object' ? d.resto : null; state.paintings = Array.isArray(d.paintings) ? d.paintings.slice(0, 6) : [];
     state.homes = d.homes || {}; state.bag = d.bag || {}; state.spouseHomes = d.spouseHomes || {}; state.spouse = d.spouse || null; state.joint = d.joint || { bal: 0, ts: 0 }; state.family = !!d.family; state.baby = d.baby || null; state.food = d.food ?? 100; state.water = d.water ?? 100;
     return d;
   } catch (e) { return null; }
@@ -8619,7 +8622,7 @@ function furnMesh(F) {
   if (!FURN_MAT) { FURN_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, envMapIntensity: 0.22 }); FURN_GLOW = new THREE.MeshBasicMaterial({ vertexColors: true }); }
   const D = FURN[F.k], c = F.c, C = (geo, col) => colorize(geo, col), P = [], GL = [], B = (x, y, z, w, h, d, col, glow) => (glow ? GL : P).push(C(new THREE.BoxGeometry(w, h, d).translate(x, y + h / 2, z), col)), Cy = (x, y, z, r, h, col, r2 = r, seg = 12) => P.push(C(new THREE.CylinderGeometry(r, r2, h, seg).translate(x, y + h / 2, z), col));
   const g = new THREE.Group();
-  switch (F.k) {
+  if (!furnMesh2(F.k, B, Cy, GL, C, c, g)) switch (F.k) {
     case 'sofa': B(0, 0.1, 0.05, 2.2, 0.35, 0.85, c); B(0, 0.1, -0.35, 2.2, 0.85, 0.25, c); for (const s of [-1, 1]) B(s * 1.0, 0.1, 0.05, 0.22, 0.6, 0.85, c); for (const s of [-1, 1]) B(s * 0.5, 0.45, 0.1, 0.95, 0.12, 0.65, c); for (const [x, z] of [[-1, -0.38], [1, -0.38], [-1, 0.4], [1, 0.4]]) B(x, 0, z, 0.06, 0.1, 0.06, '#1a1a1a'); break;
     case 'armchair': B(0, 0.1, 0.05, 0.95, 0.35, 0.85, c); B(0, 0.1, -0.35, 0.95, 0.85, 0.22, c); for (const s of [-1, 1]) B(s * 0.4, 0.1, 0.05, 0.16, 0.6, 0.85, c); B(0, 0, 0, 0.8, 0.1, 0.7, '#2a1a10'); break;
     case 'bed': B(0, 0, 0, 1.8, 0.35, 2.15, '#5a3a26'); B(0, 0.35, 0.05, 1.72, 0.22, 2.0, '#f6f6f2'); B(0, 0.57, 0.35, 1.76, 0.08, 1.35, c); for (const s of [-1, 1]) B(s * 0.42, 0.57, -0.75, 0.7, 0.14, 0.38, '#ffffff'); B(0, 0, -1.06, 1.9, 1.15, 0.1, '#5a3a26'); break;
@@ -8660,7 +8663,7 @@ function rebuildFurniture(I) {
   for (const F of own.furn) {
     const g = furnMesh(F), [x, y, z] = furnWorld(I, F); g.position.set(x, y + (FURN[F.k].wall ? 1.6 : 0), z); g.rotation.y = F.r; homeGroup.add(g); I.furnMeshes.push(g); g.userData.F = F;
     if (F.k === 'fridge') fridgeVisual(g, own.fridge);
-    if (F.k === 'tv' && F.on && g.userData.screen) g.userData.screen.material = new THREE.MeshBasicMaterial();
+    if (F.k === 'tv' && F.on && g.userData.screen) { g.userData.screen.material = new THREE.MeshBasicMaterial(); if (F.ch) setTv(F, g, F.ch === 'film' ? 'news' : F.ch); }
     if (F.k === 'lamp' && I.lamps.length < 3 && F.on !== false) { const l = new THREE.PointLight(new THREE.Color(F.c), 8, 9, 1.6); l.position.set(x, y + 1.6, z); homeGroup.add(l); I.lamps.push(l); }
     if (!FURN[F.k].flat && !FURN[F.k].wall) { const [ex, ez] = furnExtents(F); I.boxes.push({ x0: x - ex, x1: x + ex, z0: z - ez, z1: z + ez, y0: y, y1: y + FURN[F.k].h }); }
   }
@@ -8811,10 +8814,11 @@ function refreshFridge() { const I = INTERIORS.home; if (!I) return; const own =
 function updateHomeInside(dt, I) {
   const fl = genFloorOf(I); if (fl !== I.curF) homeLight(I);
   if (I.pool) I.pool.material.emissiveIntensity = 0.5 + Math.sin(state.now * 2) * 0.15;
-  for (const g of I.furnMeshes) if (g.userData.F.k === 'tv' && g.userData.screen && g.userData.F.on && g.userData.screen.material !== FURN_GLOW) g.userData.screen.material.color.setHSL((state.now * 0.1) % 1, 0.6, 0.6 + Math.sin(state.now * 7) * 0.1);
+  for (const g of I.furnMeshes) if (g.userData.F.k === 'tv' && g.userData.screen && g.userData.F.on && g.userData.screen.material !== FURN_GLOW && !g.userData.screen.material.userData.tv) g.userData.screen.material.color.setHSL((state.now * 0.1) % 1, 0.6, 0.6 + Math.sin(state.now * 7) * 0.1);
   if (DEC.on) { updateDecorGhost(); return; }
   if (state.interact) return;
   const F = nearestFurn(1.9); if (!F) return;
+  if (homeActInteract(F, I)) return;
   if (F.k === 'fridge') state.interact = { label: '🧊 BUZDOLABI · ye / iç / poşeti diz', fn: () => openShop('fridge') };
   else if (F.k === 'bed') state.interact = { label: '🛏 UYU & KAYDET', fn: () => { state.health = 100; state.time = (state.time + 8) % 24; state.lastHour = Math.floor(state.time); state.food = Math.max(10, state.food - 10); state.water = Math.max(10, state.water - 15); saveGame(); showBig('İYİ UYUDUN', '#7dff9a', 2.5, '8 saat geçti · can doldu · kaydedildi'); } };
   else if (F.k === 'tv') state.interact = { label: F.on ? '📺 TV\'Yİ KAPAT' : '📺 TV AÇ · VISTA HABER', fn: () => { F.on = !F.on; const g = I.furnMeshes.find(m => m.userData.F === F); if (g && g.userData.screen) { g.userData.screen.material = F.on ? new THREE.MeshBasicMaterial() : FURN_GLOW; } if (F.on && typeof NEWS !== 'undefined' && NEWS.last.length) floatText('📺 ' + NEWS.last[0].m.slice(0, 80)); saveGame(); } };
@@ -15396,6 +15400,216 @@ function glbTattoo(t, root, bones) {
   if (t === 'neck') { const nb = bones.neck_01 || bones.Head; if (nb) { const p = new THREE.Vector3(); nb.getWorldPosition(p); for (let k = 0; k < 3; k++) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.012, 6, 4), ink); m.position.set(p.x - 0.03 + k * 0.03, p.y - 0.01 + (k % 2) * 0.02, p.z + 0.055); m.updateMatrixWorld(true); nb.attach(m); } } }
 }
 
+// ============================================================ 🏠 HOME ACTIVITIES: sit on sofas & chairs, TV channels (news / music / your own films), game console
+// (Snake, Gull, Pong), playable piano & guitar (song mode, other players hear you), home gym, darts, aquarium, plants, party speaker
+const L20 = () => state.life20 || (state.life20 = { music: 0, songs: {}, pong: 0, pongWins: 0, fishDay: '', fishFed: 0, plants: {}, parties: 0, tvMin: 0 });
+const TVS = new WeakMap(), tvs = F => TVS.get(F) || (TVS.set(F, {}), TVS.get(F));
+const HOMEX = { seat: null, party: null, beatT: 0, tvT: 0, inst: null };
+Object.assign(FURN, {
+  console: { n: 'Oyun konsolu', i: '🎮', p: 900, w: 0.9, d: 0.45, h: 0.5, cols: ['#1a1a1e', '#f2f2f2'] },
+  piano: { n: 'Piyano', i: '🎹', p: 3500, w: 1.5, d: 0.6, h: 1.25, cols: ['#141416', '#f2efe8', '#5a3a22'] },
+  guitar: { n: 'Gitar (standıyla)', i: '🎸', p: 800, w: 0.5, d: 0.4, h: 1.1, cols: ['#c8782a', '#1a1a1e', '#b8202a'] },
+  treadmill: { n: 'Koşu bandı', i: '🏃', p: 1500, w: 0.8, d: 1.8, h: 1.3, cols: ['#2a2a2e', '#d8d8d4'] },
+  bench: { n: 'Ağırlık sehpası', i: '🏋', p: 1200, w: 0.7, d: 1.5, h: 1.2, cols: ['#2a2a2e', '#b8202a'] },
+  dart: { n: 'Dart tahtası (duvara)', i: '🎯', p: 300, w: 0.6, d: 0.06, h: 0.6, wall: true, cols: ['#1a1a1a'] },
+  aquarium: { n: 'Akvaryum', i: '🐠', p: 2000, w: 1.4, d: 0.5, h: 1.4, cols: ['#2a2420', '#e8e4dc'] },
+  speaker: { n: 'Parti hoparlörü', i: '🔊', p: 1100, w: 0.5, d: 0.5, h: 1.1, cols: ['#141416', '#3a3a8a'] },
+});
+// meshes for the new pieces (called from furnMesh)
+function furnMesh2(k, B, Cy, GL, C, c, g) {
+  switch (k) {
+    case 'console': B(0, 0, 0, 0.9, 0.38, 0.45, '#2a2420'); B(0, 0.38, 0, 0.36, 0.08, 0.28, c); GL.push(C(new THREE.BoxGeometry(0.2, 0.012, 0.01).translate(0, 0.42, 0.141), '#30a0ff')); B(0.28, 0.39, 0.08, 0.16, 0.04, 0.1, '#111'); return true;
+    case 'piano': B(0, 0, -0.1, 1.5, 1.25, 0.4, c); B(0, 0.7, 0.15, 1.5, 0.08, 0.32, c); B(0, 0.74, 0.16, 1.4, 0.04, 0.26, '#f4f2ec'); for (let i = 0; i < 20; i++) if (i % 7 !== 2 && i % 7 !== 6) B(-0.66 + i * 0.07, 0.78, 0.09, 0.035, 0.03, 0.13, '#111'); for (const s of [-1, 1]) B(s * 0.7, 0, 0.18, 0.08, 0.7, 0.08, c); B(0, 0, 0.6, 0.8, 0.45, 0.35, '#2a1a10'); return true;
+    case 'guitar': Cy(0, 0, 0, 0.18, 0.04, '#1a1a1a'); B(0, 0, -0.08, 0.04, 0.6, 0.04, '#1a1a1a'); g.add(new THREE.Mesh(merge([C(new THREE.SphereGeometry(0.2, 12, 8).scale(1, 1.15, 0.35).translate(0, 0.42, 0.02), c), C(new THREE.SphereGeometry(0.16, 12, 8).scale(1, 1.1, 0.35).translate(0, 0.66, 0.02), c), C(new THREE.CylinderGeometry(0.05, 0.05, 0.02, 12).rotateX(Math.PI / 2).translate(0, 0.52, 0.09), '#111'), C(new THREE.BoxGeometry(0.06, 0.42, 0.03).translate(0, 0.98, 0.02), '#3a2414'), C(new THREE.BoxGeometry(0.08, 0.1, 0.03).translate(0, 1.22, 0.02), '#1a1a1a')]), FURN_MAT)); return true;
+    case 'treadmill': B(0, 0, 0, 0.8, 0.18, 1.8, c); B(0, 0.18, 0, 0.6, 0.02, 1.6, '#111'); for (const s of [-1, 1]) B(s * 0.36, 0.18, -0.7, 0.05, 1.05, 0.05, c); B(0, 1.15, -0.72, 0.8, 0.14, 0.24, c); GL.push(C(new THREE.BoxGeometry(0.3, 0.1, 0.01).translate(0, 1.2, -0.595), '#40e080')); return true;
+    case 'bench': B(0, 0.42, 0.1, 0.3, 0.08, 1.2, c); B(0, 0, 0.1, 0.08, 0.42, 0.08, '#2a2a2e'); B(0, 0, 0.6, 0.08, 0.42, 0.08, '#2a2a2e'); for (const s of [-1, 1]) B(s * 0.32, 0, -0.45, 0.06, 1.15, 0.06, '#2a2a2e'); Cy(0, 1.05, -0.45, 0.02, 1.4, '#c8c8c8'); for (const s of [-1, 1]) g.add(new THREE.Mesh(C(new THREE.CylinderGeometry(0.2, 0.2, 0.06, 18).rotateZ(Math.PI / 2).translate(s * 0.55, 1.07, -0.45), '#111'), FURN_MAT)); return true;
+    case 'dart': g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.04, 24).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ map: canvasTex(128, 128, q => { for (let r = 6; r > 0; r--) { q.fillStyle = r % 2 ? '#1a1a1a' : '#f0e8d0'; q.beginPath(); q.arc(64, 64, r * 10.5, 0, 7); q.fill(); } q.strokeStyle = '#c8202a'; q.lineWidth = 6; q.beginPath(); q.arc(64, 64, 42, 0, 7); q.stroke(); q.fillStyle = '#c8202a'; q.beginPath(); q.arc(64, 64, 5, 0, 7); q.fill(); }), roughness: 0.8 }))); return true;
+    case 'aquarium': B(0, 0, 0, 1.4, 0.7, 0.5, c); B(0, 1.38, 0, 1.42, 0.06, 0.52, '#1a1a1a'); { const w = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.66, 0.46).translate(0, 1.04, 0), new THREE.MeshStandardMaterial({ color: 0x3aa8e0, transparent: true, opacity: 0.4, roughness: 0.05, metalness: 0.1 })); g.add(w); B(0, 0.71, 0, 1.36, 0.05, 0.46, '#e8d8a8'); for (const [x, h] of [[-0.45, 0.35], [-0.35, 0.25], [0.4, 0.3]]) P_push(C, B, x, h); const fish = []; for (let i = 0; i < 5; i++) { const f = new THREE.Mesh(merge([C(new THREE.SphereGeometry(0.04, 8, 6).scale(1.6, 1, 0.6), pick(['#ff8a20', '#ffd020', '#ff4a8a', '#40c0ff', '#f0f0f0'])), C(new THREE.ConeGeometry(0.03, 0.05, 6).rotateZ(Math.PI / 2).translate(-0.07, 0, 0), '#ff6a20')]), FURN_MAT); f.position.set(MR(-0.5, 0.5), MR(0.85, 1.25), MR(-0.15, 0.15)); f.userData.ph = Math.random() * 6; g.add(f); fish.push(f); } g.userData.fish = fish; } return true;
+    case 'speaker': B(0, 0, 0, 0.5, 1.1, 0.45, c); for (const [y, r] of [[0.32, 0.17], [0.78, 0.11]]) { g.add(new THREE.Mesh(C(new THREE.CylinderGeometry(r, r, 0.03, 20).rotateX(Math.PI / 2).translate(0, y, 0.23), '#2a2a2e'), FURN_MAT)); } GL.push(C(new THREE.TorusGeometry(0.19, 0.015, 6, 24).translate(0, 0.32, 0.245), '#ff40c0')); return true;
+  }
+  return false;
+}
+function P_push(C, B, x, h) { B(x, 0.73, 0, 0.04, h, 0.04, '#2a8a3a'); }
+// ---------------- interactions (called from updateHomeInside before the built-in ones)
+function homeActInteract(F, I) {
+  const g = I.furnMeshes.find(m => m.userData.F === F);
+  if (F.k === 'sofa' || F.k === 'armchair' || F.k === 'table') { state.interact = { label: '🛋 OTUR', fn: () => sitAt(g, F) }; return true; }
+  if (F.k === 'tv') { state.interact = { label: `📺 TV · ${F.on ? 'kanal: ' + ({ news: 'Haber', music: 'Müzik', film: 'Film', game: 'Konsol' }[F.ch] || 'Haber') : 'kapalı'}`, fn: () => { HOMEX.tv = { F, g }; openShop('tvmenu'); $('shopTitle').textContent = '📺 VISTA TV'; } }; return true; }
+  if (F.k === 'console') { state.interact = { label: '🎮 KONSOL · oyna', fn: () => { openShop('console'); $('shopTitle').textContent = '🎮 VISTA STATION'; } }; return true; }
+  if (F.k === 'piano' || F.k === 'guitar') { state.interact = { label: F.k === 'piano' ? '🎹 PİYANO ÇAL' : '🎸 GİTAR ÇAL', fn: () => openInstrument(F.k) }; return true; }
+  if (F.k === 'treadmill' || F.k === 'bench') { state.interact = { label: F.k === 'bench' ? '🏋 AĞIRLIK ÇALIŞ · güç' : '🏃 KOŞU BANDI · kondisyon', fn: () => homeWorkout(F.k === 'bench' ? 'str' : 'sta') }; return true; }
+  if (F.k === 'dart') { state.interact = { label: '🎯 DART AT', fn: () => openGame('darts') }; return true; }
+  if (F.k === 'aquarium') { const L = L20(), fed = L.fishDay === todayKey(); state.interact = { label: fed ? '🐠 Balıkları izle · bugün beslendi' : '🐠 BALIKLARI BESLE', fn: () => { if (fed) { state.health = Math.min(100, state.health + 5); floatText('🐠 İzlemek insanı sakinleştiriyor'); return; } L.fishDay = todayKey(); L.fishFed++; addRep(2); floatText('🐠 Balıklar yemi kaptı!'); AudioSys.tone(900, 0.06, 0.05, 'sine'); for (const f of g.userData.fish || []) f.userData.feed = 3; saveGame(); } }; return true; }
+  if (F.k === 'plant') { const L = L20(), id = F.id || (F.id = Math.random().toString(36).slice(2, 8)), P = L.plants[id] || (L.plants[id] = { lvl: 0, day: '' }), done = P.day === todayKey(); state.interact = { label: done ? `🪴 Bugün sulandı · büyüme ${P.lvl}/5` : `🪴 SULA · büyüme ${P.lvl}/5`, fn: () => { if (done) return; P.day = todayKey(); P.lvl = Math.min(5, P.lvl + 1); if (g) g.scale.setScalar(1 + P.lvl * 0.06); for (let k = 0; k < 10; k++) FX.norm.spawn(g.position.x, g.position.y + 1, g.position.z, MR(-0.3, 0.3), MR(-1, 0), MR(-0.3, 0.3), 0.6, 0.05, 0, 0.5, 0.7, 1, 0.8, 9); floatText(P.lvl >= 5 ? '🌸 Bitkin çiçek açtı!' : '🪴 Sulandı'); if (P.lvl >= 5) addRep(5); saveGame(); } }; return true; }
+  if (F.k === 'speaker') { state.interact = HOMEX.party ? { label: '🔊 PARTİYİ BİTİR · 💃 dans: tekrar E', fn: () => { if (HOMEX.dance > 0) stopParty(I); else { HOMEX.dance = 6; floatText('💃 Dans ediyorsun · bitirmek için tekrar E'); } } } : { label: '🔊 PARTİ MODU', fn: () => startParty(I) }; return true; }
+  return false;
+}
+// ---------------- sitting
+function sitAt(g, F) {
+  if (!g) return; const yaw = g.rotation.y, off = F.k === 'table' ? 0.75 : 0.12, x = g.position.x + Math.sin(yaw) * off, z = g.position.z + Math.cos(yaw) * off;
+  HOMEX.seat = { x, z, y: player.pos.y, yaw: F.k === 'table' ? yaw + Math.PI : yaw, t: 0 }; floatText('🛋 Oturdun · kalkmak için hareket et');
+}
+function updateSeat(dt) {
+  const S = HOMEX.seat; if (!S) return;
+  if (state.interior !== 'home' || state.dead || Math.hypot(input.mx, input.my) > 0.2 || keys.Space) { HOMEX.seat = null; return; }
+  S.t += dt; player.pos.set(S.x, S.y, S.z); player.yaw = S.yaw; player.vy = 0;
+  const h = player.human; h.g.position.set(S.x, S.y - 0.42, S.z); h.g.rotation.y = S.yaw; h.legL.rotation.x = h.legR.rotation.x = -1.5; h.kneeL.rotation.x = h.kneeR.rotation.x = 1.5; h.armL.rotation.x = h.armR.rotation.x = -0.4;
+  // watching TV while sitting: rest & a little health
+  const tvOn = INTERIORS.home && INTERIORS.home.furnMeshes.some(m => m.userData.F.k === 'tv' && m.userData.F.on);
+  state.health = Math.min(100, state.health + dt * (tvOn ? 2 : 0.8));
+  if (tvOn) { HOMEX.tvT += dt; if (HOMEX.tvT > 60) { HOMEX.tvT = 0; L20().tvMin++; } }
+}
+// ---------------- 📺 TV channels
+function tvItems() {
+  const T = HOMEX.tv, F = T.F, it = [{ sec: `📺 Vista TV · ${F.on ? 'açık' : 'kapalı'} · koltukta otururken izlersen dinlenirsin (can dolar)` }];
+  it.push({ name: F.on ? '⏻ Kapat' : '⏻ Aç', desc: '', price: 0, btn: F.on ? 'KAPAT' : 'AÇ', close: true, buy: () => setTv(F, T.g, F.on ? null : (F.ch || 'news')) });
+  it.push({ name: '📰 Vista Haber', desc: 'Son dakika haber bandı', price: 0, btn: 'İZLE', close: true, buy: () => setTv(F, T.g, 'news') });
+  it.push({ name: '🎵 Vista Müzik TV', desc: 'Klip kanalı · ekolayzır', price: 0, btn: 'İZLE', close: true, buy: () => setTv(F, T.g, 'music') });
+  const films = L14().films; if (films.length) { it.push({ sec: '🎬 Filmlerim · Vista Bay Studios çekimlerin' }); for (const f of films.slice().reverse()) it.push({ name: `🎬 ${esc(f.title)}`, desc: `${f.dur} sn`, price: 0, btn: 'OYNAT', close: true, buy: () => setTv(F, T.g, 'film', f.id) }); }
+  return it;
+}
+async function setTv(F, g, ch, film) {
+  const scr = g && g.userData.screen; if (!scr) return;
+  if (tvs(F).video) { try { tvs(F).video.pause(); URL.revokeObjectURL(tvs(F).video.src); } catch (e) { } tvs(F).video = null; }
+  if (!ch) { F.on = false; scr.material = FURN_GLOW; saveGame(); return; }
+  F.on = true; F.ch = ch;
+  if (ch === 'film') {
+    const rec = await filmDB('get', film).catch(() => null); if (!rec) { floatText('🎬 Klip bu cihazda yok'); ch = F.ch = 'news'; }
+    else { const v = document.createElement('video'); v.muted = true; v.loop = true; v.playsInline = true; v.src = URL.createObjectURL(rec.blob); v.play().catch(() => { }); tvs(F).video = v; const t = new THREE.VideoTexture(v); t.colorSpace = THREE.SRGBColorSpace; scr.material = new THREE.MeshBasicMaterial({ map: t }); scr.material.userData.tv = true; floatText('🎬 Filmin TV\'de'); return; }
+  }
+  const cv = document.createElement('canvas'); cv.width = 320; cv.height = 180; const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+  scr.material = new THREE.MeshBasicMaterial({ map: tex }); scr.material.userData.tv = true; tvs(F).cv = cv; tvs(F).tex = tex; drawTv(F);
+}
+function drawTv(F) {
+  const g = tvs(F).cv && tvs(F).cv.getContext('2d'); if (!g) return; const t = state.now;
+  if (F.ch === 'news') {
+    g.fillStyle = '#0a1a3a'; g.fillRect(0, 0, 320, 180); g.fillStyle = '#c81e2a'; g.fillRect(0, 128, 320, 24); g.fillStyle = '#fff'; g.font = 'bold 15px Arial'; g.fillText('SON DAKİKA', 8, 145);
+    const msg = (NEWS.last[0] && NEWS.last[0].m) || 'Vista Bay\'de hava ' + WEATHERS[state.weather].name.toLowerCase() + ', trafik akıcı.'; g.fillStyle = '#111'; g.fillRect(0, 152, 320, 28); g.fillStyle = '#ffd23a'; g.font = '14px Arial'; g.fillText(msg, 320 - ((t * 60) % (320 + msg.length * 8)), 171);
+    g.fillStyle = '#e0e0e0'; g.beginPath(); g.arc(160, 70, 34, 0, 7); g.fill(); g.fillStyle = '#2a3a5a'; g.fillRect(118, 100, 84, 28); g.fillStyle = '#fff'; g.font = 'bold 12px Arial'; g.fillText('VİSTA HABER ' + clockStr(), 8, 18);
+  } else if (F.ch === 'music') {
+    const gr = g.createLinearGradient(0, 0, 320, 180); gr.addColorStop(0, `hsl(${(t * 40) % 360},80%,30%)`); gr.addColorStop(1, `hsl(${(t * 40 + 120) % 360},80%,20%)`); g.fillStyle = gr; g.fillRect(0, 0, 320, 180);
+    for (let i = 0; i < 16; i++) { const h = 20 + Math.abs(Math.sin(t * 6 + i * 0.7) * Math.cos(t * 3.3 + i)) * 110; g.fillStyle = `hsl(${(i * 22 + t * 60) % 360},90%,60%)`; g.fillRect(8 + i * 19, 170 - h, 14, h); }
+    g.fillStyle = '#fff'; g.font = 'bold 13px Arial'; g.fillText('♫ VİSTA MÜZİK TV · ' + curStation().name, 8, 18);
+  }
+  tvs(F).tex.needsUpdate = true;
+}
+// ---------------- 🎮 console
+function consoleItems() {
+  const L = L20(), A = L4();
+  return [{ sec: `🎮 Vista Station · 🐍 ${A.snake} · 🐦 ${A.flap} · 🏓 ${L.pongWins} galibiyet` },
+    { name: '🐍 Yılan', desc: 'Ok tuşları / WASD · evde ücretsiz', price: 0, btn: 'OYNA', close: true, buy: () => playArcade('snake') },
+    { name: '🐦 Martı Uçuşu', desc: 'Space / dokun', price: 0, btn: 'OYNA', close: true, buy: () => playArcade('flap') },
+    { name: '🏓 Pong', desc: 'Raketi fare / parmak / W-S ile oynat · 5 sayıya ilk ulaşan kazanır', price: 0, btn: 'OYNA', close: true, buy: () => playPong() }];
+}
+function playPong() {
+  const L = L20();
+  mpModal(`<b>🏓 PONG</b><small id="pgS">Sen 0 · 0 CPU</small><canvas id="pgC" width="320" height="220" style="width:100%;max-width:420px;border-radius:10px;background:#050a10;touch-action:none"></canvas><div class="mmBtns"><button data-act="close" class="grey">Çık</button></div>`);
+  const cv = $('pgC'), g = cv.getContext('2d'), W = 320, H = 220; let py = H / 2, cy = H / 2, bx = W / 2, by = H / 2, vx = 170, vy = 90, me = 0, cpu = 0, last = performance.now(), over = false;
+  const move = e => { const r = cv.getBoundingClientRect(); py = clamp((e.clientY - r.top) / r.height * H, 25, H - 25); };
+  cv.addEventListener('pointermove', move); cv.addEventListener('pointerdown', move);
+  const reset = d => { bx = W / 2; by = H / 2; vx = 170 * d; vy = MR(-110, 110); };
+  const loop = t => {
+    if ($('mpModal').style.display === 'none' || over) return; const dt = Math.min(0.05, (t - last) / 1000); last = t;
+    if (keys.KeyW || keys.ArrowUp) py = Math.max(25, py - 260 * dt); if (keys.KeyS || keys.ArrowDown) py = Math.min(H - 25, py + 260 * dt);
+    cy += clamp(by - cy, -150 * dt, 150 * dt); bx += vx * dt; by += vy * dt;
+    if (by < 5 || by > H - 5) { vy = -vy; by = clamp(by, 5, H - 5); }
+    if (bx < 16 && Math.abs(by - py) < 28 && vx < 0) { vx = -vx * 1.06; vy += (by - py) * 4; AudioSys.tone(660, 0.04, 0.08, 'square'); }
+    if (bx > W - 16 && Math.abs(by - cy) < 28 && vx > 0) { vx = -vx * 1.04; vy += (by - cy) * 3; AudioSys.tone(520, 0.04, 0.08, 'square'); }
+    if (bx < 0) { cpu++; reset(1); AudioSys.tone(200, 0.15, 0.1, 'square'); } if (bx > W) { me++; reset(-1); AudioSys.tone(990, 0.15, 0.1, 'square'); }
+    g.fillStyle = '#050a10'; g.fillRect(0, 0, W, H); g.fillStyle = '#ffffff22'; for (let y = 0; y < H; y += 14) g.fillRect(W / 2 - 1, y, 2, 8);
+    g.fillStyle = '#40e0ff'; g.fillRect(6, py - 25, 8, 50); g.fillStyle = '#ff5a8a'; g.fillRect(W - 14, cy - 25, 8, 50); g.fillStyle = '#fff'; g.fillRect(bx - 4, by - 4, 8, 8);
+    $('pgS').textContent = `Sen ${me} · ${cpu} CPU`;
+    if (me >= 5 || cpu >= 5) { over = true; if (me >= 5) { L.pongWins++; addRep(2); showBig('🏓 KAZANDIN', '#7dff9a', 2.5, `${me} - ${cpu}`); } else showBig('🏓 CPU KAZANDI', '#ff8080', 2.5, `${me} - ${cpu}`); saveGame(); return; }
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+}
+// ---------------- 🏋 home gym (same daily limit as the gym)
+function homeWorkout(kind) {
+  const L = L2(); if (L.gymDay !== todayKey()) { L.gymDay = todayKey(); L.gymN = 0; }
+  if (L.gymN >= 6) { floatText('😮‍💨 Bugün yeterince çalıştın'); return; }
+  if ((state.food ?? 100) < 15 || (state.water ?? 100) < 15) { floatText('🍽 Önce bir şeyler ye / iç'); return; }
+  L.gymN++; state.food = Math.max(0, (state.food ?? 100) - 8); state.water = Math.max(0, (state.water ?? 100) - 12); startRepGame(kind);
+}
+// ---------------- 🎹🎸 instruments
+const NOTE_KEYS = ['KeyA', 'KeyW', 'KeyS', 'KeyE', 'KeyD', 'KeyF', 'KeyT', 'KeyG', 'KeyY', 'KeyH', 'KeyU', 'KeyJ', 'KeyK'];
+const NOTE_NAMES = ['Do', 'Do#', 'Re', 'Re#', 'Mi', 'Fa', 'Fa#', 'Sol', 'Sol#', 'La', 'La#', 'Si', 'Do²'];
+const noteFreq = i => 261.63 * Math.pow(2, i / 12);
+const SONGS = {
+  ode: { n: 'Neşeye Övgü (Beethoven)', s: [4, 4, 5, 7, 7, 5, 4, 2, 0, 0, 2, 4, 4, 2, 2] },
+  twinkle: { n: 'Parla Parla Küçük Yıldız', s: [0, 0, 7, 7, 9, 9, 7, 5, 5, 4, 4, 2, 2, 0] },
+  elise: { n: 'Für Elise (giriş)', s: [4, 3, 4, 3, 4, 11 - 12 + 12, 2, 0, 9 - 12 + 12] },
+  birthday: { n: 'İyi ki Doğdun', s: [7, 7, 9, 7, 12, 11, 7, 7, 9, 7, 2 + 12, 12] },
+  lamb: { n: 'Mary\'nin Kuzusu', s: [4, 2, 0, 2, 4, 4, 4, 2, 2, 2, 4, 7, 7] },
+};
+function playNote(i, inst, remote, vol = 1) {
+  const f = noteFreq(i);
+  if (inst === 'guitar') { AudioSys.tone(f, 0.5, 0.12 * vol, 'sawtooth'); AudioSys.tone(f * 2, 0.25, 0.04 * vol, 'triangle'); }
+  else { AudioSys.tone(f, 0.9, 0.16 * vol, 'triangle'); AudioSys.tone(f * 2, 0.4, 0.04 * vol, 'sine'); }
+  if (!remote && MP.on) mpSend({ t: 'note', i, inst, x: Math.round(player.pos.x), z: Math.round(player.pos.z) });
+}
+function openInstrument(inst) {
+  if ($('instUI')) return; const L = L20();
+  const el = document.createElement('div'); el.id = 'instUI'; document.body.appendChild(el); HOMEX.inst = { inst, song: null, i: 0, miss: 0, t0: 0 };
+  for (const k in keys) keys[k] = false;
+  const render = () => {
+    const S = HOMEX.inst, want = S.song ? SONGS[S.song].s[S.i] : -1;
+    el.innerHTML = `<div class="iPanel"><div class="iTop"><b>${inst === 'piano' ? '🎹 Piyano' : '🎸 Gitar'}</b><span>${S.song ? `${SONGS[S.song].n} · ${S.i}/${SONGS[S.song].s.length} · hata ${S.miss}` : `Serbest çalış · müzik ${Math.round(L.music)}`}</span><button data-x="1">✕</button></div>
+      <div class="iKeys">${NOTE_NAMES.map((n, i) => `<button data-n="${i}" class="${[1, 3, 6, 8, 10].includes(i) ? 'blk' : ''} ${i === want ? 'want' : ''}">${n}<small>${NOTE_KEYS[i].slice(3)}</small></button>`).join('')}</div>
+      <div class="iSongs">${Object.entries(SONGS).map(([k, s]) => `<button data-s="${k}" class="${S.song === k ? 'on' : ''}">${s.n}${L.songs[k] ? ` · %${L.songs[k]}` : ''}</button>`).join('')}</div>${MP.on ? '<small class="iNote">Yakındaki oyuncular çaldığını duyar</small>' : ''}</div>`;
+  };
+  const hit = i => {
+    const S = HOMEX.inst; playNote(i, inst); L.music = Math.min(100, L.music + 0.05);
+    const b = el.querySelector(`[data-n="${i}"]`); if (b) { b.classList.add('hit'); setTimeout(() => b.classList.remove('hit'), 120); }
+    if (S.song) {
+      const s = SONGS[S.song].s; if (i === s[S.i]) S.i++; else S.miss++;
+      if (S.i >= s.length) { const acc = Math.max(0, Math.round(100 - S.miss / s.length * 100)), best = L.songs[S.song] || 0; L.songs[S.song] = Math.max(best, acc); L.music = Math.min(100, L.music + 3); showBig(`🎶 ${SONGS[S.song].n.toUpperCase()}`, '#ffd23a', 3, `Doğruluk %${acc}${acc > best ? ' · yeni rekor' : ''}`); addRep(acc >= 90 ? 4 : 1); S.song = null; saveGame(); }
+      render();
+    }
+  };
+  el.addEventListener('pointerdown', e => { const b = e.target.closest('button'); if (!b) return; e.preventDefault(); if (b.dataset.x) closeInstrument(); else if (b.dataset.n) hit(+b.dataset.n); else if (b.dataset.s) { HOMEX.inst.song = b.dataset.s; HOMEX.inst.i = 0; HOMEX.inst.miss = 0; render(); } });
+  HOMEX.instKey = e => { if (e.code === 'Escape') { closeInstrument(); return true; } const i = NOTE_KEYS.indexOf(e.code); if (i >= 0 && !e.repeat) hit(i); return true; };
+  render();
+}
+function closeInstrument() { const el = $('instUI'); if (el) el.remove(); HOMEX.inst = null; HOMEX.instKey = null; saveGame(); }
+// ---------------- 🔊 party
+function startParty(I) {
+  HOMEX.party = { lights: [], t: 0 }; L20().parties++;
+  for (let i = 0; i < 3; i++) { const l = new THREE.PointLight(0xff00ff, 10, 14, 1.4); l.position.set(MR(I.x0 + 1, I.x1 - 1), genFloorOf(I) * (I.FH || 0) + 2.6, MR(I.z0 + 1, I.z1 - 1)); scene.add(l); HOMEX.party.lights.push(l); }
+  showBig('🎉 PARTİ!', '#ff40c0', 2.5, 'Hoparlörün yanında E: dans et'); addRep(3); saveGame();
+  if (MP.on) mpSend({ t: 'chat', m: '🎉 Evimde parti var!' });
+}
+function stopParty() { const P = HOMEX.party; if (!P) return; for (const l of P.lights) scene.remove(l); HOMEX.party = null; HOMEX.dance = 0; floatText('🔇 Parti bitti'); }
+function updateHomeActs(dt) {
+  updateSeat(dt);
+  const I = state.interior === 'home' ? INTERIORS.home : null;
+  if (!I) { if (HOMEX.party) stopParty(); if (HOMEX.inst) closeInstrument(); return; }
+  for (const g of I.furnMeshes) {
+    const F = g.userData.F;
+    if (F.k === 'tv' && F.on && tvs(F).cv && (HOMEX.tvDraw = (HOMEX.tvDraw || 0) - dt) <= 0) { drawTv(F); }
+    if (g.userData.fish) for (const f of g.userData.fish) { f.userData.ph += dt * (f.userData.feed > 0 ? 3 : 1); if (f.userData.feed > 0) f.userData.feed -= dt; f.position.x = Math.sin(f.userData.ph * 0.6) * 0.5; f.position.y = (f.userData.feed > 0 ? 1.28 : 1.05) + Math.sin(f.userData.ph * 1.3) * 0.12; f.rotation.y = Math.cos(f.userData.ph * 0.6) > 0 ? 0 : Math.PI; }
+  }
+  if (HOMEX.tvDraw <= 0) HOMEX.tvDraw = 0.08;
+  const P = HOMEX.party;
+  if (P) {
+    P.t += dt; P.lights.forEach((l, i) => { l.color.setHSL((P.t * 0.3 + i / 3) % 1, 1, 0.55); l.intensity = 8 + Math.sin(P.t * 8 + i) * 5; });
+    HOMEX.beatT -= dt; if (HOMEX.beatT <= 0) { HOMEX.beatT = 0.47; const b = Math.floor(P.t / 0.47); AudioSys.tone(55, 0.18, 0.18, 'sine'); if (b % 2) AudioSys.tone(7000, 0.03, 0.02, 'square'); if (b % 4 === 2) AudioSys.tone(180, 0.1, 0.06, 'triangle'); }
+    if (HOMEX.dance > 0) { HOMEX.dance -= dt; const h = player.human, t = state.now * 6; h.armL.rotation.x = -2.4 + Math.sin(t) * 0.6; h.armR.rotation.x = -2.4 + Math.cos(t) * 0.6; h.g.rotation.y = player.yaw + Math.sin(t * 0.5) * 0.6; h.g.position.y = player.pos.y + Math.abs(Math.sin(t)) * 0.08; }
+  }
+}
+function handleHomeActs(d) {
+  if (d.t !== 'note') return false;
+  if (Math.hypot((+d.x || 0) - player.pos.x, (+d.z || 0) - player.pos.z) < 30 && Number.isInteger(d.i) && d.i >= 0 && d.i < 13) playNote(d.i, d.inst === 'guitar' ? 'guitar' : 'piano', true, 0.6);
+  return true;
+}
+function addM53Ach() {
+  ACHIEVEMENTS.push(
+    { id: 'musician', name: 'Müzisyen', desc: 'Bir şarkıyı %90 doğrulukla çal', reward: 1200, test: () => Object.values(L20().songs).some(v => v >= 90) },
+    { id: 'gamer', name: 'Oyuncu', desc: 'Konsolda Pong\'u 3 kez kazan', reward: 600, test: () => L20().pongWins >= 3 },
+    { id: 'host', name: 'Ev Sahibi', desc: 'Evde 3 parti ver', reward: 800, test: () => L20().parties >= 3 },
+    { id: 'green', name: 'Yeşil Parmak', desc: 'Bir bitkiyi tam büyüt', reward: 500, test: () => Object.values(L20().plants).some(p => p.lvl >= 5) });
+}
+
 // ============================================================ COMPANIES: taxi firm, haulage, restaurant — premises, employees, pricing, ads, hourly P&L, rivals
 const BIZ_TYPES = {
   taxi: { n: 'Taksi Şirketi', icon: '🚕', unit: 'Taksi', unitCost: 8000, caps: [4, 8, 14], role: 'Şoför', wage: 60, rev: 270, upkeep: 20, perStaff: 1, price: 30000, rival: { name: 'Sarı Kaplan Taksi', rating: 55, units: 6 } },
@@ -16092,6 +16306,7 @@ function applyPacket(d) {
   if (handleAgility(d)) return;
   if (handleCarAuc(d)) return;
   if (handleCall(d)) return;
+  if (handleHomeActs(d)) return;
   if (handleStage2(d)) return;
   const r = MP.remotes.get(d.id); if (!r) return;
   if (d.t === 'st') { d.rt = mpNow(); r.snaps.push(d); if (r.snaps.length > 30) r.snaps.shift(); return; }
@@ -18576,7 +18791,7 @@ function loop(now) {
   updateBiz(dt);
   updateM27(dt);
   updateM28(dt);
-  updateM29(dt); updateM30(dt); updateM32(dt); updateM33(dt); updateCity(dt); updateM35(dt); updateM36(dt); updateM37(dt); updateTech(dt); updateCable(dt); updateTower(dt); updateFerry(dt); updateMuseum(dt); updateSpace(dt); updateMoon(dt); updateResto(dt); updateRescue(dt); updateStudio(dt); updateAgility(dt); updateRarePets(dt); updateCarHall(dt); updateCalls(dt); updateGps(dt); updateRev(dt);
+  updateM29(dt); updateM30(dt); updateM32(dt); updateM33(dt); updateCity(dt); updateM35(dt); updateM36(dt); updateM37(dt); updateTech(dt); updateCable(dt); updateTower(dt); updateFerry(dt); updateMuseum(dt); updateSpace(dt); updateMoon(dt); updateResto(dt); updateRescue(dt); updateStudio(dt); updateAgility(dt); updateRarePets(dt); updateCarHall(dt); updateCalls(dt); updateGps(dt); updateRev(dt); updateHomeActs(dt);
   updateSurrender();
   updatePrisonOutside();
   document.body.classList.toggle('inHome', state.interior === 'home');
@@ -18640,6 +18855,7 @@ function loop(now) {
 
 initLobby();
 addEventListener('beforeunload', () => { if (MP.on) mpLeave(true); });
+
 
 
 

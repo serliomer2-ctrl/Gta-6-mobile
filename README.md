@@ -282,6 +282,19 @@ Saha girişindeki halkadan E ile antrenman ya da maç seçilir. Maçta **ATEŞ**
   - Dövme: kol bandı, kabile, gül, ejderha, tam kol, boyun. Lazerle silmek ücretsiz.
   - Görünüşün kayda yazılır, online herkes görür. Yüksek grafikte dövmeler bileklerde ve boyunda görünür.
 
+## 🛋 Ev içi aktiviteler
+Yeni mobilyalar dekorasyon menüsünde (K / 🛋). Evde mobilyanın yanında E:
+- **🛋 Oturmak**: koltuk, berjer ve yemek masasının sandalyeleri. TV açıkken oturursan dinlenir, canın daha hızlı dolar. Kalkmak için hareket et.
+- **📺 TV kanalları**: 📰 Vista Haber (son dakika bandı), 🎵 Müzik TV (ekolayzır), 🎬 **Filmlerim** (Vista Bay Studios'ta çektiğin klipler TV'de oynar). TV açık kaldığı kanalla kaydedilir.
+- **🎮 Oyun konsolu**: Yılan ve Martı evde ücretsiz; yeni **🏓 Pong** (fare, parmak ya da W/S ile; 5 sayıya ilk ulaşan kazanır).
+- **🎹 Piyano / 🎸 Gitar**: 13 tuş (A W S E D F T G Y H U J K ya da ekrandaki tuşlar). Serbest çalış ya da şarkı modunda sıradaki nota yanar: Neşeye Övgü, Parla Parla Küçük Yıldız, Für Elise, İyi ki Doğdun, Mary'nin Kuzusu. Doğruluk rekoru tutulur. Online'da 30 m içindeki oyuncular çaldığını duyar.
+- **🏃 Koşu bandı / 🏋 ağırlık sehpası**: spor salonuyla aynı antrenman, ücretsiz (günlük 6 sınırı ortak).
+- **🎯 Dart tahtası**: casino dart oyunu evde.
+- **🐠 Akvaryum**: balıkları günde bir besle; izlemek de iyi gelir.
+- **🪴 Saksı bitkisi**: her gün sula, 5 günde çiçek açar.
+- **🔊 Parti hoparlörü**: renkli ışıklar ve ritim; tekrar E ile dans et. Online'da sohbete "evimde parti var" düşer.
+- **🏆** Müzisyen, Oyuncu, Ev Sahibi, Yeşil Parmak.
+
 ## 🏠 Gerçek Hayat (Life RP)
 - **🔑 Ev satın alma**: şehirde 7 satılık ev var (Merkez/Midtown'da 🏢 Rezidans daireleri $18.000, Banliyö'de 🏡 evler $30.000). Kapının üstünde **SATILIK** tabelası, mini haritada kırmızı nokta (senin evin yeşil), telefonda 🏠 Emlak → konum işaretle. Ev, yatak + buzdolabı + koltukla teslim edilir
 - **⬆ Ev geliştirme**: **1+1 Daire** (10×8 m, 16 mobilya) → **Dublex** (14×11 m, merdivenli 2 kat, 32 mobilya, $30.000) → **Lüks Villa** (20×15 m, 2 kat, mermer zemin, deniz manzaralı cam cephe, kapalı havuz, 55 mobilya, $75.000)
