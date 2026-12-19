@@ -303,6 +303,13 @@ Yeni mobilyalar dekorasyon menüsünde (K / 🛋). Evde mobilyanın yanında E:
 - Ev sahibi partiyi bitirince ya da oyundan çıkınca misafirler nazikçe kapıya yönlendirilir. Gelen her yeni misafir ev sahibine itibar kazandırır.
 - **🏆** Popüler (aynı anda 3 misafir), Parti Kuşu (başkasının partisine katıl).
 
+## ⚔ Çete savaşları 2
+- **🏴 Kendi çeten**: ele geçirdiğin bir bölgenin bayrağında E → **Karargah**. Çetenin adını ve 8 renkten birini seç. Bölgelerin, bayrakların, grafitilerin ve üyelerinin kıyafeti bu renge boyanır.
+- **👥 Çete üyeleri** (en fazla 3, $1.500): peşinden gelirler, yakındaki düşmanlara ateş ederler (bölge savaşları, kontrat korumaları, sokak soyguncuları, Kızıl Kobralar). **Eğitim** (3 seviye) isabeti, atış hızını ve dayanıklılığı artırır. Araçtayken ve iç mekanda beklerler; yaralanan üye 2 dakika sonra geri döner. İstersen karargahta bekletebilirsin. Senin mermilerin onlara isabet etmez.
+- **🎨 Grafiti**: her rakip bölgede 3 çete etiketi var (yakındayken mini haritada çetenin renginde görünür). Önünde E basılı tutarak (3 sn) üstüne kendi etiketini boya. Her boyanan etiket o bölgenin savaşını **bir dalga kısaltır** (3 etiket = tek dalga). Kızıl Kobralar bölgesinde boyarsan saldırırlar.
+- **🔥 Bölge baskınları**: bölgen varsa rakip çeteler zaman zaman birine saldırır. Çetenden biri arar ("4 dakikan var!"), haritada kırmızı nokta ve geri sayım çıkar. Bayrağın başına gelince 2 dalgalık **savunma** başlar. Kazanırsan ödül ve itibar alırsın; gelmezsen ya da kaçarsan bölge rakibe geçer, bayrakta yeniden savaşarak geri alabilirsin.
+- **🏆** Çete Lideri, Duvar Sanatçısı (12 etiketin hepsi), Kale Gibi (3 savunma).
+
 ## 🏠 Gerçek Hayat (Life RP)
 - **🔑 Ev satın alma**: şehirde 7 satılık ev var (Merkez/Midtown'da 🏢 Rezidans daireleri $18.000, Banliyö'de 🏡 evler $30.000). Kapının üstünde **SATILIK** tabelası, mini haritada kırmızı nokta (senin evin yeşil), telefonda 🏠 Emlak → konum işaretle. Ev, yatak + buzdolabı + koltukla teslim edilir
 - **⬆ Ev geliştirme**: **1+1 Daire** (10×8 m, 16 mobilya) → **Dublex** (14×11 m, merdivenli 2 kat, 32 mobilya, $30.000) → **Lüks Villa** (20×15 m, 2 kat, mermer zemin, deniz manzaralı cam cephe, kapalı havuz, 55 mobilya, $75.000)

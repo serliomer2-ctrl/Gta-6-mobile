@@ -588,7 +588,7 @@ function init() {
   buildM27();
   buildM28();
   buildM29();
-  buildM30(); buildM32(); buildM33(); buildM34(); buildM36(); buildM37(); buildM38(); buildM39(); buildFerry(); buildM41(); buildM42(); buildM43(); addM44Ach(); buildM45(); buildM46(); buildM47(); buildM48(); buildM49(); buildM50(); buildM51(); addM53Ach(); addM54Ach(); buildM35();
+  buildM30(); buildM32(); buildM33(); buildM34(); buildM36(); buildM37(); buildM38(); buildM39(); buildFerry(); buildM41(); buildM42(); buildM43(); addM44Ach(); buildM45(); buildM46(); buildM47(); buildM48(); buildM49(); buildM50(); buildM51(); addM53Ach(); addM54Ach(); buildM55(); buildM35();
   buildParkBeds();
   markWorld();
   initOnlineUI();
@@ -3136,7 +3136,7 @@ function drawMinimap() {
   if (JOB.wp && !state.interior) dot(JOB.wp.x, JOB.wp.z, '#ffd23a', 10, true);
   if (!state.interior) for (const Pm of BIZ.prem) { const o = premOwner(Pm); dot(Pm.d.x, Pm.d.z, o ? (o.me ? '#7dff9a' : o.color) : '#40a0ff', o && o.me ? 8 : 6, !!(o && o.me)); }
   if (!state.interior && PET.shelter) dot(PET.shelter.x, PET.shelter.z, '#40c060', 7, false);
-  m27MapDots(dot); m28MapDots(dot); m29MapDots(dot); m30MapDots(dot); if (!state.interior) { m32MapDots(dot); m33MapDots(dot); m34MapDots(dot); m36MapDots(dot); m38MapDots(dot); m39MapDots(dot); m40MapDots(dot); m41MapDots(dot); m42MapDots(dot); m43MapDots(dot); m44MapDots(dot); m45MapDots(dot); m46MapDots(dot); m47MapDots(dot); revMapDots(dot); hpartyMapDots(dot); }
+  m27MapDots(dot); m28MapDots(dot); m29MapDots(dot); m30MapDots(dot); if (!state.interior) { m32MapDots(dot); m33MapDots(dot); m34MapDots(dot); m36MapDots(dot); m38MapDots(dot); m39MapDots(dot); m40MapDots(dot); m41MapDots(dot); m42MapDots(dot); m43MapDots(dot); m44MapDots(dot); m45MapDots(dot); m46MapDots(dot); m47MapDots(dot); revMapDots(dot); hpartyMapDots(dot); gangMapDots(dot); }
   if (!state.interior && DRAG.ring) { dot(DRAG.ring[0], DRAG.ring[1], '#ffd040', 7, false); dot(CLUB.x, CLUB.z, '#ff40c0', 7, false); }
   if (!state.interior && CAS.door) dot(CAS.door.x, CAS.door.z, '#ffd040', 8, false);
   if (!state.interior && JOB.center) { dot(JOB.center.x, JOB.center.z, '#2a8aff', 7, false); if (JOB.hospital) dot(JOB.hospital.x, JOB.hospital.z, '#ff3040', 7, false); }
@@ -5548,6 +5548,7 @@ function shopItems(type) {
   if (type === 'barber') return barberItems();
   if (type === 'tvmenu') return tvItems();
   if (type === 'console') return consoleItems();
+  if (type === 'gang') return gangItems();
   if (type === 'srace') return raceItems();
   if (type === 'drag') return dragItems();
   if (type === 'pets') return petShopItems();
@@ -5645,7 +5646,7 @@ function saveGame() {
     localStorage.setItem(SAVE_KEY, JSON.stringify({
       money: Math.round(state.money), ammo: state.ammo.map(a => a === Infinity ? -1 : a), ownedW: state.ownedW,
       owned: cars.filter(c => c.owned && !c.dead && !c.delivery && !c.home).map(c => [c.kind, c.paintM.color.getHexString(THREE.SRGBColorSpace), c.up, c.fav ? 1 : 0]), soundMode: state.soundMode,
-      props: state.props, spawnProp: state.spawnProp, stats: state.stats, ach: state.ach, turf: state.turf, packages: state.packages, stuntsDone: state.stuntsDone, story: state.story, look: state.look, docs: state.docs, chute: state.chute, rep: state.rep || 0, inv: state.inv || {}, bmGold: !!state.bmGold, station: state.station || 0, hoverOwned: !!state.hoverOwned, lastWords: state.lastWords || '', jobs: state.jobs || {}, bestDrift: state.bestDrift || 0, biz: state.biz || null, pet: state.pet || null, petFood: state.petFood || 0, petBall: !!state.petBall, petBowls: state.petBowls || null, life7: state.life7 || null, dragBest: state.dragBest || 0, jail: state.jail ? { left: Math.ceil(state.jail.left), bail: state.jail.bail, w: state.jail.w, reason: state.jail.reason } : null, homes: state.homes || {}, spouseHomes: state.spouseHomes || {}, spouse: state.spouse || null, joint: state.joint || null, family: !!state.family, baby: state.baby || null, bag: state.bag || {}, food: Math.round(state.food ?? 100), water: Math.round(state.water ?? 100), life2: state.life2 || null, life3: state.life3 || null, life4: state.life4 || null, life5: state.life5 || null, life6: state.life6 || null, life8: state.life8 || null, life9: state.life9 || null, life10: state.life10 || null, life11: state.life11 || null, stall: state.stall || null, life12: state.life12 || null, life13: state.life13 || null, life14: state.life14 || null, life15: state.life15 || null, life16: state.life16 || null, life17: state.life17 || null, life18: state.life18 || null, life19: state.life19 || null, life20: state.life20 || null, resto: state.resto || null, paintings: state.paintings || []
+      props: state.props, spawnProp: state.spawnProp, stats: state.stats, ach: state.ach, turf: state.turf, packages: state.packages, stuntsDone: state.stuntsDone, story: state.story, look: state.look, docs: state.docs, chute: state.chute, rep: state.rep || 0, inv: state.inv || {}, bmGold: !!state.bmGold, station: state.station || 0, hoverOwned: !!state.hoverOwned, lastWords: state.lastWords || '', jobs: state.jobs || {}, bestDrift: state.bestDrift || 0, biz: state.biz || null, pet: state.pet || null, petFood: state.petFood || 0, petBall: !!state.petBall, petBowls: state.petBowls || null, life7: state.life7 || null, dragBest: state.dragBest || 0, jail: state.jail ? { left: Math.ceil(state.jail.left), bail: state.jail.bail, w: state.jail.w, reason: state.jail.reason } : null, homes: state.homes || {}, spouseHomes: state.spouseHomes || {}, spouse: state.spouse || null, joint: state.joint || null, family: !!state.family, baby: state.baby || null, bag: state.bag || {}, food: Math.round(state.food ?? 100), water: Math.round(state.water ?? 100), life2: state.life2 || null, life3: state.life3 || null, life4: state.life4 || null, life5: state.life5 || null, life6: state.life6 || null, life8: state.life8 || null, life9: state.life9 || null, life10: state.life10 || null, life11: state.life11 || null, stall: state.stall || null, life12: state.life12 || null, life13: state.life13 || null, life14: state.life14 || null, life15: state.life15 || null, life16: state.life16 || null, life17: state.life17 || null, life18: state.life18 || null, life19: state.life19 || null, life20: state.life20 || null, life21: state.life21 || null, resto: state.resto || null, paintings: state.paintings || []
     }));
     accountSaved();
   } catch (e) { }
@@ -5660,7 +5661,7 @@ function loadGame() {
     state.props = d.props || {}; state.spawnProp = d.spawnProp || null; state.ach = d.ach || {}; Object.assign(state.stats, d.stats || {});
     state.turf = d.turf || {}; state.packages = d.packages || {}; state.stuntsDone = d.stuntsDone || {};
     state.story = d.story || 0; state.look = d.look || null; state.docs = d.docs || {}; state.chute = d.chute || 0;
-    state.rep = d.rep || 0; state.inv = d.inv || {}; state.bmGold = !!d.bmGold; state.station = d.station || 0; state.hoverOwned = !!d.hoverOwned; state.lastWords = d.lastWords || ''; state.jail = d.jail || null; state.jobs = d.jobs || {}; state.bestDrift = d.bestDrift || 0; state.pet = d.pet && BREEDS[d.pet.breed] ? d.pet : null; state.petFood = d.petFood || 0; state.petBall = !!d.petBall; state.petBowls = d.petBowls || null; state.life7 = d.life7 || null; state.biz = d.biz && BIZ_TYPES[d.biz.type] ? d.biz : null; state.dragBest = d.dragBest || 0; state.life2 = d.life2 || null; state.life3 = d.life3 || null; state.life4 = d.life4 || null; state.life5 = d.life5 || null; state.life6 = d.life6 || null; state.life8 = d.life8 || null; state.life9 = d.life9 || null; state.life10 = d.life10 || null; state.life11 = d.life11 || null; state.stall = d.stall && d.stall.until > Date.now() ? d.stall : null; state.life12 = d.life12 || null; state.life13 = d.life13 || null; state.life14 = d.life14 || null; state.life15 = d.life15 || null; state.life16 = d.life16 || null; state.life17 = d.life17 || null; state.life18 = d.life18 || null; state.life19 = d.life19 || null; state.life20 = d.life20 || null; state.resto = d.resto && typeof d.resto === 'object' ? d.resto : null; state.paintings = Array.isArray(d.paintings) ? d.paintings.slice(0, 6) : [];
+    state.rep = d.rep || 0; state.inv = d.inv || {}; state.bmGold = !!d.bmGold; state.station = d.station || 0; state.hoverOwned = !!d.hoverOwned; state.lastWords = d.lastWords || ''; state.jail = d.jail || null; state.jobs = d.jobs || {}; state.bestDrift = d.bestDrift || 0; state.pet = d.pet && BREEDS[d.pet.breed] ? d.pet : null; state.petFood = d.petFood || 0; state.petBall = !!d.petBall; state.petBowls = d.petBowls || null; state.life7 = d.life7 || null; state.biz = d.biz && BIZ_TYPES[d.biz.type] ? d.biz : null; state.dragBest = d.dragBest || 0; state.life2 = d.life2 || null; state.life3 = d.life3 || null; state.life4 = d.life4 || null; state.life5 = d.life5 || null; state.life6 = d.life6 || null; state.life8 = d.life8 || null; state.life9 = d.life9 || null; state.life10 = d.life10 || null; state.life11 = d.life11 || null; state.stall = d.stall && d.stall.until > Date.now() ? d.stall : null; state.life12 = d.life12 || null; state.life13 = d.life13 || null; state.life14 = d.life14 || null; state.life15 = d.life15 || null; state.life16 = d.life16 || null; state.life17 = d.life17 || null; state.life18 = d.life18 || null; state.life19 = d.life19 || null; state.life20 = d.life20 || null; state.life21 = d.life21 || null; state.resto = d.resto && typeof d.resto === 'object' ? d.resto : null; state.paintings = Array.isArray(d.paintings) ? d.paintings.slice(0, 6) : [];
     state.homes = d.homes || {}; state.bag = d.bag || {}; state.spouseHomes = d.spouseHomes || {}; state.spouse = d.spouse || null; state.joint = d.joint || { bal: 0, ts: 0 }; state.family = !!d.family; state.baby = d.baby || null; state.food = d.food ?? 100; state.water = d.water ?? 100;
     return d;
   } catch (e) { return null; }
@@ -5855,6 +5856,7 @@ function startContract(k) {
 }
 function hideBounty(m) { for (const p of [m.boss, ...m.guards]) { p.dead = true; p.h.g.visible = false; p.h.g.rotation.x = 0; } }
 function hitPed(p) {
+  if (p.npc === 'homie') return;
   if (p.npc === 'fcopm') { footCopHit(p, false); return; }
   if (p.npc === 'fcop') markAggro(myNetId());
   if (p.npc === 'zombie') { zombieHit(p, false); return; }
@@ -7312,7 +7314,7 @@ const TURFS = [
   { id: 'sw', name: 'Güneybatı', gang: 'Mor Akrepler', color: '#8a3ad0', i0: 0, i1: 3, j0: 4, j1: 7, flag: [2, 5], income: 400 },
   { id: 'se', name: 'Güneydoğu', gang: 'Kızıl Kobralar', color: '#c8202a', i0: 4, i1: 7, j0: 4, j1: 7, flag: [5, 7], income: 600 },
 ];
-const PLAYER_TURF = '#30d070';
+let PLAYER_TURF = '#30d070';
 const turfOwned = id => state.turf[id] === 'player';
 const turfCount = () => TURFS.filter(t => turfOwned(t.id)).length;
 const turfIncome = () => TURFS.reduce((a, t) => a + (turfOwned(t.id) ? t.income : 0), 0);
@@ -7353,7 +7355,7 @@ function turfPed(t) {
 }
 function startTurfWar(t) {
   if (state.mission) { floatText('Önce mevcut görevi bitir'); return; }
-  state.mission = { type: 'turf', turf: t, wave: 0, waves: [4, 5, 6], enemies: [], x: t.x, z: t.z, time: 999, reward: 3000 + t.income * 5, nextT: 1.5 };
+  state.mission = { type: 'turf', turf: t, wave: 0, waves: turfWaves(t), enemies: [], x: t.x, z: t.z, time: 999, reward: 3000 + t.income * 5, nextT: 1.5 };
   setMarker(t.x, t.z, 'turf'); markerGroup.visible = false;
   showBig('BÖLGE SAVAŞI', t.color, 3, `${t.gang} · 3 dalgayı temizle · Ödül $${state.mission.reward}`);
   haptic([60, 40, 60]); AudioSys.thunder();
@@ -15698,6 +15700,181 @@ function handleHParty(d) {
 function hpartyMapDots(dot) { if (state.interior) return; for (const [hid] of HPARTY.remote) { const H = LIFE.homes.find(h => h.id === hid); if (H) dot(H.door.x, H.door.z, Math.sin(state.now * 6) > 0 ? '#ff40c0' : '#ffffff', 10, true); } }
 function addM54Ach() { ACHIEVEMENTS.push({ id: 'popular', name: 'Popüler', desc: 'Evindeki partiye aynı anda 3 misafir gelsin', reward: 2500, test: () => (L20().maxGuests || 0) >= 3 }, { id: 'partygoer', name: 'Parti Kuşu', desc: 'Başka bir oyuncunun ev partisine katıl', reward: 600, test: () => !!L20().visited }); }
 
+// ============================================================ ⚔ GANG WARS 2: your own gang (name & colour), homies who follow you and fight,
+// graffiti tags in rival turfs (spray over them to weaken the gang before a turf war), rivals raiding your turfs (defend or lose them)
+const L21 = () => state.life21 || (state.life21 = { name: '', color: '#30d070', tags: {}, hired: 0, lvl: 0, active: true, defends: 0, lost: 0, sprays: 0 });
+const GW = { homies: [], down: [], nextAtk: 900, attack: null, tags: [], hqKey: '', colKey: '' };
+Object.assign(PEOPLE, { homie: { n: 'Çeten', ic: '🏴' } });
+const GANG_COLS = [['Yeşil', '#30d070'], ['Turuncu', '#ff8a20'], ['Pembe', '#ff40a0'], ['Turkuaz', '#20c8c8'], ['Beyaz', '#f0f0f0'], ['Siyah', '#2a2a2e'], ['Lacivert', '#2a3a8a'], ['Bordo', '#8a1a2a']];
+const gangName = () => L21().name || 'Senin Çeten';
+const sprayedIn = t => (L21().tags[t.id] || []).filter(Boolean).length;
+function turfWaves(t) { const w = [4, 5, 6], n = sprayedIn(t); return w.slice(0, Math.max(1, 3 - n)); }
+// ---------------- colour of your turfs follows your gang colour
+function gangColorSync() {
+  const c = L21().color; if (c === GW.colKey) return; GW.colKey = c; PLAYER_TURF = c;
+  for (const t of TURFS) if (turfOwned(t.id) && t.clothM) setTurfOwner(t, 'player');
+  for (const h of GW.homies) if (!h.dead) { /* new look on next spawn */ }
+}
+// ---------------- 🎨 graffiti
+function tagTex(text, col, mine) {
+  return canvasTex(256, 160, g => {
+    g.fillStyle = '#8a8680'; g.fillRect(0, 0, 256, 160); for (let i = 0; i < 300; i++) { g.fillStyle = `rgba(0,0,0,${Math.random() * 0.08})`; g.fillRect(Math.random() * 256, Math.random() * 160, 3, 3); }
+    g.save(); g.translate(128, 84); g.rotate(-0.08); g.font = '900 52px "Big Shoulders Display", Impact, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    const t = text.toUpperCase().slice(0, 12); g.lineWidth = 10; g.strokeStyle = '#111'; g.strokeText(t, 0, 0); g.lineWidth = 4; g.strokeStyle = '#fff'; g.strokeText(t, 0, 0); g.fillStyle = col; g.fillText(t, 0, 0);
+    g.fillStyle = col; for (let i = 0; i < 7; i++) { const x = -90 + Math.random() * 180; g.fillRect(x, 18, 3, 10 + Math.random() * 26); }
+    if (mine) { g.font = 'bold 22px Arial'; g.fillStyle = '#fff'; g.fillText('★', 100, -40); }
+    g.restore();
+  });
+}
+function buildTags() {
+  const r = mulberry32(2121), mat = new THREE.MeshStandardMaterial({ color: 0x8a8680, roughness: 0.95 });
+  for (const t of TURFS) {
+    const bl = []; for (let i = t.i0; i <= t.i1; i++) for (let j = t.j0; j <= t.j1; j++) { const b = blocks[i] && blocks[i][j]; if (b && !b.park) bl.push(b); }
+    let k = 0, tries = 0;
+    while (k < 3 && tries++ < 60) {
+      const b = bl[Math.floor(r() * bl.length)], side = r() < 0.5 ? 1 : -1, x = b.cx + (r() - 0.5) * BLOCK * 0.6, z = b.cz + side * (BLOCK / 2 - 1.2);
+      if (collide(x, z, 1.4, 0.5).hit || GW.tags.some(o => Math.hypot(o.x - x, o.z - z) < 40)) continue;
+      const y = groundY(x, z), g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = side > 0 ? 0 : Math.PI; scene.add(g);
+      g.add(new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.7, 0.3).translate(0, 0.85, 0), mat));
+      const face = new THREE.Mesh(new THREE.PlaneGeometry(2.5, 1.56), new THREE.MeshStandardMaterial({ map: tagTex(t.gang.split(' ')[1] || t.gang, t.color), roughness: 0.9 })); face.position.set(0, 0.85, 0.16); g.add(face);
+      addSolidBox(x, z, side ? 2.6 : 0.3, side ? 0.3 : 2.6, y + 1.7, 'tag');
+      GW.tags.push({ t, k, x, z, y, face, fx: x + Math.sin(g.rotation.y) * 1.6, fz: z + Math.cos(g.rotation.y) * 1.6, hold: 0 }); k++;
+    }
+  }
+  refreshTags();
+}
+function refreshTags() { const L = L21(), key = gangName() + L.color + JSON.stringify(L.tags); if (key === GW.tagKey) return; GW.tagKey = key; for (const T of GW.tags) { const mine = (L.tags[T.t.id] || [])[T.k]; T.face.material.map.dispose(); T.face.material.map = mine ? tagTex(gangName(), L.color, true) : tagTex(T.t.gang.split(' ')[1] || T.t.gang, T.t.color); } }
+function sprayTag(T) {
+  const L = L21(); (L.tags[T.t.id] = L.tags[T.t.id] || [])[T.k] = true; L.sprays++; refreshTags(); addRep(3);
+  const n = sprayedIn(T.t); floatText(n >= 3 ? `🎨 ${T.t.gang} bölgesi çok zayıfladı · bölge savaşı tek dalga` : `🎨 Etiket kapatıldı (${n}/3) · bölge savaşı ${turfWaves(T.t).length} dalga`);
+  if (typeof inGangZone === 'function' && inGangZone(T.x, T.z)) gangAggro();
+  saveGame();
+}
+// ---------------- 🏴 HQ at your turf flags
+function gangItems() {
+  const L = L21(), it = [{ sec: `🏴 ${esc(gangName())} · ${turfCount()}/4 bölge · 👥 ${L.hired} üye (seviye ${L.lvl}) · 🛡 ${L.defends} savunma · 🎨 ${L.sprays} etiket` }];
+  it.push({ name: '✏ Çetenin adını değiştir', desc: 'Bayraklarda, etiketlerde ve telefonda görünür', price: 0, btn: 'DEĞİŞTİR', buy: () => { let n = ''; try { n = (prompt('Çetenin adı', L.name || '') || '').replace(/[<>]/g, '').trim().slice(0, 16); } catch (e) { } if (n) { L.name = n; refreshTags(); floatText(`🏴 Çeten artık "${n}"`); saveGame(); } } });
+  it.push({ sec: '🎨 Çete rengi' });
+  for (const [n, c] of GANG_COLS) it.push({ name: `<i style="display:inline-block;width:14px;height:14px;border-radius:50%;background:${c};vertical-align:middle;margin-right:6px"></i>${n}`, desc: 'Bölgeler, bayraklar, üyelerin kıyafeti', price: 500, dis: L.color === c ? 'SEÇİLİ' : null, buy: () => { L.color = c; gangColorSync(); despawnHomies(); refreshTags(); saveGame(); } });
+  it.push({ sec: '👥 Çete üyeleri · peşinden gelir, düşmanlara ateş eder · araçtayken ve iç mekanda beklerler' });
+  it.push({ name: '➕ Üye al', desc: `${L.hired}/3 üye`, price: 1500, dis: L.hired >= 3 ? 'DOLU' : null, buy: () => { L.hired++; despawnHomies(); floatText('👥 Yeni üye ekibe katıldı'); saveGame(); } });
+  it.push({ name: `⬆ Eğitim ve teçhizat · seviye ${L.lvl + 1}`, desc: 'Daha isabetli, daha hızlı ateş, daha dayanıklı', price: [2500, 5000, 9000][L.lvl] || 0, dis: L.lvl >= 3 ? 'MAKS' : !L.hired ? 'ÜYE YOK' : null, buy: () => { L.lvl++; despawnHomies(); saveGame(); } });
+  it.push({ name: L.active ? '🏠 Ekip karargahta beklesin' : '🚶 Ekip benimle gelsin', desc: '', price: 0, btn: L.active ? 'BEKLESİN' : 'GELSİN', dis: !L.hired ? 'ÜYE YOK' : null, buy: () => { L.active = !L.active; despawnHomies(); saveGame(); } });
+  return it;
+}
+// ---------------- 👥 homies
+function homieLook(i) { const c = L21().color; return { skin: pick(SKIN), shirt: c, jacket: null, pants: pick(['#1d1d24', '#2b3a55']), hair: '#101010', shoes: '#f2f2f2', cap: i === 0 ? c : null, glasses: i === 1, gun: true }; }
+function despawnHomies() { for (const p of GW.homies) { p.dead = true; p.h.g.visible = false; } GW.homies = []; }
+function spawnHomies() {
+  const L = L21(), want = L.active ? L.hired - GW.down.filter(d => d > state.now).length : 0;
+  while (GW.homies.length < want) {
+    const i = GW.homies.length, p = npcPed(homieLook(i), 0, 0), a = player.yaw + Math.PI + (i - 1) * 0.6, r = collide(player.pos.x + Math.sin(a) * 2.5, player.pos.z + Math.cos(a) * 2.5, 0.4, 0.5);
+    Object.assign(p, { npc: 'homie', x: r.x, z: r.z, dead: false, hp: 4 + L.lvl * 2, shootT: 1, yaw: player.yaw, slot: i }); p.h.g.visible = true; GW.homies.push(p);
+  }
+  while (GW.homies.length > want) { const p = GW.homies.pop(); p.dead = true; p.h.g.visible = false; }
+}
+function homieTargets() {
+  const m = state.mission, out = [];
+  if (m) { if (m.enemies) out.push(...m.enemies); if (m.guards) out.push(...m.guards); if (m.boss) out.push(m.boss); }
+  if (REV.cur && REV.cur.robber) out.push(REV.cur.robber);
+  if (GANG.hostile) out.push(...GANG.members);
+  return out.filter(p => p && !p.dead && p.npc !== 'homie');
+}
+function updateHomies(dt) {
+  const hide = state.inCar || state.interior || onMoon() || state.sky || state.dead || state.metro || SPACE.flight;
+  GW.down = GW.down.filter(t => t > state.now);
+  if (!hide) spawnHomies();
+  const L = L21(), tg = hide ? [] : homieTargets();
+  for (const p of GW.homies) {
+    const h = p.h; h.g.visible = !hide && !p.dead;
+    if (hide) { const a = player.yaw + Math.PI + (p.slot - 1) * 0.6; p.x = player.pos.x + Math.sin(a) * 2.5; p.z = player.pos.z + Math.cos(a) * 2.5; continue; }
+    if (p.dead) { p.downT = (p.downT || 0) + dt; h.g.position.set(p.x, groundY(p.x, p.z) + 0.12, p.z); if (p.downT > 5) h.g.visible = false; continue; }
+    // closest enemy
+    let best = null, bd = 34; for (const e of tg) { const d = Math.hypot(e.x - p.x, e.z - p.z); if (d < bd) { bd = d; best = e; } }
+    const a = player.yaw + Math.PI + (p.slot - 1) * 0.7, fx = player.pos.x + Math.sin(a) * 2.6, fz = player.pos.z + Math.cos(a) * 2.6, dx = fx - p.x, dz = fz - p.z, d = Math.hypot(dx, dz);
+    let spd = 0;
+    if (d > 60) { const r = collide(fx, fz, 0.4, 0.5); p.x = r.x; p.z = r.z; }
+    else if (d > 1.2 && !(best && bd < 18 && d < 14)) { spd = d > 6 ? 6.5 : 2.8; const r = collide(p.x + dx / d * Math.min(d, spd * dt), p.z + dz / d * Math.min(d, spd * dt), 0.35, 0.5); p.x = r.x; p.z = r.z; }
+    if (best) {
+      p.yaw = Math.atan2(best.x - p.x, best.z - p.z); p.shootT -= dt;
+      if (p.shootT <= 0 && los(p.x, 1.4, p.z, best.x, 1.3, best.z)) {
+        p.shootT = MR(0.9, 1.6) - L.lvl * 0.15; const hit = Math.random() < 0.3 + L.lvl * 0.1;
+        FX.tracer(p.x, 1.45, p.z, best.x + (hit ? 0 : MR(-2, 2)), 1.2, best.z + (hit ? 0 : MR(-2, 2)), false); AudioSys.shot(0.3);
+        if (hit) hitPed(best);
+      }
+      // they take fire too
+      if (bd < 25 && Math.random() < dt * 0.12) { p.hp--; for (let k = 0; k < 4; k++) FX.norm.spawn(p.x, 1.1, p.z, MR(-1, 1), MR(1, 2), MR(-1, 1), 0.4, 0.3, 0.2, 0.55, 0.02, 0.02, 0.9, 12); if (p.hp <= 0) { p.dead = true; p.downT = 0; h.g.rotation.x = -Math.PI / 2; GW.down.push(state.now + 120); floatText('🩸 Bir çete üyen yaralandı · 2 dk sonra karargahta hazır'); } }
+    } else if (spd) p.yaw = Math.atan2(dx, dz); else p.yaw = wrapA(p.yaw + wrapA(player.yaw - p.yaw) * dt * 2);
+    h.g.position.set(p.x, groundY(p.x, p.z), p.z); h.g.rotation.set(0, p.yaw, 0); animHuman(h, spd, dt, !!best);
+  }
+  GW.homies = GW.homies.filter(p => !(p.dead && (p.downT || 0) > 6));
+}
+// ---------------- 🔥 rivals raid your turfs
+function rivalFor(T) { const others = TURFS.filter(t => !turfOwned(t.id) && t !== T); return others.length ? pick(others) : { id: 'kartel', gang: 'Kartel Kalıntıları', color: '#1a1a1a', pool: GW.kartelPool || (GW.kartelPool = []) }; }
+function startRaid() {
+  const own = TURFS.filter(t => turfOwned(t.id)); if (!own.length) return;
+  const T = pick(own), G = rivalFor(T);
+  GW.attack = { T, G, left: 240, started: false };
+  placeCall({ who: 'homie', info: { n: gangName(), ic: '🏴' }, lines: [['homie', `Kardeşim! ${G.gang} ${T.name} bölgemize saldırıyor!`], ['homie', '4 dakikan var, bayrağın başına gel yoksa bölgeyi kaybederiz!']], offer: { label: 'Geliyorum', yes: () => { state.waypoint = { x: T.x, z: T.z, label: `⚔ ${T.name} savunması` }; floatText('📍 Bayrağa koş'); }, no: 'Sonra' } });
+  if (typeof breakingNews === 'function') breakingNews(`${T.name} bölgesinde çeteler arası çatışma ihbarı! Vatandaşların bölgeden uzak durması isteniyor.`);
+}
+function startDefense() {
+  const A = GW.attack, T = A.T, G = A.G; A.started = true;
+  const proxy = Object.assign(Object.create(null), T, { gang: G.gang, color: G.color, pool: G.pool, name: T.name });
+  state.mission = { type: 'turf', turf: proxy, def: true, defT: T, wave: 0, waves: [4, 5], enemies: [], x: T.x, z: T.z, time: 999, reward: 2000 + T.income * 3, nextT: 1 };
+  setMarker(T.x, T.z, 'turf'); markerGroup.visible = false;
+  showBig('🛡 BÖLGE SAVUNMASI', G.color, 3, `${G.gang} · 2 dalgayı püskürt · ödül $${state.mission.reward}`); AudioSys.thunder(); haptic([60, 40, 60]);
+}
+function loseTurf(T, G) { setTurfOwner(T, 'gang'); L21().lost++; showBig('💀 BÖLGE KAYBEDİLDİ', '#ff3b3b', 4, `${G.gang} ${T.name} bölgesini aldı · geri almak için bayrakta bölge savaşı başlat`); if (typeof breakingNews === 'function') breakingNews(`${G.gang}, ${T.name} bölgesinin kontrolünü ele geçirdi.`); saveGame(); }
+{ const _me = missionEnd;
+  missionEnd = function (ok, sub) {
+    const m = state.mission, r = _me(ok, sub);
+    if (m && m.def) { const A = GW.attack; GW.attack = null; GW.nextAtk = MR(900, 1300); if (ok) { L21().defends++; showBig('🛡 BÖLGE SAVUNULDU', L21().color, 3.5, `${m.defT.name} hâlâ ${gangName()}'nin`); addRep(15); saveGame(); } else if (A) loseTurf(m.defT, A.G); }
+    return r;
+  };
+}
+function updateGangWars(dt) {
+  gangColorSync(); refreshTags();
+  updateHomies(dt);
+  // raids
+  if (!GW.attack) { if (turfCount() && !state.mission && !state.interior && !onMoon()) { GW.nextAtk -= dt; if (GW.nextAtk <= 0) { GW.nextAtk = MR(900, 1300); startRaid(); } } }
+  else if (!GW.attack.started) {
+    const A = GW.attack; if (!turfOwned(A.T.id)) { GW.attack = null; return; }
+    if (!state.mission && !state.interior) A.left -= dt;
+    const d = Math.hypot(player.pos.x - A.T.x, player.pos.z - A.T.z);
+    let el = $('gwHud'); if (!el) { el = document.createElement('div'); el.id = 'gwHud'; document.body.appendChild(el); }
+    el.style.display = 'block'; el.textContent = `⚔ ${A.T.name} saldırı altında · ${Math.ceil(A.left)} sn · ${Math.round(d)} m`;
+    if (d < 40 && !state.mission && !state.inCar) { el.style.display = 'none'; startDefense(); }
+    else if (A.left <= 0) { el.style.display = 'none'; GW.attack = null; loseTurf(A.T, A.G); GW.nextAtk = MR(900, 1300); }
+  } else { const el = $('gwHud'); if (el) el.style.display = 'none'; }
+  if (state.dead || state.inCar || state.interior || state.interact) return;
+  // HQ at your own flags
+  for (const t of TURFS) if (turfOwned(t.id) && Math.hypot(player.pos.x - t.x, player.pos.z - t.z) < 3.4 && !state.mission) { state.interact = { label: `🏴 KARARGAH · ${gangName()}`, fn: () => { openShop('gang'); $('shopTitle').textContent = '🏴 ' + gangName().toUpperCase(); } }; return; }
+  // spraying tags
+  for (const T of GW.tags) {
+    if ((L21().tags[T.t.id] || [])[T.k] || turfOwned(T.t.id)) continue;
+    if (Math.hypot(player.pos.x - T.fx, player.pos.z - T.fz) > 2.2) continue;
+    T.hold = (keys.KeyE || keys.TA) ? T.hold + dt : Math.max(0, T.hold - dt);
+    state.interact = { label: `🎨 ${T.t.gang} etiketini boya · basılı tut ${Math.round(Math.min(1, T.hold / 3) * 100)}%`, fn: () => { } };
+    if (T.hold > 0 && Math.random() < dt * 30) { const c = new THREE.Color(L21().color); FX.add.spawn(T.x + MR(-1, 1), T.y + MR(0.4, 1.4), T.z + MR(-0.3, 0.3), MR(-0.3, 0.3), MR(-0.2, 0.2), MR(-0.3, 0.3), 0.5, 0.12, 0.3, c.r, c.g, c.b, 1, 0); if (Math.random() < 0.3) AudioSys.tone(4000 + Math.random() * 2000, 0.06, 0.015, 'sawtooth'); }
+    if (T.hold >= 3) { T.hold = 0; sprayTag(T); }
+    return;
+  }
+}
+function gangMapDots(dot) {
+  if (state.interior) return;
+  if (GW.attack && !GW.attack.started) dot(GW.attack.T.x, GW.attack.T.z, Math.sin(state.now * 8) > 0 ? '#ff2030' : '#ffffff', 11, true);
+  for (const T of GW.tags) if (!(L21().tags[T.t.id] || [])[T.k] && !turfOwned(T.t.id) && Math.hypot(T.x - player.pos.x, T.z - player.pos.z) < 160) dot(T.x, T.z, T.t.color, 5, false);
+  for (const p of GW.homies) if (!p.dead && p.h.g.visible) dot(p.x, p.z, L21().color, 4, false);
+}
+function addM55Ach() {
+  ACHIEVEMENTS.push(
+    { id: 'gangleader', name: 'Çete Lideri', desc: '3 çete üyesi topla', reward: 2000, test: () => L21().hired >= 3 },
+    { id: 'tagger', name: 'Duvar Sanatçısı', desc: 'Rakip bölgelerdeki 12 etiketin hepsini boya', reward: 3000, test: () => TURFS.every(t => sprayedIn(t) >= 3) },
+    { id: 'defender', name: 'Kale Gibi', desc: '3 bölge saldırısını püskürt', reward: 2500, test: () => L21().defends >= 3 });
+}
+function buildM55() { buildTags(); addM55Ach(); }
+
 // ============================================================ COMPANIES: taxi firm, haulage, restaurant — premises, employees, pricing, ads, hourly P&L, rivals
 const BIZ_TYPES = {
   taxi: { n: 'Taksi Şirketi', icon: '🚕', unit: 'Taksi', unitCost: 8000, caps: [4, 8, 14], role: 'Şoför', wage: 60, rev: 270, upkeep: 20, perStaff: 1, price: 30000, rival: { name: 'Sarı Kaplan Taksi', rating: 55, units: 6 } },
@@ -18880,7 +19057,7 @@ function loop(now) {
   updateBiz(dt);
   updateM27(dt);
   updateM28(dt);
-  updateM29(dt); updateM30(dt); updateM32(dt); updateM33(dt); updateCity(dt); updateM35(dt); updateM36(dt); updateM37(dt); updateTech(dt); updateCable(dt); updateTower(dt); updateFerry(dt); updateMuseum(dt); updateSpace(dt); updateMoon(dt); updateResto(dt); updateRescue(dt); updateStudio(dt); updateAgility(dt); updateRarePets(dt); updateCarHall(dt); updateCalls(dt); updateGps(dt); updateRev(dt); updateHParty(dt); updateHomeActs(dt);
+  updateM29(dt); updateM30(dt); updateM32(dt); updateM33(dt); updateCity(dt); updateM35(dt); updateM36(dt); updateM37(dt); updateTech(dt); updateCable(dt); updateTower(dt); updateFerry(dt); updateMuseum(dt); updateSpace(dt); updateMoon(dt); updateResto(dt); updateRescue(dt); updateStudio(dt); updateAgility(dt); updateRarePets(dt); updateCarHall(dt); updateCalls(dt); updateGps(dt); updateRev(dt); updateHParty(dt); updateHomeActs(dt); updateGangWars(dt);
   updateSurrender();
   updatePrisonOutside();
   document.body.classList.toggle('inHome', state.interior === 'home');
@@ -18944,6 +19121,7 @@ function loop(now) {
 
 initLobby();
 addEventListener('beforeunload', () => { if (MP.on) mpLeave(true); });
+
 
 
 

@@ -654,3 +654,5 @@ body.cinemode #revHud{display:none}
 #instUI .iSongs{display:flex;flex-wrap:wrap;gap:6px}#instUI .iSongs button{border:0;border-radius:14px;padding:6px 10px;background:#2a2430;color:#fff;font:600 12px Barlow,sans-serif}#instUI .iSongs button.on{background:#ffd23a;color:#111}.iNote{color:#ffffff88}
 #partyPill{position:fixed;left:14px;top:214px;z-index:21;display:none;background:#4a0a3acc;color:#fff;border:1px solid #ff40c0;border-radius:10px;padding:3px 10px;font:700 13px Barlow,sans-serif;max-width:240px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 body.cinemode #partyPill{display:none!important}
+#gwHud{position:fixed;left:50%;top:96px;transform:translateX(-50%);z-index:20;display:none;background:#3a0a0acc;color:#fff;border:1px solid #ff3040;border-radius:12px;padding:6px 14px;font:700 15px Barlow,sans-serif;white-space:nowrap;animation:recBlink 1.2s infinite}
+body.cinemode #gwHud{display:none!important}
