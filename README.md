@@ -359,6 +359,13 @@ Yeni aşama türleri: görev içi telefon araması, fark edilmeden takip, sürel
 - **👥 Online ekip soygunu:** odadaysan masada "Ekip kur ve davet et" → odadaki oyunculara telefonla davet gider (Y ile kabul). En fazla 4 kişi. Lider hedefin "başlat" düğmesine basınca herkeste soygun başlar; hazırlıklar ve ekip seçimi liderden gelir, ödül oyuncular arasında eşit bölünür.
   - Vitrinler, kasa, altın tepsileri, korumalar ve konvoy kamyonu (konum + hasar) canlı senkron: biri bir vitrini boşaltınca herkeste boşalır. Yolculuk ve kaçış kişiseldir; herkes payını ganimeti saklama noktasına götürünce alır.
 
+## 📖 Hikaye Modu 2
+- **📖 Hikaye uygulaması** (telefon): perdelere ayrılmış bölüm listesi, ilerleme, sıradaki bölüm ve "📍 Git" ile hikaye noktasını işaretleme. Henüz açılmamış bölümler "???" olarak kilitli görünür.
+- **🏅 Bölüm madalyaları:** her bölüm bitince sonuç kartı (süre, rekor, kontrol noktası sayısı, ödül). 🥇 Altın: hedef sürenin altında ve kontrol noktası kullanmadan · 🥈 Gümüş: hedef sürenin 2 katı içinde · 🥉 Bronz: bitirmek.
+- **↻ Tekrar oynama:** bitirdiğin bölümleri telefondan istediğin an tekrar oyna (ödülün %30'u), madalyanı ve rekorunu yükselt. Hikaye ilerlemen değişmez.
+- **↻ Kontrol noktası:** bir bölümde başarısız olursan (bayılma dahil) 25 saniye boyunca "Kontrol noktasından devam" düğmesi çıkar (dokun ya da **O**); bölüm baştan değil, kaldığın aşamadan devam eder.
+- Başarımlar: *Altın Anlatıcı* (5 altın), *Efsanenin Ta Kendisi* (tüm bölümler altın).
+
 ## 👮 Polis Kariyeri 2
 - **Yeni telsiz çağrıları:**
   - 🧍 *Rehine krizi* (Komiser ve üstü): yaklaşınca rehineci seni arar. **Müzakere et** (başarı şansı rütbeyle artar; başarırsa şüpheliler ellerini kaldırır, tek tek kelepçele) ya da **baskın yap** (30 saniyede rehineyi kurtar). Çok yaklaşırsan ateş açarlar.

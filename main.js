@@ -588,7 +588,8 @@ function init() {
   buildM27();
   buildM28();
   buildM29();
-  buildM30(); buildM32(); buildM33(); buildM34(); buildM36(); buildM37(); buildM38(); buildM39(); buildFerry(); buildM41(); buildM42(); buildM43(); addM44Ach(); buildM45(); buildM46(); buildM47(); buildM48(); buildM49(); buildM50(); buildM51(); addM53Ach(); addM54Ach(); addM56Ach(); addM57Ach(); addM65Ach(); buildM55(); buildM58(); buildM59(); buildM61(); buildM62(); buildM63(); buildM35();
+  buildM30(); buildM32(); buildM33(); buildM34(); buildM36(); buildM37(); buildM38(); buildM39(); buildFerry(); buildM41(); buildM42(); buildM43(); addM44Ach(); buildM45(); buildM46(); buildM47(); buildM48(); buildM49(); buildM50(); buildM51(); addM53Ach(); addM54Ach(); addM56Ach(); addM57Ach(); addM65Ach(); addM66Ach();
+  document.addEventListener('keydown', e => { if (e.code === 'KeyO' && STRY.retry && !state.mission && !state.shopOpen && !state.dialog && !state.phoneOpen) retryStory(); }); buildM55(); buildM58(); buildM59(); buildM61(); buildM62(); buildM63(); buildM35();
   buildParkBeds();
   markWorld();
   initOnlineUI();
@@ -5653,7 +5654,7 @@ function saveGame() {
     localStorage.setItem(SAVE_KEY, JSON.stringify({
       money: Math.round(state.money), ammo: state.ammo.map(a => a === Infinity ? -1 : a), ownedW: state.ownedW,
       owned: cars.filter(c => c.owned && !c.dead && !c.delivery && !c.home).map(c => [c.kind, c.paintM.color.getHexString(THREE.SRGBColorSpace), c.up, c.fav ? 1 : 0]), soundMode: state.soundMode,
-      props: state.props, spawnProp: state.spawnProp, stats: state.stats, ach: state.ach, turf: state.turf, packages: state.packages, stuntsDone: state.stuntsDone, story: state.story, look: state.look, docs: state.docs, chute: state.chute, rep: state.rep || 0, inv: state.inv || {}, bmGold: !!state.bmGold, station: state.station || 0, hoverOwned: !!state.hoverOwned, lastWords: state.lastWords || '', jobs: state.jobs || {}, bestDrift: state.bestDrift || 0, biz: state.biz || null, pet: state.pet || null, petFood: state.petFood || 0, petBall: !!state.petBall, petBowls: state.petBowls || null, life7: state.life7 || null, dragBest: state.dragBest || 0, jail: state.jail ? { left: Math.ceil(state.jail.left), bail: state.jail.bail, w: state.jail.w, reason: state.jail.reason } : null, homes: state.homes || {}, spouseHomes: state.spouseHomes || {}, spouse: state.spouse || null, joint: state.joint || null, family: !!state.family, baby: state.baby || null, bag: state.bag || {}, food: Math.round(state.food ?? 100), water: Math.round(state.water ?? 100), life2: state.life2 || null, life3: state.life3 || null, life4: state.life4 || null, life5: state.life5 || null, life6: state.life6 || null, life8: state.life8 || null, life9: state.life9 || null, life10: state.life10 || null, life11: state.life11 || null, stall: state.stall || null, life12: state.life12 || null, life13: state.life13 || null, life14: state.life14 || null, life15: state.life15 || null, life16: state.life16 || null, life17: state.life17 || null, life18: state.life18 || null, life19: state.life19 || null, life20: state.life20 || null, life21: state.life21 || null, life22: state.life22 || null, life23: state.life23 || null, resto: state.resto || null, paintings: state.paintings || []
+      props: state.props, spawnProp: state.spawnProp, stats: state.stats, ach: state.ach, turf: state.turf, packages: state.packages, stuntsDone: state.stuntsDone, story: state.story, look: state.look, docs: state.docs, chute: state.chute, rep: state.rep || 0, inv: state.inv || {}, bmGold: !!state.bmGold, station: state.station || 0, hoverOwned: !!state.hoverOwned, lastWords: state.lastWords || '', jobs: state.jobs || {}, bestDrift: state.bestDrift || 0, biz: state.biz || null, pet: state.pet || null, petFood: state.petFood || 0, petBall: !!state.petBall, petBowls: state.petBowls || null, life7: state.life7 || null, dragBest: state.dragBest || 0, jail: state.jail ? { left: Math.ceil(state.jail.left), bail: state.jail.bail, w: state.jail.w, reason: state.jail.reason } : null, homes: state.homes || {}, spouseHomes: state.spouseHomes || {}, spouse: state.spouse || null, joint: state.joint || null, family: !!state.family, baby: state.baby || null, bag: state.bag || {}, food: Math.round(state.food ?? 100), water: Math.round(state.water ?? 100), life2: state.life2 || null, life3: state.life3 || null, life4: state.life4 || null, life5: state.life5 || null, life6: state.life6 || null, life8: state.life8 || null, life9: state.life9 || null, life10: state.life10 || null, life11: state.life11 || null, stall: state.stall || null, life12: state.life12 || null, life13: state.life13 || null, life14: state.life14 || null, life15: state.life15 || null, life16: state.life16 || null, life17: state.life17 || null, life18: state.life18 || null, life19: state.life19 || null, life20: state.life20 || null, life21: state.life21 || null, life22: state.life22 || null, life23: state.life23 || null, life24: state.life24 || null, resto: state.resto || null, paintings: state.paintings || []
     }));
     accountSaved();
   } catch (e) { }
@@ -5668,7 +5669,7 @@ function loadGame() {
     state.props = d.props || {}; state.spawnProp = d.spawnProp || null; state.ach = d.ach || {}; Object.assign(state.stats, d.stats || {});
     state.turf = d.turf || {}; state.packages = d.packages || {}; state.stuntsDone = d.stuntsDone || {};
     state.story = d.story || 0; state.look = d.look || null; state.docs = d.docs || {}; state.chute = d.chute || 0;
-    state.rep = d.rep || 0; state.inv = d.inv || {}; state.bmGold = !!d.bmGold; state.station = d.station || 0; state.hoverOwned = !!d.hoverOwned; state.lastWords = d.lastWords || ''; state.jail = d.jail || null; state.jobs = d.jobs || {}; state.bestDrift = d.bestDrift || 0; state.pet = d.pet && BREEDS[d.pet.breed] ? d.pet : null; state.petFood = d.petFood || 0; state.petBall = !!d.petBall; state.petBowls = d.petBowls || null; state.life7 = d.life7 || null; state.biz = d.biz && BIZ_TYPES[d.biz.type] ? d.biz : null; state.dragBest = d.dragBest || 0; state.life2 = d.life2 || null; state.life3 = d.life3 || null; state.life4 = d.life4 || null; state.life5 = d.life5 || null; state.life6 = d.life6 || null; state.life8 = d.life8 || null; state.life9 = d.life9 || null; state.life10 = d.life10 || null; state.life11 = d.life11 || null; state.stall = d.stall && d.stall.until > Date.now() ? d.stall : null; state.life12 = d.life12 || null; state.life13 = d.life13 || null; state.life14 = d.life14 || null; state.life15 = d.life15 || null; state.life16 = d.life16 || null; state.life17 = d.life17 || null; state.life18 = d.life18 || null; state.life19 = d.life19 || null; state.life20 = d.life20 || null; state.life21 = d.life21 || null; state.life22 = d.life22 || null; state.life23 = d.life23 || null; state.resto = d.resto && typeof d.resto === 'object' ? d.resto : null; state.paintings = Array.isArray(d.paintings) ? d.paintings.slice(0, 6) : [];
+    state.rep = d.rep || 0; state.inv = d.inv || {}; state.bmGold = !!d.bmGold; state.station = d.station || 0; state.hoverOwned = !!d.hoverOwned; state.lastWords = d.lastWords || ''; state.jail = d.jail || null; state.jobs = d.jobs || {}; state.bestDrift = d.bestDrift || 0; state.pet = d.pet && BREEDS[d.pet.breed] ? d.pet : null; state.petFood = d.petFood || 0; state.petBall = !!d.petBall; state.petBowls = d.petBowls || null; state.life7 = d.life7 || null; state.biz = d.biz && BIZ_TYPES[d.biz.type] ? d.biz : null; state.dragBest = d.dragBest || 0; state.life2 = d.life2 || null; state.life3 = d.life3 || null; state.life4 = d.life4 || null; state.life5 = d.life5 || null; state.life6 = d.life6 || null; state.life8 = d.life8 || null; state.life9 = d.life9 || null; state.life10 = d.life10 || null; state.life11 = d.life11 || null; state.stall = d.stall && d.stall.until > Date.now() ? d.stall : null; state.life12 = d.life12 || null; state.life13 = d.life13 || null; state.life14 = d.life14 || null; state.life15 = d.life15 || null; state.life16 = d.life16 || null; state.life17 = d.life17 || null; state.life18 = d.life18 || null; state.life19 = d.life19 || null; state.life20 = d.life20 || null; state.life21 = d.life21 || null; state.life22 = d.life22 || null; state.life23 = d.life23 || null; state.life24 = d.life24 || null; state.resto = d.resto && typeof d.resto === 'object' ? d.resto : null; state.paintings = Array.isArray(d.paintings) ? d.paintings.slice(0, 6) : [];
     state.homes = d.homes || {}; state.bag = d.bag || {}; state.spouseHomes = d.spouseHomes || {}; state.spouse = d.spouse || null; state.joint = d.joint || { bal: 0, ts: 0 }; state.family = !!d.family; state.baby = d.baby || null; state.food = d.food ?? 100; state.water = d.water ?? 100;
     return d;
   } catch (e) { return null; }
@@ -6035,7 +6036,7 @@ function cleanupRico(m) {
 }
 
 // ============================================================ SMARTPHONE UI
-const APPS = [['call', '📞', 'Telefon', '#1a8a3a'], ['maps', '🗺', 'Haritalar', '#1a73e8'], ['web', '🌐', 'İnternet', '#4a5ad8'], ['valet', '🚗', 'Vale', '#1e6ad8'], ['bank', '🏦', 'Banka', '#1a9a50'], ['contracts', '🎯', 'Kontrat', '#c8283a'], ['props', '🏠', 'Emlak', '#d88a10'], ['world', '🗺', 'Dünya', '#6a3ac8'], ['wallet', '🪪', 'Cüzdan', '#3a5a8a'], ['photo', '📷', 'Foto', '#3a3a48'], ['vg', '📸', 'VistaGram', '#c13584'], ['news', '📰', 'Haberler', '#b01822'], ['family', '👪', 'Aile', '#c8508a'], ['jobs', '💼', 'Meslek', '#1a5a9a'], ['pets', '🐾', 'Evcil', '#2a6a3a'], ['biz', '🏢', 'Şirket', '#3a4a8a'], ['city', '🏛', 'Belediye', '#7a5a1a'], ['tech', '📱', 'Tekno', '#0a4a7a'], ['cine', '🎬', 'Sinema', '#8a1a2a'], ['settings', '⚙', 'Ayarlar', '#5a5f6a']];
+const APPS = [['call', '📞', 'Telefon', '#1a8a3a'], ['maps', '🗺', 'Haritalar', '#1a73e8'], ['web', '🌐', 'İnternet', '#4a5ad8'], ['valet', '🚗', 'Vale', '#1e6ad8'], ['bank', '🏦', 'Banka', '#1a9a50'], ['contracts', '🎯', 'Kontrat', '#c8283a'], ['props', '🏠', 'Emlak', '#d88a10'], ['world', '🗺', 'Dünya', '#6a3ac8'], ['wallet', '🪪', 'Cüzdan', '#3a5a8a'], ['photo', '📷', 'Foto', '#3a3a48'], ['vg', '📸', 'VistaGram', '#c13584'], ['news', '📰', 'Haberler', '#b01822'], ['family', '👪', 'Aile', '#c8508a'], ['jobs', '💼', 'Meslek', '#1a5a9a'], ['pets', '🐾', 'Evcil', '#2a6a3a'], ['biz', '🏢', 'Şirket', '#3a4a8a'], ['city', '🏛', 'Belediye', '#7a5a1a'], ['tech', '📱', 'Tekno', '#0a4a7a'], ['cine', '🎬', 'Sinema', '#8a1a2a'], ['story', '📖', 'Hikaye', '#7a3ac8'], ['settings', '⚙', 'Ayarlar', '#5a5f6a']];
 function togglePhone() { if (state.phoneOpen) closePhone(); else openPhone(); }
 function openPhone() {
   if (state.shopOpen || state.dead || state.dialog || state.photo) return;
@@ -6108,6 +6109,8 @@ function renderPhone(app) {
     h = techPhoneHtml(head);
   } else if (app === 'cine') {
     h = cinePhoneHtml(head);
+  } else if (app === 'story') {
+    h = storyPhoneHtml(head);
   } else if (app === 'call') {
     h = callPhoneHtml(head);
   } else if (app === 'city') {
@@ -6157,6 +6160,7 @@ function initPhone() {
     else if (d.jend) { endJob(true); closePhone(); }
     else if (d.mech) { closePhone(); requestMechanic(); }
     else if (d.cine && cinePhoneClick(d)) { }
+    else if ((d.sgo || d.srep) && storyPhoneClick(d)) { }
     else if ((d.ctab || d.dialc || d.dialn || d.dk || d.dialgo || d.dialp) && callPhoneClick(d)) { }
     else if ((d.drone || d.scoot || d.charger) && techPhoneClick(d)) { }
     else if (d.hall) { state.waypoint = { x: CITYC.hall.x, z: CITYC.hall.z, label: 'Belediye' }; floatText('📍 Belediye işaretlendi'); closePhone(); }
@@ -16252,6 +16256,81 @@ function addM65Ach() { ACHIEVEMENTS.push(
   { id: 'cop_kid', name: 'Kayıp Bulundu', desc: 'Kayıp bir çocuğu ailesine kavuştur', reward: 1000, test: () => (L22().found || 0) >= 1 },
   { id: 'cop_medals', name: 'Madalyalı Polis', desc: 'Tüm polis madalyalarını kazan', reward: 8000, test: () => POL_MEDALS.every(m => m[2]() >= m[3]) }); }
 
+// ============================================================ 📖 STORY MODE 2: phone app with acts, chapter medals and best times, replay of finished chapters,
+// retry from the last checkpoint after a fail, and a chapter result card
+const L24 = () => state.life24 || (state.life24 = { med: {}, best: {}, replays: 0 });
+const STRY = { retry: null };
+const STORY_ACTS = [['1. PERDE · Eve Dönüş', 0, 6], ['2. PERDE · Kartel', 6, 9], ['3. PERDE · Gölge Ağı', 9, 15]];
+const MEDAL = { 3: '🥇', 2: '🥈', 1: '🥉' };
+const chPar = k => Math.max(1, STORY[k].stages.filter(s => s.kind !== 'talk' && s.kind !== 'call').length) * 80;
+const tFmt = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+{ const _us = updateStory; updateStory = function (dt, m) { m.el = (m.el || 0) + dt; return _us(dt, m); }; }
+function storyResult(m) {
+  const k = m.ch, L = L24(), par = chPar(k), el = m.el || 0, med = el <= par && !m.tries ? 3 : el <= par * 2 ? 2 : 1;
+  const prev = L.med[k] || 0, newBest = !L.best[k] || el < L.best[k]; L.med[k] = Math.max(prev, med); if (newBest) L.best[k] = Math.round(el);
+  const rows = [['⏱ Süre', `${tFmt(el)}${newBest ? ' · 🆕 rekor' : ` · rekor ${tFmt(L.best[k])}`}`], ['🥇 Altın için', `${tFmt(par)} altı, kontrol noktası yok`], ['↻ Kontrol noktası', `${m.tries || 0}`], ['💵 Ödül', `$${m.reward.toLocaleString('tr-TR')}${m.replay ? ' (tekrar oynama)' : ''}`]];
+  setTimeout(() => showH2Result(`Bölüm ${k + 1}: ${STORY[k].title}`, rows, [STORY[k].giver && CHARS[STORY[k].giver] ? `${CHARS[STORY[k].giver].icon} ${CHARS[STORY[k].giver].name}` : '', `${Object.keys(L.med).length}/${STORY.length} bölüm madalyalı`], med, `${MEDAL[med]} ${['', 'BRONZ', 'GÜMÜŞ', 'ALTIN'][med]} MADALYA`, m.replay ? 'TEKRAR OYNAMA' : 'BÖLÜM TAMAMLANDI'), 1600);
+}
+{ const _me = missionEnd; missionEnd = function (ok, sub) {
+  const m = state.mission, isS = m && m.type === 'story';
+  if (isS && ok) storyResult(m);
+  if (isS && !ok && m.si >= 0 && m.si < STORY[m.ch].stages.length) { STRY.retry = { ch: m.ch, si: m.si, replay: !!m.replay, tries: (m.tries || 0) + 1, el: m.el || 0, reward: m.reward, t: 25 }; }
+  return _me(ok, sub);
+}; }
+function retryStory() {
+  const R = STRY.retry; if (!R || state.mission || state.dead) return;
+  if (!R.replay && state.story !== R.ch) { STRY.retry = null; return; }
+  STRY.retry = null; retryPill(false);
+  state.mission = { type: 'story', ch: R.ch, si: R.si - 1, x: player.pos.x, z: player.pos.z, time: 9999, reward: R.reward, tx: player.pos.x, tz: player.pos.z, replay: R.replay, tries: R.tries, el: R.el };
+  showBig('↻ KONTROL NOKTASI', '#c080ff', 2.2, `${STORY[R.ch].title} · aşama ${R.si + 1}/${STORY[R.ch].stages.length}`);
+  nextStoryStage(state.mission);
+}
+function retryPill(on) {
+  let el = $('storyRetry'); if (!el) { el = document.createElement('button'); el.id = 'storyRetry'; el.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); retryStory(); }); el.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); retryStory(); }, { passive: false }); document.body.appendChild(el); }
+  el.style.display = on ? 'block' : 'none';
+  if (on) { const t = `↻ Kontrol noktasından devam · O · ${Math.ceil(STRY.retry.t)} sn`; if (el.textContent !== t) el.textContent = t; }
+}
+function updateStory2(dt) {
+  const R = STRY.retry;
+  if (!R) return;
+  if (state.mission) { STRY.retry = null; retryPill(false); return; }
+  if (state.dead) { retryPill(false); return; }
+  R.t -= dt; if (R.t <= 0) { STRY.retry = null; retryPill(false); return; }
+  retryPill(true);
+}
+function startStoryReplay(k) {
+  const ch = STORY[k]; if (!ch || k >= state.story) return;
+  if (state.mission) { floatText('Önce mevcut görevi bitir'); return; }
+  if (state.inCar) { floatText('Tekrar oynamak için araçtan in'); return; }
+  showDialog(ch.intro, () => {
+    state.mission = { type: 'story', ch: k, si: -1, x: player.pos.x, z: player.pos.z, time: 9999, reward: Math.round(ch.reward * 0.3 / 10) * 10, tx: player.pos.x, tz: player.pos.z, replay: true, tries: 0, el: 0 };
+    L24().replays++; showBig(`↻ BÖLÜM ${k + 1}: ${ch.title.toUpperCase()}`, '#c080ff', 2.5, `Tekrar oynama · ödül $${state.mission.reward} · madalya için yarış`);
+    nextStoryStage(state.mission);
+  });
+}
+function storyPhoneHtml(head) {
+  const L = L24(), cur = STORY[state.story], golds = Object.values(L.med).filter(v => v >= 3).length;
+  let h = head('📖 Hikaye', '#7a3ac8') + `<div class="phBody"><div class="phBal"><small>İlerleme · 🥇 ${golds} altın madalya</small><b>${Math.min(state.story, STORY.length)}/${STORY.length} bölüm</b></div>`;
+  if (cur) h += `<div class="phRow"><i class="phIc">${CHARS[cur.giver] ? CHARS[cur.giver].icon : '📖'}</i><div><b>Sıradaki: ${cur.title}</b><small>${CHARS[cur.giver] ? CHARS[cur.giver].name : ''} seni bekliyor · ödül $${cur.reward}</small></div><button class="phBtn" data-sgo="1">📍 Git</button></div>`;
+  else h += `<p class="phNote">🎉 Hikayeyi bitirdin! Bölümleri tekrar oynayıp altın madalya topla.</p>`;
+  for (const [n, a, b] of STORY_ACTS) {
+    if (a >= STORY.length) continue; h += `<div class="phSec">${n}</div>`;
+    for (let k = a; k < Math.min(b, STORY.length); k++) {
+      const done = k < state.story, md = L.med[k];
+      h += done ? `<div class="phRow"><i class="phIc">${md ? MEDAL[md] : '✅'}</i><div><b>${k + 1}. ${STORY[k].title}</b><small>${L.best[k] ? 'rekor ' + tFmt(L.best[k]) + ' · ' : ''}🥇 ${tFmt(chPar(k))} altı</small></div><button class="phBtn" data-srep="${k}">↻ Oyna</button></div>`
+        : `<div class="phRow"><i class="phIc">${k === state.story ? '▶' : '🔒'}</i><div><b>${k + 1}. ${k === state.story ? STORY[k].title : '???'}</b><small>${k === state.story ? 'Sıradaki bölüm' : 'Kilitli'}</small></div></div>`;
+    }
+  }
+  return h + '</div>';
+}
+function storyPhoneClick(d) {
+  if (d.sgo) { const p = storyGiverPos(); if (p) { state.waypoint = { x: p[0], z: p[1], label: '📖 ' + STORY[state.story].title }; floatText('📍 Hikaye noktası işaretlendi'); } closePhone(); return true; }
+  if (d.srep) { closePhone(); startStoryReplay(+d.srep); return true; }
+  return false;
+}
+function addM66Ach() { ACHIEVEMENTS.push({ id: 'story_gold5', name: 'Altın Anlatıcı', desc: '5 hikaye bölümünde altın madalya', reward: 3000, test: () => Object.values(L24().med).filter(v => v >= 3).length >= 5 },
+  { id: 'story_goldall', name: 'Efsanenin Ta Kendisi', desc: 'Tüm hikaye bölümlerinde altın madalya', reward: 15000, test: () => STORY.every((c, k) => (L24().med[k] || 0) >= 3) }); }
+
 function polMapDots(dot) { const E = PCR.call; if (!E || state.interior) return; const w = state.waypoint; if (w && w.pol) dot(w.x, w.z, Math.sin(state.now * 8) > 0 ? '#3a7aff' : '#ff3040', 10, true); }
 // ---------------- station: rank, vehicles by rank, dispatch toggle
 { const _si = stationItems;
@@ -16385,7 +16464,7 @@ const STAGE_X = {
     const m = state.mission;
     if (m && m.type === 'story' && m.stage && STAGE_X[m.stage.kind] && STAGE_X[m.stage.kind].end) STAGE_X[m.stage.kind].end(m, m.stage);
     const r = _me(ok, sub);
-    if (m && m.type === 'story' && ok && STORY[m.ch] && STORY[m.ch].onDone) setTimeout(() => STORY[m.ch].onDone(), 600);
+    if (m && m.type === 'story' && ok && !m.replay && STORY[m.ch] && STORY[m.ch].onDone) setTimeout(() => STORY[m.ch].onDone(), 600);
     return r;
   };
 }
@@ -20154,7 +20233,7 @@ function loop(now) {
   updateBiz(dt);
   updateM27(dt);
   updateM28(dt);
-  updateM29(dt); updateM30(dt); updateM32(dt); updateM33(dt); updateCity(dt); updateM35(dt); updateM36(dt); updateM37(dt); updateTech(dt); updateCable(dt); updateTower(dt); updateFerry(dt); updateMuseum(dt); updateSpace(dt); updateMoon(dt); updateResto(dt); updateRescue(dt); updateStudio(dt); updateAgility(dt); updateRarePets(dt); updateCarHall(dt); updateCalls(dt); updateGps(dt); updateRev(dt); updateHParty(dt); updateDj(dt); updateHomeActs(dt); updateGangWars(dt); updatePolCareer(dt); updatePol2(dt); if (!state.mission && H2.allies.length) despawnAllies(); updateH2Masks();
+  updateM29(dt); updateM30(dt); updateM32(dt); updateM33(dt); updateCity(dt); updateM35(dt); updateM36(dt); updateM37(dt); updateTech(dt); updateCable(dt); updateTower(dt); updateFerry(dt); updateMuseum(dt); updateSpace(dt); updateMoon(dt); updateResto(dt); updateRescue(dt); updateStudio(dt); updateAgility(dt); updateRarePets(dt); updateCarHall(dt); updateCalls(dt); updateGps(dt); updateRev(dt); updateHParty(dt); updateDj(dt); updateHomeActs(dt); updateGangWars(dt); updatePolCareer(dt); updatePol2(dt); updateStory2(dt); if (!state.mission && H2.allies.length) despawnAllies(); updateH2Masks();
   updateSurrender();
   updatePrisonOutside();
   document.body.classList.toggle('inHome', state.interior === 'home');
@@ -20218,6 +20297,7 @@ function loop(now) {
 
 initLobby();
 addEventListener('beforeunload', () => { if (MP.on) mpLeave(true); });
+
 
 
 
