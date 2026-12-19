@@ -589,7 +589,7 @@ function init() {
   buildM28();
   buildM29();
   buildM30(); buildM32(); buildM33(); buildM34(); buildM36(); buildM37(); buildM38(); buildM39(); buildFerry(); buildM41(); buildM42(); buildM43(); addM44Ach(); buildM45(); buildM46(); buildM47(); buildM48(); buildM49(); buildM50(); buildM51(); addM53Ach(); addM54Ach(); addM56Ach(); addM57Ach(); addM65Ach(); addM66Ach();
-  document.addEventListener('keydown', e => { if (e.code === 'KeyO' && STRY.retry && !state.mission && !state.shopOpen && !state.dialog && !state.phoneOpen) retryStory(); }); buildM55(); buildM58(); buildM59(); buildM61(); buildM62(); buildM63(); buildM35();
+  document.addEventListener('keydown', e => { if (e.code === 'KeyO' && STRY.retry && !state.mission && !state.shopOpen && !state.dialog && !state.phoneOpen) retryStory(); }); buildM55(); buildM58(); buildM59(); buildM61(); buildM62(); buildM63(); buildM67(); buildM35();
   buildParkBeds();
   markWorld();
   initOnlineUI();
@@ -16264,7 +16264,7 @@ const STORY_ACTS = [['1. PERDE · Eve Dönüş', 0, 6], ['2. PERDE · Kartel', 6
 const MEDAL = { 3: '🥇', 2: '🥈', 1: '🥉' };
 const chPar = k => Math.max(1, STORY[k].stages.filter(s => s.kind !== 'talk' && s.kind !== 'call').length) * 80;
 const tFmt = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-{ const _us = updateStory; updateStory = function (dt, m) { m.el = (m.el || 0) + dt; return _us(dt, m); }; }
+{ const _us = updateStory; updateStory = function (dt, m) { if (m.si >= STORY[m.ch].stages.length) return; m.el = (m.el || 0) + dt; return _us(dt, m); }; }
 function storyResult(m) {
   const k = m.ch, L = L24(), par = chPar(k), el = m.el || 0, med = el <= par && !m.tries ? 3 : el <= par * 2 ? 2 : 1;
   const prev = L.med[k] || 0, newBest = !L.best[k] || el < L.best[k]; L.med[k] = Math.max(prev, med); if (newBest) L.best[k] = Math.round(el);
@@ -16517,6 +16517,134 @@ STORY.push(
     outro: [['sel', 'Telefonlar… hâlâ… bende…'], ['ayla', 'Artık değil. Bütün ağını kapattık. Vista Bay temiz.'], ['nina', 'Garajın kameraları geri geldi! 😄'], ['rico', 'Kral, Kartel, şimdi de Gölge… Bu şehrin efsanesi sensin, kardeşim.']],
     onDone: () => { showBig('🏆 VISTA BAY EFSANESİ', '#ffd23a', 6, '3. Perde tamamlandı · bütün hikâyeyi bitirdin'); if (typeof breakingNews === 'function') breakingNews('Gölge olarak bilinen hacker Selim Aras yakalandı. Vista Bay telefon ağı yeniden güvende.'); } },
 );
+// ============================================================ 📖 ACT 4 · "VISTA HOLDING": five chapters against the property tycoon Baran Kaya, with the journalist
+// Deniz Er. New stage kinds: photo evidence, defend a place, escort a witness, hack under fire, timed checkpoint drive
+Object.assign(CHARS, { deniz: { name: 'Gazeteci Deniz Er', icon: '📰', col: '#ff8a40' }, baran: { name: 'Baran Kaya', icon: '💼', col: '#d8b060' } });
+STORY_SPOTS.deniz = () => { const h = CITYC.hall; return h ? [h.x + h.nx * 6 + h.nz * 4, h.z + h.nz * 6 - h.nx * 4] : [40, -20]; };
+const KH = { door: null };
+const khPos = (k = 7) => { const d = KH.door; return d ? [d.x + d.nx * k, d.z + d.nz * k] : [60, 60]; };
+function buildM67() {
+  storyNpcs.deniz = makeHuman({ skin: '#e0ac80', shirt: '#f4f0e8', jacket: '#c85a20', pants: '#2a3040', hair: '#3a2010', shoes: '#2a2018', glasses: true });
+  storyNpcs.deniz.g.visible = false;
+  const used = q => q.bank || q.cityhall || q.casino || q.cine || q.academy || q.tech || q.name === 'Merkez Bankası' || q.name === 'Nüfus Müdürlüğü';
+  const c = DOORS.filter(q => q.type === 'office' && q.blk && q.blk.bld !== EXTRA_BLD && !used(q)).sort((a, b) => (b.h || 0) - (a.h || 0) || a.id - b.id);
+  const d = c[1] || c[0]; if (!d) return; KH.door = d;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(6, 1.3), new THREE.MeshBasicMaterial({ map: signTexM(512, 110, '#1a1a1e', '#d8b060', '💼 KAYA HOLDİNG', 'Geleceği inşa ediyoruz') }));
+  m.position.set(d.fx + d.nx * 0.15, d.y0 + 3.7, d.fz + d.nz * 0.15); m.rotation.y = Math.atan2(d.nx, d.nz); scene.add(m);
+}
+// ---------------- wave helper shared by defend / hackdef (reuses the story shoot-out squads)
+function sxWaves(dt, m, cx, cz, maxWaves, gate = true) {
+  const alive = (m.thugs || []).filter(p => !p.dead);
+  if (alive.length) STAGE_X.shootout.tick(dt, m, { n: m.thugs.length });
+  else if (gate && m.wave < maxWaves) { m.waveT -= dt; if (m.waveT <= 0) { m.wave++; m.waveT = 6; const a = Math.random() * 6.28; STAGE_X.shootout.setup(m, { n: 2 + m.wave, pos: () => [cx + Math.cos(a) * 24, cz + Math.sin(a) * 24] }); floatText(`⚠ Saldırı dalgası ${m.wave}/${maxWaves}!`); AudioSys.tone(520, 0.25, 0.07, 'square'); } }
+  return alive.length;
+}
+Object.assign(STAGE_X, {
+  photo: {
+    setup(m, st) { SX.photo = []; const sm = new THREE.MeshStandardMaterial({ color: 0xffb020, roughness: 0.6 }), dk = new THREE.MeshStandardMaterial({ color: 0x1a1a1e });
+      for (let i = 0; i < st.n; i++) { let s = null; for (let t = 0; t < 50; t++) { const q = randomSidewalk(), d = Math.hypot(q[0] - player.pos.x, q[1] - player.pos.z); if (d > 100 && d < 380 && !SX.photo.some(p => Math.hypot(p.x - q[0], p.z - q[1]) < 90)) { s = q; break; } } if (!s) s = [player.pos.x + MR(-150, 150), player.pos.z + MR(-150, 150)];
+        const g = new THREE.Group(), y = groundY(s[0], s[1]); g.position.set(s[0], y, s[1]);
+        for (let k = 0; k < 3; k++) g.add(new THREE.Mesh(new THREE.BoxGeometry(2.4, 1, 0.12).translate(-2.6 + k * 2.6, 0.5, 0), k % 2 ? dk : sm));
+        const sg = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.8), new THREE.MeshBasicMaterial({ map: signTexM(256, 84, '#1a1a1e', '#d8b060', '💼 KAYA HOLDİNG', 'Kaçak şantiye'), side: THREE.DoubleSide })); sg.position.set(0, 1.7, 0); g.add(sg);
+        g.add(new THREE.Mesh(new THREE.BoxGeometry(0.3, 9, 0.3).translate(3.5, 4.5, -2), sm), new THREE.Mesh(new THREE.BoxGeometry(7, 0.3, 0.3).translate(1, 9, -2), sm));
+        scene.add(g); SX.photo.push({ x: s[0], z: s[1], g, done: false }); }
+      m.hold = 0; },
+    tick(dt, m, st) { const left = SX.photo.filter(p => !p.done); if (!left.length) return { ok: true };
+      let n = null, nd = 1e9; for (const p of left) { const d = Math.hypot(player.pos.x - p.x, player.pos.z - p.z); if (d < nd) { nd = d; n = p; } }
+      m.tx = n.x; m.tz = n.z; markerGroup.visible = true; markerGroup.position.set(n.x, groundY(n.x, n.z), n.z);
+      if (nd < 7 && !state.inCar) { m.hold = (keys.KeyE || keys.TA) ? m.hold + dt : 0; state.interact = { label: `📷 FOTOĞRAF ÇEK · basılı tut ${Math.round(Math.min(1, m.hold / 1.2) * 100)}%`, fn: () => { } };
+        if (m.hold >= 1.2) { m.hold = 0; n.done = true; AudioSys.tone(1800, 0.06, 0.1, 'square'); AudioSys.tone(900, 0.12, 0.06, 'sine', 1, 0.07); floatText(`📸 Kanıt ${SX.photo.length - left.length + 1}/${SX.photo.length}`); const f = document.createElement('div'); f.style.cssText = 'position:fixed;inset:0;background:#fff;z-index:70;pointer-events:none;transition:opacity .5s'; document.body.appendChild(f); setTimeout(() => { f.style.opacity = '0'; }, 40); setTimeout(() => f.remove(), 600); } }
+      return { extra: ` · 📸 ${SX.photo.length - left.length}/${SX.photo.length} · ${Math.round(nd)} m` }; },
+    end() { for (const p of SX.photo || []) scene.remove(p.g); SX.photo = []; },
+  },
+  defend: {
+    setup(m, st) { m.dT = st.t; m.wave = 0; m.waveT = 2; m.thugs = []; const [x, z] = st.pos(m); m.dx = x; m.dz = z; showBig('🛡 SAVUN!', '#ff8030', 2.5, `${st.t} saniye dayan`); },
+    tick(dt, m, st) { m.dT = Math.max(0, m.dT - dt); const alive = sxWaves(dt, m, m.dx, m.dz, st.waves || 3, m.dT > 3), d = Math.hypot(player.pos.x - m.dx, player.pos.z - m.dz);
+      if (d > 70) return { fail: 'Savunduğun yeri terk ettin' };
+      if (!alive) { m.tx = m.dx; m.tz = m.dz; }
+      return { ok: m.dT <= 0 && !alive, extra: ` · ⏱ ${Math.ceil(m.dT)} sn${alive ? ` · 🔫 ${alive}` : ''}${d > 40 ? ' · ⚠ uzaklaşma' : ''}` }; },
+    end(m) { STAGE_X.shootout.end(m); },
+  },
+  escort: {
+    setup(m, st) { const h = makeHuman({ skin: '#e0ac80', shirt: '#e8e8f0', jacket: '#3a3e48', pants: '#2a2a30', hair: '#5a4a3a', shoes: '#1a1a1a', glasses: true }); const x = player.pos.x + 1.5, z = player.pos.z; h.g.position.set(x, groundY(x, z), z); scene.add(h.g);
+      m.vip = { h, x, z, hp: 100, ride: false }; m.amb = false; m.thugs = []; const [dx, dz] = st.dest(m); m.d0 = Math.hypot(dx - x, dz - z); floatText(`🧑‍💼 ${st.who} seninle · onu koru`); },
+    tick(dt, m, st) { const V = m.vip; if (!V) return {}; const [dx, dz] = st.dest(m), c = state.inCar;
+      if (c && !V.ride && Math.hypot(c.group.position.x - V.x, c.group.position.z - V.z) < 8) { V.ride = true; floatText(`🚗 ${st.who} araca bindi`); }
+      if (!c && V.ride) { V.ride = false; V.x = player.pos.x + 1.2; V.z = player.pos.z; }
+      if (V.ride && c) { V.x = c.group.position.x; V.z = c.group.position.z; V.h.g.visible = false; }
+      else { V.h.g.visible = true; const tx = player.pos.x - Math.sin(player.yaw) * 1.4, tz = player.pos.z - Math.cos(player.yaw) * 1.4, dd = Math.hypot(V.x - tx, V.z - tz); if (!c) [V.x, V.z] = runH(V.h, V.x, V.z, tx, tz, dd > 4 ? 5.5 : dd > 1 ? 2.4 : 0, dt); else animHuman(V.h, 0, dt, false); }
+      const rem = Math.hypot(dx - V.x, dz - V.z);
+      if (!m.amb && rem < m.d0 * 0.6) { m.amb = true; m.wave = 1; const a = Math.atan2(dx - V.x, dz - V.z); STAGE_X.shootout.setup(m, { n: st.amb || 4, pos: () => [V.x + Math.sin(a) * 30, V.z + Math.cos(a) * 30] }); showBig('⚠ PUSU!', '#ff3040', 2.2, `${st.who}'ı koru`); }
+      const alive = (m.thugs || []).filter(p => !p.dead); if (alive.length) { STAGE_X.shootout.tick(dt, m, { n: m.thugs.length }); if (!V.ride) V.hp -= dt * alive.filter(p => Math.hypot(p.x - V.x, p.z - V.z) < 40).length * 1.6; else V.hp -= dt * alive.length * 0.4; }
+      if (V.hp <= 0) { V.h.g.rotation.x = -Math.PI / 2; return { fail: `${st.who} vuruldu` }; }
+      if (!V.ride && Math.hypot(player.pos.x - V.x, player.pos.z - V.z) > 60) return { fail: `${st.who}'ı yalnız bıraktın` };
+      m.tx = dx; m.tz = dz; markerGroup.visible = true; markerGroup.position.set(dx, groundY(dx, dz), dz);
+      return { ok: rem < 7 && !alive.length, extra: ` · ${Math.round(rem)} m · ❤ %${Math.max(0, Math.round(V.hp))}${alive.length ? ` · 🔫 ${alive.length}` : ''}${c && !V.ride ? ' · ⚠ tanık araçta değil' : ''}` }; },
+    end(m) { if (m.vip) { scene.remove(m.vip.h.g); disposeHuman(m.vip.h); m.vip = null; } STAGE_X.shootout.end(m); },
+  },
+  hackdef: {
+    setup(m, st) { m.hk = 0; m.wave = 0; m.waveT = 0; m.thugs = []; },
+    tick(dt, m, st) { const [x, z] = st.pos(m), d = Math.hypot(player.pos.x - x, player.pos.z - z), p = m.hk / st.t;
+      const alive = sxWaves(dt, m, x, z, 2, (m.wave === 0 && p > 0.2) || (m.wave === 1 && p > 0.6));
+      if (d < 2.2 && !state.inCar && m.hk < st.t) { if (keys.KeyE || keys.TA) { m.hk += dt; if (Math.random() < dt * 8) AudioSys.tone(1200 + Math.random() * 800, 0.03, 0.03, 'square'); } state.interact = { label: `💻 SUNUCUYA BAĞLAN · basılı tut ${Math.round(Math.min(1, p) * 100)}%`, fn: () => { } }; }
+      if (!alive) { m.tx = x; m.tz = z; markerGroup.visible = true; markerGroup.position.set(x, groundY(x, z), z); }
+      return { ok: m.hk >= st.t && !alive, extra: ` · 💻 %${Math.floor(Math.min(1, p) * 100)}${alive ? ` · 🔫 ${alive}` : ''}` }; },
+    end(m) { STAGE_X.shootout.end(m); },
+  },
+  race: {
+    setup(m, st) { m.cps = st.pts(m); m.ci = 0; m.limitT = st.limit; const [x, z] = m.cps[0]; setMarker(x, z, 'race'); },
+    tick(dt, m, st) { m.limitT -= dt; if (m.limitT <= 0) return { fail: 'Süre doldu' };
+      const [x, z] = m.cps[m.ci], P = state.inCar ? state.inCar.group.position : player.pos, d = Math.hypot(P.x - x, P.z - z); m.tx = x; m.tz = z;
+      if (d < 12) { m.ci++; AudioSys.pickup(); if (m.ci >= m.cps.length) return { ok: true }; const [nx, nz] = m.cps[m.ci]; setMarker(nx, nz, 'race'); floatText(`🏁 Kontrol noktası ${m.ci}/${m.cps.length}`); }
+      return { extra: ` · 🏁 ${m.ci}/${m.cps.length} · ${Math.round(d)} m · ⏱ ${Math.ceil(m.limitT)} sn` }; },
+  },
+});
+function racePts(to) { return m => { const [tx, tz] = to(), sx = player.pos.x, sz = player.pos.z, out = []; for (let i = 1; i <= 3; i++) { const t = i / 3, x = sx + (tx - sx) * t, z = sz + (tz - sz) * t; if (i < 3) { let best = null, bd = 1e9; for (let a = 0; a <= N; a++) for (let b = 0; b <= N; b++) { const d = Math.hypot(nodeP(a) - x, nodeP(b) - z); if (d < bd) { bd = d; best = [nodeP(a), nodeP(b)]; } } out.push(best); } else out.push([tx, tz]); } return out; }; }
+// ---------------- the chapters
+STORY.push(
+  { title: 'Yeni Patron', giver: 'deniz', reward: 18000,
+    intro: [['deniz', 'Ben Deniz Er, Vista Haber muhabiri. Gölge gitti ama şehre yeni bir patron geldi: Baran Kaya.'], ['deniz', 'Kaya Holding gece gündüz kaçak inşaat yapıyor, mahalleleri yıkıyor. Kimse ses çıkaramıyor.'], ['deniz', 'Bana kanıt lazım. Şantiyeleri fotoğrafla.']],
+    stages: [
+      { kind: 'photo', n: 3, text: 'Kaya Holding\'in 3 kaçak şantiyesini fotoğrafla' },
+      { kind: 'goto', pos: () => STORY_SPOTS.deniz(), r: 6, text: 'Fotoğrafları Deniz\'e götür (Belediye önü)' },
+      { kind: 'talk', lines: [['deniz', 'Harika kareler… dur. Şu fotoğraftaki adam, Baran\'la el sıkışan…'], ['you', 'Bu… Rico.']] }],
+    outro: [['deniz', 'Arkadaşın Baran\'la iş yapıyor. Ona ne kadar güveniyorsun?'], ['you', 'Bunun bir açıklaması olmalı. Nina\'yla konuşacağım.']] },
+  { title: 'Eski Dost', giver: 'nina', reward: 20000,
+    intro: [['nina', 'Rico birkaç gündür çok garip. Telefonlarımı açmıyor, garaja uğramıyor.'], ['nina', 'Arabası şu an şehirde. Onu takip et, ne sakladığını öğren. Ama fark edilme.']],
+    stages: [
+      { kind: 'getin', what: 'car', text: 'Bir araca bin' },
+      { kind: 'follow', t: 55, text: 'Rico\'nun arabasını fark edilmeden takip et' },
+      { kind: 'talk', lines: [['rico', 'Beni mi takip ediyorsun?! …Tamam. Anlatacağım.'], ['rico', 'Baran, Nina\'nın garajını yakmakla tehdit etti. Onun için çalışmayı kabul ettim, zaman kazanmak için.'], ['rico', 'Size söyleyemedim… Ve şimdi adamları garaja gidiyor!'], ['you', 'O zaman konuşmayı bırak. Garaja!']] },
+      { kind: 'rush', pos: () => { const [x, z] = garagePos(); return [x + 6, z - 3]; }, r: 10, limit: 200, text: 'Baran\'ın adamlarından önce garaja yetiş' },
+      { kind: 'defend', t: 50, waves: 3, pos: () => { const [x, z] = garagePos(); return [x + 6, z - 3]; }, text: 'Nina\'nın garajını savun' }],
+    outro: [['nina', 'Garaj hâlâ ayakta! Rico… bir dahaki sefere bize söyle.'], ['rico', 'Söz veriyorum. Artık Baran\'a karşı hepimiz aynı taraftayız.']] },
+  { title: 'Tanık', giver: 'ayla', reward: 22000,
+    intro: [['ayla', 'Kaya Holding\'in muhasebecisi Murat Yılmaz konuşmaya hazır. Ama Baran onu susturmak istiyor.'], ['ayla', 'Onu holding binasından al, karakola getir. Yaya ya da araçla, ama yanından ayırma. Yolda pusu olabilir.']],
+    stages: [
+      { kind: 'goto', pos: () => khPos(7), r: 7, text: 'Kaya Holding binasına git ve Murat\'ı al' },
+      { kind: 'escort', who: 'Murat', amb: 4, dest: () => STORY_SPOTS.ayla(), text: 'Tanık Murat\'ı karakola güvenle götür' }],
+    outro: [['ayla', 'Murat ifadesini verdi. Baran\'ın bütün kayıtları holdingin sunucularında.'], ['ayla', 'Mahkeme için o verilere ihtiyacımız var. Deniz\'in bir planı var.']] },
+  { title: 'Kara Kutu', giver: 'deniz', reward: 26000,
+    intro: [['deniz', 'Holding sunucularına bağlanırsan bütün kirli hesaplar ortaya çıkar.'], ['deniz', 'Bağlantı biraz sürer; güvenlik seni fark edecek. Veriyi alınca hemen bana getir, canlı yayında patlatalım!']],
+    stages: [
+      { kind: 'goto', pos: () => khPos(7), r: 7, text: 'Kaya Holding binasına git' },
+      { kind: 'hackdef', t: 22, pos: () => khPos(2), text: 'Binanın girişindeki sunucuya bağlan, güvenliği püskürt' },
+      { kind: 'race', limit: 170, pts: racePts(() => STORY_SPOTS.deniz()), text: 'Veriyi süre bitmeden Deniz\'e ulaştır' }],
+    outro: [['deniz', 'Yayındayız! Bütün şehir Baran\'ın ne yaptığını görüyor.'], ['ayla', 'Baran kaçmaya hazırlanıyor. Havalimanında özel bir uçağı var.']] },
+  { title: 'Son Teklif', giver: 'rico', reward: 50000,
+    intro: [['rico', 'Baran havalimanına kaçıyor. Bu sefer elimizden kaçmasına izin vermeyeceğiz.'], ['rico', 'Ama dikkat: polisin yarısı onun maaş bordrosunda.']],
+    stages: [
+      { kind: 'call', who: 'baran', num: '5550001', text: 'Baran Kaya arıyor · cevapla', lines: [['baran', 'Seninle anlaşabiliriz. Bir milyon, şimdi, nakit. Şehri terk et.'], ['you', 'Vista Bay satılık değil.'], ['baran', 'O zaman sonunu sen seçtin. Polisteki dostlarıma selam söyle.']] },
+      { kind: 'framed', text: 'Baran rüşvetçi polisleri peşine taktı' },
+      { kind: 'lose', text: 'Polisi atlat' },
+      { kind: 'rush', pos: () => [AP.x + 24, AP.z - 52], r: 16, limit: 300, text: 'Havalimanının batı apronuna yetiş' },
+      { kind: 'boss', guards: 4, pos: () => [AP.x - 8, AP.z - 16], text: 'Baran Kaya\'yı ve korumalarını uçağa binmeden durdur' }],
+    outro: [['baran', 'Bu şehir… benimdi…'], ['ayla', 'Baran Kaya, tutuklusun. Murat\'ın ifadesi ve Deniz\'in yayını yeter.'], ['deniz', 'Yarının manşeti hazır: "Vista Bay Satılık Değil".'], ['rico', 'Bana hâlâ güvendiğin için sağ ol, kardeşim. Efsane devam ediyor.']],
+    onDone: () => { showBig('🏆 4. PERDE TAMAMLANDI', '#ffd23a', 6, 'Vista Holding çöktü · şehir yeniden halkın'); if (typeof breakingNews === 'function') breakingNews('Kaya Holding\'in patronu Baran Kaya havalimanında yakalandı. Kaçak inşaatlar durduruldu.'); } },
+);
+{ const od = STORY[14].onDone; STORY[14].onDone = () => { if (od) od(); setTimeout(() => showBig('📖 4. PERDE AÇILDI', '#c080ff', 5, 'Vista Holding · Gazeteci Deniz Belediye önünde seni bekliyor'), 7000); }; }
+STORY_ACTS.push(['4. PERDE · Vista Holding', 15, 20]);
+
 function buildM58() {
   storyNpcs.ayla = makeHuman({ skin: '#c89070', shirt: '#e8e4da', jacket: '#5a4a3a', pants: '#1a1a22', hair: '#1a1010', longHair: true, shoes: '#2a2018', glasses: false });
   storyNpcs.ayla.g.visible = false;
@@ -20297,6 +20425,7 @@ function loop(now) {
 
 initLobby();
 addEventListener('beforeunload', () => { if (MP.on) mpLeave(true); });
+
 
 
 

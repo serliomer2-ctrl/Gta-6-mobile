@@ -365,6 +365,12 @@ Yeni aşama türleri: görev içi telefon araması, fark edilmeden takip, sürel
 - **↻ Tekrar oynama:** bitirdiğin bölümleri telefondan istediğin an tekrar oyna (ödülün %30'u), madalyanı ve rekorunu yükselt. Hikaye ilerlemen değişmez.
 - **↻ Kontrol noktası:** bir bölümde başarısız olursan (bayılma dahil) 25 saniye boyunca "Kontrol noktasından devam" düğmesi çıkar (dokun ya da **O**); bölüm baştan değil, kaldığın aşamadan devam eder.
 - Başarımlar: *Altın Anlatıcı* (5 altın), *Efsanenin Ta Kendisi* (tüm bölümler altın).
+- **📖 4. PERDE · Vista Holding** (3. Perde bitince açılır, 5 bölüm): emlak baronu **Baran Kaya** ve şirketi Kaya Holding şehri satın almaya çalışıyor; yeni karakter **Gazeteci Deniz Er** (Belediye önünde).
+  1. *Yeni Patron* — kaçak şantiyeleri fotoğrafla (📷 yeni görev türü), fotoğrafta tanıdık bir yüz…
+  2. *Eski Dost* — Rico'yu fark edilmeden takip et, itirafını dinle, garaja yetiş ve **savun** (dalga dalga saldırı, yeni tür).
+  3. *Tanık* — muhasebeci Murat'ı holdingden karakola **koru** (yaya ya da araçla; yolda pusu, tanığın canı azalır).
+  4. *Kara Kutu* — holding sunucusuna **bağlan** (E basılı tutarken güvenlik saldırır), sonra veriyi süre bitmeden kontrol noktalarından geçerek Deniz'e götür.
+  5. *Son Teklif* — Baran'ın rüşvet teklifini reddet, rüşvetçi polisleri atlat, havalimanında Baran'ı durdur.
 
 ## 👮 Polis Kariyeri 2
 - **Yeni telsiz çağrıları:**
