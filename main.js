@@ -588,7 +588,7 @@ function init() {
   buildM27();
   buildM28();
   buildM29();
-  buildM30(); buildM32(); buildM33(); buildM34(); buildM36(); buildM37(); buildM38(); buildM39(); buildFerry(); buildM41(); buildM42(); buildM43(); addM44Ach(); buildM45(); buildM46(); buildM47(); buildM48(); buildM49(); buildM50(); buildM51(); addM53Ach(); addM54Ach(); buildM55(); buildM35();
+  buildM30(); buildM32(); buildM33(); buildM34(); buildM36(); buildM37(); buildM38(); buildM39(); buildFerry(); buildM41(); buildM42(); buildM43(); addM44Ach(); buildM45(); buildM46(); buildM47(); buildM48(); buildM49(); buildM50(); buildM51(); addM53Ach(); addM54Ach(); addM56Ach(); buildM55(); buildM35();
   buildParkBeds();
   markWorld();
   initOnlineUI();
@@ -5232,6 +5232,7 @@ function buildParty() {
   M32.party = { x, z, y, booth: [x, z + 1.0], lights, grills, fire: { x: fx, z: fz, y: fy, flame, light: fireLight }, dancers };
 }
 function partyMusic() {
+  { const dn = typeof djNow === 'function' && state.soundMode === 0 && !state.dead ? djNow() : null; if (dn) return { st: DJ_TRACKS[dn.id].st, by: dn.by, trk: djTrackStation(dn) }; }
   const P = M32.party; if (!P || state.dead || state.interior || state.soundMode !== 0) return null;
   if (Math.hypot(player.pos.x - P.x, player.pos.z - P.z) > 45) return null;
   if (state.dj) return { st: state.station || 0, by: null };
@@ -5549,6 +5550,8 @@ function shopItems(type) {
   if (type === 'tvmenu') return tvItems();
   if (type === 'console') return consoleItems();
   if (type === 'gang') return gangItems();
+  if (type === 'dj') return djItems();
+  if (type === 'djreq') return djReqItems();
   if (type === 'srace') return raceItems();
   if (type === 'drag') return dragItems();
   if (type === 'pets') return petShopItems();
@@ -7924,7 +7927,7 @@ const STATIONS = [
   { id: 'lofi', name: 'GECE LO-FI 89.1', genre: 'Lo-fi', bpm: 74 },
   { id: 'news', name: 'VISTA HABER 105.5', genre: 'Haber & sohbet', bpm: 60 },
 ];
-const curStation = () => { const pm = !state.inCar && state.interior !== 'club' && partyMusic(); return STATIONS[pm ? pm.st : state.station || 0] || STATIONS[0]; };
+const curStation = () => { const pm = !state.inCar && state.interior !== 'club' && partyMusic(); if (pm && pm.trk) return pm.trk; return STATIONS[pm ? pm.st : state.station || 0] || STATIONS[0]; };
 function radioKick(t, f0 = 140, dur = 0.3, vol = 0.9) { const ctx = AudioSys.ctx, o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(40, t + dur * 0.6); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur); o.connect(g); g.connect(Radio.lp); o.start(t); o.stop(t + dur + 0.05); }
 const RADIO_SONGS = {
   beats: [[57, 60, 64, 45], [53, 57, 60, 41], [55, 59, 62, 43], [52, 55, 59, 40]],
@@ -15875,6 +15878,109 @@ function addM55Ach() {
 }
 function buildM55() { buildTags(); addM55Ach(); }
 
+// ============================================================ 🎧 PARTY DJ: real songs through the radio engine, a request queue (guests ask for songs, the host plays them),
+// 🔥 votes for the dance floor, NPC partygoers who dance and request songs too
+const DJ_TRACKS = [
+  { n: 'Neon Gece', a: 'Vista Synth Orkestrası', st: 0, sh: 0, tp: 1 }, { n: 'Sahil Yolu 1986', a: 'Kaset Kulübü', st: 0, sh: -3, tp: 0.95 }, { n: 'Gökdelen Işıkları', a: 'Midtown Lazer', st: 0, sh: 2, tp: 1.06 },
+  { n: 'Mahalle Ritmi', a: 'MC Liman', st: 1, sh: 0, tp: 1 }, { n: 'Kaldırım Taşı', a: 'Bay Beats Ekibi', st: 1, sh: -2, tp: 1.05 }, { n: 'Gece Vardiyası', a: 'Sanayi Sound', st: 1, sh: 3, tp: 0.96 },
+  { n: 'Sıcak Kum', a: 'Los Vista', st: 2, sh: 0, tp: 1 }, { n: 'Mercan Koyu', a: 'La Isla', st: 2, sh: 2, tp: 1.04 }, { n: 'Dans Et Bana', a: 'Ritmo Bay', st: 2, sh: -2, tp: 0.97 },
+  { n: 'Yağmurlu Pencere', a: 'Uykusuz Kedi', st: 3, sh: 0, tp: 1 }, { n: 'Çay ve Teyp', a: 'Gece Lo-fi', st: 3, sh: -4, tp: 0.93 }, { n: 'Son Feribot', a: 'Liman Işığı', st: 3, sh: 3, tp: 1.04 },
+];
+const DJ_LEN = 95;
+const GENRE = i => ['Synthwave', 'Hip-hop', 'Reggaeton', 'Lo-fi'][DJ_TRACKS[i].st];
+const djState = () => HOMEX.party && (HOMEX.party.dj || (HOMEX.party.dj = { cur: null, queue: [], reqs: [], votes: 0, auto: true, autoReq: true, npcT: 20, played: 0 }));
+// the song that should be playing for me (host: my DJ, guest: what the host announced)
+function djNow() { const P = HOMEX.party; if (!P || state.interior !== 'home') return null; const D = P.dj; return D && D.cur && Date.now() - D.cur.t0 < DJ_LEN * 1000 ? D.cur : null; }
+const djShift = () => { const c = djNow(); return c ? DJ_TRACKS[c.id].sh : 0; };
+function djTrackStation(c) { const T = DJ_TRACKS[c.id], S = STATIONS[T.st]; return c._st || (c._st = { ...S, name: `🎧 ${T.n} · ${T.a}`, genre: ['Synthwave', 'Hip-hop', 'Reggaeton', 'Lo-fi'][T.st], bpm: Math.round(S.bpm * T.tp) }); }
+function djPlay(id, by) {
+  const D = djState(); if (!D) return;
+  D.cur = { id, by: by || null, t0: Date.now() }; D.votes = 0; D.played++; D.voters = new Set();
+  showBig(`🎧 ${DJ_TRACKS[id].n.toUpperCase()}`, '#ff40c0', 2.5, `${DJ_TRACKS[id].a} · ${GENRE(id)}${by ? ' · istek: ' + by : ''}`);
+  if (MP.on && !HOMEX.party.guest) mpSend({ t: 'dj_now', trk: id, by: by || null, t0: D.cur.t0 });
+}
+function djNext() { const D = djState(); if (!D) return; const q = D.queue.shift(); if (q) djPlay(q.id, q.by); else if (D.auto) djPlay(Math.floor(Math.random() * DJ_TRACKS.length)); else D.cur = null; }
+function djRequest(id, by, from) {
+  const D = djState(); if (!D) return;
+  if (D.queue.some(q => q.id === id) || (D.cur && D.cur.id === id)) { floatText(`🎵 "${DJ_TRACKS[id].n}" zaten listede`); return; }
+  if (D.autoReq) { D.queue.push({ id, by }); floatText(`🎵 ${by} istedi: ${DJ_TRACKS[id].n} · sıraya eklendi (${D.queue.length}. sırada)`); if (from) mpSend({ t: 'dj_ok', to: from, trk: id, pos: D.queue.length }); }
+  else { D.reqs.push({ id, by, from }); floatText(`🎵 Yeni istek: ${DJ_TRACKS[id].n} · ${by}`); }
+  AudioSys.tone(1046, 0.08, 0.08, 'triangle');
+}
+// ---------------- menus
+function djItems() {
+  const D = djState(), c = djNow(), it = [];
+  it.push({ sec: c ? `▶ ${DJ_TRACKS[c.id].n} · ${DJ_TRACKS[c.id].a} · ${Math.max(0, Math.ceil(DJ_LEN - (Date.now() - c.t0) / 1000))} sn · 🔥 ${D.votes}${c.by ? ' · istek: ' + esc(c.by) : ''}` : '⏸ Şu an çalan şarkı yok' });
+  it.push({ name: '💃 Dans et', desc: '', price: 0, btn: 'DANS', close: true, buy: () => { HOMEX.dance = 6; if (MP.on) mpSend({ t: 'emote', e: 'dance' }); } });
+  it.push({ name: '⏭ Sıradaki şarkı', desc: D.queue.length ? `Sırada ${D.queue.length} şarkı` : D.auto ? 'Sıra boş · rastgele seçilir' : 'Sıra boş', price: 0, btn: 'GEÇ', buy: () => djNext() });
+  if (D.reqs.length) { it.push({ sec: `📨 Bekleyen istekler (${D.reqs.length})` }); D.reqs.forEach((r, i) => it.push({ name: `${DJ_TRACKS[r.id].n} · ${esc(r.by)}`, desc: GENRE(r.id), price: 0, btn: 'SIRAYA', buy: () => { D.reqs.splice(i, 1); D.queue.push({ id: r.id, by: r.by }); if (r.from) mpSend({ t: 'dj_ok', to: r.from, trk: r.id, pos: D.queue.length }); } }, { name: '✖ Reddet', desc: '', price: 0, btn: 'HAYIR', buy: () => { D.reqs.splice(i, 1); if (r.from) mpSend({ t: 'dj_no', to: r.from, trk: r.id }); } })); }
+  if (D.queue.length) it.push({ sec: `📋 Sıra: ${D.queue.map((q, i) => `${i + 1}. ${DJ_TRACKS[q.id].n}${q.by ? ' (' + esc(q.by) + ')' : ''}`).join(' · ')}` });
+  it.push({ name: D.autoReq ? '✅ İstekleri otomatik sıraya al' : '☐ İstekleri ben onaylayacağım', desc: '', price: 0, btn: 'DEĞİŞTİR', buy: () => { D.autoReq = !D.autoReq; } });
+  it.push({ name: D.auto ? '✅ Sıra boşalınca rastgele çal' : '☐ Sıra boşalınca dur', desc: '', price: 0, btn: 'DEĞİŞTİR', buy: () => { D.auto = !D.auto; } });
+  it.push({ sec: '🎵 Şarkı çal (hemen)' });
+  DJ_TRACKS.forEach((T, i) => it.push({ name: `${T.n}`, desc: `${T.a} · ${GENRE(i)}`, price: 0, btn: '▶', buy: () => djPlay(i, null) }));
+  it.push({ name: '⏹ Partiyi bitir', desc: '', price: 0, btn: 'BİTİR', close: true, buy: () => stopParty(INTERIORS.home) });
+  return it;
+}
+function djReqItems() {
+  const D = HOMEX.party && HOMEX.party.dj, c = djNow(), it = [];
+  it.push({ sec: c ? `▶ ${DJ_TRACKS[c.id].n} · ${DJ_TRACKS[c.id].a}${c.by ? ' · istek: ' + esc(c.by) : ''}` : '⏸ DJ şarkı seçiyor…' });
+  it.push({ name: '💃 Dans et', desc: '', price: 0, btn: 'DANS', close: true, buy: () => { HOMEX.dance = 6; mpSend({ t: 'emote', e: 'dance' }); } });
+  if (c) it.push({ name: '🔥 Bu şarkı çok iyi!', desc: 'DJ\'e beğeni gönder', price: 0, btn: '🔥', dis: HOMEX.voted === c.t0 ? 'GÖNDERİLDİ' : null, buy: () => { HOMEX.voted = c.t0; mpSend({ t: 'dj_vote', to: HPARTY.visit.host }); floatText('🔥 Beğenin DJ\'e gitti'); } });
+  it.push({ sec: HOMEX.req && Date.now() - HOMEX.req.t < 90000 ? `📨 İsteğin: ${DJ_TRACKS[HOMEX.req.id].n} · ${HOMEX.req.st || 'gönderildi'}` : '🎵 DJ\'den şarkı iste' });
+  DJ_TRACKS.forEach((T, i) => it.push({ name: T.n, desc: `${T.a} · ${GENRE(i)}`, price: 0, btn: 'İSTE', dis: HOMEX.req && Date.now() - HOMEX.req.t < 30000 ? 'BEKLE' : null, close: true, buy: () => { HOMEX.req = { id: i, t: Date.now() }; mpSend({ t: 'dj_req', to: HPARTY.visit.host, trk: i }); floatText(`📨 "${T.n}" isteğin DJ'e gitti`); } }));
+  return it;
+}
+// the speaker becomes the DJ booth while the party is on
+{ const _hai = homeActInteract;
+  homeActInteract = function (F, I) {
+    if (F.k === 'speaker' && HOMEX.party) {
+      if (HOMEX.party.guest) state.interact = { label: '🎧 DJ · şarkı iste / 🔥 / dans', fn: () => { openShop('djreq'); $('shopTitle').textContent = '🎧 DJ İSTEK HATTI'; } };
+      else state.interact = { label: '🎧 DJ MASASI · şarkılar & istekler', fn: () => { openShop('dj'); $('shopTitle').textContent = '🎧 DJ MASASI'; } };
+      return true;
+    }
+    return _hai(F, I);
+  };
+}
+// ---------------- NPC partygoers (dance; in a solo game they also request songs)
+const NPC_GUESTS = ['Selin', 'Mert', 'Ece', 'Can', 'Deniz', 'Burak'];
+function djNpcs(on) {
+  HOMEX.npcs = HOMEX.npcs || [];
+  if (!on) { for (const N of HOMEX.npcs) disposeHuman(N.h); HOMEX.npcs = []; return; }
+  if (HOMEX.npcs.length || !INTERIORS.home) return;
+  const I = INTERIORS.home, y = genFloorOf(I) * (I.FH || 0), n = 3 + Math.floor(Math.random() * 2);
+  for (let i = 0; i < n; i++) { const h = makeHuman(randLook()), x = MR(I.x0 + 1.2, I.x1 - 1.2), z = MR(I.z0 + 1.2, I.z1 - 2.5); h.g.position.set(x, y, z); h.g.rotation.y = Math.random() * 6; HOMEX.npcs.push({ h, x, z, y, ph: Math.random() * 6, name: NPC_GUESTS[i] }); }
+}
+function updateDj(dt) {
+  const P = HOMEX.party, inHome = state.interior === 'home';
+  if (!P || !inHome) { if (HOMEX.npcs && HOMEX.npcs.length) djNpcs(false); return; }
+  djNpcs(true);
+  const D = djState(), c = djNow();
+  if (c) HOMEX.beatT = 99;                                   // the radio engine plays the song, no extra beat
+  if (!P.guest && MP.on && c && (HOMEX.djB = (HOMEX.djB || 0) - dt) <= 0) { HOMEX.djB = 10; mpSend({ t: 'dj_now', trk: c.id, by: c.by, t0: c.t0 }); }
+  if (!P.guest) {
+    if (!D.cur && D.played === 0) djNext();                  // first song
+    else if (D.cur && !c) djNext();                         // song over
+    // solo: NPCs request songs now and then
+    if (!MP.on || !HPARTY.guests.size) { D.npcT -= dt; if (D.npcT <= 0) { D.npcT = MR(35, 60); const N = pick(HOMEX.npcs || []); if (N) { const id = Math.floor(Math.random() * DJ_TRACKS.length); floatText(`💃 ${N.name}: "${GENRE(id)} çal! ${DJ_TRACKS[id].n} olsun!"`); djRequest(id, N.name, null); } } }
+    if (c && !c.paid && Date.now() - c.t0 > (DJ_LEN - 2) * 1000) { c.paid = true; if (D.votes) { addRep(Math.min(10, D.votes * 2)); floatText(`🔥 "${DJ_TRACKS[c.id].n}" ${D.votes} beğeni aldı`); } const L = L20(); L.djSongs = (L.djSongs || 0) + 1; L.djVotes = (L.djVotes || 0) + D.votes; }
+  }
+  // NPC dancing (they groove harder when the floor likes the song)
+  const t = state.now, hype = D ? Math.min(1, 0.4 + D.votes * 0.15) : 0.5;
+  for (const N of HOMEX.npcs || []) { N.ph += dt * (3 + hype * 4); const h = N.h; h.armL.rotation.x = -1.5 - Math.sin(N.ph) * hype; h.armR.rotation.x = -1.5 - Math.cos(N.ph) * hype; h.g.rotation.y += dt * 0.6; h.g.position.y = N.y + Math.abs(Math.sin(N.ph)) * 0.07 * (1 + hype); animHuman(h, 0, dt, false); h.armL.rotation.x = -1.6 - Math.sin(N.ph) * hype; h.armR.rotation.x = -1.6 - Math.cos(N.ph) * hype; }
+}
+function handleDj(d) {
+  switch (d.t) {
+    case 'dj_now': { const P = HOMEX.party; if (P && P.guest && HPARTY.visit && HPARTY.visit.host === d.id && DJ_TRACKS[d.trk]) { const D = P.dj || (P.dj = { cur: null, queue: [], reqs: [] }); if (D.cur && D.cur.t0 === +d.t0) return true; D.cur = { id: d.trk, by: d.by ? String(d.by).slice(0, 16) : null, t0: +d.t0 || Date.now() }; showBig(`🎧 ${DJ_TRACKS[d.trk].n.toUpperCase()}`, '#ff40c0', 2.5, `${DJ_TRACKS[d.trk].a}${d.by ? ' · istek: ' + String(d.by).slice(0, 16) : ''}`); } return true; }
+    case 'dj_req': { const P = HOMEX.party; if (P && !P.guest && DJ_TRACKS[d.trk] && HPARTY.guests.has(d.id)) djRequest(d.trk, nameOf(d.id), d.id); return true; }
+    case 'dj_ok': if (HOMEX.req) { HOMEX.req.st = `sırada ${d.pos | 0}.`; floatText(`🎧 DJ isteğini sıraya aldı (${d.pos | 0}. sırada)`); } return true;
+    case 'dj_no': if (HOMEX.req) { HOMEX.req.st = 'reddedildi'; floatText('🎧 DJ isteğini çalmayacak'); } return true;
+    case 'dj_vote': { const D = HOMEX.party && !HOMEX.party.guest && HOMEX.party.dj; if (D && D.cur && HPARTY.guests.has(d.id) && !D.voters.has(d.id)) { D.voters.add(d.id); D.votes++; floatText(`🔥 ${nameOf(d.id)} bu şarkıyı sevdi`); } return true; }
+  }
+  return false;
+}
+function addM56Ach() { ACHIEVEMENTS.push({ id: 'dj', name: 'Gecenin DJ\'i', desc: 'Ev partisinde 10 şarkı çal', reward: 1000, test: () => (L20().djSongs || 0) >= 10 }, { id: 'djfire', name: 'Pist Yanıyor', desc: 'Çaldığın şarkılar toplam 10 beğeni alsın', reward: 2000, test: () => (L20().djVotes || 0) >= 10 }); }
+
 // ============================================================ COMPANIES: taxi firm, haulage, restaurant — premises, employees, pricing, ads, hourly P&L, rivals
 const BIZ_TYPES = {
   taxi: { n: 'Taksi Şirketi', icon: '🚕', unit: 'Taksi', unitCost: 8000, caps: [4, 8, 14], role: 'Şoför', wage: 60, rev: 270, upkeep: 20, perStaff: 1, price: 30000, rival: { name: 'Sarı Kaplan Taksi', rating: 55, units: 6 } },
@@ -16573,6 +16679,7 @@ function applyPacket(d) {
   if (handleCall(d)) return;
   if (handleHomeActs(d)) return;
   if (handleHParty(d)) return;
+  if (handleDj(d)) return;
   if (handleStage2(d)) return;
   const r = MP.remotes.get(d.id); if (!r) return;
   if (d.t === 'st') { d.rt = mpNow(); r.snaps.push(d); if (r.snaps.length > 30) r.snaps.shift(); return; }
@@ -18929,7 +19036,7 @@ function buildRoofAccess() {
 const Radio = {
   timer: null, step: 0, next: 0, gain: null, on: false,
   CH: [[69, 72, 76, 45], [65, 69, 72, 41], [67, 72, 76, 48], [67, 71, 74, 43]],
-  mtof: m => 440 * Math.pow(2, (m - 69) / 12),
+  mtof: m => 440 * Math.pow(2, (m + (typeof djShift === 'function' ? djShift() : 0) - 69) / 12),
   start() {
     const ctx = AudioSys.ctx; if (!ctx || this.timer) return;
     this.gain = ctx.createGain(); this.gain.gain.value = 0; this.gain.connect(AudioSys.master);
@@ -19057,7 +19164,7 @@ function loop(now) {
   updateBiz(dt);
   updateM27(dt);
   updateM28(dt);
-  updateM29(dt); updateM30(dt); updateM32(dt); updateM33(dt); updateCity(dt); updateM35(dt); updateM36(dt); updateM37(dt); updateTech(dt); updateCable(dt); updateTower(dt); updateFerry(dt); updateMuseum(dt); updateSpace(dt); updateMoon(dt); updateResto(dt); updateRescue(dt); updateStudio(dt); updateAgility(dt); updateRarePets(dt); updateCarHall(dt); updateCalls(dt); updateGps(dt); updateRev(dt); updateHParty(dt); updateHomeActs(dt); updateGangWars(dt);
+  updateM29(dt); updateM30(dt); updateM32(dt); updateM33(dt); updateCity(dt); updateM35(dt); updateM36(dt); updateM37(dt); updateTech(dt); updateCable(dt); updateTower(dt); updateFerry(dt); updateMuseum(dt); updateSpace(dt); updateMoon(dt); updateResto(dt); updateRescue(dt); updateStudio(dt); updateAgility(dt); updateRarePets(dt); updateCarHall(dt); updateCalls(dt); updateGps(dt); updateRev(dt); updateHParty(dt); updateDj(dt); updateHomeActs(dt); updateGangWars(dt);
   updateSurrender();
   updatePrisonOutside();
   document.body.classList.toggle('inHome', state.interior === 'home');
@@ -19121,6 +19228,7 @@ function loop(now) {
 
 initLobby();
 addEventListener('beforeunload', () => { if (MP.on) mpLeave(true); });
+
 
 
 

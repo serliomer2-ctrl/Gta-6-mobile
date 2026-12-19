@@ -282,6 +282,17 @@ Saha girişindeki halkadan E ile antrenman ya da maç seçilir. Maçta **ATEŞ**
   - Dövme: kol bandı, kabile, gül, ejderha, tam kol, boyun. Lazerle silmek ücretsiz.
   - Görünüşün kayda yazılır, online herkes görür. Yüksek grafikte dövmeler bileklerde ve boyunda görünür.
 
+## 🎧 Parti DJ'i & şarkı istekleri
+- Parti açıkken hoparlör **DJ masasına** dönüşür. Artık sabit ritim yerine radyo motoru gerçek şarkılar çalar: 4 türde 12 şarkı (Synthwave, Hip-hop, Reggaeton, Lo-fi). Her şarkının kendi tonu ve temposu var, yaklaşık 95 saniye sürer.
+- **Ev sahibi (DJ)**:
+  - İstediği şarkıyı hemen çalar ya da geçer.
+  - İstekleri otomatik sıraya alabilir ya da tek tek onaylayıp reddedebilir.
+  - Sıra boşalınca rastgele çalmaya devam eder.
+  - Partiyi masadan bitirir.
+- **Misafirler** (online): DJ masasından şarkı ister ("sıraya alındı, 2. sırada" bildirimi gelir), çalan şarkıya 🔥 beğeni gönderir, dans eder. Çalan şarkı misafirlerde de çalar ve geç gelenlere de iletilir; isteyenin adı ekranda görünür.
+- **NPC misafirler**: partide 3–4 kişi dans eder (şarkı beğenildikçe daha coşkulu). Tek başına oynarken arada şarkı isteğinde de bulunurlar.
+- Beğeniler DJ'e itibar kazandırır. **🏆** Gecenin DJ'i (10 şarkı), Pist Yanıyor (10 beğeni).
+
 ## 🛋 Ev içi aktiviteler
 Yeni mobilyalar dekorasyon menüsünde (K / 🛋). Evde mobilyanın yanında E:
 - **🛋 Oturmak**: koltuk, berjer ve yemek masasının sandalyeleri. TV açıkken oturursan dinlenir, canın daha hızlı dolar. Kalkmak için hareket et.
