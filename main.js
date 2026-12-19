@@ -588,7 +588,7 @@ function init() {
   buildM27();
   buildM28();
   buildM29();
-  buildM30(); buildM32(); buildM33(); buildM34(); buildM36(); buildM37(); buildM38(); buildM39(); buildFerry(); buildM41(); buildM42(); buildM43(); addM44Ach(); buildM45(); buildM46(); buildM47(); buildM48(); buildM49(); buildM50(); buildM51(); addM53Ach(); addM54Ach(); addM56Ach(); addM57Ach(); buildM55(); buildM58(); buildM59(); buildM61(); buildM62(); buildM35();
+  buildM30(); buildM32(); buildM33(); buildM34(); buildM36(); buildM37(); buildM38(); buildM39(); buildFerry(); buildM41(); buildM42(); buildM43(); addM44Ach(); buildM45(); buildM46(); buildM47(); buildM48(); buildM49(); buildM50(); buildM51(); addM53Ach(); addM54Ach(); addM56Ach(); addM57Ach(); buildM55(); buildM58(); buildM59(); buildM61(); buildM62(); buildM63(); buildM35();
   buildParkBeds();
   markWorld();
   initOnlineUI();
@@ -16311,7 +16311,7 @@ const prepsOf = k => L23().preps[k] || (L23().preps[k] = {});
 const needPreps = k => { const T = H2_TARGETS[k], a = L23().appr[k] || T.appr[0]; return T.preps.filter(p => !p.only || p.only === a); };
 const ready = k => needPreps(k).every(p => prepsOf(k)[p.id]);
 const crewOf = k => { if (H2.coCrew) return H2.coCrew; const c = L23().crew[k] || (L23().crew[k] = { hacker: 1, gunman: 1, driver: 1 }); return c; };
-const crewCut = k => { const c = crewOf(k); return (k === 'casino' || k === 'museum' ? H2_CREW.hacker[c.hacker][1] : 0) + H2_CREW.gunman[c.gunman][1] + H2_CREW.driver[c.driver][1]; };
+const crewCut = k => { const c = crewOf(k); return (k === 'casino' || k === 'museum' || k === 'finale' ? H2_CREW.hacker[c.hacker][1] : 0) + H2_CREW.gunman[c.gunman][1] + H2_CREW.driver[c.driver][1]; };
 // ---------------- world: planning board (industrial), jewellery boutique, casino vault door
 function buildHeist2() {
   const ind = blocks.flat().filter(b => b.dist === 'industrial' && !b.park), b = ind[Math.floor(ind.length / 2)] || blocks[6][6];
@@ -16341,11 +16341,12 @@ function buildHeist2() {
 function heist2Items() {
   const L = L23(), it = [{ sec: `💰 Soygun planlama · ${L.total} soygun · en büyük vurgun $${L.best.toLocaleString('tr-TR')}` }];
   for (const k in H2_TARGETS) {
+    if (H2_TARGETS[k].lock && !H2_TARGETS[k].lock()) { it.push({ sec: `🔒 ${H2_TARGETS[k].n} · ödül ~$${H2_TARGETS[k].pay.toLocaleString('tr-TR')} · önce tüm hedefleri soy (${finDone()}/5)` }); continue; }
     const T = H2_TARGETS[k], a = L.appr[k] || T.appr[0], P = prepsOf(k), c = crewOf(k), cut = crewCut(k);
     it.push({ sec: `${T.n} · ödül ~$${Math.round(T.pay * (1 - cut)).toLocaleString('tr-TR')} (ekip payı %${Math.round(cut * 100)}) · ${APPR[a]}${ready(k) ? ' · ✅ HAZIR' : ''}` });
     if (T.appr.length > 1) it.push({ name: `Yaklaşım: ${APPR[a]}`, desc: a === 'sessiz' ? 'Alarm çalmadan gir, polis geç gelir · daha çok hazırlık' : 'Kapıyı patlat, çatışmaya gir · daha az hazırlık, daha çok polis', price: 0, btn: 'DEĞİŞTİR', buy: () => { L.appr[k] = T.appr[(T.appr.indexOf(a) + 1) % T.appr.length]; } });
     for (const p of needPreps(k)) it.push({ name: `${P[p.id] ? '✅' : '⬜'} Hazırlık: ${p.n}`, desc: p.kind === 'buy' ? 'Karaborsadan satın al' : p.kind === 'steal' ? 'Aracı bul, çal ve buraya getir' : p.kind === 'takedown' ? 'Kartı taşıyan görevliyi bul, indir, kartı al' : 'Keşif aracını fark edilmeden takip et', price: p.kind === 'buy' && !P[p.id] ? p.price : 0, btn: P[p.id] ? 'TAMAM' : p.kind === 'buy' ? 'AL' : 'BAŞLAT', dis: P[p.id] ? 'TAMAM' : state.mission ? 'GÖREVDESİN' : null, close: p.kind !== 'buy', buy: () => { if (p.kind === 'buy') { P[p.id] = true; floatText(`✅ ${p.n}`); saveGame(); } else startPrep(k, p); } });
-    for (const role of k === 'casino' || k === 'museum' ? ['hacker', 'gunman', 'driver'] : ['gunman', 'driver']) { const o = H2_CREW[role][c[role]]; it.push({ name: `${{ hacker: '💻 Hacker', gunman: '🔫 Silahşor', driver: '🚗 Şoför' }[role]}: ${o[0]} · %${Math.round(o[1] * 100)}`, desc: o[3], price: 0, btn: 'DEĞİŞTİR', buy: () => { c[role] = (c[role] + 1) % H2_CREW[role].length; } }); }
+    for (const role of k === 'casino' || k === 'museum' || k === 'finale' ? ['hacker', 'gunman', 'driver'] : ['gunman', 'driver']) { const o = H2_CREW[role][c[role]]; it.push({ name: `${{ hacker: '💻 Hacker', gunman: '🔫 Silahşor', driver: '🚗 Şoför' }[role]}: ${o[0]} · %${Math.round(o[1] * 100)}`, desc: o[3], price: 0, btn: 'DEĞİŞTİR', buy: () => { c[role] = (c[role] + 1) % H2_CREW[role].length; } }); }
     it.push({ name: `🎬 ${T.n.split(' ').slice(1).join(' ')} soygununu başlat`, desc: ready(k) ? 'Ekip hazır, hedef seni bekliyor' : 'Önce hazırlıkları tamamla', price: 0, btn: 'BAŞLAT', dis: !ready(k) ? 'HAZIRLIK' : state.mission ? 'GÖREVDESİN' : null, close: true, buy: () => startHeist2(k) });
   }
   return it;
@@ -16407,7 +16408,7 @@ function startPrep(k, p) {
       { kind: 'shootout', n: 1, pos: () => s, text: p.tt || 'Kartı taşıyan casino görevlisini bul ve etkisiz hale getir' },
       { kind: 'collect', n: 1, item: p.item || 'Güvenlik kartı', center: () => [s[0], s[1]], radius: 1, text: p.it2 || 'Düşen kartı al' }], 800, { onWin: done });
   } else if (p.kind === 'collect') {
-    startH2Mission(`Hazırlık · ${p.n}`, [{ kind: 'collect', n: 3, item: 'Müze planı', center: () => [MUS.x, MUS.z], radius: 320, text: 'Müze planlarının 3 parçasını topla' }], 700, { onWin: done });
+    startH2Mission(`Hazırlık · ${p.n}`, [{ kind: 'collect', n: 3, item: p.item || 'Müze planı', center: p.center || (() => [MUS.x, MUS.z]), radius: 320, text: `${p.item || 'Müze planı'}: 3 parçayı topla` }], 700, { onWin: done });
   } else if (p.kind === 'follow') {
     startH2Mission(`Hazırlık · ${p.n}`, [{ kind: 'follow', t: 45, text: 'Konvoyun keşif aracını fark edilmeden takip et' }], 600, { onWin: done });
   }
@@ -16419,10 +16420,10 @@ function escapeCar(k, x, z) { const old = H2.escape; if (old && cars.includes(ol
 function heat(n, k) { const less = crewOf(k).driver === 2 ? 1 : 0; state.heat = Math.max(state.heat || 0, n - less + 0.3); state.wanted = Math.max(state.wanted, n - less); state.crimeTimer = 0; }
 function startHeist2(k, co) {
   const T = H2_TARGETS[k], a = co ? co.appr : L23().appr[k] || T.appr[0], c = crewOf(k), pay = co ? co.share : Math.round(T.pay * (1 - crewCut(k))), hack = 12 / H2_CREW.hacker[c.hacker][2];
-  const [fx, fz] = co && co.drop ? co.drop : farNode(450, 750, k === 'casino' ? CAS.door.x : k === 'jewel' ? H2.store.x : k === 'museum' ? MUS.x : k === 'cargo' ? AP.x : player.pos.x, k === 'casino' ? CAS.door.z : k === 'jewel' ? H2.store.z : k === 'museum' ? MUS.z : k === 'cargo' ? AP.z : player.pos.z);
+  const [fx, fz] = co && co.drop ? co.drop : farNode(450, 750, k === 'casino' ? CAS.door.x : k === 'jewel' ? H2.store.x : k === 'museum' ? MUS.x : k === 'cargo' ? AP.x : k === 'finale' && FIN.site() ? FIN.site().x : player.pos.x, k === 'casino' ? CAS.door.z : k === 'jewel' ? H2.store.z : k === 'museum' ? MUS.z : k === 'cargo' ? AP.z : k === 'finale' && FIN.site() ? FIN.site().z : player.pos.z);
   if (co) co.drop = [fx, fz];
   const drop = { kind: 'goto', pos: () => [fx, fz], r: 15, text: 'Ganimeti saklama noktasına götür' }, lose = { kind: 'lose', text: 'Polisi atlat' };
-  const win = m => { const L = L23(); L.done[k] = (L.done[k] || 0) + 1; L.total++; L.best = Math.max(L.best, pay); if (k === 'museum' && a === 'sessiz' && !m.alarm) L.ghost = true; if (k === 'cargo' && a === 'sessiz' && !m.alarm) L.unseen = true; if (!co || co.lead) L.preps[k] = {}; despawnAllies(); if (typeof breakingNews === 'function') breakingNews(`${T.n.split(' ').slice(1).join(' ')} soyuldu! Polis faillerin izini sürüyor.`); };
+  const win = m => { const L = L23(); L.done[k] = (L.done[k] || 0) + 1; L.total++; L.best = Math.max(L.best, pay); if (k === 'museum' && a === 'sessiz' && !m.alarm) L.ghost = true; if (k === 'cargo' && a === 'sessiz' && !m.alarm) L.unseen = true; if (k === 'finale') finaleWin(); if (!co || co.lead) L.preps[k] = {}; despawnAllies(); if (typeof breakingNews === 'function') breakingNews(`${T.n.split(' ').slice(1).join(' ')} soyuldu! Polis faillerin izini sürüyor.`); };
   let stages;
   if (k === 'jewel') {
     stages = [{ kind: 'goto', pos: () => [H2.store.x, H2.store.z], r: 6, text: 'Vista Mücevher\'e git', setup: () => { escapeCar(k, H2.store.x + 8, H2.store.z + 3); } },
@@ -16437,6 +16438,8 @@ function startHeist2(k, co) {
       { kind: 'holdpts', pts: () => H2.trays, hold: 2.4, limit: silent ? 90 : 0, label: '💰 Altınları çantaya doldur', text: '4 altın tepsisini boşalt', setup: () => { H2.vault.door.rotation.y = 1.4; for (const t of H2.trays) { t.done = false; t.m.visible = true; } }, onPt: (m, p) => { p.m.visible = false; }, onLate: () => { heat(3, k); floatText('🚨 Güvenlik fark etti! Polis yolda'); } },
       { kind: 'outside', text: 'Casino\'dan çık', setup: () => { if (silent && !state.wanted) heat(2, k); } },
       { kind: 'getcar', car: () => H2.escape, text: 'Kaçış aracına bin' }, lose, drop];
+  } else if (k === 'finale') {
+    stages = [...finaleStages(k, hack, co), lose, drop];
   } else if (k === 'cargo') {
     stages = [...cargoStages(k, a, co), lose, drop];
   } else if (k === 'museum') {
@@ -16474,7 +16477,7 @@ function updateAllies(dt) {
     h.g.position.set(p.x, state.interior ? 0 : groundY(p.x, p.z), p.z); h.g.rotation.set(0, p.yaw, 0); animHuman(h, spd, dt, !!best);
   }
 }
-{ const _me = missionEnd; missionEnd = function (ok, sub) { const m = state.mission, r = _me(ok, sub); if (m && m.type === 'h2') { despawnAllies(); if (m.stage && STAGE_X[m.stage.kind] && STAGE_X[m.stage.kind].end) STAGE_X[m.stage.kind].end(m, m.stage); for (const t of H2.trays) t.m.visible = false; if (H2.vault) H2.vault.door.rotation.y = 0; for (const C of H2.cases) { C.jw.visible = true; C.glassM.visible = true; } if (MZ.dia) { MZ.dia.visible = MZ.glass.visible = true; } if (AP.built) apReset(false); if (H2.truck && cars.includes(H2.truck) && H2.truck !== state.inCar) { const tr = H2.truck; setTimeout(() => { if (cars.includes(tr) && tr !== state.inCar) removeCar(tr); }, 20000); } } return r; }; }
+{ const _me = missionEnd; missionEnd = function (ok, sub) { const m = state.mission, r = _me(ok, sub); if (m && m.type === 'h2') { despawnAllies(); if (m.stage && STAGE_X[m.stage.kind] && STAGE_X[m.stage.kind].end) STAGE_X[m.stage.kind].end(m, m.stage); for (const t of H2.trays) t.m.visible = false; if (H2.vault) H2.vault.door.rotation.y = 0; for (const C of H2.cases) { C.jw.visible = true; C.glassM.visible = true; } if (MZ.dia) { MZ.dia.visible = MZ.glass.visible = true; } if (AP.built) apReset(false); finReset(); if (H2.truck && cars.includes(H2.truck) && H2.truck !== state.inCar) { const tr = H2.truck; setTimeout(() => { if (cars.includes(tr) && tr !== state.inCar) removeCar(tr); }, 20000); } } return r; }; }
 function h2MapDots(dot) { if (state.interior || !H2.board) return; dot(H2.board.x, H2.board.z, '#ffb020', 7, false); }
 function addM59Ach() {
   ACHIEVEMENTS.push(
@@ -16622,6 +16625,62 @@ function cargoStages(k, a, co) {
 function addM62Ach() { ACHIEVEMENTS.push({ id: 'heist_cargo', name: 'Kargo Kuşu', desc: 'Havalimanından altın kargosunu soy', reward: 5000, test: () => (L23().done.cargo || 0) >= 1 },
   { id: 'heist_unseen', name: 'Görünmez Adam', desc: 'Kargo soygununu hiç görülmeden bitir', reward: 3000, test: () => !!L23().unseen }); }
 function buildM62() { buildCargoHeist(); addM62Ach(); }
+
+// ============================================================ 🏦 HEIST FINALE: "Büyük Vurgun" at the Merkez Bankası — unlocked after all five targets.
+// Hack the security panel, run a thermal drill on the vault while SWAT waves attack (the drill jams; fix it), carry the gold out, escape with 4 stars.
+const FIN = { gold: [], drill: null, door: null };
+const FIN_KEYS = ['jewel', 'casino', 'convoy', 'museum', 'cargo'];
+const finDone = () => FIN_KEYS.filter(k => (L23().done[k] || 0) >= 1).length;
+H2_TARGETS.finale = { n: '🏦 FİNAL · Merkez Bankası', pay: 500000, appr: ['gurultu'], lock: () => finDone() >= 5, preps: [
+  { id: 'plans', n: '📐 Banka planlarını topla (3 belge)', kind: 'collect', item: 'Banka planı', center: () => [FIN.site().x, FIN.site().z] },
+  { id: 'drill', n: '🔥 Termal matkap', kind: 'buy', price: 15000 },
+  { id: 'swat', n: '🛡 SWAT zırhı (görevliden al)', kind: 'takedown', tt: 'Zırh taşıyan SWAT görevlisini bul ve etkisiz hale getir', item: 'SWAT zırhı', it2: 'Zırhı al' },
+  { id: 'armored', n: '🚙 Zırhlı kaçış aracı çal', kind: 'steal', veh: 'armored' }] };
+FIN.site = () => BH.sites.bank;
+function buildFinale() {
+  const S = FIN.site(); if (!S) return;
+  FIN.door = DOORS.find(o => o.name === 'Merkez Bankası') || { nx: 0, nz: 1 };
+  const gold = new THREE.MeshStandardMaterial({ color: 0xe0b030, metalness: 0.9, roughness: 0.25 }), cart = new THREE.MeshStandardMaterial({ color: 0x3a3c42, metalness: 0.6, roughness: 0.4 });
+  const [vx, vz] = S.vault, nx = FIN.door.nx, nz = FIN.door.nz, tx = -nz, tz = nx;
+  FIN.gold = [0, 1, 2, 3].map(i => { const g = new THREE.Group(); g.add(new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.5, 0.6).translate(0, 0.25, 0), cart));
+    for (let k = 0; k < 6; k++) g.add(new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.09, 0.12).translate(-0.28 + (k % 3) * 0.28, 0.55 + Math.floor(k / 3) * 0.09, (k % 2) * 0.14 - 0.07), gold));
+    const x = vx + nx * (1.6 + Math.floor(i / 2) * 1.3) + tx * ((i % 2) * 1.4 - 0.7), z = vz + nz * (1.6 + Math.floor(i / 2) * 1.3) + tz * ((i % 2) * 1.4 - 0.7);
+    g.position.set(x, groundY(x, z), z); g.visible = false; scene.add(g); return { g, x, z, x0: x, z0: z }; });
+  const dg = new THREE.Group(); dg.add(new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.6, 0.9).translate(0, 1.2, 0), new THREE.MeshStandardMaterial({ color: 0xd05020, roughness: 0.5 })), new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.8, 8).rotateX(Math.PI / 2).translate(0, 1.2, -0.8), cart), new THREE.Mesh(merge([new THREE.CylinderGeometry(0.03, 0.03, 1.2, 6).translate(-0.25, 0.6, 0.3), new THREE.CylinderGeometry(0.03, 0.03, 1.2, 6).translate(0.25, 0.6, 0.3), new THREE.CylinderGeometry(0.03, 0.03, 1.2, 6).translate(0, 0.6, -0.3)]), cart));
+  dg.position.set(vx + nx * 0.9, groundY(vx, vz), vz + nz * 0.9); dg.rotation.y = Math.atan2(nx, nz); dg.visible = false; scene.add(dg); FIN.drill = dg;
+}
+function finReset() { for (const C of FIN.gold) { C.done = false; C.g.visible = false; C.x = C.x0; C.z = C.z0; C.g.position.set(C.x0, groundY(C.x0, C.z0), C.z0); } if (FIN.drill) FIN.drill.visible = false; }
+STAGE_X.drill = {
+  setup(m, st) { m.drill = 0; m.jam = false; m.wave = 0; m.waveT = 2; m.fix = 0; m.thugs = []; FIN.drill.visible = true; showBig('🔥 MATKAP ÇALIŞIYOR', '#ff8030', 2.5, 'Matkabı koru · SWAT geliyor'); },
+  tick(dt, m, st) {
+    const [vx, vz] = FIN.site().vault, alive = (m.thugs || []).filter(p => !p.dead), P = player.pos, dd = Math.hypot(P.x - vx, P.z - vz);
+    if (alive.length) STAGE_X.shootout.tick(dt, m, { n: m.thugs.length });
+    if (!alive.length && m.wave < 3) { m.waveT -= dt; if (m.waveT <= 0) { m.wave++; m.waveT = 9; const n = 2 + m.wave, D = FIN.door; STAGE_X.shootout.setup(m, { n, pos: () => [vx + D.nx * 22 + MR(-6, 6), vz + D.nz * 22 + MR(-6, 6)] }); for (const p of m.thugs) { p.h.g.visible = true; } floatText(`🚔 SWAT dalgası ${m.wave}/3!`); AudioSys.tone(660, 0.3, 0.08, 'square'); AudioSys.tone(880, 0.3, 0.08, 'square', 1, 0.35); } }
+    if (!m.jam) { m.drill = Math.min(100, m.drill + dt * 100 / st.dur); if (m.drill > 8 && m.drill < 96 && Math.random() < dt * 0.09) { m.jam = true; floatText('⚠ Matkap sıkıştı! Yanına git, E ile düzelt'); AudioSys.thud(); } if (Math.random() < dt * 10) FX.add.spawn(FIN.drill.position.x - FIN.door.nx * 0.6, FIN.drill.position.y + 1.2, FIN.drill.position.z - FIN.door.nz * 0.6, MR(-1.5, 1.5), MR(0.5, 2.5), MR(-1.5, 1.5), 0.4, 0.08, 0, 1, 0.7, 0.2, 1, 9); }
+    else if (dd < 2.2 && !state.inCar) { m.fix = (keys.KeyE || keys.TA) ? m.fix + dt : 0; state.interact = { label: `🔧 Matkabı düzelt · basılı tut ${Math.round(Math.min(1, m.fix / 1.5) * 100)}%`, fn: () => { } }; if (m.fix >= 1.5) { m.fix = 0; m.jam = false; floatText('🔥 Matkap yeniden çalışıyor'); AudioSys.pickup(); } }
+    if (m.jam || !alive.length) { m.tx = vx; m.tz = vz; }
+    const ok = m.drill >= 100 && !alive.length && m.wave >= 3;
+    return { ok, extra: ` · 🔥 %${Math.floor(m.drill)}${m.jam ? ' · ⚠ SIKIŞTI (E)' : ''}${alive.length ? ` · 🚔 ${alive.length}` : m.wave < 3 ? ` · sıradaki dalga ${Math.ceil(m.waveT)} sn` : ''}` };
+  },
+  end(m) { STAGE_X.shootout.end(m); if (FIN.drill) FIN.drill.visible = false; },
+};
+function finaleStages(k, hack, co) {
+  const S = FIN.site(), D = FIN.door;
+  const entry = { kind: 'goto', pos: () => [S.x + D.nx * 6, S.z + D.nz * 6], r: 6, text: 'Merkez Bankası\'na git · ekip yerinde', setup: () => {
+    finReset(); const old = H2.escape; if (old && cars.includes(old) && old !== state.inCar) removeCar(old);
+    const c = createCar('armored', '#16181e', S.car[0], S.car[1], 0, 'free'); c.driver = false; H2.escape = c; if (crewOf(k).driver >= 1) Object.assign(c.up, { engine: crewOf(k).driver + 1, armor: 1 });
+    if (prepsOf(k).swat || co) state.armor = 100; } };
+  return [entry,
+    { kind: 'holdpts', pts: () => [{ x: S.hack[0], z: S.hack[1] }], hold: hack, label: '💻 Güvenlik panelini hackle', text: `Güvenlik panelini hackle (${hack.toFixed(0)} sn)`, setup: m => { m.hpts = null; }, fx: (m, p, dt) => { if (Math.random() < dt * 8) AudioSys.tone(1200 + Math.random() * 800, 0.03, 0.03, 'square'); } },
+    { kind: 'drill', dur: 55, text: 'Kasa kapısını termal matkapla del, SWAT\'ı durdur', setup: () => { heat(4, k); } },
+    { kind: 'carry', guards: false, pts: () => FIN.gold, onPt: (m, C) => { C.g.visible = false; floatText(`💰 Altın arabası yüklendi · ${FIN.gold.filter(c => c.done).length}/4`); }, text: 'Altın arabalarını zırhlı araca taşı', setup: () => { for (const C of FIN.gold) C.g.visible = true; floatText('💰 KASA AÇILDI!'); state.shake = 0.6; AudioSys.crash(0.7); } },
+    { kind: 'getcar', car: () => H2.escape, text: 'Zırhlı araca bin', setup: () => { heat(4, k); } }];
+}
+// the hack stage needs a stable point object (done flag) across frames
+{ const _fs = finaleStages; finaleStages = function (k, hack, co) { const st = _fs(k, hack, co), pt = { x: FIN.site().hack[0], z: FIN.site().hack[1] }; st[1].pts = () => [pt]; st[1].setup = () => { pt.done = false; }; return st; }; }
+function finaleWin() { const L = L23(); L.finale = (L.finale || 0) + 1; addRep(50, 'büyük vurgun'); setTimeout(() => showBig('💰 BÜYÜK VURGUN!', '#ffd23a', 6, 'Merkez Bankası soyuldu · Vista Bay bu soygunu yıllarca konuşacak'), 3200); }
+function addM63Ach() { ACHIEVEMENTS.push({ id: 'heist_legend', name: 'Soygun Efsanesi', desc: 'Final: Merkez Bankası\'nı soy', reward: 25000, test: () => (L23().finale || 0) >= 1 }); }
+function buildM63() { buildFinale(); addM63Ach(); }
 
 function buildM61() { buildMuseumHeist(); addM61Ach(); }
 // ============================================================ 👥 ONLINE CREW HEISTS: the leader invites room players by phone from the planning board;
@@ -19951,6 +20010,7 @@ function loop(now) {
 
 initLobby();
 addEventListener('beforeunload', () => { if (MP.on) mpLeave(true); });
+
 
 
 
