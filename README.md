@@ -359,6 +359,15 @@ Yeni aşama türleri: görev içi telefon araması, fark edilmeden takip, sürel
 - **👥 Online ekip soygunu:** odadaysan masada "Ekip kur ve davet et" → odadaki oyunculara telefonla davet gider (Y ile kabul). En fazla 4 kişi. Lider hedefin "başlat" düğmesine basınca herkeste soygun başlar; hazırlıklar ve ekip seçimi liderden gelir, ödül oyuncular arasında eşit bölünür.
   - Vitrinler, kasa, altın tepsileri, korumalar ve konvoy kamyonu (konum + hasar) canlı senkron: biri bir vitrini boşaltınca herkeste boşalır. Yolculuk ve kaçış kişiseldir; herkes payını ganimeti saklama noktasına götürünce alır.
 
+## 👮 Polis Kariyeri 2
+- **Yeni telsiz çağrıları:**
+  - 🧍 *Rehine krizi* (Komiser ve üstü): yaklaşınca rehineci seni arar. **Müzakere et** (başarı şansı rütbeyle artar; başarırsa şüpheliler ellerini kaldırır, tek tek kelepçele) ya da **baskın yap** (30 saniyede rehineyi kurtar). Çok yaklaşırsan ateş açarlar.
+  - 🍺 *Alkol kontrol noktası*: kavşakta dubalarla nokta kur, gelen 3 sürücüye test yap (E basılı); promil yüksekse tutukla, temizse yolcu et.
+  - 🧒 *Kayıp çocuk*: ebeveynle konuş, "soğuk / ılık / sıcak / çok sıcak" ipuçlarıyla çocuğu bul, elinden tutup ailesine götür.
+- **👮 Ortak polis** (Komiser Yardımcısı'ndan itibaren, karakoldan aç/kapa): Memur Elif yaya olarak seni takip eder, silahlı şüphelilere ateş eder; araçtayken seninle gelir.
+- **🕘 Vardiya:** karakoldan 8 dakikalık vardiya başlat, telsiz daha sık çalar. Hedef 4 çağrı (+$1.500 prim, çağrı başına +$250). Sonunda vardiya raporu: çağrı, tutuklama, ceza, takip, XP ve yıldız puanı.
+- **🎖 Madalyalar:** Trafik, Kahramanlık, Vatandaşın Dostu, Seri Tutuklayıcı, Kontrol Ustası, Vardiya Yıldızı; ilerleme karakolda görünür. 3 yeni başarım.
+
 ## 🏠 Gerçek Hayat (Life RP)
 - **🔑 Ev satın alma**: şehirde 7 satılık ev var (Merkez/Midtown'da 🏢 Rezidans daireleri $18.000, Banliyö'de 🏡 evler $30.000). Kapının üstünde **SATILIK** tabelası, mini haritada kırmızı nokta (senin evin yeşil), telefonda 🏠 Emlak → konum işaretle. Ev, yatak + buzdolabı + koltukla teslim edilir
 - **⬆ Ev geliştirme**: **1+1 Daire** (10×8 m, 16 mobilya) → **Dublex** (14×11 m, merdivenli 2 kat, 32 mobilya, $30.000) → **Lüks Villa** (20×15 m, 2 kat, mermer zemin, deniz manzaralı cam cephe, kapalı havuz, 55 mobilya, $75.000)
