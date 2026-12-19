@@ -1332,6 +1332,7 @@ function makeHuman(look) {
   else if (look.hat) { const cp = costumeHatParts(look, C); if (cp) parts.push(...cp); }
   if (look.cap && !look.hat) parts.push(C(new THREE.SphereGeometry(0.128, 16, 8, 0, Math.PI * 2, 0, Math.PI * 0.5).translate(0, 1.83, -0.005), look.cap), C(new THREE.CylinderGeometry(0.11, 0.11, 0.015, 16, 1, false, -Math.PI / 2, Math.PI).scale(1, 1, 1.2).translate(0, 1.835, 0.09), look.cap));
   if (look.backpack) back.push(C(new THREE.CapsuleGeometry(0.15, 0.2, 4, 10).scale(1.15, 1, 0.6).translate(0, 1.3, -0.2), look.backpack), ...[1, -1].map(sx => C(new THREE.BoxGeometry(0.04, 0.4, 0.2).translate(sx * 0.11, 1.38, -0.05), '#1a1a1a')));
+  if (look.mask && typeof maskParts === 'function') parts.push(...maskParts(look.mask, C));
   if (look.glasses) parts.push(C(new THREE.BoxGeometry(0.19, 0.012, 0.012).translate(0, 1.818, 0.112), '#0a0a0a'), ...[1, -1].map(s => C(new THREE.CylinderGeometry(0.03, 0.028, 0.01, 14).rotateX(Math.PI / 2).translate(s * 0.042, 1.805, 0.116), '#0c1016')), ...[1, -1].map(s => C(new THREE.BoxGeometry(0.008, 0.008, 0.11).translate(s * 0.092, 1.812, 0.06), '#0a0a0a')));
   const headAcc = parts.slice(accMark); parts.push(...back);
   const body = new THREE.Mesh(merge(parts), M.human), procL = [body];
@@ -16343,7 +16344,7 @@ function heist2Items() {
   for (const k in H2_TARGETS) {
     if (H2_TARGETS[k].lock && !H2_TARGETS[k].lock()) { it.push({ sec: `🔒 ${H2_TARGETS[k].n} · ödül ~$${H2_TARGETS[k].pay.toLocaleString('tr-TR')} · önce tüm hedefleri soy (${finDone()}/5)` }); continue; }
     const T = H2_TARGETS[k], a = L.appr[k] || T.appr[0], P = prepsOf(k), c = crewOf(k), cut = crewCut(k);
-    it.push({ sec: `${T.n} · ödül ~$${Math.round(T.pay * (1 - cut)).toLocaleString('tr-TR')} (ekip payı %${Math.round(cut * 100)}) · ${APPR[a]}${ready(k) ? ' · ✅ HAZIR' : ''}` });
+    it.push({ sec: `${T.n} · ödül ~$${Math.round(T.pay * (1 - cut)).toLocaleString('tr-TR')} (ekip payı %${Math.round(cut * 100)}) · ${APPR[a]}${ready(k) ? ' · ✅ HAZIR' : ''}${h2RecTxt(k)}` });
     if (T.appr.length > 1) it.push({ name: `Yaklaşım: ${APPR[a]}`, desc: a === 'sessiz' ? 'Alarm çalmadan gir, polis geç gelir · daha çok hazırlık' : 'Kapıyı patlat, çatışmaya gir · daha az hazırlık, daha çok polis', price: 0, btn: 'DEĞİŞTİR', buy: () => { L.appr[k] = T.appr[(T.appr.indexOf(a) + 1) % T.appr.length]; } });
     for (const p of needPreps(k)) it.push({ name: `${P[p.id] ? '✅' : '⬜'} Hazırlık: ${p.n}`, desc: p.kind === 'buy' ? 'Karaborsadan satın al' : p.kind === 'steal' ? 'Aracı bul, çal ve buraya getir' : p.kind === 'takedown' ? 'Kartı taşıyan görevliyi bul, indir, kartı al' : 'Keşif aracını fark edilmeden takip et', price: p.kind === 'buy' && !P[p.id] ? p.price : 0, btn: P[p.id] ? 'TAMAM' : p.kind === 'buy' ? 'AL' : 'BAŞLAT', dis: P[p.id] ? 'TAMAM' : state.mission ? 'GÖREVDESİN' : null, close: p.kind !== 'buy', buy: () => { if (p.kind === 'buy') { P[p.id] = true; floatText(`✅ ${p.n}`); saveGame(); } else startPrep(k, p); } });
     for (const role of k === 'casino' || k === 'museum' || k === 'finale' ? ['hacker', 'gunman', 'driver'] : ['gunman', 'driver']) { const o = H2_CREW[role][c[role]]; it.push({ name: `${{ hacker: '💻 Hacker', gunman: '🔫 Silahşor', driver: '🚗 Şoför' }[role]}: ${o[0]} · %${Math.round(o[1] * 100)}`, desc: o[3], price: 0, btn: 'DEĞİŞTİR', buy: () => { c[role] = (c[role] + 1) % H2_CREW[role].length; } }); }
@@ -16460,7 +16461,7 @@ function startHeist2(k, co) {
 // ---------------- the gunman (an NPC ally who fights next to you)
 function spawnAllies(k) {
   despawnAllies(); const g = crewOf(k).gunman; if (!g) return;
-  const p = npcPed({ skin: pick(SKIN), shirt: '#1a1a1e', pants: '#1a1a1e', hair: '#101010', shoes: '#101010', glasses: true, cap: '#1a1a1e', gun: true }, 0, 0);
+  const p = npcPed({ skin: pick(SKIN), shirt: '#1a1a1e', pants: '#1a1a1e', hair: '#101010', shoes: '#101010', glasses: true, cap: '#1a1a1e', gun: true, mask: maskOf() !== 'none' ? maskOf() : undefined }, 0, 0);
   Object.assign(p, { npc: 'homie', x: player.pos.x + 2, z: player.pos.z, dead: false, hp: 99, shootT: 1, acc: H2_CREW.gunman[g][2] }); p.h.g.visible = true; H2.allies.push(p);
 }
 function despawnAllies() { for (const p of H2.allies) { p.dead = true; p.h.g.visible = false; } H2.allies = []; }
@@ -16681,6 +16682,63 @@ function finaleStages(k, hack, co) {
 function finaleWin() { const L = L23(); L.finale = (L.finale || 0) + 1; addRep(50, 'büyük vurgun'); setTimeout(() => showBig('💰 BÜYÜK VURGUN!', '#ffd23a', 6, 'Merkez Bankası soyuldu · Vista Bay bu soygunu yıllarca konuşacak'), 3200); }
 function addM63Ach() { ACHIEVEMENTS.push({ id: 'heist_legend', name: 'Soygun Efsanesi', desc: 'Final: Merkez Bankası\'nı soy', reward: 25000, test: () => (L23().finale || 0) >= 1 }); }
 function buildM63() { buildFinale(); addM63Ach(); }
+
+// ============================================================ 💰 HEIST POLISH: masks (worn during the score, visible online through the look), result screen with
+// crew cuts and a star rating, per-target record times and "elite" challenges (fast + clean = +20% bonus)
+const H2_MASKS = { none: 'Maskesiz', kurt: '🐺 Kurt', kafatasi: '💀 Kafatası', palyaco: '🤡 Palyaço', domuz: '🐷 Domuz', tilki: '🦊 Tilki', hokey: '🏒 Hokey' };
+const H2_PAR = { jewel: 150, casino: 300, convoy: 240, museum: 240, cargo: 300, finale: 480 };
+function maskParts(kind, C) {
+  if (!kind || kind === 'none') return [];
+  const shell = (col, sx = 1, sy = 1) => C(new THREE.SphereGeometry(0.128, 14, 10, 0, Math.PI, Math.PI * 0.26, Math.PI * 0.5).scale(sx, sy, 1.08).translate(0, 1.795, 0.004), col);
+  const eyes = col => [1, -1].map(s => C(new THREE.CircleGeometry(0.024, 10).translate(s * 0.043, 1.81, 0.141), col));
+  const ears = (col, h = 0.08) => [1, -1].map(s => C(new THREE.ConeGeometry(0.035, h, 4).rotateZ(-s * 0.35).translate(s * 0.085, 1.92, 0.02), col));
+  if (kind === 'kurt') return [shell('#6a6a70'), ...ears('#5a5a60', 0.1), C(new THREE.BoxGeometry(0.07, 0.05, 0.08).translate(0, 1.765, 0.16), '#7a7a80'), C(new THREE.SphereGeometry(0.018, 8, 6).translate(0, 1.785, 0.2), '#101010'), ...eyes('#f0c020')];
+  if (kind === 'kafatasi') return [shell('#eeeade'), ...[1, -1].map(s => C(new THREE.CircleGeometry(0.032, 10).translate(s * 0.045, 1.81, 0.142), '#101010')), C(new THREE.ConeGeometry(0.016, 0.03, 3).rotateX(Math.PI).translate(0, 1.775, 0.142), '#101010'), C(new THREE.BoxGeometry(0.08, 0.012, 0.005).translate(0, 1.745, 0.136), '#202020')];
+  if (kind === 'palyaco') return [shell('#f6f6f6'), C(new THREE.SphereGeometry(0.026, 10, 8).translate(0, 1.79, 0.15), '#e01020'), ...[1, -1].map(s => C(new THREE.SphereGeometry(0.06, 8, 6).translate(s * 0.12, 1.86, -0.01), '#ff6010')), C(new THREE.BoxGeometry(0.07, 0.014, 0.005).translate(0, 1.748, 0.137), '#e01020'), ...eyes('#2050d0')];
+  if (kind === 'domuz') return [shell('#f0a0b0'), C(new THREE.CylinderGeometry(0.03, 0.032, 0.03, 12).rotateX(Math.PI / 2).translate(0, 1.78, 0.15), '#e07890'), ...ears('#e88aa0', 0.06), ...eyes('#202020')];
+  if (kind === 'tilki') return [shell('#e07020'), ...ears('#d06018', 0.1), C(new THREE.ConeGeometry(0.04, 0.08, 6).rotateX(Math.PI / 2).translate(0, 1.77, 0.17), '#f4f0e8'), C(new THREE.SphereGeometry(0.014, 8, 6).translate(0, 1.77, 0.21), '#101010'), ...eyes('#202020')];
+  if (kind === 'hokey') return [shell('#f2f2ec', 0.98, 1.08), ...[0, 1, 2, 3, 4, 5].map(i => C(new THREE.CircleGeometry(0.008, 6).translate(-0.05 + (i % 3) * 0.05, 1.76 + Math.floor(i / 3) * 0.02, 0.14), '#202020')), ...[1, -1].map(s => C(new THREE.CircleGeometry(0.022, 6).translate(s * 0.043, 1.815, 0.142), '#101010')), C(new THREE.BoxGeometry(0.01, 0.06, 0.004).translate(0, 1.86, 0.137), '#c01010')];
+  return [];
+}
+const maskOf = () => L23().mask || 'none';
+function wearMask(on) { const want = on ? maskOf() : null, cur = state.look.mask || null; if ((want === 'none' ? null : want) === cur) return; if (!want || want === 'none') delete state.look.mask; else state.look.mask = want; applyLook(); }
+const h2Fmt = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+function h2RecTxt(k) { const r = (L23().rec || {})[k], P = H2_PAR[k]; return ` · ⏱ ${r ? 'rekor ' + h2Fmt(r) : 'rekor yok'} · 🏅 elit: ${h2Fmt(P)} altı${H2_TARGETS[k].appr.includes('sessiz') ? ' + sessizde alarmsız' : ''}${(L23().elite || {})[k] ? ' ✅' : ''}`; }
+// tag the mission with its target, time it, put the mask on
+{ const _sh = startHeist2; startHeist2 = function (k, co) {
+  const before = state.mission; const r = _sh(k, co); const m = state.mission;
+  if (m && m !== before && m.type === 'h2' && !m.hk) {
+    const T = H2_TARGETS[k]; m.hk = k; m.ap = co ? co.appr : (L23().appr[k] || T.appr[0]); m.el = 0; m.crewSnap = { ...crewOf(k) }; m.nHum = co ? co.mates.length + 1 : 1; wearMask(true);
+    const ow = m.onWin; m.onWin = mm => { h2Score(mm); if (ow) ow(mm); };
+  }
+  return r;
+}; }
+{ const _u = updateH2; updateH2 = function (dt, m) { if (m.hk) m.el = (m.el || 0) + dt; _u(dt, m); }; }
+function h2Score(m) {
+  const k = m.hk, L = L23(), T = H2_TARGETS[k], clean = m.ap !== 'sessiz' || (!m.alarm && !m.late), elite = m.el <= H2_PAR[k] && clean;
+  L.rec = L.rec || {}; L.elite = L.elite || {}; const newRec = !L.rec[k] || m.el < L.rec[k]; if (newRec) L.rec[k] = Math.round(m.el);
+  const base = m.reward, bonus = elite ? Math.round(base * 0.2 / 10) * 10 : 0; m.reward = base + bonus; if (elite) L.elite[k] = (L.elite[k] || 0) + 1;
+  const c = m.crewSnap || {}, hk = k === 'casino' || k === 'museum' || k === 'finale', cut = (role, i) => Math.round(T.pay * H2_CREW[role][i][1]);
+  const rows = [['💰 Toplam ganimet', `$${T.pay.toLocaleString('tr-TR')}`]];
+  if (hk) rows.push([`💻 ${H2_CREW.hacker[c.hacker][0]} payı`, `-$${cut('hacker', c.hacker).toLocaleString('tr-TR')}`]);
+  if (c.gunman) rows.push([`🔫 ${H2_CREW.gunman[c.gunman][0]} payı`, `-$${cut('gunman', c.gunman).toLocaleString('tr-TR')}`]);
+  rows.push([`🚗 ${H2_CREW.driver[c.driver][0]} payı`, `-$${cut('driver', c.driver).toLocaleString('tr-TR')}`]);
+  if (m.nHum > 1) rows.push([`👥 ${m.nHum} oyuncuya bölündü`, `÷${m.nHum}`]);
+  if (bonus) rows.push(['🏅 Elit bonusu (+%20)', `+$${bonus.toLocaleString('tr-TR')}`]);
+  rows.push(['💵 Senin payın', `$${m.reward.toLocaleString('tr-TR')}`]);
+  const stars = 1 + (clean ? 1 : 0) + (elite ? 1 : 0);
+  const info = [`⏱ ${h2Fmt(m.el)}${newRec ? ' · 🆕 REKOR' : ` · rekor ${h2Fmt(L.rec[k])}`}`, `${APPR[m.ap] || ''}`, m.ap === 'sessiz' ? (clean ? '🤫 Alarm çalmadı' : '🚨 Alarm çaldı') : '💥 Gürültülü', `🎭 ${H2_MASKS[m.mask || maskOf()]}`];
+  setTimeout(() => showH2Result(T.n, rows, info, stars, elite), 1400);
+}
+function showH2Result(title, rows, info, stars, elite) {
+  let el = $('h2res'); if (!el) { el = document.createElement('div'); el.id = 'h2res'; document.body.appendChild(el); el.addEventListener('click', () => { el.style.display = 'none'; }); }
+  el.innerHTML = `<div class="h2r-k">SOYGUN TAMAMLANDI</div><div class="h2r-t">${esc(title)}</div><div class="h2r-s">${'★'.repeat(stars)}<span>${'★'.repeat(3 - stars)}</span></div>${elite ? '<div class="h2r-e">🏅 ELİT SOYGUN</div>' : ''}<table>${rows.map(([a, b], i) => `<tr class="${i === rows.length - 1 ? 'tot' : ''}"><td>${esc(a)}</td><td>${esc(b)}</td></tr>`).join('')}</table><div class="h2r-i">${info.map(esc).join(' · ')}</div><div class="h2r-c">dokun / tıkla: kapat</div>`;
+  el.style.display = 'block'; clearTimeout(el._t); el._t = setTimeout(() => { el.style.display = 'none'; }, 11000); AudioSys.cash();
+}
+// mask off when the score ends (also after a reload mid-heist)
+function updateH2Masks() { if (state.look && state.look.mask && !(state.mission && state.mission.type === 'h2' && state.mission.hk)) wearMask(false); }
+{ const _hi0 = heist2Items; heist2Items = function () { const it = _hi0(), ks = Object.keys(H2_MASKS), cur = maskOf();
+  it.splice(1, 0, { name: `🎭 Soygun maskesi: ${H2_MASKS[cur]}`, desc: 'Soygun boyunca takılır, silahşorun da takar · online herkese görünür', price: 0, btn: 'DEĞİŞTİR', buy: () => { L23().mask = ks[(ks.indexOf(cur) + 1) % ks.length]; } }); return it; }; }
 
 function buildM61() { buildMuseumHeist(); addM61Ach(); }
 // ============================================================ 👥 ONLINE CREW HEISTS: the leader invites room players by phone from the planning board;
@@ -19946,7 +20004,7 @@ function loop(now) {
   updateBiz(dt);
   updateM27(dt);
   updateM28(dt);
-  updateM29(dt); updateM30(dt); updateM32(dt); updateM33(dt); updateCity(dt); updateM35(dt); updateM36(dt); updateM37(dt); updateTech(dt); updateCable(dt); updateTower(dt); updateFerry(dt); updateMuseum(dt); updateSpace(dt); updateMoon(dt); updateResto(dt); updateRescue(dt); updateStudio(dt); updateAgility(dt); updateRarePets(dt); updateCarHall(dt); updateCalls(dt); updateGps(dt); updateRev(dt); updateHParty(dt); updateDj(dt); updateHomeActs(dt); updateGangWars(dt); updatePolCareer(dt); if (!state.mission && H2.allies.length) despawnAllies();
+  updateM29(dt); updateM30(dt); updateM32(dt); updateM33(dt); updateCity(dt); updateM35(dt); updateM36(dt); updateM37(dt); updateTech(dt); updateCable(dt); updateTower(dt); updateFerry(dt); updateMuseum(dt); updateSpace(dt); updateMoon(dt); updateResto(dt); updateRescue(dt); updateStudio(dt); updateAgility(dt); updateRarePets(dt); updateCarHall(dt); updateCalls(dt); updateGps(dt); updateRev(dt); updateHParty(dt); updateDj(dt); updateHomeActs(dt); updateGangWars(dt); updatePolCareer(dt); if (!state.mission && H2.allies.length) despawnAllies(); updateH2Masks();
   updateSurrender();
   updatePrisonOutside();
   document.body.classList.toggle('inHome', state.interior === 'home');
@@ -20010,6 +20068,7 @@ function loop(now) {
 
 initLobby();
 addEventListener('beforeunload', () => { if (MP.on) mpLeave(true); });
+
 
 
 
