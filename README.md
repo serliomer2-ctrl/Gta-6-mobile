@@ -658,6 +658,8 @@ Notlar: ücretsiz planda günde 100.000 veritabanı yazması ve 100.000 istek va
 
 > **Güncelleme (belediye seçimleri + kalabalık giriş düzeltmesi):** Worker → **Edit code** → `cloudflare/worker.js` dosyasının yeni halini yapıştır → **Deploy**. Yeni tablolar (city, cands, votes) ilk istekte kendiliğinden oluşur, başka ayar gerekmez. Güncellemeden önce de oyun normal oynanır; sadece belediye menüsü "sunucu güncellenmeli" der ve aynı ağdan çok kişi girerken eski deneme sınırları geçerli olur.
 
+> **Güncelleme (liderlik tablosu + admin hesap düzenleyici):** Worker → **Edit code** → `cloudflare/worker.js` dosyasının yeni halini yapıştır → **Deploy**. Yeni `lb` tablosu ilk istekte kendiliğinden oluşur, başka ayar gerekmez. Kontrol: tarayıcıda `https://vista-bay-api.<hesap-adın>.workers.dev/api/lb?c=money` aç → `{"c":"money","total":0,...}` gibi bir yanıt görmelisin (`not found` görürsen eski kod hâlâ yayında). Sıralama oyuncular bir sonraki kez kaydettikçe (en geç ~1 dakika) dolar. Güncellemeden önce de oyun normal oynanır; sadece liderlik tablosu ve admin hesap düzenleyici "sunucu güncellenmeli" der.
+
 ### Alternatif: kendi Node.js sunucunda çalıştırma
 
 GitHub Pages sadece statik dosya yayınlar; hesaplar için `server/server.js` bir Node.js (18+) sunucusunda çalışmalı. Ek paket gerekmez:
