@@ -426,6 +426,19 @@ Yeni aşama türleri: görev içi telefon araması, fark edilmeden takip, sürel
   - ⚠ Açık ve güvenli bir alanda oynayın, trafikten uzak durun.
 - 4 başarım var: Drone Avcısı, Göklerin Bekçisi, Keskin Nişancı ve Lazer Ustası.
 
+## 👾 Piksel Palas — Atari Salonu
+
+- Şehir merkezine yakın bir blok köşesindeki kaldırımda neon tabelalı **Piksel Palas** kulübesi var (haritada pembe nokta). Girişteki parlayan halkaya gel, **E** / eylem tuşuyla salona gir.
+- Her oyun bir **jeton: $50**. Puanın **🎟 bilete** dönüşür; tek oyunda en fazla 250 bilet.
+- **🐍 Neon Yılan** — yemleri topla, uza; peş peşe yersen kombo (×5'e kadar), arada çıkan altın yıldız büyük puan verir. PC: ok tuşları / WASD · Telefon: kaydır ya da yılanın başının yanına dokun.
+- **🧱 Tuğla Fırtınası** — topla tuğlaları kır, seviye seviye ilerle. Kapsüller: geniş raket, çoklu top, yavaş top, ateş topu, +1 can. PC: fare ya da ← → · Boşluk ile fırlat · Telefon: parmağınla sürükle, bırakınca fırlar.
+- **🚀 Yörünge Savunması** — dalga dalga gelen düşmanları vur (ateş otomatik), silahını 4 kademeye kadar güçlendir, kalkan topla. Her 5. dalgada dev **ana gemi** gelir. PC: ok tuşları / WASD ya da fareyle sürükle · Telefon: gemiyi sürükle.
+- **🎵 Ritim Şehri** — üç şarkı (Kolay / Orta / Zor). Müzik oyunun içinde üretilir; notalar çizgiye değince doğru şeride bas. Kombo çarpanı ×4'e kadar çıkar, hiç kaçırmazsan **FULL KOMBO** bonusu. PC: D F J K (ya da ← ↓ ↑ →) · Telefon: şeritlere dokun.
+- Oyun sırasında **⏸ / Esc / P** duraklatır, **✕** oyunu bitirir (biletin yine verilir). Oyun açıkken karakterin hiçbir tuşa tepki vermez.
+- **🎁 Ödül Tezgâhı**: biletleri nakite ($100 / $500), 3 bedava jetona, sadece burada satılan **Piksel Pembesi tişört, Piksel Moru pantolon, Neon Camgöbeği şapka**ya, yakındaki kendi aracına sürülen **Piksel Neon boya**ya, bronz / gümüş / altın kupalara ve peluş kedilere çevir.
+- Her oyunun kişisel rekoru kaydedilir; rekor kırınca konfeti ve kutlama. 6 yeni başarım var (ilk oyun, 4 oyunun hepsi, 1000 bilet, ana gemi, full kombo, altın kupa).
+- **Online**: odadayken rekor kırarsan herkes "X Neon Yılan'da yeni rekor: 1234" bildirimini görür; salon menüsündeki **🌐 Oda Rekorları** tablosu odadaki oyuncuların rekorlarını gösterir.
+
 ## 🛡 Admin 2 — oyundaki her şeyi yönet
 Admin hesabıyla giriş yapınca admin panelinde (🛡 düğmesi) yeni yetkiler:
 - **Oyuncu detay paneli (⚙):** odadaki her oyuncunun durumu (hesap, bebek mi, hapiste mi, polis mi, aranma, eş, ekip, evcil hayvan, şirket) ve canlı işlemler: 🧑 **bebeklikten çıkar**, 🔓 hapisten çıkar / ⛓ hapse at, ⭐ aranmayı sil, 👮 rozetini al, 💔 evliliği bitir, 💚 dirilt / 💤 bayılt, 🧊 dondur, 🔇 sustur, 🚫 görevini iptal et, ☠ başındaki ödülü sil, 🎭 kostümü çıkar, 💸 para al / 🏦 parayı ayarla; ayrıca git, yanına çek, iyileştir, para/silah/araç ver, at, yasakla.

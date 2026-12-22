@@ -18963,6 +18963,763 @@ PLUG.build.push(() => {
 });
 
 
+// ============================================================ 🕹 PİKSEL PALAS — arcade hall: 4 canvas mini-games, tickets, prize counter, room high scores (prefix ARC_ / arc_, save key life28)
+const ARC_TOKEN = 50;
+const ARC_L = () => state.life28 || (state.life28 = { tk: 0, tot: 0, hs: {}, plays: {}, free: 0, prizes: {}, boss: 0, fc: 0, plush: 0 });
+const ARC_ = { open: false, mode: 'menu', G: null, gid: null, si: 0, raf: 0, last: 0, W: 1000, H: 600, dpr: 1, s: 1, ox: 0, oy: 0, fx: [], tx: [], shake: 0, flash: 0, flashC: '#fff', paused: false, ended: false, endT: 0, room: {}, pos: null, mats: [], cv: null, ctx: null, ptrs: new Map(), lastSync: -99, cnt: null };
+const ARC_GAMES = {
+  snake: { n: 'Neon Yılan', loc: "Neon Yılan'da", ic: '🐍', col: '#3aff8a', desc: 'Yemleri topla, uza; duvara ve kendine çarpma. Peş peşe yersen kombo, altın yıldız büyük puan!', pc: 'Ok tuşları / WASD', mob: 'Kaydır · ya da başın yanına dokun', rate: 10 },
+  brick: { n: 'Tuğla Fırtınası', loc: "Tuğla Fırtınası'nda", ic: '🧱', col: '#ffb02a', desc: 'Topla tuğlaları kır. Geniş raket, çoklu top, ateş topu, yavaşlatma ve can kapsüllerini yakala!', pc: 'Fare / ← → · Boşluk: fırlat', mob: 'Parmağınla sürükle · bırak: fırlat', rate: 12 },
+  orbit: { n: 'Yörünge Savunması', loc: "Yörünge Savunması'nda", ic: '🚀', col: '#4ad8ff', desc: 'Dalga dalga gelen düşmanları vur, silahını güçlendir. Her 5. dalgada dev ana gemi!', pc: 'Ok tuşları / WASD ya da fareyle sürükle · ateş otomatik', mob: 'Gemiyi sürükle · ateş otomatik', rate: 120 },
+  rhythm: { n: 'Ritim Şehri', loc: "Ritim Şehri'nde", ic: '🎵', col: '#ff4ae0', desc: 'Notalar çizgiye değince doğru şeride bas. Kombo çarpanı ×4\'e kadar çıkar, kaçırma!', pc: 'D F J K (ya da ← ↓ ↑ →)', mob: 'Şeritlere dokun', rate: 900 },
+};
+const ARC_SONGS = [{ n: 'Gece Sürüşü', bpm: 100, dens: 0.4, sp: 330, diff: 'Kolay' }, { n: 'Neon Bulvar', bpm: 120, dens: 0.55, sp: 400, diff: 'Orta' }, { n: 'Çatı Partisi', bpm: 138, dens: 0.72, sp: 470, diff: 'Zor' }];
+const ARC_FONT = '"Big Shoulders Display", Impact, sans-serif';
+
+// ---------- shared helpers: particles, pop texts, shapes, sound
+function ARC_burst(x, y, n, c, sp, life, size, grav = 0) {
+  const F = ARC_.fx;
+  for (let i = 0; i < n && F.length < 420; i++) { const a = Math.random() * 6.283, v = sp * (0.3 + Math.random() * 0.7); F.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, l: life * (0.6 + Math.random() * 0.4), m: life, c, s: size * (0.6 + Math.random() * 0.8), g: grav }); }
+}
+function ARC_pop(x, y, t, c = '#fff', size = 20) { if (ARC_.tx.length < 24) ARC_.tx.push({ x, y, t, c, size, l: 0.9, m: 0.9 }); }
+function ARC_rr(g, x, y, w, h, r) { g.beginPath(); if (g.roundRect) g.roundRect(x, y, w, h, r); else g.rect(x, y, w, h); g.fill(); }
+function ARC_circ(g, x, y, r) { g.beginPath(); g.arc(x, y, r, 0, 6.2832); g.fill(); }
+function ARC_rng(seed) { return () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function ARC_noise(delay, freq, dur, vol, type) {
+  const A = AudioSys; if (!A.ctx || !A.noise) return;
+  const c = A.ctx, t = c.currentTime + delay, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+  s.buffer = A.noise; f.type = type; f.frequency.value = freq; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  s.connect(f); f.connect(g); g.connect(A.master); s.start(t, Math.random() * 1.5); s.stop(t + dur + 0.02);
+}
+function ARC_snd(e, delay) {
+  if (e.k === 'kick') AudioSys.tone(150, 0.2, 0.45, 'sine', 0.3, delay);
+  else if (e.k === 'snare') { ARC_noise(delay, 1800, 0.14, 0.22, 'bandpass'); AudioSys.tone(200, 0.08, 0.08, 'triangle', 0.6, delay); }
+  else if (e.k === 'hat') ARC_noise(delay, 7500, 0.04, e.v, 'highpass');
+  else if (e.k === 'bass') AudioSys.tone(e.f, e.d, 0.16, 'triangle', 0, delay);
+  else if (e.k === 'pad') for (const f of e.f) AudioSys.tone(f, e.d, 0.03, 'triangle', 0, delay);
+}
+
+// ---------- 1) NEON YILAN
+function ARC_mkSnake() {
+  const port = ARC_.H > ARC_.W * 1.1, cols = port ? 15 : 25, rows = port ? 21 : 15, C = 24, cx = cols >> 1, cy = rows >> 1;
+  const G = { id: 'snake', FW: cols * C, FH: rows * C, score: 0, t: 0, over: false, body: [[cx, cy], [cx - 1, cy], [cx - 2, cy]], dir: [1, 0], q: [], acc: 0, grow: 0, eaten: 0, combo: 0, lastEat: -9, food: null, bonus: null, frac: 0, sw: null, stars: 0 };
+  G.prev = G.body.map(p => p.slice());
+  const taken = (x, y) => G.body.some(p => p[0] === x && p[1] === y) || (G.food && G.food.x === x && G.food.y === y) || (G.bonus && G.bonus.x === x && G.bonus.y === y);
+  const free = () => { for (let k = 0; k < 500; k++) { const x = Math.floor(Math.random() * cols), y = Math.floor(Math.random() * rows); if (!taken(x, y)) return [x, y]; } return [0, 0]; };
+  const placeFood = () => { const [x, y] = free(); G.food = { x, y }; };
+  placeFood();
+  G.iv = () => Math.max(0.055, 0.135 - G.eaten * 0.0022);
+  G.turn = (dx, dy) => { const l = G.q.length ? G.q[G.q.length - 1] : G.dir; if ((dx === -l[0] && dy === -l[1]) || (dx === l[0] && dy === l[1])) return; if (G.q.length < 3) { G.q.push([dx, dy]); AudioSys.tone(540, 0.03, 0.035, 'square'); } };
+  const die = () => { G.over = true; const h = G.body[0]; ARC_burst((h[0] + 0.5) * C, (h[1] + 0.5) * C, 46, '#3aff8a', 280, 0.9, 5); ARC_.shake = 16; ARC_.flash = 0.5; ARC_.flashC = '#ff3a5a'; AudioSys.tone(240, 0.55, 0.2, 'sawtooth', 0.25); haptic([40, 40, 90]); };
+  const step = () => {
+    const old = G.body.map(p => p.slice());
+    if (G.q.length) G.dir = G.q.shift();
+    const h = G.body[0], nx = h[0] + G.dir[0], ny = h[1] + G.dir[1], tailMoves = G.grow === 0;
+    if (nx < 0 || ny < 0 || nx >= cols || ny >= rows || G.body.some((p, i) => p[0] === nx && p[1] === ny && !(tailMoves && i === G.body.length - 1))) { die(); return; }
+    G.body.unshift([nx, ny]); if (G.grow > 0) G.grow--; else G.body.pop();
+    while (old.length < G.body.length) old.push(old[old.length - 1].slice());
+    G.prev = old;
+    const px = (nx + 0.5) * C, py = (ny + 0.5) * C;
+    if (G.food && nx === G.food.x && ny === G.food.y) {
+      G.combo = G.t - G.lastEat < 3 ? Math.min(G.combo + 1, 5) : 1; G.lastEat = G.t;
+      const pts = 10 * G.combo; G.score += pts; G.eaten++; G.grow += 1;
+      ARC_burst(px, py, 18, '#ff3a6a', 170, 0.5, 4); ARC_pop(px, py - 14, '+' + pts + (G.combo > 1 ? ' ×' + G.combo : ''), G.combo > 2 ? '#ffd23a' : '#fff', 18 + G.combo * 2);
+      AudioSys.tone(620 + G.combo * 120, 0.09, 0.1, 'square', 1.5); haptic(12); ARC_.shake = Math.max(ARC_.shake, 2 + G.combo); placeFood();
+      if (G.eaten % 5 === 0 && !G.bonus) { const [bx, by] = free(); G.bonus = { x: bx, y: by, ttl: 6 }; AudioSys.tone(1200, 0.12, 0.06, 'triangle', 1.4); }
+    }
+    if (G.bonus && nx === G.bonus.x && ny === G.bonus.y) {
+      const pts = 50 + Math.ceil(G.bonus.ttl) * 10; G.score += pts; G.grow += 3; G.stars++; G.bonus = null;
+      ARC_burst(px, py, 34, '#ffd23a', 240, 0.7, 5); ARC_pop(px, py - 16, '⭐ +' + pts, '#ffd23a', 26); ARC_.flash = 0.25; ARC_.flashC = '#ffd23a'; ARC_.shake = 6;
+      AudioSys.tone(880, 0.1, 0.1, 'square'); AudioSys.tone(1320, 0.16, 0.1, 'square', 1, 0.08); haptic(30);
+    }
+  };
+  G.update = dt => { if (G.bonus && (G.bonus.ttl -= dt) <= 0) G.bonus = null; G.acc += dt; const iv = G.iv(); while (!G.over && G.acc >= iv) { G.acc -= iv; step(); } G.frac = G.over ? 1 : Math.min(1, G.acc / iv); };
+  G.draw = g => {
+    g.fillStyle = '#04100a'; g.fillRect(0, 0, G.FW, G.FH);
+    g.fillStyle = 'rgba(58,255,138,0.12)'; for (let x = 0; x < cols; x++) for (let y = 0; y < rows; y++) g.fillRect(x * C + C / 2 - 1, y * C + C / 2 - 1, 2, 2);
+    g.strokeStyle = '#3aff8a'; g.lineWidth = 3; g.globalAlpha = 0.6 + Math.sin(G.t * 3) * 0.2; g.strokeRect(1.5, 1.5, G.FW - 3, G.FH - 3); g.globalAlpha = 1;
+    const pu = 1 + Math.sin(G.t * 8) * 0.12;
+    if (G.food) { const fx = (G.food.x + 0.5) * C, fy = (G.food.y + 0.5) * C; g.fillStyle = 'rgba(255,58,106,0.22)'; ARC_circ(g, fx, fy, C * 0.62 * pu); g.fillStyle = '#ff3a6a'; ARC_circ(g, fx, fy, C * 0.32 * pu); g.fillStyle = '#fff'; ARC_circ(g, fx - 3, fy - 3, 2.5); }
+    if (G.bonus) {
+      const bx = (G.bonus.x + 0.5) * C, by = (G.bonus.y + 0.5) * C, r = C * 0.45 * pu; g.fillStyle = 'rgba(255,210,58,0.25)'; ARC_circ(g, bx, by, C * 0.75);
+      g.fillStyle = '#ffd23a'; g.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5 + G.t, rr = i % 2 ? r * 0.45 : r; g.lineTo(bx + Math.cos(a) * rr, by + Math.sin(a) * rr); } g.fill();
+      g.strokeStyle = '#ffd23a'; g.lineWidth = 2; g.beginPath(); g.arc(bx, by, C * 0.7, -Math.PI / 2, -Math.PI / 2 + 6.283 * G.bonus.ttl / 6); g.stroke();
+    }
+    const n = G.body.length, fr = G.frac, dead = G.over && Math.floor(G.t * 10) % 2;
+    for (let i = n - 1; i >= 0; i--) {
+      const a = G.prev[i] || G.body[i], b = G.body[i], x = (a[0] + (b[0] - a[0]) * fr) * C, y = (a[1] + (b[1] - a[1]) * fr) * C, sz = C * (i === 0 ? 0.94 : 0.84 - Math.min(0.3, (i / n) * 0.3));
+      g.fillStyle = dead ? '#556' : `hsl(${(((150 + i * 7 - G.t * 50) % 360) + 360) % 360},100%,${i === 0 ? 66 : 55}%)`; ARC_rr(g, x + (C - sz) / 2, y + (C - sz) / 2, sz, sz, sz * 0.32);
+      if (i === 0) { const d = G.dir, ex = x + C / 2 + d[0] * 4, ey = y + C / 2 + d[1] * 4, px = -d[1] * 5, py = d[0] * 5; g.fillStyle = '#021'; ARC_circ(g, ex + px, ey + py, 2.6); ARC_circ(g, ex - px, ey - py, 2.6); }
+    }
+  };
+  G.key = (c, d) => { if (!d) return; const m = { ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1], ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0] }[c]; if (m) G.turn(m[0], m[1]); };
+  G.ptr = (type, x, y) => {
+    if (type === 'down') G.sw = { x, y, moved: false };
+    else if (type === 'move' && G.sw) { const dx = x - G.sw.x, dy = y - G.sw.y; if (Math.hypot(dx, dy) > 22) { if (Math.abs(dx) > Math.abs(dy)) G.turn(Math.sign(dx), 0); else G.turn(0, Math.sign(dy)); G.sw.x = x; G.sw.y = y; G.sw.moved = true; } }
+    else if (type === 'up' && G.sw) { if (!G.sw.moved) { const h = G.body[0], hx = (h[0] + 0.5) * C, hy = (h[1] + 0.5) * C, d = G.q.length ? G.q[G.q.length - 1] : G.dir; if (d[0] !== 0) G.turn(0, y < hy ? -1 : 1); else G.turn(x < hx ? -1 : 1, 0); } G.sw = null; }
+  };
+  G.hud = () => `Boy ${G.body.length}` + (G.combo > 1 && G.t - G.lastEat < 3 ? ` · KOMBO ×${G.combo}` : '');
+  G.stat = () => `Boy ${G.body.length} · ${G.eaten} yem · ${G.stars} yıldız`;
+  return G;
+}
+
+// ---------- 2) TUĞLA FIRTINASI
+function ARC_mkBrick() {
+  const FW = 360, FH = 600, BW = 38, BH = 16, COLS = 9, TOP = 64, X0 = (FW - COLS * BW) / 2, HPC = ['#3ad8ff', '#ffb02a', '#ff3a6a'];
+  const G = { id: 'brick', FW, FH, score: 0, t: 0, over: false, lives: 3, lvl: 1, pad: { x: 180, w: 68, y: 560, h: 10, tx: 180, bump: 0 }, balls: [], bricks: [], drops: [], wide: 0, slow: 0, fire: 0, combo: 0, kl: 0, kr: 0, left: 0, broke: 0 };
+  const DROPS = { W: ['GENİŞ RAKET', '#3aff8a'], M: ['ÇOKLU TOP', '#4ad8ff'], S: ['YAVAŞ TOP', '#ffd23a'], F: ['ATEŞ TOPU', '#ff6a2a'], L: ['+1 CAN', '#ff4ae0'] };
+  const layout = () => {
+    G.bricks = []; const rows = Math.min(9, 5 + G.lvl), pat = (G.lvl - 1) % 4;
+    for (let r = 0; r < rows; r++) for (let c = 0; c < COLS; c++) {
+      const on = pat === 1 ? (r + c) % 2 === 0 : pat === 2 ? Math.abs(c - 4) + Math.abs(r - (rows - 1) / 2) <= rows / 2 + 1 : pat === 3 ? Math.abs(c - 4) <= r : true;
+      if (!on) continue;
+      const hp = Math.min(3, 1 + Math.floor((rows - 1 - r) / 3) + Math.floor((G.lvl - 1) / 2));
+      G.bricks.push({ x: X0 + c * BW + 1, y: TOP + r * (BH + 3), w: BW - 2, h: BH, hp, mx: hp, hit: 0, dead: false });
+    }
+    G.left = G.bricks.length;
+  };
+  const speed = () => (300 + G.lvl * 22) * (G.slow > 0 ? 0.68 : 1);
+  const newBall = () => { G.balls = [{ x: G.pad.x, y: G.pad.y - 9, vx: 0, vy: 0, r: 6, stuck: true, tr: [] }]; };
+  G.launch = () => { for (const b of G.balls) if (b.stuck) { b.stuck = false; const a = (Math.random() - 0.5) * 0.6, sp = speed(); b.vx = Math.sin(a) * sp; b.vy = -Math.cos(a) * sp; AudioSys.tone(440, 0.07, 0.08, 'square', 1.6); } };
+  layout(); newBall();
+  const apply = k => {
+    AudioSys.pickup(); haptic(20); ARC_pop(G.pad.x, G.pad.y - 28, DROPS[k][0], DROPS[k][1], 22); ARC_burst(G.pad.x, G.pad.y, 16, DROPS[k][1], 160, 0.5, 4);
+    if (k === 'W') G.wide = 12; else if (k === 'S') G.slow = 8; else if (k === 'F') G.fire = 7; else if (k === 'L') G.lives = Math.min(5, G.lives + 1);
+    else if (k === 'M') { const src = G.balls.find(b => !b.stuck) || G.balls[0]; if (src) { if (src.stuck) G.launch(); const sp = speed(), base = Math.atan2(src.vx, -src.vy); for (const a of [-0.45, 0.45]) { if (G.balls.length >= 9) break; G.balls.push({ x: src.x, y: src.y, vx: Math.sin(base + a) * sp, vy: -Math.cos(base + a) * sp, r: 6, stuck: false, tr: [] }); } } }
+  };
+  const hitBrick = br => {
+    br.hit = 0.12; br.hp -= G.fire > 0 ? 3 : 1; G.combo++;
+    const cx = br.x + br.w / 2, cy = br.y + br.h / 2;
+    if (br.hp <= 0) {
+      br.dead = true; G.left--; G.broke++; const pts = 10 * br.mx * Math.min(8, G.combo); G.score += pts;
+      ARC_burst(cx, cy, 12, HPC[br.mx - 1], 190, 0.5, 4, 300); ARC_pop(cx, cy, '+' + pts, G.combo > 4 ? '#ffd23a' : '#fff', 16 + Math.min(10, G.combo));
+      AudioSys.tone(480 + Math.min(14, G.combo) * 55, 0.07, 0.09, 'square'); ARC_.shake = Math.max(ARC_.shake, 3); haptic(8);
+      if (Math.random() < 0.15) G.drops.push({ x: cx, y: cy, k: pick(['W', 'M', 'S', 'F', 'W', 'M', 'L']) });
+    } else { G.score += 5; AudioSys.tone(300, 0.05, 0.07, 'triangle'); }
+  };
+  G.update = dt => {
+    const P = G.pad; P.w = G.wide > 0 ? 104 : 68; G.wide = Math.max(0, G.wide - dt); G.slow = Math.max(0, G.slow - dt); G.fire = Math.max(0, G.fire - dt); P.bump = Math.max(0, P.bump - dt);
+    if (G.kl || G.kr) P.tx = P.x + (G.kr - G.kl) * 40;
+    P.tx = clamp(P.tx, P.w / 2, FW - P.w / 2); P.x += (P.tx - P.x) * Math.min(1, dt * (G.kl || G.kr ? 12 : 28)); P.x = clamp(P.x, P.w / 2, FW - P.w / 2);
+    for (const br of G.bricks) if (br.hit > 0) br.hit -= dt;
+    const want = speed();
+    for (const b of G.balls) {
+      if (b.stuck) { b.x = P.x; b.y = P.y - b.r - 3; continue; }
+      const sp = Math.hypot(b.vx, b.vy) || 1; b.vx *= want / sp; b.vy *= want / sp;
+      if (Math.abs(b.vy) < want * 0.22) { b.vy = Math.sign(b.vy || -1) * want * 0.22; b.vx = Math.sign(b.vx) * Math.sqrt(want * want - b.vy * b.vy); }
+      const n = Math.ceil(want * dt / 4);
+      for (let k = 0; k < n && !b.lost; k++) {
+        b.x += b.vx * dt / n; b.y += b.vy * dt / n;
+        if (b.x < b.r) { b.x = b.r; b.vx = Math.abs(b.vx); AudioSys.tone(240, 0.03, 0.04, 'square'); }
+        if (b.x > FW - b.r) { b.x = FW - b.r; b.vx = -Math.abs(b.vx); AudioSys.tone(240, 0.03, 0.04, 'square'); }
+        if (b.y < 40 + b.r) { b.y = 40 + b.r; b.vy = Math.abs(b.vy); AudioSys.tone(240, 0.03, 0.04, 'square'); }
+        if (b.vy > 0 && b.y + b.r >= P.y && b.y + b.r <= P.y + P.h + 10 && b.x > P.x - P.w / 2 - b.r && b.x < P.x + P.w / 2 + b.r) {
+          const ang = clamp((b.x - P.x) / (P.w / 2), -1, 1) * 1.1; b.vx = Math.sin(ang) * want; b.vy = -Math.cos(ang) * want; b.y = P.y - b.r; G.combo = 0; P.bump = 0.12; AudioSys.tone(330, 0.05, 0.08, 'square'); haptic(6);
+        }
+        for (const br of G.bricks) {
+          if (br.dead) continue;
+          const qx = clamp(b.x, br.x, br.x + br.w), qy = clamp(b.y, br.y, br.y + br.h), dx = b.x - qx, dy = b.y - qy;
+          if (dx * dx + dy * dy > b.r * b.r) continue;
+          hitBrick(br);
+          if (!(G.fire > 0)) {
+            const bcx = br.x + br.w / 2, bcy = br.y + br.h / 2, penX = b.r + br.w / 2 - Math.abs(b.x - bcx), penY = b.r + br.h / 2 - Math.abs(b.y - bcy);
+            if (penX < penY) { b.vx = Math.sign(b.x - bcx || 1) * Math.abs(b.vx); b.x += Math.sign(b.x - bcx || 1) * penX; } else { b.vy = Math.sign(b.y - bcy || 1) * Math.abs(b.vy); b.y += Math.sign(b.y - bcy || 1) * penY; }
+          }
+          break;
+        }
+        if (b.y > FH + 20) b.lost = true;
+      }
+      b.tr.push(b.x, b.y); if (b.tr.length > 16) b.tr.splice(0, 2);
+    }
+    if (G.bricks.some(b => b.dead)) G.bricks = G.bricks.filter(b => !b.dead);
+    if (G.balls.some(b => b.lost)) G.balls = G.balls.filter(b => !b.lost);
+    if (!G.balls.length) {
+      G.lives--; G.combo = 0; G.fire = G.wide = 0; ARC_.shake = 12; ARC_.flash = 0.35; ARC_.flashC = '#ff3a5a'; AudioSys.tone(180, 0.45, 0.16, 'sawtooth', 0.5); haptic(70);
+      if (G.lives <= 0) { G.over = true; ARC_burst(P.x, P.y, 40, '#ff4ae0', 260, 0.9, 5); } else { newBall(); ARC_pop(FW / 2, 330, G.lives + ' CAN KALDI', '#ff3a6a', 26); }
+    }
+    for (const d of G.drops) { d.y += 150 * dt; if (d.y > P.y - 10 && d.y < P.y + 16 && Math.abs(d.x - P.x) < P.w / 2 + 14) { d.dead = true; apply(d.k); } if (d.y > FH + 20) d.dead = true; }
+    if (G.drops.some(d => d.dead)) G.drops = G.drops.filter(d => !d.dead);
+    if (G.left <= 0 && !G.over) {
+      const bonus = 500 * G.lvl; G.score += bonus; ARC_pop(FW / 2, 300, 'SEVİYE ' + G.lvl + ' TAMAM! +' + bonus, '#ffd23a', 26); AudioSys.success(); ARC_.flash = 0.3; ARC_.flashC = '#fff';
+      for (let i = 0; i < 6; i++) ARC_burst(40 + i * 56, 120, 10, HPC[i % 3], 200, 0.8, 4, 200);
+      G.lvl++; layout(); newBall(); G.drops = [];
+    }
+  };
+  G.draw = g => {
+    g.fillStyle = '#0b0618'; g.fillRect(0, 0, FW, FH);
+    g.strokeStyle = 'rgba(255,176,42,0.07)'; g.lineWidth = 1; g.beginPath(); for (let y = 40; y < FH; y += 30) { g.moveTo(0, y); g.lineTo(FW, y); } g.stroke();
+    g.fillStyle = '#ffb02a'; g.fillRect(0, 36, FW, 3);
+    for (const br of G.bricks) { g.fillStyle = br.hit > 0 ? '#fff' : HPC[br.hp - 1]; g.fillRect(br.x, br.y, br.w, br.h); g.fillStyle = 'rgba(255,255,255,0.35)'; g.fillRect(br.x, br.y, br.w, 3); g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(br.x, br.y + br.h - 3, br.w, 3); if (br.hp < br.mx) { g.strokeStyle = 'rgba(0,0,0,0.5)'; g.beginPath(); g.moveTo(br.x + 8, br.y + 2); g.lineTo(br.x + 16, br.y + 9); g.lineTo(br.x + 12, br.y + br.h - 2); g.stroke(); } }
+    g.font = `bold 12px ${ARC_FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    for (const d of G.drops) { const c = DROPS[d.k][1]; g.fillStyle = c; ARC_rr(g, d.x - 15, d.y - 8, 30, 16, 8); g.fillStyle = '#000'; g.fillText(d.k === 'L' ? '♥' : d.k, d.x, d.y + 1); }
+    const P = G.pad, bw = P.w * (1 + P.bump * 0.8), bh = P.h * (1 - P.bump * 1.5);
+    g.fillStyle = 'rgba(255,74,224,0.25)'; ARC_rr(g, P.x - bw / 2 - 5, P.y - 5, bw + 10, bh + 10, 9);
+    g.fillStyle = G.wide > 0 ? '#3aff8a' : '#ff4ae0'; ARC_rr(g, P.x - bw / 2, P.y, bw, bh, 5); g.fillStyle = 'rgba(255,255,255,0.6)'; g.fillRect(P.x - bw / 2 + 4, P.y + 1, bw - 8, 2);
+    const fire = G.fire > 0;
+    for (const b of G.balls) {
+      for (let i = 0; i < b.tr.length; i += 2) { g.globalAlpha = (i / b.tr.length) * 0.4; g.fillStyle = fire ? '#ff6a2a' : '#9ef'; ARC_circ(g, b.tr[i], b.tr[i + 1], b.r * (0.4 + i / b.tr.length * 0.5)); }
+      g.globalAlpha = 1; g.fillStyle = fire ? '#ffb02a' : '#fff'; ARC_circ(g, b.x, b.y, b.r); if (fire) { g.fillStyle = 'rgba(255,90,42,0.35)'; ARC_circ(g, b.x, b.y, b.r * 1.9); }
+    }
+    let px = 8; g.font = `bold 13px ${ARC_FONT}`; g.textAlign = 'left';
+    for (const [k, v] of [['W', G.wide], ['S', G.slow], ['F', G.fire]]) if (v > 0) { g.fillStyle = DROPS[k][1]; g.fillText(`${DROPS[k][0]} ${Math.ceil(v)}`, px, 20); px += 108; }
+    if (G.balls.some(b => b.stuck)) { g.textAlign = 'center'; g.fillStyle = 'rgba(255,255,255,' + (0.6 + Math.sin(G.t * 6) * 0.4) + ')'; g.font = `bold 20px ${ARC_FONT}`; g.fillText(isTouch ? 'DOKUN · FIRLAT' : 'BOŞLUK · FIRLAT', FW / 2, 470); }
+  };
+  G.key = (c, d) => { if (c === 'ArrowLeft' || c === 'KeyA') G.kl = d ? 1 : 0; else if (c === 'ArrowRight' || c === 'KeyD') G.kr = d ? 1 : 0; else if (d && (c === 'Space' || c === 'ArrowUp' || c === 'KeyW')) G.launch(); };
+  G.ptr = (type, x, y, pressed) => { if (type === 'down' || type === 'move') { if (type === 'move' && !pressed && isTouch) return; G.pad.tx = x; } else if (type === 'up') G.launch(); };
+  G.hud = () => `Seviye ${G.lvl} · ${'❤'.repeat(Math.max(0, G.lives))}` + (G.combo > 2 ? ` · ZİNCİR ×${Math.min(8, G.combo)}` : '');
+  G.stat = () => `Seviye ${G.lvl} · ${G.broke} tuğla`;
+  return G;
+}
+
+// ---------- 3) YÖRÜNGE SAVUNMASI
+function ARC_mkOrbit() {
+  const FW = 360, FH = 600;
+  const ENEMY = { drone: { hp: 1, r: 12, pts: 50, col: '#3aff8a' }, dive: { hp: 2, r: 13, pts: 80, col: '#ffb02a' }, gun: { hp: 4, r: 15, pts: 150, col: '#ff4ae0' } };
+  const G = { id: 'orbit', FW, FH, score: 0, t: 0, over: false, lives: 3, wave: 0, ship: { x: 180, y: 530, inv: 2 }, pw: 1, shield: 0, cd: 0, bul: [], eb: [], en: [], drops: [], spawn: [], spT: 0, boss: null, bossN: 0, bossKills: 0, kx: 0, ky: 0, keys: {}, drag: null, stars: [], waveT: 1, banner: 0, kills: 0 };
+  for (let i = 0; i < 70; i++) G.stars.push({ x: Math.random() * FW, y: Math.random() * FH, z: 0.3 + Math.random() * 1.2 });
+  const nextWave = () => {
+    G.wave++; G.banner = 2.2;
+    if (G.wave % 5 === 0) { G.bossN++; G.spawn = []; const hp = 140 + 90 * G.bossN; G.boss = { x: FW / 2, y: -70, hp, mx: hp, t: 0, fireT: 2, sp: 0, hit: 0 }; AudioSys.tone(110, 1.2, 0.2, 'sawtooth', 0.5); AudioSys.tone(82, 1.4, 0.2, 'square', 0.7, 0.3); haptic([60, 60, 60]); }
+    else { const n = 6 + G.wave * 2; G.spawn = []; for (let i = 0; i < n; i++) { const r = Math.random(); G.spawn.push(G.wave >= 3 && r < 0.16 + G.wave * 0.012 ? 'gun' : G.wave >= 2 && r < 0.5 ? 'dive' : 'drone'); } G.spT = 0.6; AudioSys.tone(660, 0.15, 0.07, 'triangle', 1.5); }
+  };
+  const spawnEnemy = k => { const D = ENEMY[k], x = 30 + Math.random() * (FW - 60); G.en.push({ k, x, y: -20, x0: x, hp: D.hp + Math.floor(G.wave / 6), r: D.r, t: Math.random() * 6, fireT: 1 + Math.random() * 1.5, ty: 80 + Math.random() * 170, st: 0, vx: 0, vy: 0, hit: 0 }); };
+  const eShot = (x, y, a, sp) => { if (G.eb.length < 320) G.eb.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp }); };
+  const hurt = () => {
+    const S2 = G.ship; if (S2.inv > 0 || G.over) return;
+    if (G.shield > 0) { G.shield = 0; S2.inv = 1; ARC_burst(S2.x, S2.y, 24, '#4ad8ff', 200, 0.5, 4); AudioSys.tone(500, 0.2, 0.1, 'triangle', 0.5); return; }
+    G.lives--; G.pw = Math.max(1, G.pw - 1); S2.inv = 2.2; ARC_.shake = 14; ARC_.flash = 0.4; ARC_.flashC = '#ff3a5a'; ARC_burst(S2.x, S2.y, 36, '#ff6a2a', 260, 0.7, 5); AudioSys.boom ? AudioSys.tone(90, 0.6, 0.3, 'sawtooth', 0.4) : 0; haptic([50, 30, 80]);
+    if (G.lives <= 0) { G.over = true; ARC_burst(S2.x, S2.y, 70, '#ffd23a', 340, 1.1, 6); }
+  };
+  const kill = (e, D) => {
+    e.dead = true; G.kills++; const pts = D.pts * (1 + Math.floor(G.wave / 4) * 0.5); G.score += pts;
+    ARC_burst(e.x, e.y, 16, D.col, 200, 0.55, 4); ARC_pop(e.x, e.y - 10, '+' + pts, '#fff', 15); AudioSys.burst ? AudioSys.burst(0.18, 900, 0.18, 'bandpass', 0.8) : 0; AudioSys.tone(180, 0.12, 0.08, 'square', 0.4); ARC_.shake = Math.max(ARC_.shake, 2.5);
+    if (Math.random() < 0.08) G.drops.push({ x: e.x, y: e.y, k: Math.random() < 0.12 ? 'L' : Math.random() < 0.55 ? 'P' : 'S' });
+  };
+  G.update = dt => {
+    const S2 = G.ship, wasOver = G.over, sc0 = G.score;
+    for (const s of G.stars) { s.y += s.z * 90 * dt; if (s.y > FH) { s.y = 0; s.x = Math.random() * FW; } }
+    // ship movement
+    const kx = (G.keys.r ? 1 : 0) - (G.keys.l ? 1 : 0), ky = (G.keys.d ? 1 : 0) - (G.keys.u ? 1 : 0);
+    if (kx || ky) { S2.x += kx * 300 * dt; S2.y += ky * 300 * dt; }
+    S2.x = clamp(S2.x, 14, FW - 14); S2.y = clamp(S2.y, 70, FH - 20); S2.inv = Math.max(0, S2.inv - dt); G.banner = Math.max(0, G.banner - dt);
+    // auto fire
+    G.cd -= dt;
+    if (G.cd <= 0 && !G.over) {
+      G.cd = 0.11; const pat = [[[0, 0]], [[-6, 0], [6, 0]], [[-8, 0], [0, -0.0001], [8, 0]], [[-10, 0], [-4, 0], [4, 0], [10, 0], [-12, -0.22], [12, 0.22]]][G.pw - 1];
+      for (const [ox, a] of pat) if (G.bul.length < 120) G.bul.push({ x: S2.x + ox, y: S2.y - 14, vx: Math.sin(a) * 640, vy: -Math.cos(a) * 640 });
+      AudioSys.tone(1500, 0.03, 0.015, 'square', 0.5);
+    }
+    for (const b of G.bul) { b.x += b.vx * dt; b.y += b.vy * dt; if (b.y < -10 || b.x < -10 || b.x > FW + 10) b.dead = true; }
+    // waves
+    if (G.spawn.length) { G.spT -= dt; if (G.spT <= 0) { spawnEnemy(G.spawn.shift()); G.spT = Math.max(0.22, 0.5 - G.wave * 0.015); } }
+    else if (!G.en.length && !G.boss) { G.waveT -= dt; if (G.waveT <= 0) { G.waveT = 1.4; nextWave(); } }
+    // enemies
+    for (const e of G.en) {
+      const D = ENEMY[e.k]; e.t += dt; e.hit = Math.max(0, e.hit - dt);
+      if (e.k === 'drone') { e.y += (55 + G.wave * 4) * dt; e.x = e.x0 + Math.sin(e.t * 2) * 40; }
+      else if (e.k === 'dive') { if (!e.st) { e.y += 80 * dt; e.x = e.x0 + Math.sin(e.t * 3) * 20; if (e.y > 110 + (e.x0 % 60)) { e.st = 1; const a = Math.atan2(S2.y - e.y, S2.x - e.x); e.vx = Math.cos(a) * 250; e.vy = Math.max(160, Math.sin(a) * 250); AudioSys.tone(700, 0.2, 0.04, 'sawtooth', 0.5); } } else { e.x += e.vx * dt; e.y += e.vy * dt; } }
+      else { e.y += (e.ty - e.y) * Math.min(1, dt * 1.5); e.x = clamp(e.x0 + Math.sin(e.t * 1.2) * 60, 20, FW - 20); e.fireT -= dt; if (e.fireT <= 0 && e.y > 30) { e.fireT = Math.max(0.9, 1.9 - G.wave * 0.05); const a = Math.atan2(S2.y - e.y, S2.x - e.x); eShot(e.x, e.y + 10, a, 190); AudioSys.tone(320, 0.06, 0.04, 'square', 0.7); } }
+      if (e.y > FH + 30 || e.x < -40 || e.x > FW + 40) { e.dead = true; continue; }
+      for (const b of G.bul) { if (b.dead) continue; if (Math.abs(b.x - e.x) < e.r + 3 && Math.abs(b.y - e.y) < e.r + 6) { b.dead = true; e.hp--; e.hit = 0.06; if (e.hp <= 0) { kill(e, D); break; } } }
+      if (!e.dead && Math.hypot(e.x - S2.x, e.y - S2.y) < e.r + 9) { kill(e, D); hurt(); }
+    }
+    // boss
+    const B = G.boss;
+    if (B) {
+      B.t += dt; B.hit = Math.max(0, B.hit - dt);
+      if (B.y < 110) B.y += 60 * dt; else { B.x = FW / 2 + Math.sin(B.t * 0.7) * 110; B.fireT -= dt; const low = B.hp < B.mx / 2;
+        if (B.fireT <= 0) { B.fireT = low ? 1.0 : 1.4; B.sp++; if (B.sp % 2) for (let i = -3; i <= 3; i++) eShot(B.x, B.y + 26, Math.PI / 2 + i * 0.22, 170); else { const a = Math.atan2(S2.y - B.y, S2.x - B.x); for (const d of [-0.12, 0, 0.12]) eShot(B.x, B.y + 26, a + d, 230); } AudioSys.tone(220, 0.15, 0.08, 'sawtooth', 0.6); }
+        if (low && Math.floor(B.t / 0.09) !== Math.floor((B.t - dt) / 0.09)) eShot(B.x, B.y, B.t * 4, 150);
+      }
+      for (const b of G.bul) { if (b.dead) continue; if (Math.abs(b.x - B.x) < 60 && Math.abs(b.y - B.y) < 28) { b.dead = true; B.hp--; B.hit = 0.05; G.score += 5; if (Math.random() < 0.3) ARC_burst(b.x, b.y, 2, '#ffd23a', 120, 0.25, 3); } }
+      if (Math.abs(S2.x - B.x) < 60 && Math.abs(S2.y - B.y) < 30) hurt();
+      if (B.hp <= 0) {
+        const pts = 3000 * G.bossN; G.score += pts; G.bossKills++; G.boss = null; ARC_.shake = 22; ARC_.flash = 0.6; ARC_.flashC = '#fff';
+        for (let i = 0; i < 6; i++) ARC_burst(B.x + (Math.random() - 0.5) * 100, B.y + (Math.random() - 0.5) * 40, 20, pick(['#ffd23a', '#ff6a2a', '#ff4ae0', '#fff']), 300, 1.1, 6);
+        ARC_pop(FW / 2, 260, 'ANA GEMİ DÜŞTÜ! +' + pts, '#ffd23a', 28); AudioSys.boom(); AudioSys.success(); haptic([80, 40, 120]);
+        G.drops.push({ x: B.x - 20, y: B.y, k: 'P' }, { x: B.x + 20, y: B.y, k: 'L' }); G.eb.length = 0; G.waveT = 2.5;
+      }
+    }
+    // enemy bullets
+    for (const b of G.eb) { b.x += b.vx * dt; b.y += b.vy * dt; if (b.y > FH + 10 || b.y < -20 || b.x < -10 || b.x > FW + 10) b.dead = true; else if (Math.hypot(b.x - S2.x, b.y - S2.y) < 9) { b.dead = true; hurt(); } }
+    for (const d of G.drops) { d.y += 90 * dt; if (d.y > FH + 10) d.dead = true; else if (Math.hypot(d.x - S2.x, d.y - S2.y) < 24) { d.dead = true; AudioSys.pickup(); haptic(20); if (d.k === 'P') { G.pw = Math.min(4, G.pw + 1); ARC_pop(d.x, d.y - 16, 'SİLAH +1', '#4ad8ff', 22); } else if (d.k === 'S') { G.shield = 1; ARC_pop(d.x, d.y - 16, 'KALKAN', '#3aff8a', 22); } else { G.lives = Math.min(5, G.lives + 1); ARC_pop(d.x, d.y - 16, '+1 CAN', '#ff4ae0', 22); } } }
+    G.bul = G.bul.filter(b => !b.dead); G.eb = G.eb.filter(b => !b.dead); G.en = G.en.filter(e => !e.dead); G.drops = G.drops.filter(d => !d.dead);
+    if (wasOver) G.score = sc0;
+  };
+  const shape = (g, e, c) => {
+    g.fillStyle = e.hit > 0 ? '#fff' : c; g.beginPath(); const r = e.r;
+    if (e.k === 'drone') { g.moveTo(e.x, e.y - r); g.lineTo(e.x + r, e.y); g.lineTo(e.x, e.y + r); g.lineTo(e.x - r, e.y); }
+    else if (e.k === 'dive') { g.moveTo(e.x - r, e.y - r * 0.7); g.lineTo(e.x + r, e.y - r * 0.7); g.lineTo(e.x, e.y + r); }
+    else for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3 + e.t; g.lineTo(e.x + Math.cos(a) * r, e.y + Math.sin(a) * r); }
+    g.fill(); g.fillStyle = 'rgba(0,0,0,0.5)'; ARC_circ(g, e.x, e.y, r * 0.3);
+  };
+  G.draw = g => {
+    g.fillStyle = '#02040f'; g.fillRect(0, 0, FW, FH);
+    for (const s of G.stars) { g.fillStyle = s.z > 1 ? '#cdf' : '#567'; g.fillRect(s.x, s.y, s.z * 1.6, s.z * (2 + s.z * 3)); }
+    for (const d of G.drops) { const c = d.k === 'P' ? '#4ad8ff' : d.k === 'S' ? '#3aff8a' : '#ff4ae0'; g.fillStyle = c; g.globalAlpha = 0.3; ARC_circ(g, d.x, d.y, 15); g.globalAlpha = 1; ARC_circ(g, d.x, d.y, 10); g.fillStyle = '#000'; g.font = `bold 13px ${ARC_FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(d.k === 'L' ? '♥' : d.k, d.x, d.y + 1); }
+    for (const e of G.en) shape(g, e, ENEMY[e.k].col);
+    const B = G.boss;
+    if (B) {
+      g.fillStyle = B.hit > 0 ? '#fff' : '#a02a8a'; g.beginPath(); g.moveTo(B.x - 64, B.y - 10); g.lineTo(B.x - 30, B.y - 30); g.lineTo(B.x + 30, B.y - 30); g.lineTo(B.x + 64, B.y - 10); g.lineTo(B.x + 40, B.y + 26); g.lineTo(B.x - 40, B.y + 26); g.fill();
+      g.fillStyle = B.hit > 0 ? '#fff' : '#ff4ae0'; ARC_circ(g, B.x, B.y, 13 + Math.sin(B.t * 6) * 2); g.fillStyle = '#ffd23a'; for (const o of [-44, 44]) ARC_circ(g, B.x + o, B.y + 6, 5);
+      g.fillStyle = '#300'; g.fillRect(30, 46, FW - 60, 8); g.fillStyle = B.hp < B.mx / 2 ? '#ff3a5a' : '#ffd23a'; g.fillRect(30, 46, (FW - 60) * Math.max(0, B.hp / B.mx), 8);
+      g.font = `bold 13px ${ARC_FONT}`; g.textAlign = 'center'; g.fillStyle = '#fff'; g.fillText('ANA GEMİ', FW / 2, 40);
+    }
+    g.fillStyle = '#4ad8ff'; for (const b of G.bul) g.fillRect(b.x - 1.5, b.y - 6, 3, 12);
+    g.fillStyle = '#ff5ab0'; for (const b of G.eb) ARC_circ(g, b.x, b.y, 4); g.fillStyle = '#fff'; for (const b of G.eb) g.fillRect(b.x - 1, b.y - 1, 2, 2);
+    const S2 = G.ship;
+    if (!G.over && !(S2.inv > 0 && Math.floor(G.t * 14) % 2)) {
+      g.fillStyle = Math.random() < 0.5 ? '#ffb02a' : '#ff6a2a'; g.beginPath(); g.moveTo(S2.x - 5, S2.y + 10); g.lineTo(S2.x + 5, S2.y + 10); g.lineTo(S2.x, S2.y + 18 + Math.random() * 8); g.fill();
+      g.fillStyle = '#4ad8ff'; g.beginPath(); g.moveTo(S2.x, S2.y - 16); g.lineTo(S2.x + 13, S2.y + 11); g.lineTo(S2.x, S2.y + 6); g.lineTo(S2.x - 13, S2.y + 11); g.fill();
+      g.fillStyle = '#fff'; ARC_circ(g, S2.x, S2.y - 2, 3);
+      if (G.shield > 0) { g.strokeStyle = 'rgba(58,255,138,' + (0.5 + Math.sin(G.t * 8) * 0.3) + ')'; g.lineWidth = 2; g.beginPath(); g.arc(S2.x, S2.y, 22, 0, 6.283); g.stroke(); }
+    }
+    if (G.banner > 0) { g.globalAlpha = Math.min(1, G.banner); g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `bold 34px ${ARC_FONT}`; g.fillStyle = G.wave % 5 === 0 ? '#ff3a5a' : '#4ad8ff'; g.fillText(G.wave % 5 === 0 ? '⚠ ANA GEMİ YAKLAŞIYOR' : 'DALGA ' + G.wave, FW / 2, 250); g.globalAlpha = 1; }
+  };
+  const KM = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd' };
+  G.key = (c, d) => { if (KM[c]) G.keys[KM[c]] = d; };
+  G.ptr = (type, x, y) => {
+    if (type === 'down') G.drag = { px: x, py: y, sx: G.ship.x, sy: G.ship.y };
+    else if (type === 'move' && G.drag) { G.ship.x = clamp(G.drag.sx + (x - G.drag.px) * 1.25, 14, FW - 14); G.ship.y = clamp(G.drag.sy + (y - G.drag.py) * 1.25, 70, FH - 20); }
+    else if (type === 'up') G.drag = null;
+  };
+  G.hud = () => `Dalga ${Math.max(1, G.wave)} · ${'❤'.repeat(Math.max(0, G.lives))} · Silah ${'▮'.repeat(G.pw)}`;
+  G.stat = () => `Dalga ${G.wave} · ${G.kills} düşman · ${G.bossKills} ana gemi`;
+  return G;
+}
+
+// ---------- 4) RİTİM ŞEHRİ (generated song + chart)
+function ARC_mkSong(si) {
+  const S0 = ARC_SONGS[si], rnd = ARC_rng(1234 + si * 7919), spb = 60 / S0.bpm, st = spb / 2, BARS = 24, root = 220;
+  const PROG = [[0, 'm'], [-4, 'M'], [3, 'M'], [-2, 'M']], PENTA = [0, 3, 5, 7, 10, 12, 15, 17], hz = s => root * Math.pow(2, s / 12);
+  const notes = [], ev = []; let pi = 3;
+  for (let bar = 0; bar < BARS; bar++) {
+    const [cr, q] = PROG[bar % 4], sec = bar < 2 ? 0 : bar < 10 ? 1 : bar < 18 ? 2 : bar < 22 ? 1 : 3;
+    for (let s = 0; s < 8; s++) {
+      const t = (bar * 8 + s) * st, beat = s % 2 === 0, b4 = s >> 1;
+      if (beat && (b4 % 2 === 0 || sec === 2)) ev.push({ t, k: 'kick' });
+      if (beat && b4 % 2 === 1 && sec > 0) ev.push({ t, k: 'snare' });
+      if (sec > 0 || !beat) ev.push({ t, k: 'hat', v: beat ? 0.05 : 0.03 });
+      if (beat) ev.push({ t, k: 'bass', f: hz(cr - 12), d: spb * 0.9 });
+      if (s === 0 && sec >= 1) ev.push({ t, k: 'pad', f: [hz(cr), hz(cr + (q === 'm' ? 3 : 4)), hz(cr + 7)], d: spb * 4 });
+      if (bar === 0 && s < 4) continue;
+      const dens = sec === 0 || sec === 3 ? (beat ? S0.dens * 0.65 : 0) : S0.dens * (sec === 2 ? 1.15 : 0.9) * (beat ? 1.25 : 0.75);
+      if (rnd() < dens) {
+        pi = clamp(pi + Math.floor(rnd() * 5) - 2, 0, 7); const lane = pi >> 1;
+        notes.push({ t, lane, f: hz(PENTA[pi] + 12), j: 0 });
+        if (sec === 2 && beat && b4 % 2 === 0 && rnd() < S0.dens * 0.7) notes.push({ t, lane: (lane + 2) % 4, f: hz(PENTA[pi] + 19), j: 0, dbl: true });
+      }
+    }
+  }
+  return { notes, ev, len: BARS * 8 * st, spb };
+}
+function ARC_mkRhythm(si) {
+  const S0 = ARC_SONGS[si] || ARC_SONGS[0], song = ARC_mkSong(si), FW = 360, FH = 600, HY = 520, LX = 20, LW = 80, LC = ['#ff3a6a', '#ffd23a', '#3aff8a', '#4ad8ff'], KL = ['D', 'F', 'J', 'K'];
+  const G = { id: 'rhythm', FW, FH, score: 0, t: 0, over: false, si, song, st: -2.2, ei: 0, ni: 0, combo: 0, maxCombo: 0, hp: 100, miss: 0, cnt: { p: 0, g: 0, o: 0 }, judge: null, lanes: [0, 0, 0, 0], total: song.notes.length, fc: false, cleared: false, failed: false };
+  const mult = () => Math.min(4, 1 + Math.floor(G.combo / 10));
+  G.press = lane => {
+    if (G.over) return; G.lanes[lane] = 1;
+    let n = null; for (let i = G.ni; i < song.notes.length; i++) { const o = song.notes[i]; if (o.t - G.st > 0.16) break; if (!o.j && o.lane === lane && Math.abs(o.t - G.st) < 0.16) { n = o; break; } }
+    if (!n) { AudioSys.tone(150, 0.05, 0.035, 'triangle'); return; }
+    const d = Math.abs(n.t - G.st), [jn, base, col, k] = d < 0.05 ? ['MÜKEMMEL', 300, '#ffd23a', 'p'] : d < 0.1 ? ['HARİKA', 200, '#3aff8a', 'g'] : ['İYİ', 100, '#4ad8ff', 'o'];
+    n.j = 1; G.combo++; G.maxCombo = Math.max(G.maxCombo, G.combo); G.cnt[k]++; G.score += base * mult(); G.hp = Math.min(100, G.hp + 2); G.judge = { n: jn, col, t: 0.5 };
+    AudioSys.tone(n.f, 0.22, 0.08, 'square'); AudioSys.tone(n.f * 2, 0.12, 0.03, 'triangle');
+    ARC_burst(LX + lane * LW + LW / 2, HY, k === 'p' ? 18 : 10, col, 210, 0.45, 4); haptic(6);
+    if (G.combo % 25 === 0) { ARC_pop(FW / 2, 230, G.combo + ' KOMBO!', '#ff4ae0', 32); ARC_.flash = 0.15; ARC_.flashC = '#ff4ae0'; ARC_.shake = 5; }
+  };
+  G.update = dt => {
+    G.st += dt;
+    const ev = song.ev; while (G.ei < ev.length && ev[G.ei].t < G.st + 0.15) { const e = ev[G.ei++]; if (e.t >= G.st - 0.05) ARC_snd(e, Math.max(0, e.t - G.st)); }
+    const N2 = song.notes;
+    for (let i = G.ni; i < N2.length && N2[i].t < G.st - 0.16; i++) {
+      const n = N2[i]; if (n.j) continue; n.j = 2; G.miss++; G.combo = 0; G.hp -= 7; G.judge = { n: 'KAÇTI', col: '#ff3a5a', t: 0.5 }; AudioSys.tone(110, 0.1, 0.05, 'sawtooth');
+      if (G.hp <= 0 && !G.over) { G.hp = 0; G.over = true; G.failed = true; ARC_.flash = 0.5; ARC_.flashC = '#ff3a5a'; ARC_.shake = 10; AudioSys.fail(); haptic([60, 40, 60]); }
+    }
+    while (G.ni < N2.length && N2[G.ni].j) G.ni++;
+    for (let i = 0; i < 4; i++) G.lanes[i] = Math.max(0, G.lanes[i] - dt * 5);
+    if (G.judge) G.judge.t -= dt;
+    if (!G.over && G.st > song.len + 0.8 && G.ni >= N2.length) {
+      G.over = true; G.cleared = true;
+      if (G.miss === 0) { G.fc = true; const b = Math.floor(G.score * 0.1); G.score += b; ARC_pop(FW / 2, 260, 'FULL KOMBO! +' + b, '#ffd23a', 30); }
+      AudioSys.success(); ARC_.flash = 0.3; ARC_.flashC = '#ffd23a';
+    }
+  };
+  G.draw = g => {
+    const sp = S0.sp, ph = ((G.st % song.spb) + song.spb) % song.spb / song.spb, pulse = Math.max(0, 1 - ph * 3) * (G.st > 0 ? 1 : 0);
+    g.fillStyle = '#0a0420'; g.fillRect(0, 0, FW, FH);
+    g.fillStyle = `rgba(255,74,224,${0.05 + pulse * 0.08})`; g.fillRect(0, 0, FW, FH);
+    for (let i = 0; i < 4; i++) { g.fillStyle = LC[i]; g.globalAlpha = 0.05 + G.lanes[i] * 0.28; g.fillRect(LX + i * LW + 2, 40, LW - 4, HY - 40 + 40); }
+    g.globalAlpha = 1; g.strokeStyle = 'rgba(255,255,255,0.12)'; g.lineWidth = 1; g.beginPath(); for (let i = 0; i <= 4; i++) { g.moveTo(LX + i * LW, 40); g.lineTo(LX + i * LW, FH - 20); } g.stroke();
+    const b0 = Math.ceil(G.st / song.spb); g.strokeStyle = 'rgba(255,255,255,0.08)'; g.beginPath(); for (let b = b0; b < b0 + 10; b++) { const y = HY - (b * song.spb - G.st) * sp; if (y < 40) break; g.moveTo(LX, y); g.lineTo(LX + 4 * LW, y); } g.stroke();
+    // notes
+    const N2 = song.notes;
+    for (let i = G.ni; i < N2.length; i++) {
+      const n = N2[i], y = HY - (n.t - G.st) * sp; if (y < 20) break; if (n.j) continue;
+      const x = LX + n.lane * LW + 7; g.fillStyle = LC[n.lane]; g.globalAlpha = 0.3; ARC_rr(g, x - 4, y - 13, LW - 6, 26, 10); g.globalAlpha = 1; ARC_rr(g, x, y - 9, LW - 14, 18, 8);
+      g.fillStyle = 'rgba(255,255,255,0.55)'; g.fillRect(x + 6, y - 7, LW - 26, 3); if (n.dbl) { g.strokeStyle = '#fff'; g.lineWidth = 2; g.strokeRect(x - 1, y - 10, LW - 12, 20); }
+    }
+    // hit line + receptors
+    g.fillStyle = '#fff'; g.globalAlpha = 0.7 + pulse * 0.3; g.fillRect(LX, HY - 2, 4 * LW, 4); g.globalAlpha = 1;
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `bold 20px ${ARC_FONT}`;
+    for (let i = 0; i < 4; i++) { const cx = LX + i * LW + LW / 2; g.strokeStyle = LC[i]; g.lineWidth = 3; g.beginPath(); g.arc(cx, HY, 20 + G.lanes[i] * 6, 0, 6.283); g.stroke(); if (G.lanes[i] > 0) { g.fillStyle = LC[i]; g.globalAlpha = G.lanes[i] * 0.6; ARC_circ(g, cx, HY, 20); g.globalAlpha = 1; } g.fillStyle = 'rgba(255,255,255,0.55)'; g.fillText(isTouch ? '●' : KL[i], cx, HY + 44); }
+    // progress + health
+    g.fillStyle = '#222'; g.fillRect(LX, 8, 4 * LW, 6); g.fillStyle = '#ff4ae0'; g.fillRect(LX, 8, 4 * LW * clamp(G.st / song.len, 0, 1), 6);
+    g.fillStyle = '#300'; g.fillRect(LX, 20, 4 * LW, 8); g.fillStyle = G.hp < 30 ? '#ff3a5a' : '#3aff8a'; g.fillRect(LX, 20, 4 * LW * G.hp / 100, 8);
+    if (G.combo > 2) { g.font = `bold ${40 + pulse * 6}px ${ARC_FONT}`; g.fillStyle = 'rgba(255,255,255,0.85)'; g.fillText(G.combo, FW / 2, 150); g.font = `bold 15px ${ARC_FONT}`; g.fillStyle = '#ff4ae0'; g.fillText('KOMBO · ×' + mult(), FW / 2, 182); }
+    if (G.judge && G.judge.t > 0) { g.globalAlpha = Math.min(1, G.judge.t * 3); g.font = `bold ${26 + G.judge.t * 16}px ${ARC_FONT}`; g.fillStyle = G.judge.col; g.fillText(G.judge.n, FW / 2, 400); g.globalAlpha = 1; }
+    if (G.st < 0) { g.font = `bold 44px ${ARC_FONT}`; g.fillStyle = '#fff'; g.fillText(Math.ceil(-G.st), FW / 2, 300); g.font = `bold 16px ${ARC_FONT}`; g.fillText('♫ ' + S0.n + ' · ' + S0.diff, FW / 2, 340); }
+  };
+  const KEYL = { KeyD: 0, KeyF: 1, KeyJ: 2, KeyK: 3, ArrowLeft: 0, ArrowDown: 1, ArrowUp: 2, ArrowRight: 3, Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3 };
+  G.key = (c, d, rep) => { if (d && !rep && KEYL[c] !== undefined) G.press(KEYL[c]); };
+  G.ptr = (type, x, y) => { if (type === 'down' && y > 40) G.press(clamp(Math.floor((x - LX) / LW), 0, 3)); };
+  G.hud = () => `${S0.n} · ×${mult()}`;
+  G.stat = () => `${G.cleared ? (G.fc ? '🌟 FULL KOMBO' : 'Şarkı tamam') : 'Şarkı yarıda kaldı'} · en iyi kombo ${G.maxCombo} · ${G.cnt.p} mükemmel · ${G.miss} kaçan`;
+  return G;
+}
+
+// ---------- framework: overlay, loop, HUD, input
+function ARC_resize() {
+  ARC_.W = innerWidth; ARC_.H = innerHeight; ARC_.dpr = Math.min(devicePixelRatio || 1, isTouch ? 2 : 1.5);
+  const cv = ARC_.cv; if (!cv) return; cv.width = Math.round(ARC_.W * ARC_.dpr); cv.height = Math.round(ARC_.H * ARC_.dpr);
+}
+function ARC_layout() {
+  const G = ARC_.G, top = 62, bot = 10, aw = ARC_.W - 8, ah = ARC_.H - top - bot;
+  ARC_.s = Math.min(aw / G.FW, ah / G.FH); ARC_.ox = (ARC_.W - G.FW * ARC_.s) / 2; ARC_.oy = top + (ah - G.FH * ARC_.s) / 2;
+}
+function ARC_tick(dt) {
+  const G = ARC_.G; if (!G || ARC_.paused) return;
+  G.t += dt;
+  if (!G.over || G.id === 'orbit') G.update(dt);
+  if (G.over && !ARC_.ended) { ARC_.endT += dt; if (ARC_.endT > 0.9) ARC_finish(); }
+  const F = ARC_.fx;
+  for (let i = F.length - 1; i >= 0; i--) { const p = F[i]; p.l -= dt; if (p.l <= 0) { F[i] = F[F.length - 1]; F.pop(); continue; } p.x += p.vx * dt; p.y += p.vy * dt; p.vy += p.g * dt; p.vx *= 0.985; p.vy *= 0.985; }
+  const T = ARC_.tx; for (let i = T.length - 1; i >= 0; i--) { const t = T[i]; t.l -= dt; t.y -= 38 * dt; if (t.l <= 0) T.splice(i, 1); }
+  ARC_.shake = Math.max(0, ARC_.shake - dt * 40); ARC_.flash = Math.max(0, ARC_.flash - dt * 1.6);
+  if (ARC_.cnt) { const c = ARC_.cnt; c.v = Math.min(c.to, c.v + Math.max(1, c.to * dt * 1.4)); const el = $('arcpEndSc'); if (el) el.textContent = Math.floor(c.v).toLocaleString('tr-TR'); if (c.v >= c.to) ARC_.cnt = null; }
+}
+function ARC_draw() {
+  const g = ARC_.ctx, G = ARC_.G; if (!g || !G) return;
+  const { W, H, dpr } = ARC_; ARC_layout();
+  g.setTransform(dpr, 0, 0, dpr, 0, 0); g.globalAlpha = 1; g.fillStyle = '#05010f'; g.fillRect(0, 0, W, H);
+  const sk = ARC_.shake, sx = sk ? (Math.random() - 0.5) * sk : 0, sy = sk ? (Math.random() - 0.5) * sk : 0, s = ARC_.s;
+  g.fillStyle = ARC_GAMES[G.id].col; g.globalAlpha = 0.18; g.fillRect(ARC_.ox - 3 + sx, ARC_.oy - 3 + sy, G.FW * s + 6, G.FH * s + 6); g.globalAlpha = 1;
+  g.setTransform(dpr * s, 0, 0, dpr * s, dpr * (ARC_.ox + sx), dpr * (ARC_.oy + sy));
+  g.save(); g.beginPath(); g.rect(0, 0, G.FW, G.FH); g.clip();
+  G.draw(g);
+  for (const p of ARC_.fx) { g.globalAlpha = Math.max(0, p.l / p.m); g.fillStyle = p.c; g.fillRect(p.x - p.s / 2, p.y - p.s / 2, p.s, p.s); }
+  g.globalAlpha = 1; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 4; g.strokeStyle = 'rgba(0,0,0,0.7)';
+  for (const t of ARC_.tx) { g.globalAlpha = Math.min(1, t.l / t.m * 2); g.font = `bold ${t.size}px ${ARC_FONT}`; g.strokeText(t.t, t.x, t.y); g.fillStyle = t.c; g.fillText(t.t, t.x, t.y); }
+  g.globalAlpha = 1; g.restore();
+  // screen-space HUD
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (ARC_.flash > 0) { g.globalAlpha = Math.min(0.6, ARC_.flash); g.fillStyle = ARC_.flashC; g.fillRect(0, 0, W, H); g.globalAlpha = 1; }
+  const D = ARC_GAMES[G.id], best = ARC_L().hs[G.id] || 0, sc = Math.floor(G.score);
+  g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.fillStyle = D.col; g.font = `bold 13px ${ARC_FONT}`; g.fillText(D.ic + ' ' + D.n.toUpperCase(), 14, 18);
+  g.fillStyle = '#fff'; g.font = `bold 30px ${ARC_FONT}`; g.fillText(sc.toLocaleString('tr-TR'), 14, 46);
+  const w0 = g.measureText(sc.toLocaleString('tr-TR')).width; g.font = `bold 14px ${ARC_FONT}`;
+  g.fillStyle = sc > best && best > 0 ? '#ffd23a' : '#aab'; g.fillText((sc > best && best > 0 ? '🏆 YENİ REKOR' : 'REKOR ' + best.toLocaleString('tr-TR')) + '  ·  ' + G.hud(), 22 + w0, 44);
+}
+function ARC_frame(t) {
+  if (!ARC_.open || ARC_.mode !== 'game') { ARC_.raf = 0; return; }
+  const dt = ARC_.last ? Math.min(0.05, (t - ARC_.last) / 1000) : 0.016; ARC_.last = t;
+  ARC_tick(dt); ARC_draw(); ARC_.raf = requestAnimationFrame(ARC_frame);
+}
+function ARC_toast(msg) { const el = $('arcpToast'); if (!el) return; el.textContent = msg; el.style.opacity = 1; el.style.transform = 'translate(-50%,0)'; clearTimeout(ARC_toast.t); ARC_toast.t = setTimeout(() => { el.style.opacity = 0; el.style.transform = 'translate(-50%,-20px)'; }, 2600); }
+function ARC_show(which) { for (const k of ['Menu', 'Cv', 'Bar', 'Pause', 'End']) { const el = $('arcp' + k); if (el) el.style.display = which.includes(k) ? (k === 'Cv' ? 'block' : 'flex') : 'none'; } }
+function ARC_open() {
+  if (ARC_.open) return;
+  if (!$('arcpBox')) ARC_dom();
+  ARC_.open = true; ARC_.mode = 'menu';
+  for (const k in keys) keys[k] = false; touchState.joyId = null; touchState.jdx = touchState.jdy = 0; if ($('joy')) $('joy').style.display = 'none';
+  try { document.exitPointerLock && document.exitPointerLock(); } catch (e) { }
+  $('arcpBox').style.display = 'block'; ARC_menu();
+  AudioSys.tone(523, 0.08, 0.07, 'square'); AudioSys.tone(784, 0.12, 0.07, 'square', 1, 0.08);
+  if (MP.on && state.now - ARC_.lastSync > 30) { ARC_.lastSync = state.now; mpSend({ t: 'arc_hs', b: 1, all: ARC_L().hs, n: MP.name }); }
+}
+function ARC_close() {
+  if (ARC_.open && ARC_.mode === 'game' && ARC_.G && !ARC_.ended && ARC_.G.score > 0) ARC_finish();
+  ARC_.open = false; ARC_.mode = 'menu'; ARC_.G = null; if (ARC_.raf) cancelAnimationFrame(ARC_.raf); ARC_.raf = 0;
+  for (const k in keys) keys[k] = false; if ($('arcpBox')) $('arcpBox').style.display = 'none'; saveGame();
+}
+function ARC_start(id, si = 0) {
+  const L = ARC_L(), free = L.free > 0;
+  if (!ARC_GAMES[id]) return false;
+  if (!free && state.money < ARC_TOKEN) { ARC_toast(`💸 Jeton için $${ARC_TOKEN} gerekli`); AudioSys.fail(); haptic(60); return false; }
+  if (free) L.free--; else { state.money -= ARC_TOKEN; state.shownMoney = state.money; S().spent += ARC_TOKEN; ledger('🕹 Piksel Palas jetonu', -ARC_TOKEN); }
+  AudioSys.cash(); if (AudioSys.ctx && AudioSys.ctx.state === 'suspended') AudioSys.ctx.resume();
+  ARC_.mode = 'game'; ARC_.fx.length = 0; ARC_.tx.length = 0; ARC_.paused = false; ARC_.ended = false; ARC_.endT = 0; ARC_.shake = 0; ARC_.flash = 0; ARC_.cnt = null; ARC_.ptrs.clear();
+  ARC_resize(); ARC_.gid = id; ARC_.si = si;
+  ARC_.G = id === 'snake' ? ARC_mkSnake() : id === 'brick' ? ARC_mkBrick() : id === 'orbit' ? ARC_mkOrbit() : ARC_mkRhythm(si);
+  L.plays[id] = (L.plays[id] || 0) + 1;
+  ARC_show(['Cv', 'Bar']);
+  if (!ARC_.raf) { ARC_.last = 0; ARC_.raf = requestAnimationFrame(ARC_frame); }
+  return true;
+}
+function ARC_pause(on) {
+  if (!ARC_.G || ARC_.ended || ARC_.mode !== 'game') return;
+  ARC_.paused = on; ARC_show(on ? ['Cv', 'Bar', 'Pause'] : ['Cv', 'Bar']);
+  if (ARC_.G.keys) ARC_.G.keys = {}; if (ARC_.G.id === 'brick') ARC_.G.kl = ARC_.G.kr = 0;
+  AudioSys.tone(on ? 330 : 660, 0.06, 0.05, 'square');
+}
+function ARC_tickets(id, sc) { return sc > 0 ? Math.min(250, 1 + Math.floor(sc / ARC_GAMES[id].rate)) : 0; }
+function ARC_finish() {
+  const G = ARC_.G; if (!G || ARC_.ended) return;
+  ARC_.ended = true; G.over = true; ARC_.paused = false;
+  const L = ARC_L(), D = ARC_GAMES[G.id], sc = Math.floor(G.score), tk = ARC_tickets(G.id, sc), best = L.hs[G.id] || 0, rec = sc > best;
+  if (rec) L.hs[G.id] = sc;
+  L.tk += tk; L.tot += tk;
+  if (G.bossKills) L.boss = (L.boss || 0) + G.bossKills;
+  if (G.fc) L.fc = (L.fc || 0) + 1;
+  if (rec && MP.on) { mpSend({ t: 'arc_hs', g: G.id, s: sc, n: MP.name }); ARC_roomAdd(G.id, MP.name, sc); }
+  if (rec && best > 0) { for (let i = 0; i < 8; i++) ARC_burst(Math.random() * G.FW, Math.random() * G.FH * 0.5, 14, pick(['#ffd23a', '#ff4ae0', '#3aff8a', '#4ad8ff', '#fff']), 220, 1.6, 6, 260); AudioSys.success(); haptic([30, 30, 30, 30, 90]); }
+  else if (rec) AudioSys.success(); else AudioSys.pickup();
+  const title = G.id === 'rhythm' ? (G.cleared ? (G.fc ? '🌟 FULL KOMBO!' : '🎵 ŞARKI TAMAM') : '💔 ŞARKI BİTMEDİ') : 'OYUN BİTTİ';
+  $('arcpEnd').innerHTML = `<div class="arcpPanel" style="--c:${D.col}"><div class="arcpEndT">${title}</div><small>${D.ic} ${D.n}</small>
+    <div class="arcpEndSc" id="arcpEndSc">0</div>
+    ${rec && sc > 0 ? `<div class="arcpRec">🏆 YENİ KİŞİSEL REKOR!${best ? ` <s>${best.toLocaleString('tr-TR')}</s>` : ''}</div>` : `<div class="arcpSub">Rekor: ${best.toLocaleString('tr-TR')}</div>`}
+    <div class="arcpSub">${esc(G.stat())}</div>
+    <div class="arcpTk">+${tk} 🎟 <small>bilet · toplam ${L.tk}</small></div>
+    <div class="arcpRow"><button class="arcpBtn" data-arc="again">🔁 Tekrar ${L.free > 0 ? '· 🪙 bedava' : '· $' + ARC_TOKEN}</button><button class="arcpBtn ghost" data-arc="menu">🏠 Salon</button><button class="arcpBtn ghost" data-arc="prize">🎁 Ödüller</button></div></div>`;
+  ARC_.cnt = { v: 0, to: sc };
+  ARC_show(['Cv', 'End']);
+  saveGame();
+}
+function ARC_again() { const id = ARC_.gid, si = ARC_.si; if (!ARC_start(id, si)) { ARC_toMenu(); ARC_toast(`💸 Jeton için $${ARC_TOKEN} gerekli`); } }
+function ARC_toMenu() { if (ARC_.mode === 'game' && ARC_.G && !ARC_.ended && ARC_.G.score > 0) ARC_finish(); ARC_.mode = 'menu'; ARC_.G = null; ARC_menu(); }
+function ARC_roomAdd(g, n, s) { if (!ARC_GAMES[g] || !n) return; const R = ARC_.room[g] || (ARC_.room[g] = {}); n = String(n).slice(0, 20); s = Math.max(0, Math.floor(+s || 0)); if (s > (R[n] || 0)) R[n] = s; }
+function ARC_menu() {
+  const L = ARC_L(), P = L.prizes;
+  const card = (id, D) => `<div class="arcpCard" style="--c:${D.col}"><div class="arcpCH"><span class="arcpIc">${D.ic}</span><div><h3>${D.n}</h3><small>🏆 Rekor ${(L.hs[id] || 0).toLocaleString('tr-TR')} · ${L.plays[id] || 0} oyun</small></div></div>
+    <p>${D.desc}</p><p class="arcpCtl">${isTouch ? '👆 ' + D.mob : '⌨ ' + D.pc}</p>
+    ${id === 'rhythm' ? `<div class="arcpRow">${ARC_SONGS.map((s, i) => `<button class="arcpBtn sm" data-arc="play" data-g="rhythm" data-si="${i}">${s.diff}<small>${s.n} · ${s.bpm} BPM</small></button>`).join('')}</div>` : `<button class="arcpBtn" data-arc="play" data-g="${id}">▶ OYNA <small>${L.free > 0 ? '🪙 bedava jeton' : '$' + ARC_TOKEN + ' jeton'}</small></button>`}</div>`;
+  let room = '';
+  if (MP.on) {
+    const rows = Object.entries(ARC_GAMES).map(([id, D]) => { const R = { ...(ARC_.room[id] || {}) }; if (L.hs[id]) R[MP.name || 'Sen'] = Math.max(R[MP.name || 'Sen'] || 0, L.hs[id]); const top = Object.entries(R).sort((a, b) => b[1] - a[1]).slice(0, 5); return `<div class="arcpBoard" style="--c:${D.col}"><b>${D.ic} ${D.n}</b>${top.length ? top.map(([n, s], i) => `<div><span>${['🥇', '🥈', '🥉', '4.', '5.'][i]} ${esc(n)}</span><span>${s.toLocaleString('tr-TR')}</span></div>`).join('') : '<div><span>Henüz rekor yok</span></div>'}</div>`; }).join('');
+    room = `<h4>🌐 Oda Rekorları</h4><div class="arcpGrid sm">${rows}</div>`;
+  } else room = `<p class="arcpNote">🌐 Online bir odadayken diğer oyuncuların rekorları burada listelenir ve yeni rekorların herkese duyurulur.</p>`;
+  const shelf = [P.bronze && '🥉', P.silver && '🥈', P.gold && '🥇', L.plush && `🧸×${L.plush}`].filter(Boolean).join(' ') || 'boş';
+  $('arcpMenu').innerHTML = `<div class="arcpWrap"><div class="arcpHead"><div class="arcpLogo">👾 PİKSEL PALAS</div><div class="arcpChips"><span>💵 $${Math.round(state.money).toLocaleString('tr-TR')}</span><span>🎟 ${L.tk} bilet</span>${L.free ? `<span>🪙 ${L.free} bedava jeton</span>` : ''}</div><button class="arcpBtn ghost arcpClose" data-arc="close">✕ Çık</button></div>
+    <p class="arcpNote">Her oyun bir jeton: <b>$${ARC_TOKEN}</b>. Puanın <b>🎟 bilete</b> dönüşür; biletleri ödül tezgâhında nakit, özel kıyafet, araba boyası ve kupalarla değiştir. · Vitrin: ${shelf}</p>
+    <div class="arcpGrid">${Object.entries(ARC_GAMES).map(([id, D]) => card(id, D)).join('')}</div>
+    <div class="arcpRow" style="margin-top:12px"><button class="arcpBtn" data-arc="prize" style="--c:#ffd23a">🎁 ÖDÜL TEZGÂHI <small>${L.tk} bilet</small></button></div>
+    ${room}</div>`;
+  ARC_show(['Menu']);
+}
+function ARC_click(e) {
+  const b = e.target.closest('[data-arc]'); if (!b) return; e.preventDefault(); e.stopPropagation();
+  const a = b.dataset.arc;
+  if (a === 'play') ARC_start(b.dataset.g, +(b.dataset.si || 0));
+  else if (a === 'close') ARC_close();
+  else if (a === 'menu') ARC_toMenu();
+  else if (a === 'again') ARC_again();
+  else if (a === 'pause') ARC_pause(!ARC_.paused);
+  else if (a === 'resume') ARC_pause(false);
+  else if (a === 'quit') { if (ARC_.G && !ARC_.ended) { if (ARC_.G.score > 0) ARC_finish(); else ARC_toMenu(); } else ARC_toMenu(); }
+  else if (a === 'prize') { if (ARC_.mode === 'game' && ARC_.G && !ARC_.ended && ARC_.G.score > 0) ARC_finish(); ARC_close(); openShop('arcprize'); }
+}
+function ARC_ptr(e) {
+  const G = ARC_.G; if (!G || ARC_.mode !== 'game' || ARC_.paused || ARC_.ended || !G.ptr) return;
+  e.preventDefault();
+  const type = e.type === 'pointerdown' ? 'down' : e.type === 'pointermove' ? 'move' : 'up';
+  if (type === 'down') { ARC_.ptrs.set(e.pointerId, 1); try { ARC_.cv.setPointerCapture(e.pointerId); } catch (x) { } } else if (type === 'up') ARC_.ptrs.delete(e.pointerId);
+  const r = ARC_.cv.getBoundingClientRect(), x = (e.clientX - r.left - ARC_.ox) / ARC_.s, y = (e.clientY - r.top - ARC_.oy) / ARC_.s;
+  G.ptr(type, x, y, ARC_.ptrs.has(e.pointerId) || e.buttons > 0);
+}
+function ARC_key(e) {
+  if (!ARC_.open) return;
+  if (e.ctrlKey || e.metaKey || /^F\d+$/.test(e.code)) return;
+  e.stopImmediatePropagation(); e.preventDefault(); keys[e.code] = false;
+  const down = e.type === 'keydown';
+  if (ARC_.mode === 'menu') { if (down && e.code === 'Escape') ARC_close(); return; }
+  const G = ARC_.G; if (!G) return;
+  if (down && (e.code === 'Escape' || e.code === 'KeyP')) { if (ARC_.ended) ARC_toMenu(); else ARC_pause(!ARC_.paused); return; }
+  if (ARC_.ended) { if (down && e.code === 'Enter' && !e.repeat) ARC_again(); return; }
+  if (ARC_.paused) { if (down && e.code === 'Enter') ARC_pause(false); return; }
+  if (G.key) G.key(e.code, down, e.repeat);
+}
+function ARC_dom() {
+  document.head.insertAdjacentHTML('beforeend', `<style>
+#arcpBox{position:fixed;inset:0;z-index:90;display:none;background:#07021a;color:#fff;font-family:'Barlow Semi Condensed',Barlow,Arial,sans-serif;user-select:none;-webkit-user-select:none;overflow:hidden}
+#arcpCv{position:absolute;left:0;top:0;width:100%;height:100%;display:none;touch-action:none}
+#arcpMenu{position:absolute;inset:0;display:none;overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;padding:calc(12px + env(safe-area-inset-top,0px)) 16px calc(24px + env(safe-area-inset-bottom,0px));background:radial-gradient(ellipse at 50% -10%,#3a0a5a 0%,#120430 45%,#07021a 100%)}
+#arcpMenu::before{content:'';position:fixed;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,#ffffff06 0 2px,transparent 2px 4px)}
+.arcpWrap{max-width:900px;margin:0 auto;position:relative}
+.arcpHead{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.arcpLogo{font:400 40px 'Big Shoulders Display',Impact,sans-serif;letter-spacing:2px;color:#ff4ae0;text-shadow:0 0 14px #ff4ae0,0 0 3px #fff;animation:arcpFl 3s infinite}
+@keyframes arcpFl{0%,100%{opacity:1}92%{opacity:1}94%{opacity:.55}96%{opacity:1}}
+.arcpChips{display:flex;gap:6px;flex-wrap:wrap}.arcpChips span{background:#ffffff14;border:1px solid #ffffff2a;border-radius:20px;padding:4px 10px;font-weight:700;font-size:14px}
+.arcpClose{margin-left:auto}
+.arcpNote{color:#c9b8e8;font-size:14px;margin:8px 0}
+.arcpGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;margin-top:10px}.arcpGrid.sm{grid-template-columns:repeat(auto-fill,minmax(190px,1fr))}
+.arcpCard{background:linear-gradient(160deg,#1c0b40,#0c0622);border:2px solid var(--c);border-radius:16px;padding:12px;box-shadow:0 0 18px -6px var(--c),inset 0 0 22px -12px var(--c);display:flex;flex-direction:column;gap:6px}
+.arcpCH{display:flex;gap:10px;align-items:center}.arcpIc{font-size:34px;width:50px;height:50px;display:flex;align-items:center;justify-content:center;border-radius:12px;background:#0006;border:1px solid var(--c)}
+.arcpCard h3{margin:0;font:400 26px 'Big Shoulders Display',Impact,sans-serif;color:var(--c);letter-spacing:1px}.arcpCard small{color:#bba8dd}.arcpCard p{margin:0;font-size:14px;color:#e8defa;line-height:1.3}.arcpCtl{color:#9fe8ff!important;font-weight:700}
+.arcpRow{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}.arcpCard .arcpRow{justify-content:stretch}.arcpCard .arcpRow .arcpBtn{flex:1}
+.arcpBtn{--c:#ff4ae0;background:var(--c);color:#14002a;border:0;border-radius:12px;padding:10px 16px;font:400 21px 'Big Shoulders Display',Impact,sans-serif;letter-spacing:1px;cursor:pointer;box-shadow:0 0 14px -3px var(--c);display:flex;flex-direction:column;align-items:center;line-height:1.05;touch-action:manipulation}
+.arcpCard .arcpBtn{--c:inherit;background:var(--c)}
+.arcpBtn small{font:700 12px 'Barlow Semi Condensed',Arial,sans-serif;color:#14002acc;letter-spacing:0}.arcpBtn.sm{padding:8px 6px;font-size:18px}
+.arcpBtn.ghost{background:#ffffff14;color:#fff;border:1px solid #ffffff40;box-shadow:none}.arcpBtn:active{transform:scale(.96)}
+#arcpMenu h4{font:400 24px 'Big Shoulders Display',Impact,sans-serif;margin:18px 0 0;color:#ffd23a;letter-spacing:1px}
+.arcpBoard{background:#0c0622;border:1px solid var(--c);border-radius:12px;padding:8px 10px;font-size:14px}.arcpBoard b{color:var(--c);display:block;margin-bottom:4px}.arcpBoard div{display:flex;justify-content:space-between;gap:8px;padding:2px 0;border-top:1px solid #ffffff10}
+#arcpBar{position:absolute;right:calc(10px + env(safe-area-inset-right,0px));top:calc(10px + env(safe-area-inset-top,0px));display:none;gap:8px;z-index:2}
+#arcpBar button{width:44px;height:44px;border-radius:12px;border:1px solid #ffffff40;background:#0008;color:#fff;font-size:20px;cursor:pointer;touch-action:manipulation}
+#arcpPause,#arcpEnd{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:#05011acc;z-index:3;padding:16px}
+.arcpPanel{--c:#ff4ae0;background:linear-gradient(160deg,#1c0b40,#0c0622);border:2px solid var(--c);border-radius:18px;padding:18px 18px 16px;width:min(420px,100%);text-align:center;box-shadow:0 0 40px -8px var(--c);display:flex;flex-direction:column;gap:8px;animation:arcpIn .35s cubic-bezier(.2,1.6,.4,1)}
+@keyframes arcpIn{from{transform:scale(.7);opacity:0}to{transform:scale(1);opacity:1}}
+.arcpEndT{font:400 38px 'Big Shoulders Display',Impact,sans-serif;color:var(--c);letter-spacing:2px;text-shadow:0 0 12px var(--c)}
+.arcpEndSc{font:400 64px 'Big Shoulders Display',Impact,sans-serif;line-height:1}
+.arcpRec{font:400 26px 'Big Shoulders Display',Impact,sans-serif;color:#ffd23a;text-shadow:0 0 12px #ffd23a;animation:arcpPu .6s infinite alternate}.arcpRec s{color:#a99;font-size:18px}
+@keyframes arcpPu{from{transform:scale(1)}to{transform:scale(1.08)}}
+.arcpSub{color:#c9b8e8;font-size:14px}.arcpTk{font:400 30px 'Big Shoulders Display',Impact,sans-serif;color:#ffd23a}.arcpTk small{font:700 13px 'Barlow Semi Condensed',Arial;color:#c9b8e8}
+#arcpToast{position:absolute;left:50%;top:calc(64px + env(safe-area-inset-top,0px));transform:translate(-50%,-20px);opacity:0;transition:all .3s;background:#1c0b40ee;border:1px solid #ff4ae0;border-radius:12px;padding:8px 14px;font-weight:700;z-index:5;pointer-events:none;max-width:90vw;text-align:center}
+@media (max-width:520px){.arcpLogo{font-size:32px}.arcpEndSc{font-size:52px}}
+</style>`);
+  const box = document.createElement('div'); box.id = 'arcpBox';
+  box.innerHTML = `<canvas id="arcpCv"></canvas><div id="arcpMenu"></div><div id="arcpBar"><button data-arc="pause" title="Duraklat (P)">⏸</button><button data-arc="quit" title="Bitir">✕</button></div>
+    <div id="arcpPause"><div class="arcpPanel"><div class="arcpEndT">⏸ DURAKLATILDI</div><div class="arcpSub">Esc / P ile devam</div><div class="arcpRow"><button class="arcpBtn" data-arc="resume">▶ Devam</button><button class="arcpBtn ghost" data-arc="quit">⏹ Bitir · bileti al</button></div></div></div>
+    <div id="arcpEnd"></div><div id="arcpToast"></div>`;
+  document.body.appendChild(box);
+  ARC_.cv = $('arcpCv'); ARC_.ctx = ARC_.cv.getContext('2d', { alpha: false });
+  box.addEventListener('click', ARC_click);
+  box.addEventListener('touchstart', e => { e.stopPropagation(); }, { passive: true });
+  for (const ev of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) ARC_.cv.addEventListener(ev, ARC_ptr, { passive: false });
+  ARC_.cv.addEventListener('contextmenu', e => e.preventDefault());
+  ARC_resize();
+}
+
+// ---------- world: kiosk on a block-corner sidewalk
+function ARC_place() {
+  const cands = blocks.flat().filter(b => !b.park && ['downtown', 'midtown', 'beach'].includes(b.dist)).sort((a, b) => Math.hypot(a.cx, a.cz) - Math.hypot(b.cx, b.cz));
+  for (const b of cands) for (const [nx, nz] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) for (const a of [22, -22, 25, -25]) {
+    const e = BLOCK / 2 - 3.1, x = b.cx + nx * e - nz * a, z = b.cz + nz * e + nx * a;
+    if (collide(x, z, 3.7, 0.5).hit) continue;
+    if (SHOPS.some(s => Math.hypot(s.x - x, s.z - z) < 12)) continue;
+    if (DOORS.some(d => Math.hypot(d.x - x, d.z - z) < 7)) continue;
+    if (typeof STREET_TREES !== 'undefined' && STREET_TREES.some(t => Math.hypot(t[0] - x, t[2] - z) < 4.2)) continue;
+    if (M29.arcade && Math.hypot(M29.arcade.x - x, M29.arcade.z - z) < 40) continue;
+    return { x, z, nx, nz };
+  }
+  return null;
+}
+function ARC_build() {
+  const p = ARC_place(); if (!p) return;
+  const g = new THREE.Group(), y0 = 0.25, wallM = new THREE.MeshStandardMaterial({ color: 0x1a0a33, roughness: 0.6 }), floorM = new THREE.MeshStandardMaterial({ color: 0x120624, roughness: 0.4, metalness: 0.3 });
+  g.position.set(p.x, y0, p.z); g.rotation.y = Math.atan2(p.nx, p.nz);
+  g.add(new THREE.Mesh(merge([new THREE.BoxGeometry(6.4, 3.6, 0.25).translate(0, 1.8, -1.45), new THREE.BoxGeometry(0.25, 3.6, 3.1).translate(-3.1, 1.8, 0), new THREE.BoxGeometry(0.25, 3.6, 3.1).translate(3.1, 1.8, 0), new THREE.BoxGeometry(6.9, 0.3, 3.7).translate(0, 3.75, 0.1)]), wallM));
+  const fl = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.06, 3.0).translate(0, 0.03, 0), floorM); fl.receiveShadow = true; g.add(fl);
+  // checker floor tiles
+  const tile = canvasTex(64, 64, c => { for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { c.fillStyle = (i + j) % 2 ? '#2a0a4a' : '#0a0a14'; c.fillRect(i * 16, j * 16, 16, 16); } });
+  tile.wrapS = tile.wrapT = THREE.RepeatWrapping; tile.repeat.set(4, 2);
+  const tf = new THREE.Mesh(new THREE.PlaneGeometry(6.1, 2.9).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: tile, roughness: 0.3 })); tf.position.y = 0.07; g.add(tf);
+  // neon strips (animated)
+  const neonA = new THREE.MeshBasicMaterial({ color: 0xff2bd6, toneMapped: false }), neonB = new THREE.MeshBasicMaterial({ color: 0x2bfff0, toneMapped: false }); ARC_.mats = [neonA, neonB];
+  g.add(new THREE.Mesh(merge([new THREE.BoxGeometry(6.9, 0.08, 0.08).translate(0, 3.58, 1.95), new THREE.BoxGeometry(0.08, 3.5, 0.08).translate(-3.25, 1.8, 1.55), new THREE.BoxGeometry(0.08, 3.5, 0.08).translate(3.25, 1.8, 1.55)]), neonA));
+  g.add(new THREE.Mesh(new THREE.BoxGeometry(6.9, 0.08, 0.08).translate(0, 3.92, 1.95), neonB));
+  // big sign
+  const sign = canvasTex(512, 128, c => {
+    const gr = c.createLinearGradient(0, 0, 512, 0); gr.addColorStop(0, '#1a0030'); gr.addColorStop(1, '#000a2a'); c.fillStyle = gr; c.fillRect(0, 0, 512, 128);
+    c.strokeStyle = '#2bfff0'; c.lineWidth = 6; c.strokeRect(8, 8, 496, 112); c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.shadowColor = '#ff2bd6'; c.shadowBlur = 18; c.fillStyle = '#ff7ae8'; c.font = 'bold 62px Impact, Arial, sans-serif'; c.fillText('👾 PİKSEL PALAS', 256, 56);
+    c.shadowBlur = 8; c.shadowColor = '#2bfff0'; c.fillStyle = '#bffcff'; c.font = 'bold 24px Arial, sans-serif'; c.fillText('ATARİ SALONU · 4 OYUN · BİLET · ÖDÜL', 256, 102);
+  });
+  const sm = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 1.6), new THREE.MeshBasicMaterial({ map: sign, toneMapped: false })); sm.position.set(0, 4.75, 1.96); g.add(sm);
+  const smB = new THREE.Mesh(new THREE.BoxGeometry(6.6, 1.75, 0.2), wallM); smB.position.set(0, 4.75, 1.84); g.add(smB);
+  // three cabinets against the back wall + prize counter on the side
+  const scrs = [['🐍', '#3aff8a'], ['🧱', '#ffb02a'], ['🚀', '#4ad8ff'], ['🎵', '#ff4ae0']];
+  scrs.forEach(([ic, col], k) => {
+    const cab = new THREE.Group(); cab.position.set(-2.2 + k * 1.47, 0.06, -0.95);
+    cab.add(new THREE.Mesh(merge([new THREE.BoxGeometry(1.0, 1.9, 0.75).translate(0, 0.95, 0), new THREE.BoxGeometry(1.0, 0.3, 0.45).translate(0, 1.0, 0.5)]), new THREE.MeshStandardMaterial({ color: new THREE.Color(col).multiplyScalar(0.35), roughness: 0.4 })));
+    const st = canvasTex(128, 96, c => { c.fillStyle = '#000'; c.fillRect(0, 0, 128, 96); c.strokeStyle = col; c.lineWidth = 4; c.strokeRect(4, 4, 120, 88); c.font = '46px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(ic, 64, 44); c.fillStyle = col; c.font = 'bold 13px monospace'; c.fillText('JETON AT', 64, 80); });
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.78, 0.58), new THREE.MeshBasicMaterial({ map: st, toneMapped: false })); m.position.set(0, 1.5, 0.38); m.rotation.x = -0.12; cab.add(m);
+    const mq = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.22, 0.1), new THREE.MeshBasicMaterial({ color: col, toneMapped: false })); mq.position.set(0, 1.98, 0.33); cab.add(mq);
+    g.add(cab);
+  });
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; }); scene.add(g);
+  // solid walls (axis-aligned because the rotation is a multiple of 90°)
+  const W2 = (lx, lz, w, d) => { const c = Math.cos(g.rotation.y), s = Math.sin(g.rotation.y), wx = p.x + lx * c + lz * s, wz = p.z - lx * s + lz * c, ax = Math.abs(c) > 0.5; addSolidBox(wx, wz, ax ? w : d, ax ? d : w, y0 + 3.9, 'arcade'); };
+  W2(0, -1.15, 6.4, 0.9); W2(-3.1, 0, 0.3, 3.1); W2(3.1, 0, 0.3, 3.1);
+  // glowing entrance ring on the sidewalk
+  const fx = p.x + p.nx * 1.0, fz = p.z + p.nz * 1.0;
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.4, 1.75, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff2bd6, transparent: true, opacity: 0.8, depthWrite: false, toneMapped: false }));
+  ring.position.set(fx, y0 + 0.08, fz); scene.add(ring); ARC_.ring = ring;
+  ARC_.pos = { x: p.x, z: p.z, fx, fz };
+}
+function ARC_update() {
+  if (!ARC_.pos) return;
+  const t = state.now;
+  if (ARC_.mats.length) { const h = (t * 0.08) % 1; ARC_.mats[0].color.setHSL((0.86 + Math.sin(t * 0.7) * 0.05 + 1) % 1, 1, 0.55 + Math.sin(t * 9) * 0.04); ARC_.mats[1].color.setHSL((0.5 + h * 0.1) % 1, 1, 0.55); }
+  if (ARC_.ring) { ARC_.ring.material.opacity = 0.55 + Math.sin(t * 4) * 0.3; ARC_.ring.scale.setScalar(1 + Math.sin(t * 2) * 0.05); }
+  if (ARC_.open) { if (state.dead) ARC_close(); return; }
+  if (state.interact || state.inCar || state.interior || state.dead || state.shopOpen || state.phoneOpen) return;
+  const d = Math.hypot(player.pos.x - ARC_.pos.fx, player.pos.z - ARC_.pos.fz);
+  if (d < 2.2) state.interact = state.wanted > 0 ? { label: '👾 PİKSEL PALAS · aranırken giremezsin', fn: null } : { label: `👾 PİKSEL PALAS · 4 oyun · jeton $${ARC_TOKEN}`, fn: ARC_open };
+}
+
+// ---------- prize counter (tickets → rewards)
+function ARC_nearCar() { let best = null, bd = 60; for (const c of cars) { if (!c.owned || c.dead || !c.paint) continue; const d = Math.hypot(c.group.position.x - player.pos.x, c.group.position.z - player.pos.z); if (d < bd) { bd = d; best = c; } } return best; }
+function ARC_prizeItems() {
+  const L = ARC_L(), P = L.prizes, lk = state.look || {}, it = [{ sec: `🎟 Biletin: ${L.tk} · bugüne kadar kazanılan: ${L.tot}` }];
+  const buyT = (name, desc, cost, fn, done) => ({ name, desc, price: 0, btn: '🎟 ' + cost, dis: done || (L.tk < cost ? `🎟 ${cost} · YETMİYOR` : null), buy: () => { if (L.tk < cost) return; L.tk -= cost; fn(); AudioSys.success(); } });
+  const sw = (n, hex) => `<i class="sw" style="background:${hex};box-shadow:0 0 8px ${hex}"></i>${n}`;
+  it.push({ sec: '💵 Nakit & jeton' });
+  it.push(buyT('💵 $100 nakit', 'Bilet karşılığı nakit', 120, () => earn(100, '🎟 Piksel Palas ödülü')));
+  it.push(buyT('💰 $500 nakit', 'Bilet karşılığı nakit', 560, () => earn(500, '🎟 Piksel Palas ödülü')));
+  it.push(buyT('🪙 3 bedava jeton', `Sonraki 3 oyun bedava (değeri $${ARC_TOKEN * 3}) · şu an ${L.free}`, 130, () => { L.free += 3; floatText('🪙 +3 jeton'); }));
+  it.push({ sec: '👕 Özel kıyafet · sadece Piksel Palas\'ta' });
+  for (const [k, slot, n, hex, cost, desc] of [['shirt', 'shirt', 'Piksel Pembesi tişört', '#ff2bd6', 250, 'Neon pembe üst'], ['pants', 'pants', 'Piksel Moru pantolon', '#7a2bff', 200, 'Mor neon alt'], ['cap', 'cap', 'Neon Camgöbeği şapka', '#2bfff0', 180, 'Parlayan beyzbol şapkası']]) {
+    const worn = lk[slot] === hex;
+    if (P[k]) it.push({ name: sw(n, hex), desc: desc + ' · senin', price: 0, btn: 'GİY', dis: worn ? 'GİYİLİ' : null, buy: () => { state.look[slot] = hex; applyLook(); } });
+    else it.push(buyT(sw(n, hex), desc + ' · alınca hemen giyilir', cost, () => { P[k] = 1; state.look[slot] = hex; applyLook(); floatText('👕 ' + n); }));
+  }
+  it.push({ sec: '🚗 Araba boyası' });
+  const car = ARC_nearCar(), pHex = '#ff2bd6';
+  const noCar = car ? null : 'YAKINDA ARACIN YOK';
+  if (P.paint) it.push({ name: sw('Piksel Neon boya', pHex), desc: car ? '60 m içindeki aracına sür · senin' : 'Kendi aracını 60 m yakına getir', price: 0, btn: 'BOYA', dis: noCar, buy: () => { car.paintM = paintMat(pHex); if (!car.dead) car.paint.material = car.paintM; car.owned = true; floatText('🚗 Piksel Neon!'); } });
+  else it.push(buyT(sw('Piksel Neon boya', pHex), (car ? 'Yakındaki aracına sürülür · sonra istediğin kadar bedava' : 'Önce kendi aracını 60 m yakına getir'), 400, () => { P.paint = 1; car.paintM = paintMat(pHex); if (!car.dead) car.paint.material = car.paintM; car.owned = true; floatText('🚗 Piksel Neon!'); }, noCar));
+  it.push({ sec: '🏆 Kupalar & koleksiyon' });
+  for (const [k, n, cost] of [['bronze', '🥉 Bronz Piksel Kupası', 150], ['silver', '🥈 Gümüş Piksel Kupası', 500], ['gold', '🥇 Altın Piksel Kupası', 1500]]) it.push(buyT(n, 'Salonun vitrininde adın yazar', cost, () => { P[k] = 1; floatText(n); }, P[k] ? 'VİTRİNDE' : null));
+  it.push(buyT('🧸 Peluş Piksel Kedi', `Koleksiyon · sende ${L.plush || 0} tane`, 60, () => { L.plush = (L.plush || 0) + 1; floatText('🧸 Peluş kedi!'); }));
+  it.push({ name: '↩ Salona dön', desc: 'Oyun menüsüne geri dön', price: 0, btn: 'DÖN', close: true, buy: () => queueMicrotask(ARC_open) });
+  return it;
+}
+
+// ---------- registry hooks
+PLUG.save.push('life28');
+PLUG.shops.arcprize = { title: '🎁 PİKSEL PALAS · ÖDÜLLER', items: ARC_prizeItems };
+PLUG.build.push(() => {
+  ARC_build(); ARC_dom();
+  addEventListener('keydown', ARC_key, true); addEventListener('keyup', ARC_key, true);
+  addEventListener('resize', () => { if (ARC_.open) ARC_resize(); });
+  addEventListener('blur', () => { if (ARC_.open && ARC_.mode === 'game') ARC_pause(true); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && ARC_.open && ARC_.mode === 'game') ARC_pause(true); });
+  ACHIEVEMENTS.push(
+    { id: 'arc_first', name: 'Jeton Atıldı', desc: 'Piksel Palas\'ta ilk oyununu oyna', reward: 150, test: () => Object.values(ARC_L().plays).some(n => n > 0) },
+    { id: 'arc_all', name: 'Salonun Müdavimi', desc: 'Piksel Palas\'taki 4 oyunun hepsini oyna', reward: 400, test: () => Object.keys(ARC_GAMES).every(k => (ARC_L().plays[k] || 0) > 0) },
+    { id: 'arc_tk', name: 'Bilet Avcısı', desc: 'Piksel Palas\'ta toplam 1000 bilet kazan', reward: 1000, test: () => ARC_L().tot >= 1000 },
+    { id: 'arc_boss', name: 'Yörünge Kahramanı', desc: 'Yörünge Savunması\'nda bir ana gemiyi düşür', reward: 600, test: () => (ARC_L().boss || 0) > 0 },
+    { id: 'arc_fc', name: 'Kusursuz Ritim', desc: 'Ritim Şehri\'nde tek nota kaçırmadan bitir', reward: 800, test: () => (ARC_L().fc || 0) > 0 },
+    { id: 'arc_gold', name: 'Altın Piksel', desc: 'Ödül tezgâhından Altın Piksel Kupası\'nı al', reward: 1500, test: () => !!ARC_L().prizes.gold });
+});
+PLUG.update.push(ARC_update);
+PLUG.dots.push(dot => { if (ARC_.pos) dot(ARC_.pos.x, ARC_.pos.z, '#ff2bd6', 7, false); });
+PLUG.packets.push(d => {
+  if (d.t !== 'arc_hs') return false;
+  const who = String(d.n || nameOf(d.id) || 'Oyuncu').slice(0, 20);
+  if (d.b && d.all && typeof d.all === 'object') { for (const g in ARC_GAMES) if (d.all[g]) ARC_roomAdd(g, who, d.all[g]); }
+  else if (ARC_GAMES[d.g]) {
+    ARC_roomAdd(d.g, who, d.s); const msg = `🕹 ${who} ${ARC_GAMES[d.g].loc} yeni rekor: ${Math.floor(+d.s || 0).toLocaleString('tr-TR')}`;
+    floatText(msg); if (ARC_.open) ARC_toast(msg);
+  }
+  if (ARC_.open && ARC_.mode === 'menu') ARC_menu();
+  return true;
+});
+
+
+// hide the old minimap GPS pill while the new guidance panel shows the same destination
+PLUG.build.push(() => document.head.insertAdjacentHTML('beforeend', '<style>body.navOn #gpsPill{display:none!important}</style>'));
+let navPillT = 0;
+PLUG.update.push(dt => { navPillT -= dt; if (navPillT > 0) return; navPillT = 0.3; const el = document.getElementById('navPanel'), on = !!(el && el.style.display !== 'none' && getComputedStyle(el).display !== 'none'); if (document.body.classList.contains('navOn') !== on) document.body.classList.toggle('navOn', on); });
+
 function polMapDots(dot) { const E = PCR.call; if (!E || state.interior) return; const w = state.waypoint; if (w && w.pol) dot(w.x, w.z, Math.sin(state.now * 8) > 0 ? '#3a7aff' : '#ff3040', 10, true); }
 // ---------------- station: rank, vehicles by rank, dispatch toggle
 { const _si = stationItems;
@@ -23060,6 +23817,7 @@ function loop(now) {
 
 initLobby();
 addEventListener('beforeunload', () => { if (MP.on) mpLeave(true); });
+
 
 
 
