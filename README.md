@@ -439,6 +439,13 @@ Yeni aşama türleri: görev içi telefon araması, fark edilmeden takip, sürel
 - Her oyunun kişisel rekoru kaydedilir; rekor kırınca konfeti ve kutlama. 6 yeni başarım var (ilk oyun, 4 oyunun hepsi, 1000 bilet, ana gemi, full kombo, altın kupa).
 - **Online**: odadayken rekor kırarsan herkes "X Neon Yılan'da yeni rekor: 1234" bildirimini görür; salon menüsündeki **🌐 Oda Rekorları** tablosu odadaki oyuncuların rekorlarını gösterir.
 
+## 🐾 Yaratık Avı (gerçek dünyada AR)
+- Telefon → **🐾 Yaratık Avı**: telefonun **GPS konumu** ve **kamerası** ile gerçek hayatta yürüyerek oynanır. Etrafındaki 20 özgün yaratık (7 element: Ateş, Su, Yaprak, Şimşek, Taş, Gölge, Hava · Yaygın / Nadir / Çok nadir / Efsanevi) radar haritasında görünür; aynı yerdeki herkes aynı yaratıkları görür, 10 dakikada bir yenilenir.
+- 45 m'ye kadar yaklaşıp yaratığa dokun → kamera açılır, yaratık gerçek görüntünün üstünde durur. **Basılı tut**, küçülen halka yeşil daireye oturunca **bırak**: zamanlama ne kadar iyiyse (Mükemmel / Harika / İyi) bağ halkasıyla yakalama şansı o kadar yüksek. 🍓 Yem şansı artırır; yaratık kurtulabilir ya da kaçabilir.
+- **⚡ Enerji noktaları**: yakınına gidince 💍 bağ halkası, 🍓 yem ve bazen 🥚 kristal verir (5 dakikada bir). **🥚 Kristal kuluçka**: yürüdükçe 2 / 5 / 10 km'lik kristaller dolar ve içinden nadir yaratıklar çıkar.
+- **Yaratıklarım**: ✨ öz ile güçlendir, 6 türü bir üst forma **dönüştür**, fazlaları serbest bırak. **📖 Defter**: 20 türün koleksiyonu. Online odada nadir bir yaratık yakalayınca herkese duyurulur. 4 başarım.
+- Konum izni yoksa (ör. bilgisayar) **simülasyon modu**: WASD / ok tuşları / ekrandaki yön tuşlarıyla sanal olarak yürürsün. ⚠ Yürürken etrafına bak, trafiğe dikkat et.
+
 ## 🎨 Görsel iyileştirmeler (3D modeller)
 - 🚗 Araçlar: farlar, ızgara, plakalar ve stoplar artık yuvarlak gövdenin içine gömülmüyor; projektörlü farlar, gündüz LED şeridi, sinyaller, sis farları, krom ızgara, egzoz, difüzör ve plaka çerçeveleri görünür.
 - 🪟 Kabin artık tek parça cam değil: gövde renginde A/B/C direkleri, tavan rayları, ayna kapakları; panel van, pikap kasası (roll bar), SUV tavan barı, süper arabada kanat, zırhlıda cam ızgaraları ve tampon demiri.

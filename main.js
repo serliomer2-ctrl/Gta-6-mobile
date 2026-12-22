@@ -21261,6 +21261,362 @@ PLUG.build.push(() => document.head.insertAdjacentHTML('beforeend', '<style>body
 let navPillT = 0;
 PLUG.update.push(dt => { navPillT -= dt; if (navPillT > 0) return; navPillT = 0.3; const el = document.getElementById('navPanel'), on = !!(el && el.style.display !== 'none' && getComputedStyle(el).display !== 'none'); if (document.body.classList.contains('navOn') !== on) document.body.classList.toggle('navOn', on); });
 
+// ============================================================ 🐾 YARATIK AVI — location-based AR creature hunt (original creatures & mechanics).
+// Walk in the real world (GPS): creatures appear around your real position (same spots for everyone, refreshed every 10 min), energy points give
+// rings / bait / crystals, crystals hatch while you walk, the camera shows the creature in the real world and a timing ring decides the catch.
+// No GPS (PC / denied): simulation mode moves a virtual position with WASD / arrows / on-screen pad.
+const YKA_EL = { ates: ['🔥', 'Ateş', '#ff6a2a'], su: ['💧', 'Su', '#2a9bff'], yaprak: ['🌿', 'Yaprak', '#3ec45a'], simsek: ['⚡', 'Şimşek', '#ffd21a'], tas: ['🪨', 'Taş', '#a08060'], golge: ['🌑', 'Gölge', '#8a5cff'], hava: ['🌬', 'Hava', '#8fe3ff'] };
+// rarity: 0 yaygın, 1 nadir, 2 çok nadir, 3 efsanevi · ev: species it turns into (cost in öz) · shape params build the model
+const YKA_SP = [
+  { id: 'kivilcik', n: 'Kıvılcık', el: 'ates', r: 0, p: 40, ev: 'alevtas', c: '#ff7a3a', c2: '#ffd27a', b: 'blob', ear: 'flame', tail: 'flame' },
+  { id: 'alevtas', n: 'Alevtaş', el: 'ates', r: 2, p: 110, c: '#d8401a', c2: '#ffb030', b: 'big', ear: 'horn', tail: 'flame', evo: 1 },
+  { id: 'damlacik', n: 'Damlacık', el: 'su', r: 0, p: 38, ev: 'dalgaran', c: '#3aa8ff', c2: '#c8f0ff', b: 'drop', ear: 'fin', tail: 'fin' },
+  { id: 'dalgaran', n: 'Dalgaran', el: 'su', r: 2, p: 105, c: '#1a6ad8', c2: '#9ae0ff', b: 'big', ear: 'fin', tail: 'fin', wing: 1, evo: 1 },
+  { id: 'yaprakcik', n: 'Yaprakçık', el: 'yaprak', r: 0, p: 36, ev: 'ormanbek', c: '#5ad46a', c2: '#e8ffc8', b: 'blob', ear: 'leaf', tail: 'leaf' },
+  { id: 'ormanbek', n: 'Ormanbek', el: 'yaprak', r: 2, p: 108, c: '#2a8a3a', c2: '#b8e070', b: 'big', ear: 'leaf', tail: 'leaf', horn: 1, evo: 1 },
+  { id: 'citirti', n: 'Çıtırtı', el: 'simsek', r: 0, p: 42, ev: 'gokguru', c: '#ffd83a', c2: '#fff4b0', b: 'blob', ear: 'bolt', tail: 'bolt' },
+  { id: 'gokguru', n: 'Gökgürü', el: 'simsek', r: 2, p: 115, c: '#e8b010', c2: '#6a5cff', b: 'big', ear: 'bolt', tail: 'bolt', wing: 1, evo: 1 },
+  { id: 'kayacik', n: 'Kayacık', el: 'tas', r: 0, p: 45, ev: 'dagbas', c: '#9a8a70', c2: '#d8ccb0', b: 'rock', ear: 'none', tail: 'none' },
+  { id: 'dagbas', n: 'Dağbaş', el: 'tas', r: 2, p: 120, c: '#6a5a48', c2: '#c8b890', b: 'rock', ear: 'horn', tail: 'none', evo: 1 },
+  { id: 'golgecik', n: 'Gölgecik', el: 'golge', r: 1, p: 50, ev: 'zifirkus', c: '#5a3a8a', c2: '#c8a0ff', b: 'drop', ear: 'cat', tail: 'wisp' },
+  { id: 'zifirkus', n: 'Zifirkuş', el: 'golge', r: 3, p: 140, c: '#2a1a4a', c2: '#ff60d0', b: 'big', ear: 'cat', tail: 'wisp', wing: 1, evo: 1 },
+  { id: 'pamukkus', n: 'Pamukkuş', el: 'hava', r: 0, p: 32, c: '#f4f4ff', c2: '#a8d8ff', b: 'blob', ear: 'none', tail: 'wisp', wing: 1 },
+  { id: 'mantarcik', n: 'Mantarcık', el: 'yaprak', r: 0, p: 34, c: '#e85a4a', c2: '#fff0e0', b: 'mush', ear: 'none', tail: 'none' },
+  { id: 'kumcuk', n: 'Kumcuk', el: 'tas', r: 0, p: 37, c: '#e8c88a', c2: '#fff0c8', b: 'blob', ear: 'round', tail: 'round' },
+  { id: 'buzbiyik', n: 'Buzbıyık', el: 'su', r: 1, p: 62, c: '#bfefff', c2: '#ffffff', b: 'blob', ear: 'cat', tail: 'round', whisk: 1 },
+  { id: 'neonfare', n: 'Neonfare', el: 'simsek', r: 1, p: 58, c: '#2affd0', c2: '#ff2bd6', b: 'blob', ear: 'round', tail: 'bolt', glow: 1 },
+  { id: 'lavdil', n: 'Lavdil', el: 'ates', r: 1, p: 66, c: '#ff3a1a', c2: '#2a1a10', b: 'drop', ear: 'horn', tail: 'flame', glow: 1 },
+  { id: 'ayisigi', n: 'Ayışığı', el: 'golge', r: 2, p: 95, c: '#d8e0ff', c2: '#6a7aff', b: 'drop', ear: 'cat', tail: 'wisp', wing: 1, glow: 1 },
+  { id: 'gokkusak', n: 'Gökkuşak', el: 'hava', r: 3, p: 150, c: '#ff7ad0', c2: '#7affea', b: 'big', ear: 'leaf', tail: 'wisp', wing: 1, glow: 1, horn: 1 },
+];
+const YKA_R = [['Yaygın', '#b8c0d0', 60, 0.62, 0.08], ['Nadir', '#4ab0ff', 24, 0.42, 0.16], ['Çok nadir', '#c070ff', 9, 0.26, 0.26], ['Efsanevi', '#ffd23a', 1.6, 0.14, 0.36]];   // name, color, spawn weight, base catch, flee
+const yksp = id => YKA_SP.find(s => s.id === id);
+const YKA_DEF = { dex: {}, box: [], rings: 15, bait: 3, cryst: [], oz: 0, km: 0, got: {}, sp: {}, warned: false, sim: null, uid: 1, caught: 0 };
+const YKA_L = () => { const d = state.life33 || (state.life33 = {}); for (const k in YKA_DEF) if (d[k] === undefined) d[k] = JSON.parse(JSON.stringify(YKA_DEF[k])); return d; };
+PLUG.save.push('life33');
+const YKA = { open: false, scr: 'map', pos: null, gps: false, watch: null, acc: 0, head: 0, headOk: false, spawns: [], points: [], enc: null, raf: 0, lt: 0, simKeys: {}, origin: null };
+// ---------------- deterministic world: grid cells of ~110 m, spawns refresh every 10 min (same for every player at the same place)
+const YKA_CELL = 0.001, YKA_WIN = 600000;
+function ykaHash(...a) { let h = 2166136261; for (const v of a) { const s = String(v); for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } h ^= 124; h = Math.imul(h, 16777619); } return (h >>> 0) / 4294967296; }
+function ykaPickSp(u) { const pool = YKA_SP.filter(s => !s.evo || s.r === 3); let tot = 0; for (const s of pool) tot += YKA_R[s.r][2]; let x = u * tot; for (const s of pool) { x -= YKA_R[s.r][2]; if (x <= 0) return s; } return pool[0]; }
+function ykaScan() {
+  const P = YKA.pos; if (!P) return; const win = Math.floor(Date.now() / YKA_WIN), cx0 = Math.floor(P.lat / YKA_CELL), cy0 = Math.floor(P.lng / YKA_CELL), sp = [], pts = [];
+  for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) {
+    const cx = cx0 + i, cy = cy0 + j, n = Math.floor(ykaHash(cx, cy, win, 'n') * 4);
+    for (let k = 0; k < n; k++) { const id = `${cx}:${cy}:${win}:${k}`; if (YKA_L().got[id]) continue;
+      sp.push({ id, lat: (cx + ykaHash(id, 'a')) * YKA_CELL, lng: (cy + ykaHash(id, 'b')) * YKA_CELL, s: ykaPickSp(ykaHash(id, 's')), lv: 1 + Math.floor(ykaHash(id, 'l') * 20) }); }
+    if (ykaHash(cx, cy, 'p') < 0.55) { const id = `${cx}:${cy}`; pts.push({ id, lat: (cx + 0.15 + 0.7 * ykaHash(id, 'pa')) * YKA_CELL, lng: (cy + 0.15 + 0.7 * ykaHash(id, 'pb')) * YKA_CELL, nm: pick(['Çeşme', 'Heykel', 'Duvar resmi', 'Saat kulesi', 'Park girişi', 'Köprü', 'Anıt ağaç', 'Kafe', 'Kütüphane', 'Meydan']) + ' ' + (1 + Math.floor(ykaHash(id, 'nm') * 90)) }); }
+  }
+  YKA.spawns = sp; YKA.points = pts;
+}
+// metres between two lat/lng and bearing (deg, 0 = north)
+function ykaDist(a, b) { const R = 6371000, t = Math.PI / 180, dLat = (b.lat - a.lat) * t, dLng = (b.lng - a.lng) * t, x = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * t) * Math.cos(b.lat * t) * Math.sin(dLng / 2) ** 2; return 2 * R * Math.asin(Math.min(1, Math.sqrt(x))); }
+function ykaXY(a, b) { const t = Math.PI / 180; return [(b.lng - a.lng) * 111320 * Math.cos(a.lat * t), (b.lat - a.lat) * 110540]; }   // east, north metres
+// ---------------- position: GPS or simulation
+function ykaGpsStart() {
+  if (!navigator.geolocation || YKA.watch != null) { if (!navigator.geolocation) ykaSimStart('Bu tarayıcıda konum yok'); return; }
+  YKA.gpsT = setTimeout(() => { if (!YKA.gps && YKA.open && !YKA.pos) ykaSimStart('Konum alınamadı'); }, 12000);
+  YKA.watch = navigator.geolocation.watchPosition(p => {
+    const c = p.coords, np = { lat: c.latitude, lng: c.longitude }; YKA.acc = c.accuracy || 0;
+    if (YKA.pos && YKA.gps && YKA.acc < 40) { const d = ykaDist(YKA.pos, np), dt = Math.max(0.5, (p.timestamp - (YKA.ts || p.timestamp)) / 1000); if (d / dt < 7 && d > 1.5) ykaWalk(d); }   // ignore car speeds and jitter
+    YKA.ts = p.timestamp; YKA.gps = true; YKA.L.sim = null; YKA.pos = np; clearTimeout(YKA.gpsT); ykaScan();
+  }, e => { if (!YKA.gps) ykaSimStart(e && e.code === 1 ? 'Konum izni verilmedi' : 'Konum alınamadı'); }, { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 });
+}
+function ykaSimStart(why) {
+  if (YKA.gps) return; const L = YKA_L(); YKA.sim = true;
+  YKA.pos = L.sim ? { ...L.sim } : { lat: 41.0256, lng: 28.9744 }; ykaScan();
+  ykaToast(`🧭 ${why} · simülasyon modu: WASD / ok tuşları / ekrandaki yön tuşları ile yürü`);
+}
+function ykaWalk(m) {
+  const L = YKA_L(); L.km += m / 1000;
+  for (const c of L.cryst) { if (c.done >= c.need) continue; c.done = Math.min(c.need, c.done + m / 1000); if (c.done >= c.need) ykaToast(`🥚 ${c.need} km kristali hazır! Kuluçkadan aç`); }
+}
+// ---------------- overlay
+function ykaToast(t) { const e = YKA.el && YKA.el.querySelector('#ykaToast'); if (!e) { floatText(t); return; } e.textContent = t; e.style.opacity = 1; clearTimeout(ykaToast.t); ykaToast.t = setTimeout(() => { e.style.opacity = 0; }, 3800); }
+function ykaCss() {
+  if (document.getElementById('ykaCss')) return;
+  document.head.insertAdjacentHTML('beforeend', `<style id="ykaCss">
+#yka{position:fixed;inset:0;z-index:905;background:#0b1a14;color:#fff;font-family:'Barlow Semi Condensed','Noto Emoji',sans-serif;touch-action:none;user-select:none;-webkit-user-select:none;overflow:hidden}
+#yka canvas.map{position:absolute;inset:0;width:100%;height:100%}
+#yka .top{position:absolute;left:0;right:0;top:0;padding:calc(8px + env(safe-area-inset-top,0px)) 12px 8px;display:flex;align-items:center;gap:8px;background:linear-gradient(#000a,#0000);z-index:3}
+#yka .top b{font-size:20px}#yka .top .sp{flex:1}#yka .chip{background:#000a;border:1px solid #ffffff30;border-radius:14px;padding:3px 9px;font-weight:700;font-size:13px;white-space:nowrap}
+#yka button{font:inherit;color:#fff;cursor:pointer}#yka .x{width:40px;height:40px;border-radius:50%;border:2px solid #ffffff60;background:#000a;font-size:18px}
+#yka .bar{position:absolute;left:0;right:0;bottom:0;padding:8px 10px calc(10px + env(safe-area-inset-bottom,0px));display:flex;justify-content:center;gap:8px;background:linear-gradient(#0000,#000c);z-index:3}
+#yka .bar button{flex:1;max-width:120px;padding:9px 4px;border-radius:14px;border:1px solid #ffffff30;background:#13261dcc;font-weight:800;font-size:14px}
+#yka .pad{position:absolute;right:14px;bottom:calc(78px + env(safe-area-inset-bottom,0px));display:grid;grid-template-columns:repeat(3,46px);gap:4px;z-index:3}
+#yka .pad button{height:46px;border-radius:12px;border:1px solid #ffffff40;background:#000a;font-size:18px}
+#yka .panel{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(560px,94vw);max-height:80vh;overflow:auto;background:#0f1d18f2;border:2px solid #3ec45a;border-radius:18px;padding:14px;z-index:6}
+#yka .panel h3{margin:0 0 8px;font-size:22px}#yka .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(98px,1fr));gap:8px}
+#yka .card{background:#ffffff10;border-radius:12px;padding:7px;text-align:center;font-size:12px;border:2px solid transparent}#yka .card b{display:block;font-size:13px}
+#yka .card .ic{font-size:30px;line-height:1.2}#yka .card.un{opacity:.45}#yka .row{display:flex;gap:8px;align-items:center;margin:6px 0;flex-wrap:wrap}
+#yka .btn{padding:8px 12px;border-radius:12px;border:1px solid #ffffff40;background:#2a8a3a;font-weight:800}#yka .btn.alt{background:#2a3a4a}#yka .btn:disabled{opacity:.4}
+#yka video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:0}#yka canvas.enc{position:absolute;inset:0;width:100%;height:100%;z-index:1}
+#yka .ring{position:absolute;left:0;top:0;border-radius:50%;pointer-events:none;z-index:2;transform:translate(-50%,-50%)}
+#yka .encInfo{position:absolute;left:50%;top:calc(64px + env(safe-area-inset-top,0px));transform:translateX(-50%);text-align:center;z-index:3;background:#000a;border-radius:14px;padding:5px 14px}
+#yka .encInfo b{font-size:20px}#yka .hint{position:absolute;left:50%;bottom:calc(84px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:3;background:#000a;border-radius:12px;padding:5px 12px;font-weight:700;white-space:nowrap}
+#yka .big{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);font:900 34px 'Big Shoulders Display',sans-serif;text-shadow:0 3px 0 #000;z-index:4;pointer-events:none;text-align:center;transition:opacity .3s}
+@media (max-width:460px){#yka .top b{font-size:0}#yka .top b::first-letter{font-size:22px}#yka .chip{font-size:11px;padding:3px 7px}}
+#ykaToast{position:absolute;left:50%;top:calc(58px + env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:7;background:#000c;border-radius:12px;padding:6px 12px;font-weight:700;opacity:0;transition:opacity .3s;max-width:92vw;text-align:center;pointer-events:none}
+</style>`);
+}
+function ykaOpen() {
+  if (YKA.open || state.dead || state.shopOpen || state.dialog) return;
+  if (state.phoneOpen) closePhone(); if (state.inCar) exitCar(false);
+  try { document.exitPointerLock && document.exitPointerLock(); } catch (e) { }
+  for (const k in keys) keys[k] = false;
+  try { $('touch').style.display = 'none'; $('joy').style.display = 'none'; } catch (e) { }
+  ykaCss(); YKA.L = YKA_L(); YKA.open = true; YKA.scr = 'map';
+  const el = YKA.el = document.createElement('div'); el.id = 'yka'; document.body.appendChild(el);
+  el.addEventListener('click', ykaClick); el.addEventListener('contextmenu', e => e.preventDefault());
+  YKA.onKey = e => { if (!YKA.open) return; YKA.simKeys[e.code] = e.type === 'keydown'; if (e.type === 'keydown' && e.code === 'Escape') { if (YKA.scr !== 'map') ykaMap(); else ykaClose(); } };
+  addEventListener('keydown', YKA.onKey, true); addEventListener('keyup', YKA.onKey, true);
+  YKA.onOri = e => { const h = e.webkitCompassHeading != null ? e.webkitCompassHeading : e.absolute && e.alpha != null ? 360 - e.alpha : null; if (h != null) { YKA.head = h; YKA.headOk = true; } YKA.ori = e; };
+  addEventListener('deviceorientationabsolute', YKA.onOri); addEventListener('deviceorientation', YKA.onOri);
+  try { if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') DeviceOrientationEvent.requestPermission().catch(() => { }); } catch (e) { }
+  ykaMap();
+  if (!YKA.L.warned) ykaPanel(`<h3>🐾 Yaratık Avı</h3><p>Gerçek dünyada yürü: etrafında yaratıklar ve ⚡ enerji noktaları belirir. Yaratığa dokun, kamerayı aç, basılı tut ve halka yeşil daireye oturunca bırak!</p>
+    <p>⚠ <b>Güvenlik:</b> yürürken etrafına bak, trafiğe ve kenarlara dikkat et, özel mülklere girme, araç kullanırken oynama.</p><div class="row"><button class="btn" data-yk="okwarn">Anladım, başla</button></div>`);
+  if (!YKA.pos) ykaGpsStart();
+  YKA.lt = performance.now(); YKA.raf = requestAnimationFrame(ykaLoop);
+}
+function ykaClose() {
+  if (!YKA.open) return; ykaEncEnd(); YKA.open = false; cancelAnimationFrame(YKA.raf);
+  if (YKA.watch != null) try { navigator.geolocation.clearWatch(YKA.watch); } catch (e) { } YKA.watch = null; YKA.gps = false; clearTimeout(YKA.gpsT);
+  removeEventListener('keydown', YKA.onKey, true); removeEventListener('keyup', YKA.onKey, true); removeEventListener('deviceorientationabsolute', YKA.onOri); removeEventListener('deviceorientation', YKA.onOri);
+  if (YKA.sim && YKA.pos) YKA.L.sim = { ...YKA.pos };
+  if (YKA.el) YKA.el.remove(); YKA.el = null; YKA.pos = YKA.sim ? null : YKA.pos; YKA.sim = null;
+  for (const k in keys) keys[k] = false; if (isTouch) try { $('touch').style.display = 'block'; } catch (e) { }
+  state.hidden = document.hidden; lastT = performance.now(); saveGame();
+}
+function ykaLoop(t) {
+  if (!YKA.open) return; YKA.raf = requestAnimationFrame(ykaLoop);
+  const dt = Math.min(0.1, (t - YKA.lt) / 1000); YKA.lt = t; state.hidden = true;
+  try { if (MP.on && typeof mpUpdate === 'function') mpUpdate(dt); } catch (e) { }
+  if (YKA.sim && YKA.pos && YKA.scr === 'map') {   // simulation walking
+    const K = YKA.simKeys, sp = (K.ShiftLeft ? 4 : 1.6) * dt, mx = (K.KeyD || K.ArrowRight || K.pR ? 1 : 0) - (K.KeyA || K.ArrowLeft || K.pL ? 1 : 0), my = (K.KeyW || K.ArrowUp || K.pU ? 1 : 0) - (K.KeyS || K.ArrowDown || K.pD ? 1 : 0);
+    if (mx || my) { const l = Math.hypot(mx, my), t2 = Math.PI / 180; YKA.pos = { lat: YKA.pos.lat + my / l * sp / 110540, lng: YKA.pos.lng + mx / l * sp / (111320 * Math.cos(YKA.pos.lat * t2)) }; ykaWalk(sp); YKA.scanT = (YKA.scanT || 0) - dt; if (YKA.scanT <= 0) { YKA.scanT = 0.5; ykaScan(); } }
+  }
+  YKA.rescanT = (YKA.rescanT || 0) - dt; if (YKA.rescanT <= 0) { YKA.rescanT = 15; ykaScan(); }
+  if (YKA.scr === 'map') ykaDrawMap(dt); else if (YKA.scr === 'enc') ykaEncStep(dt);
+}
+// ---------------- map / radar
+function ykaMap() {
+  ykaEncEnd(); YKA.scr = 'map'; const L = YKA.L;
+  YKA.el.innerHTML = `<canvas class="map"></canvas><div class="top"><b>🐾 Yaratık Avı</b><span class="sp"></span><span class="chip" id="ykaInfo"></span><button class="x" data-yk="close">✕</button></div>
+  <div id="ykaToast"></div><div class="bar"><button data-yk="dex">📖 Defter</button><button data-yk="box">🐾 Yaratıklar</button><button data-yk="hatch">🥚 Kuluçka</button></div>
+  ${isTouch || YKA.sim ? `<div class="pad" id="ykaPad" style="display:${YKA.sim ? 'grid' : 'none'}"><span></span><button data-pad="pU">▲</button><span></span><button data-pad="pL">◀</button><button data-pad="pD">▼</button><button data-pad="pR">▶</button></div>` : ''}`;
+  YKA.cv = YKA.el.querySelector('canvas.map'); YKA.taps = [];
+  const pad = YKA.el.querySelector('#ykaPad'); if (pad) for (const b of pad.querySelectorAll('button')) { const k = b.dataset.pad, on = v => e => { e.preventDefault(); YKA.simKeys[k] = v; }; b.addEventListener('pointerdown', on(true)); b.addEventListener('pointerup', on(false)); b.addEventListener('pointerleave', on(false)); b.addEventListener('pointercancel', on(false)); }
+  YKA.cv.addEventListener('pointerdown', ykaMapTap);
+}
+function ykaDrawMap(dt) {
+  const cv = YKA.cv; if (!cv) return; const W = cv.clientWidth, H = cv.clientHeight, dpr = Math.min(2, devicePixelRatio || 1);
+  if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const cx = W / 2, cy = H * 0.56, sc = Math.min(W, H) / 260, rot = YKA.headOk && !YKA.sim ? -YKA.head * Math.PI / 180 : 0, now = performance.now() / 1000;   // px per metre, map turns with the compass
+  const bg = g.createRadialGradient(cx, cy, 10, cx, cy, Math.max(W, H)); bg.addColorStop(0, '#1e4a34'); bg.addColorStop(1, '#0a1712'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  g.save(); g.translate(cx, cy); g.rotate(rot);
+  g.strokeStyle = '#ffffff12'; g.lineWidth = 1; for (let i = -12; i <= 12; i++) { g.beginPath(); g.moveTo(i * 20 * sc, -300 * sc); g.lineTo(i * 20 * sc, 300 * sc); g.stroke(); g.beginPath(); g.moveTo(-300 * sc, i * 20 * sc); g.lineTo(300 * sc, i * 20 * sc); g.stroke(); }
+  for (const [r, a] of [[40, 0.5], [80, 0.25], [120, 0.15]]) { g.strokeStyle = `rgba(120,255,170,${a})`; g.lineWidth = r === 40 ? 2 : 1; g.beginPath(); g.arc(0, 0, r * sc, 0, 7); g.stroke(); }
+  g.fillStyle = '#ffffff90'; g.font = 'bold 13px sans-serif'; g.textAlign = 'center'; g.fillText('K', 0, -124 * sc);
+  YKA.taps = []; const P = YKA.pos;
+  if (P) {
+    for (const p of YKA.points) { const [ex, ny] = ykaXY(P, p), x = ex * sc, y = -ny * sc; if (Math.hypot(ex, ny) > 135) continue; const cool = (YKA.L.sp[p.id] || 0) > Date.now();
+      g.fillStyle = cool ? '#5a6a8a' : '#4ab0ff'; g.beginPath(); g.moveTo(x, y - 14); g.lineTo(x + 9, y); g.lineTo(x, y + 6); g.lineTo(x - 9, y); g.fill(); g.fillStyle = '#fff'; g.font = '12px sans-serif'; g.fillText('⚡', x, y + 1); YKA.taps.push({ k: 'pt', o: p, x, y }); }
+    for (const s of YKA.spawns) { const [ex, ny] = ykaXY(P, s), d = Math.hypot(ex, ny); if (d > 135) continue; const x = ex * sc, y = -ny * sc, R = YKA_R[s.s.r], b = Math.sin(now * 3 + x) * 3;
+      g.fillStyle = '#0006'; g.beginPath(); g.ellipse(x, y + 12, 11, 4, 0, 0, 7); g.fill();
+      g.fillStyle = d <= 45 ? s.s.c : '#ffffff40'; g.strokeStyle = R[1]; g.lineWidth = 3; g.beginPath(); g.arc(x, y + b - 4, 12, 0, 7); g.fill(); g.stroke();
+      g.font = '15px sans-serif'; g.fillStyle = '#fff'; g.fillText(d <= 45 ? YKA_EL[s.s.el][0] : '?', x, y + b + 1); YKA.taps.push({ k: 'sp', o: s, x, y, d }); }
+  }
+  g.restore();
+  // player
+  g.save(); g.translate(cx, cy); g.fillStyle = '#7dff9a44'; g.beginPath(); g.arc(0, 0, 16 + Math.sin(now * 4) * 3, 0, 7); g.fill(); g.rotate(YKA.headOk && !YKA.sim ? 0 : 0); g.fillStyle = '#7dff9a'; g.strokeStyle = '#08130e'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, -14); g.lineTo(9, 9); g.lineTo(0, 4); g.lineTo(-9, 9); g.closePath(); g.fill(); g.stroke(); g.restore();
+  for (const tp of YKA.taps) { const c = Math.cos(rot), s = Math.sin(rot), x = tp.x, y = tp.y; tp.sx = cx + x * c - y * s; tp.sy = cy + x * s + y * c; }
+  const L = YKA.L, info = YKA.el.querySelector('#ykaInfo'), txt = `${YKA.sim ? '🧭 Simülasyon' : YKA.gps ? `📍 GPS ±${Math.round(YKA.acc)} m` : '⏳ Konum aranıyor…'} · 💍 ${L.rings} · 🍓 ${L.bait} · ✨ ${L.oz} öz · 👣 ${L.km.toFixed(2)} km`;
+  if (info && info.textContent !== txt) info.textContent = txt;
+}
+function ykaMapTap(e) {
+  const r = YKA.cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top; let best = null, bd = 34;
+  for (const t of YKA.taps) { const d = Math.hypot(t.sx - x, t.sy - y); if (d < bd) { bd = d; best = t; } }
+  if (!best) return;
+  if (best.k === 'sp') { if (best.d > 45) { ykaToast(`${YKA_EL[best.o.s.el][0]} Bu yaratık ${Math.round(best.d)} m uzakta · 45 m'ye kadar yaklaş`); return; } ykaEncounter(best.o); }
+  else ykaPoint(best.o);
+}
+function ykaPoint(p) {
+  const L = YKA.L, d = ykaDist(YKA.pos, p); if (d > 45) { ykaToast(`⚡ ${p.nm} · ${Math.round(d)} m · 45 m'ye kadar yaklaş`); return; }
+  if ((L.sp[p.id] || 0) > Date.now()) { ykaToast(`⚡ ${p.nm} dinleniyor · ${Math.ceil(((L.sp[p.id]) - Date.now()) / 60000)} dk sonra tekrar gel`); return; }
+  const rings = 3 + Math.floor(Math.random() * 3), bait = Math.random() < 0.45 ? 1 : 0, cr = Math.random() < 0.22 && L.cryst.length < 6;
+  L.rings += rings; L.bait += bait; L.sp[p.id] = Date.now() + 5 * 60000;
+  if (cr) L.cryst.push({ need: pick([2, 2, 5, 5, 10]), done: 0 });
+  for (const k in L.sp) if (L.sp[k] < Date.now() - 3600000) delete L.sp[k];
+  AudioSys.pickup(); haptic(40); ykaToast(`⚡ ${p.nm}: +${rings} 💍${bait ? ' · +1 🍓 yem' : ''}${cr ? ' · +1 🥚 kristal' : ''}`); saveGame();
+}
+// ---------------- creature model (procedural, original)
+function ykaModel(s) {
+  const g = new THREE.Group(), M = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.55, ...o }), m1 = M(s.c, s.glow ? { emissive: s.c, emissiveIntensity: 0.25 } : {}), m2 = M(s.c2), mE = M('#ffffff', { roughness: 0.2 }), mP = M('#101018', { roughness: 0.15 });
+  const add = (geo, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); g.add(o); return o; };
+  const big = s.b === 'big', sz = big ? 1.25 : 1;
+  let body;
+  if (s.b === 'rock') body = add(new THREE.DodecahedronGeometry(0.42, 1), m1, 0, 0.42);
+  else if (s.b === 'mush') { body = add(new THREE.CylinderGeometry(0.2, 0.26, 0.42, 14), m2, 0, 0.21); add(new THREE.SphereGeometry(0.42, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.7, 1), m1, 0, 0.4); for (let i = 0; i < 5; i++) add(new THREE.SphereGeometry(0.06, 8, 6), m2, Math.cos(i * 1.3) * 0.28, 0.58, Math.sin(i * 1.3) * 0.28); }
+  else if (s.b === 'drop') { body = add(new THREE.SphereGeometry(0.4, 20, 14), m1, 0, 0.42); body.scale.set(1, 1.15, 1); add(new THREE.ConeGeometry(0.22, 0.34, 16), m1, 0, 0.9); }
+  else { body = add(new THREE.SphereGeometry(0.42 * sz, 22, 16), m1, 0, 0.44 * sz); body.scale.set(1.05, 0.95, 1); }
+  if (s.b !== 'mush') add(new THREE.SphereGeometry(0.22 * sz, 16, 10).scale(1, 0.85, 0.4), m2, 0, 0.24 * sz, 0.32 * sz);
+  const ey = s.b === 'mush' ? 0.28 : 0.56 * sz, ez = s.b === 'mush' ? 0.22 : 0.33 * sz;
+  for (const sx of [-1, 1]) { add(new THREE.SphereGeometry(0.1 * sz, 12, 10), mE, sx * 0.14 * sz, ey, ez); add(new THREE.SphereGeometry(0.055 * sz, 10, 8), mP, sx * 0.15 * sz, ey, ez + 0.07 * sz); add(new THREE.SphereGeometry(0.018 * sz, 6, 4), mE, sx * 0.13 * sz, ey + 0.03, ez + 0.12 * sz); }
+  add(new THREE.TorusGeometry(0.06 * sz, 0.012, 6, 12, Math.PI).rotateZ(Math.PI), mP, 0, ey - 0.13 * sz, ez + 0.04);
+  for (const sx of [-1, 1]) {   // ears / head decoration
+    const hy = (s.b === 'mush' ? 0.5 : 0.82 * sz) + (s.b === 'drop' ? 0.1 : 0);
+    if (s.ear === 'flame' || s.ear === 'horn' || s.ear === 'bolt') { const o = add(new THREE.ConeGeometry(0.08 * sz, (s.ear === 'horn' ? 0.28 : 0.22) * sz, 10), s.ear === 'flame' ? m2 : M(s.ear === 'horn' ? '#f4ead0' : s.c2), sx * 0.22 * sz, hy, 0); o.rotation.z = -sx * 0.4; }
+    else if (s.ear === 'cat') { const o = add(new THREE.ConeGeometry(0.1 * sz, 0.2 * sz, 4), m1, sx * 0.22 * sz, hy, 0); o.rotation.z = -sx * 0.3; }
+    else if (s.ear === 'round') add(new THREE.SphereGeometry(0.11 * sz, 12, 8).scale(1, 1, 0.4), m1, sx * 0.3 * sz, hy - 0.04, 0);
+    else if (s.ear === 'leaf' || s.ear === 'fin') { const o = add(new THREE.SphereGeometry(0.14 * sz, 10, 8).scale(0.35, 1, 0.12), s.ear === 'leaf' ? M('#4ac85a') : m2, sx * 0.2 * sz, hy, -0.02); o.rotation.z = -sx * 0.6; }
+  }
+  if (s.horn) add(new THREE.ConeGeometry(0.06 * sz, 0.26 * sz, 10), M('#fff4c8', { emissive: '#ffd27a', emissiveIntensity: 0.3 }), 0, 0.95 * sz, 0.06);
+  if (s.whisk) for (const sx of [-1, 1]) for (const k of [-1, 1]) { const o = add(new THREE.CylinderGeometry(0.006, 0.006, 0.28, 4).rotateZ(Math.PI / 2), mE, sx * 0.3, ey - 0.08 + k * 0.03, ez); o.rotation.y = sx * k * 0.2; }
+  if (s.wing) for (const sx of [-1, 1]) { const o = add(new THREE.SphereGeometry(0.26 * sz, 12, 8).scale(1, 0.55, 0.12), m2, sx * 0.46 * sz, 0.55 * sz, -0.1); o.rotation.z = sx * 0.5; o.userData.wing = sx; }
+  if (s.tail !== 'none') { const tg = s.tail === 'flame' || s.tail === 'bolt' ? new THREE.ConeGeometry(0.1 * sz, 0.4 * sz, 10).rotateX(-1.1) : s.tail === 'round' ? new THREE.SphereGeometry(0.12 * sz, 10, 8) : new THREE.SphereGeometry(0.14 * sz, 10, 8).scale(0.6, 0.6, 1.6); const o = add(tg, s.tail === 'flame' ? M('#ffb030', { emissive: '#ff6a1a', emissiveIntensity: 0.6 }) : m2, 0, 0.35 * sz, -0.42 * sz); o.userData.tail = 1; }
+  if (s.b !== 'mush' && s.b !== 'drop') for (const sx of [-1, 1]) add(new THREE.SphereGeometry(0.1 * sz, 10, 8).scale(1, 0.6, 1.3), m1, sx * 0.2 * sz, 0.06, 0.06);
+  return g;
+}
+// ---------------- encounter (camera + creature + timing ring)
+async function ykaEncounter(sp) {
+  YKA.scr = 'enc'; const s = sp.s, R = YKA_R[s.r], L = YKA.L;
+  if (!L.dex[s.id]) L.dex[s.id] = { seen: 0, got: 0, best: 0 }; L.dex[s.id].seen++;
+  YKA.el.innerHTML = `<video playsinline muted autoplay></video><canvas class="enc"></canvas><div class="ring" id="ykaR0"></div><div class="ring" id="ykaR1"></div>
+  <div class="top"><span class="sp"></span><button class="x" data-yk="run">🏃</button></div><div id="ykaToast"></div>
+  <div class="encInfo"><b>${YKA_EL[s.el][0]} ${esc(s.n)}</b> <span style="color:${R[1]}">· ${R[0]}</span><br><small>Seviye ${sp.lv} · güç ~${Math.round(s.p * (0.6 + sp.lv * 0.08))}</small></div>
+  <div class="big" id="ykaBig"></div><div class="hint" id="ykaHint">Basılı tut · halka yeşil daireye oturunca bırak</div>
+  <div class="bar"><button data-yk="bait">🍓 Yem (${L.bait})</button><button data-yk="map">🗺 Harita</button></div>`;
+  const E = YKA.enc = { sp, s, t: 0, hold: false, ring: 0, throws: 0, busy: false, bait: false, yaw: 0, pitch: 0, drag: null, gone: false };
+  const cv = YKA.el.querySelector('canvas.enc'), r = E.renderer = new THREE.WebGLRenderer({ canvas: cv, alpha: true, antialias: !isTouch });
+  r.setPixelRatio(Math.min(2, devicePixelRatio || 1)); r.setClearColor(0x000000, 0); r.outputColorSpace = THREE.SRGBColorSpace;
+  E.scene = new THREE.Scene(); E.cam = new THREE.PerspectiveCamera(62, 1, 0.05, 60); E.scene.add(new THREE.HemisphereLight(0xffffff, 0x445544, 2.2)); const dl = new THREE.DirectionalLight(0xffffff, 1.6); dl.position.set(2, 4, 3); E.scene.add(dl);
+  E.mon = ykaModel(s); E.mon.position.set(0, -0.75, -3.2); E.scene.add(E.mon);
+  const sh = new THREE.Mesh(new THREE.CircleGeometry(0.55, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.25, depthWrite: false })); sh.position.set(0, -0.74, -3.2); E.scene.add(sh); E.shadow = sh;
+  E.ringMesh = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.035, 8, 26), new THREE.MeshStandardMaterial({ color: 0x7dff9a, emissive: 0x2aff6a, emissiveIntensity: 0.8, metalness: 0.4, roughness: 0.3 })); E.ringMesh.visible = false; E.scene.add(E.ringMesh);
+  E.yaw0 = YKA.headOk ? YKA.head : 0;
+  const down = e => { if (E.busy || e.target.closest('button')) return; E.hold = true; E.ring = 0; E.drag = { x: e.clientX, y: e.clientY, yaw: E.yaw, pitch: E.pitch, moved: 0 }; };
+  const move = e => { if (!E.drag) return; const dx = e.clientX - E.drag.x, dy = e.clientY - E.drag.y; E.drag.moved = Math.max(E.drag.moved, Math.hypot(dx, dy)); if (E.drag.moved > 25) { E.hold = false; E.yaw = E.drag.yaw - dx * 0.005; E.pitch = clamp(E.drag.pitch - dy * 0.004, -0.8, 0.8); } };
+  const up = () => { if (E.hold && !E.busy) ykaThrow(); E.hold = false; E.drag = null; };
+  cv.addEventListener('pointerdown', down); addEventListener('pointermove', move); addEventListener('pointerup', up); E.off = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); };
+  E.keyD = e => { if (e.code === 'Space' && !e.repeat && !E.busy) { E.hold = true; E.ring = 0; } }; E.keyU = e => { if (e.code === 'Space') up(); };
+  addEventListener('keydown', E.keyD); addEventListener('keyup', E.keyU);
+  try { const md = navigator.mediaDevices; if (md && md.getUserMedia) { const st = await md.getUserMedia({ video: { facingMode: 'environment' }, audio: false }); if (YKA.enc !== E) { st.getTracks().forEach(t => t.stop()); return; } E.stream = st; const v = YKA.el.querySelector('video'); v.srcObject = st; try { await v.play(); } catch (x) { } } else throw 0; }
+  catch (x) { if (YKA.enc === E) { YKA.el.style.background = 'linear-gradient(#6ab0e8,#bfe6ff 55%,#6aa85a 56%,#3a7a3a)'; ykaToast('📷 Kamera açılamadı · sanal çayırda yakalıyorsun'); } }
+}
+function ykaEncEnd() {
+  const E = YKA.enc; if (!E) return; YKA.enc = null;
+  try { E.stream && E.stream.getTracks().forEach(t => t.stop()); } catch (e) { } try { E.off && E.off(); } catch (e) { }
+  removeEventListener('keydown', E.keyD); removeEventListener('keyup', E.keyU);
+  try { E.scene.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); E.renderer.dispose(); E.renderer.forceContextLoss(); } catch (e) { }
+  if (YKA.el) YKA.el.style.background = '';
+}
+function ykaBig(t, col = '#fff', ms = 1200) { const b = YKA.el && YKA.el.querySelector('#ykaBig'); if (!b) return; b.innerHTML = t; b.style.color = col; b.style.opacity = 1; clearTimeout(ykaBig.t); ykaBig.t = setTimeout(() => { if (b) b.style.opacity = 0; }, ms); }
+function ykaEncStep(dt) {
+  const E = YKA.enc; if (!E || !E.renderer) return; E.t += dt;
+  const cv = E.renderer.domElement, W = cv.clientWidth, H = cv.clientHeight;
+  if (E.w !== W || E.h !== H) { E.w = W; E.h = H; E.renderer.setSize(W, H, false); E.cam.aspect = W / Math.max(1, H); E.cam.updateProjectionMatrix(); }
+  // look: compass + tilt when available, drag otherwise
+  let yaw = E.yaw, pitch = E.pitch; const o = YKA.ori;
+  if (YKA.headOk && o) { let d = (YKA.head - E.yaw0) * Math.PI / 180; d = Math.atan2(Math.sin(d), Math.cos(d)); yaw += -d; if (o.beta != null) pitch += clamp((o.beta - 80) * Math.PI / 180, -0.9, 0.9) * 0.9; }
+  E.cam.rotation.set(pitch, yaw, 0, 'YXZ');
+  const m = E.mon; if (!E.gone && !E.inRing) { m.position.y = -0.75 + Math.abs(Math.sin(E.t * 2.2)) * 0.12; m.rotation.y = Math.sin(E.t * 0.7) * 0.5; const sq = 1 + Math.sin(E.t * 4.4) * 0.03; m.scale.set(1 / sq, sq, 1 / sq);
+    m.traverse(c => { if (c.userData.wing) c.rotation.z = c.userData.wing * (0.5 + Math.sin(E.t * 9) * 0.35); if (c.userData.tail) c.rotation.x = Math.sin(E.t * 5) * 0.3; }); }
+  // timing ring around the creature on screen
+  const v = new THREE.Vector3(0, -0.35, -3.2).project(E.cam), sx = (v.x * 0.5 + 0.5) * W, sy = (-v.y * 0.5 + 0.5) * H, onScr = v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1;
+  const r0 = Math.min(W, H) * 0.11, R0 = YKA.el.querySelector('#ykaR0'), R1 = YKA.el.querySelector('#ykaR1');
+  if (E.hold && !E.busy) E.ring = (E.ring + dt / 1.25) % 1;
+  const rr = r0 * (2.3 - E.ring * 1.8), good = Math.abs(rr / r0 - 1) < 0.18;
+  if (R0) { R0.style.cssText = `width:${r0 * 2}px;height:${r0 * 2}px;transform:translate(${sx - r0}px,${sy - r0}px);border:4px solid ${good && E.hold ? '#7dff9a' : '#7dff9a80'};display:${onScr && !E.gone ? 'block' : 'none'}`; }
+  if (R1) { R1.style.cssText = `width:${rr * 2}px;height:${rr * 2}px;transform:translate(${sx - rr}px,${sy - rr}px);border:3px solid ${E.hold ? YKA_R[E.s.r][1] : '#ffffff60'};display:${onScr && !E.gone && !E.busy ? 'block' : 'none'}`; }
+  const hint = YKA.el.querySelector('#ykaHint'); if (hint) { const t = !onScr ? '↔ Yaratık ekranın dışında · telefonu çevir ya da sürükle' : E.busy ? '…' : 'Basılı tut · halka yeşil daireye oturunca bırak'; if (hint.textContent !== t) hint.textContent = t; }
+  E.q = 1 - Math.min(1, Math.abs(rr / r0 - 1) / 0.6); E.onScr = onScr;
+  if (E.fly) { const f = E.fly; f.t += dt / 0.4; const k = Math.min(1, f.t); E.ringMesh.position.lerpVectors(f.a, f.b, k); E.ringMesh.position.y += Math.sin(k * Math.PI) * 0.6; E.ringMesh.rotation.x += dt * 14; if (k >= 1) { E.fly = null; ykaResolve(f.q); } }
+  if (E.shake) { const s = E.shake; s.t += dt; E.ringMesh.rotation.z = Math.sin(s.t * 18) * 0.5 * (s.t % 0.8 < 0.45 ? 1 : 0); if (s.t >= s.dur) { E.shake = null; s.done(); } }
+  E.renderer.render(E.scene, E.cam);
+}
+function ykaThrow() {
+  const E = YKA.enc, L = YKA.L; if (!E || E.busy || E.gone) return;
+  if (!E.onScr) { ykaToast('Önce yaratığı ekrana al'); return; }
+  if (L.rings <= 0) { ykaToast('💍 Bağ halkan kalmadı · ⚡ enerji noktalarına uğra'); return; }
+  L.rings--; E.throws++; E.busy = true; const q = E.q, lab = q > 0.9 ? ['MÜKEMMEL!', '#ffd23a'] : q > 0.7 ? ['HARİKA!', '#7dff9a'] : q > 0.45 ? ['İYİ', '#9ad8ff'] : ['ISKA…', '#ff8080'];
+  ykaBig(lab[0], lab[1], 900); AudioSys.tone(520 + q * 500, 0.12, 0.06, 'triangle'); haptic(25);
+  E.ringMesh.visible = true; E.ringMesh.scale.setScalar(1); E.fly = { t: 0, q, a: new THREE.Vector3(0, -0.9, -0.6).applyEuler(E.cam.rotation), b: new THREE.Vector3(0, -0.35, -3.0) };
+  E.fly.a.add(E.cam.position);
+}
+function ykaResolve(q) {
+  const E = YKA.enc; if (!E) return; const L = YKA.L, s = E.s, R = YKA_R[s.r];
+  if (q < 0.45) { E.ringMesh.visible = false; E.busy = false; ykaBig('Halka ıskaladı', '#ff8080'); if (L.rings <= 0) ykaToast('💍 Bağ halkan bitti'); return; }
+  E.inRing = true; E.mon.visible = false; E.shadow.visible = false; E.ringMesh.position.set(0, -0.7, -3.0); E.ringMesh.rotation.set(Math.PI / 2, 0, 0); E.ringMesh.scale.setScalar(2.2); AudioSys.tone(300, 0.2, 0.05, 'sine');
+  const chance = Math.min(0.97, R[3] * (0.55 + q) * (E.bait ? 1.5 : 1) * (1 + Math.max(0, 0.6 - E.sp.lv * 0.02))), ok = Math.random() < chance, shakes = ok ? 3 : 1 + Math.floor(Math.random() * 3);
+  E.shake = { t: 0, dur: shakes * 0.8, done: () => {
+    if (ok) { ykaCaught(); return; }
+    E.inRing = false; E.mon.visible = true; E.shadow.visible = true; E.ringMesh.visible = false; AudioSys.tone(180, 0.2, 0.06, 'sawtooth');
+    if (Math.random() < R[4]) { E.gone = true; E.mon.visible = false; E.shadow.visible = false; ykaBig(`${esc(s.n)} kaçtı! 💨`, '#ff8080', 1800); YKA.L.got[E.sp.id] = 1; setTimeout(() => { if (YKA.enc === E) ykaMap(); }, 1900); }
+    else { ykaBig('Kurtuldu! Tekrar dene', '#ffb060'); E.busy = false; }
+  } };
+}
+function ykaCaught() {
+  const E = YKA.enc, L = YKA.L, s = E.s, iv = Math.random(), pw = Math.round(s.p * (0.6 + E.sp.lv * 0.08) * (0.85 + iv * 0.3));
+  L.got[E.sp.id] = 1; L.caught++; L.dex[s.id].got++; L.dex[s.id].best = Math.max(L.dex[s.id].best, pw);
+  L.box.push({ u: L.uid++, id: s.id, lv: E.sp.lv, pw, t: Date.now() }); const ozG = 3 + s.r * 3; L.oz += ozG;
+  const first = L.dex[s.id].got === 1, cash = [150, 400, 1200, 5000][s.r] * (first ? 2 : 1); earn(cash, '🐾 Yaratık Avı');
+  for (const k in L.got) if (+k.split(':')[2] < Math.floor(Date.now() / YKA_WIN) - 1) delete L.got[k];
+  ykaBig(`🎉 YAKALANDI!<br><span style="font-size:20px">${YKA_EL[s.el][0]} ${esc(s.n)} · güç ${pw}${first ? ' · 🆕 deftere eklendi' : ''}</span>`, '#7dff9a', 2400);
+  AudioSys.success(); haptic([40, 40, 90]); if (MP.on) mpSend({ t: 'yka_got', sid: s.id, pw });
+  setTimeout(() => { if (YKA.enc === E) { ykaMap(); ykaToast(`+${ozG} ✨ öz · +$${cash}`); } }, 2500); saveGame();
+}
+// ---------------- panels: dex, creatures (power-up / evolve / release), hatch
+function ykaPanel(html) { let p = YKA.el.querySelector('.panel'); if (!p) { p = document.createElement('div'); p.className = 'panel'; YKA.el.appendChild(p); } p.innerHTML = html + `<div class="row"><button class="btn alt" data-yk="pclose">Kapat</button></div>`; }
+function ykaDex() {
+  const L = YKA.L, n = YKA_SP.filter(s => L.dex[s.id] && L.dex[s.id].got).length;
+  ykaPanel(`<h3>📖 Yaratık Defteri · ${n}/${YKA_SP.length}</h3><div class="grid">${YKA_SP.map(s => { const d = L.dex[s.id], got = d && d.got, seen = d && d.seen;
+    return `<div class="card ${got ? '' : 'un'}" style="border-color:${got ? YKA_R[s.r][1] : 'transparent'}"><div class="ic" style="color:${s.c}">${got || seen ? YKA_EL[s.el][0] : '❔'}</div><b>${got || seen ? esc(s.n) : '???'}</b>${got ? `${YKA_R[s.r][0]}<br>×${d.got} · en iyi ${d.best}` : seen ? 'görüldü' : ''}</div>`; }).join('')}</div>`);
+}
+function ykaBox() {
+  const L = YKA.L, list = [...L.box].sort((a, b) => b.pw - a.pw);
+  ykaPanel(`<h3>🐾 Yaratıklarım · ${L.box.length}</h3><div class="row">✨ ${L.oz} öz · güçlendirme 10 öz · dönüşüm 60 öz · serbest bırakınca +5 öz</div>
+  <div class="grid">${list.slice(0, 60).map(c => { const s = yksp(c.id), ev = s.ev && yksp(s.ev);
+    return `<div class="card" style="border-color:${YKA_R[s.r][1]}"><div class="ic" style="color:${s.c}">${YKA_EL[s.el][0]}</div><b>${esc(s.n)}</b>Sv ${c.lv} · güç ${c.pw}
+    <div class="row" style="justify-content:center;gap:4px"><button class="btn" data-yk="up:${c.u}" ${L.oz < 10 || c.lv >= 40 ? 'disabled' : ''}>⬆</button>${ev ? `<button class="btn" data-yk="ev:${c.u}" ${L.oz < 60 ? 'disabled' : ''} title="${esc(ev.n)}">✨</button>` : ''}<button class="btn alt" data-yk="rel:${c.u}">🕊</button></div></div>`; }).join('') || '<p>Henüz yaratığın yok. Haritada bir yaratığa dokun!</p>'}</div>`);
+}
+function ykaHatch() {
+  const L = YKA.L;
+  ykaPanel(`<h3>🥚 Kristal Kuluçka</h3><p>⚡ Enerji noktalarından kristal bulursun. Yürüdükçe kristal dolar; dolunca açılır ve içinden nadir bir yaratık çıkar.</p>
+  ${L.cryst.length ? L.cryst.map((c, i) => `<div class="row">🥚 ${c.need} km · ${Math.min(c.done, c.need).toFixed(2)} km <progress max="${c.need}" value="${c.done}" style="flex:1"></progress><button class="btn" data-yk="open:${i}" ${c.done >= c.need ? '' : 'disabled'}>Aç</button></div>`).join('') : '<p>Kristalin yok.</p>'}
+  <p>Toplam yürüdüğün yol: 👣 ${L.km.toFixed(2)} km</p>`);
+}
+function ykaClick(e) {
+  const b = e.target.closest('[data-yk]'); if (!b) return; const [k, a] = b.dataset.yk.split(':'), L = YKA.L;
+  if (k === 'close') ykaClose(); else if (k === 'map' || k === 'run') ykaMap(); else if (k === 'pclose' || k === 'okwarn') { if (k === 'okwarn') L.warned = true; const p = YKA.el.querySelector('.panel'); if (p) p.remove(); }
+  else if (k === 'dex') ykaDex(); else if (k === 'box') ykaBox(); else if (k === 'hatch') ykaHatch();
+  else if (k === 'bait') { const E = YKA.enc; if (!E || E.bait) return; if (L.bait <= 0) { ykaToast('🍓 Yemin yok'); return; } L.bait--; E.bait = true; b.textContent = '🍓 Yem verildi'; AudioSys.pickup(); }
+  else if (k === 'up' || k === 'ev' || k === 'rel') {
+    const c = L.box.find(q => q.u === +a); if (!c) return; const s = yksp(c.id);
+    if (k === 'up' && L.oz >= 10 && c.lv < 40) { L.oz -= 10; c.lv++; c.pw = Math.round(c.pw * 1.05 + 2); AudioSys.pickup(); }
+    else if (k === 'ev' && s.ev && L.oz >= 60) { L.oz -= 60; const n = yksp(s.ev); c.id = n.id; c.pw = Math.round(c.pw * n.p / s.p); if (!L.dex[n.id]) L.dex[n.id] = { seen: 0, got: 0, best: 0 }; L.dex[n.id].seen++; L.dex[n.id].got++; L.dex[n.id].best = Math.max(L.dex[n.id].best, c.pw); AudioSys.success(); ykaToast(`✨ ${s.n} → ${n.n} dönüştü!`); }
+    else if (k === 'rel') { L.box = L.box.filter(q => q !== c); L.oz += 5; }
+    saveGame(); ykaBox();
+  }
+  else if (k === 'open') { const c = L.cryst[+a]; if (!c || c.done < c.need) return; L.cryst.splice(+a, 1); const pool = YKA_SP.filter(s => !s.evo && s.r >= (c.need >= 10 ? 2 : c.need >= 5 ? 1 : 0)), s = pick(pool.length ? pool : YKA_SP), pw = Math.round(s.p * 1.4);
+    L.box.push({ u: L.uid++, id: s.id, lv: 10, pw, t: Date.now() }); if (!L.dex[s.id]) L.dex[s.id] = { seen: 0, got: 0, best: 0 }; L.dex[s.id].seen++; L.dex[s.id].got++; L.dex[s.id].best = Math.max(L.dex[s.id].best, pw); L.oz += 10; AudioSys.success(); ykaToast(`🥚 Kristal açıldı: ${YKA_EL[s.el][0]} ${s.n}!`); saveGame(); ykaHatch(); }
+}
+// ---------------- hooks: phone app, keys, packets, achievements
+APPS.splice(APPS.findIndex(a => a[0] === 'settings'), 0, ['yka', '🐾', 'Yaratık Avı', '#2a8a4a']);
+PLUG.apps.yka = { html: head => { const L = YKA_L(), n = YKA_SP.filter(s => L.dex[s.id] && L.dex[s.id].got).length;
+  return head('🐾 Yaratık Avı', '#2a8a4a') + `<div class="phBody"><div class="phBal"><small>📖 ${n}/${YKA_SP.length} tür · 🐾 ${L.box.length} yaratık · 👣 ${L.km.toFixed(1)} km</small><b>Gerçek dünyada yürü, yaratık yakala</b></div>
+  <button class="phBig" data-ykago="1">📍 Avı başlat</button><p class="phNote">Telefonun konumu ve kamerası kullanılır: etrafında yürüdükçe yaratıklar ve ⚡ enerji noktaları çıkar. Yürürken etrafına dikkat et. Konum yoksa (bilgisayar) simülasyon modunda klavyeyle yürürsün.</p></div>`; },
+  click: d => { if (d.ykago) { closePhone(); ykaOpen(); return true; } return false; } };
+PLUG.keys.push(e => YKA.open);
+PLUG.packets.push(d => { if (d.t !== 'yka_got') return false; const s = yksp(d.sid); if (s && s.r >= 1) { const r = MP.remotes.get(d.id); floatText(`🐾 ${r ? r.info.name : 'Bir oyuncu'} ${YKA_R[s.r][0].toLowerCase()} bir ${s.n} yakaladı!`); } return true; });
+PLUG.build.push(() => ACHIEVEMENTS.push(
+  { id: 'yka_1', name: 'İlk Bağ', desc: 'Yaratık Avı\'nda ilk yaratığını yakala', reward: 500, test: () => (YKA_L().caught || 0) >= 1 },
+  { id: 'yka_10', name: 'Yaratık Dostu', desc: '10 farklı tür yakala', reward: 3000, test: () => YKA_SP.filter(s => YKA_L().dex[s.id] && YKA_L().dex[s.id].got).length >= 10 },
+  { id: 'yka_km', name: 'Gezgin', desc: 'Yaratık Avı\'nda 10 km yürü', reward: 2500, test: () => YKA_L().km >= 10 },
+  { id: 'yka_leg', name: 'Efsane Avcısı', desc: 'Efsanevi bir yaratık yakala', reward: 10000, test: () => YKA_SP.some(s => s.r === 3 && YKA_L().dex[s.id] && YKA_L().dex[s.id].got) }));
+
+
 function polMapDots(dot) { const E = PCR.call; if (!E || state.interior) return; const w = state.waypoint; if (w && w.pol) dot(w.x, w.z, Math.sin(state.now * 8) > 0 ? '#3a7aff' : '#ff3040', 10, true); }
 // ---------------- station: rank, vehicles by rank, dispatch toggle
 { const _si = stationItems;
@@ -25358,6 +25714,7 @@ function loop(now) {
 
 initLobby();
 addEventListener('beforeunload', () => { if (MP.on) mpLeave(true); });
+
 
 
 
