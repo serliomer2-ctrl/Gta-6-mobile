@@ -447,6 +447,11 @@ Yeni aşama türleri: görev içi telefon araması, fark edilmeden takip, sürel
 - Konum izni yoksa (ör. bilgisayar) **simülasyon modu**: WASD / ok tuşları / ekrandaki yön tuşlarıyla sanal olarak yürürsün. ⚠ Yürürken etrafına bak, trafiğe dikkat et.
 
 ## 🎨 Görsel iyileştirmeler (3D modeller)
+- 👤 İnsan yüzleri uzaktan okunuyor: göz kapağı/kirpik çizgisi, daha büyük iris, kemerli kaşlar, kaş çıkıntısı, elmacık kemikleri, dudak arası ağız çizgisi; hazır (GLB) modellerde dudak rengi, yanak sıcaklığı ve göz çukuru gölgesi shader'la eklendi, cilde sıcak "deri altı" dolgu ışığı verildi.
+- 💇 Saç çeşitliliği: kısa saçta kısa / kabarık (quiff) / makine / kıvırcık / yana taranmış, uzun saçta düz / at kuyruğu / topuz / küt (bob) modelleri — görünüşten türetildiği için online herkes aynı saçı görür.
+- 👕 Kıyafette köşe boyama (vertex colour) ile bel ve kol kırışıkları, diz ve paça kırışıkları, arka cepler, ceket etek bandı ve cep kapakları; GLB kıyafetlerde kumaş parlaması ve beyaz tişörtlerin "patlamaması" için yumuşak ton eğrisi.
+- 👟 Ayakkabı tipleri: deri ayakkabı (ince koyu taban, topuk, parlak burun) ve spor ayakkabı (yan şerit, topuk kulakçığı), şortla çorap; ellerde parmak eklemi çizgisi ve tırnaklar.
+- 🧔 Sakallar artık ağzı kapatıp halka gibi görünmüyor; GLB modellerde keçi sakalı/bıyık yüze oturuyor. Kalabalıkta daha fazla ten, göz, saç (kırlaşmış dahil), bere ve ayakkabı rengi.
 - 🏠 İç mekânlar: parke (tahta döşeme), seramik/mermer/beton zeminler ve sıvalı duvarlar artık dünya koordinatında döşenen canvas dokularıyla gerçekçi görünüyor; süpürgelik, tavan pervazı, ışıklı tavan panelleri ve manzaralı, çerçeveli pencereler eklendi.
 - 🛋 Ev mobilyaları detaylandı: minderli koltuklar ve kırlentler, döşemeli yatak başlığı, çekmeceli TV ünitesi, kitaplıkta farklı boy kitaplar, çok yapraklı saksı bitkileri, kapaklı/kulplu mutfak dolapları, saçaklı halı (boyutlar aynı).
 - 🎰 Kasino: desenli halı ve damask duvar kâğıdı, ahşap lambri + altın korkuluk, ekranında makaralar dönen slot makineleri (kol, ışıklı tepe, tabure), baskılı rulet/blackjack keçesi, fişler, sandalyeler, ışıklı bar rafı ve kristal avizeler.
