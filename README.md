@@ -372,6 +372,17 @@ Yeni aşama türleri: görev içi telefon araması, fark edilmeden takip, sürel
   4. *Kara Kutu* — holding sunucusuna **bağlan** (E basılı tutarken güvenlik saldırır), sonra veriyi süre bitmeden kontrol noktalarından geçerek Deniz'e götür.
   5. *Son Teklif* — Baran'ın rüşvet teklifini reddet, rüşvetçi polisleri atlat, havalimanında Baran'ı durdur.
 
+## 🏅 Görevler & Sezon Kartı
+- Telefon → **🏅 Görevler** uygulaması: **Günlük**, **Haftalık** ve **Sezon** sekmeleri.
+- Her gün **3 günlük görev** (yerel gece yarısı yenilenir), her hafta **5 haftalık görev** (Pazartesi 00:00). Aynı gün herkes aynı görevleri alır.
+- 35 farklı görev türü: araç sürmek, görev bitirmek, soygun, polis çağrısı, para kazanmak, sokak yarışı, hız rekoru, balık, metro, sinema, bahçe, karting, yemek, grafiti, bölge ele geçirme, online hazine/düello/yardım (yalnızca haftalık) ve daha fazlası.
+- İlerleme görev **verildiği andan** itibaren sayılır; çubuklar ilerlemeyi gösterir. Biten görevde **AL** düğmesine bas: günlük $1.500 + 150 XP, haftalık $6.000 + 400 XP. Günün üçünü de alırsan +$2.000 ve +150 XP bonus.
+- Günde **1 ücretsiz yenileme** (🎲): bitmemiş bir görevi başka bir görevle değiştir.
+- **Sezon Kartı**: 30 günlük sezonlar (Neon Geceler, Sahil Sıcağı, Fırtına, Altın Çağ, Yeşil Vadi, Buz Devri…). Her 600 XP bir seviye, 30 seviyenin her birinde ödül: para, itibar, sezona özel **tişört/pantolon/şapka/ayakkabı** renkleri, **araç boyası** ve **unvanlar**.
+- Sezon sekmesindeki **Gardırop**tan ödülleri giy, araca binip boyayı uygula, unvanı tak — unvan ekranda itibar satırının altında görünür.
+- Alınmamış ödül sayısı telefon ana ekranında 🏅 simgesinin üstünde kırmızı rozetle gösterilir; süresi biten görev ödülleri ve sezon sonu ödülleri kaybolmaz, otomatik yatırılır. Sezon bitince özet gösterilir.
+- Online oyunda seviye atladığında diğer oyunculara duyurulur.
+
 ## 🛡 Admin 2 — oyundaki her şeyi yönet
 Admin hesabıyla giriş yapınca admin panelinde (🛡 düğmesi) yeni yetkiler:
 - **Oyuncu detay paneli (⚙):** odadaki her oyuncunun durumu (hesap, bebek mi, hapiste mi, polis mi, aranma, eş, ekip, evcil hayvan, şirket) ve canlı işlemler: 🧑 **bebeklikten çıkar**, 🔓 hapisten çıkar / ⛓ hapse at, ⭐ aranmayı sil, 👮 rozetini al, 💔 evliliği bitir, 💚 dirilt / 💤 bayılt, 🧊 dondur, 🔇 sustur, 🚫 görevini iptal et, ☠ başındaki ödülü sil, 🎭 kostümü çıkar, 💸 para al / 🏦 parayı ayarla; ayrıca git, yanına çek, iyileştir, para/silah/araç ver, at, yasakla.

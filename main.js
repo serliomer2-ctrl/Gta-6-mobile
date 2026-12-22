@@ -16716,6 +16716,294 @@ const ADMX = { view: null, amt: 10000 };
   if (inDetail && k !== 'close' && k !== 'kick' && k !== 'ban' && $('admPanel').style.display === 'flex') renderAdmPlayer(id);
 }; }
 
+// ============================================================ 🏅 GÜNLÜK & HAFTALIK GÖREVLER + SEZON KARTI (gorev · save: life31)
+// 3 günlük (yerel gece yarısı yenilenir) + 5 haftalık (Pazartesi 00:00) görev, tarih tohumundan herkes için aynı · günde 1 ücretsiz yenileme
+// Sezon kartı: 30 günlük sezon, 30 seviye, her seviyede ödül (para, itibar, özel kıyafet renkleri, araç boyası, unvan)
+let gorevClock = () => Date.now();            // tek zaman kaynağı (testlerde değiştirilebilir)
+const gorevNow = () => gorevClock();
+const GOREV_DMS = 86400000, GOREV_XPL = 600, GOREV_MAXL = 30, GOREV_SLEN = 30;
+const GOREV_EPOCH = Math.round(Date.UTC(2026, 0, 5) / GOREV_DMS);   // 5 Ocak 2026 Pazartesi: 1. sezonun ilk günü
+const L31 = () => state.life31 || (state.life31 = { day: null, week: null, d: [], w: [], rr: -1, season: null, xp: 0, claimed: {}, cos: {}, title: null, self: 0, caps: 0, sd: 0, sw: 0, totD: 0, totW: 0, last: null, tab: 'd' });
+const gorevDayOf = t => { const d = new Date(t); return Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / GOREV_DMS); };   // yerel takvim günü
+const gorevWeekOf = t => { const d = new Date(t); return gorevDayOf(t) - (d.getDay() + 6) % 7; };   // o haftanın Pazartesi günü
+const gorevQ = (k, f) => { const o = state[k]; return (o && +o[f]) || 0; };
+const gorevSum = (k, f) => { const o = state[k] && state[k][f]; let s = 0; if (o && typeof o === 'object') for (const v in o) s += +o[v] || 0; return s; };
+const gorevKm = v => (v / 1000).toLocaleString('tr-TR', { maximumFractionDigits: 1 }) + ' km';
+const gorevUsd = v => '$' + Math.round(v).toLocaleString('tr-TR');
+// şablonlar: d = günlük hedef, w = haftalık hedef (null → o havuzda yok), on = online gerektirir (yalnızca haftalık)
+const GOREV_T = [
+  { k: 'dist', ic: '🚗', n: g => `${gorevKm(g)} araç sür`, d: 5000, w: 30000, get: () => S().dist, f: gorevKm },
+  { k: 'miss', ic: '⭐', n: g => `${g} görev tamamla`, d: 2, w: 8, get: () => S().missions },
+  { k: 'kill', ic: '💀', n: g => `${g} düşmanı etkisiz hale getir`, d: 8, w: 40, get: () => S().kills },
+  { k: 'jack', ic: '🔑', n: g => `${g} araç çal`, d: 3, w: 12, get: () => S().jacked },
+  { k: 'earn', ic: '💵', n: g => `${gorevUsd(g)} kazan`, d: 20000, w: 100000, get: () => S().earned - L31().self, f: gorevUsd },
+  { k: 'race', ic: '🏁', n: g => g > 1 ? `${g} sokak yarışı kazan` : 'Bir sokak yarışı kazan', d: 1, w: 3, get: () => S().racesWon },
+  { k: 'stunt', ic: '🛹', n: g => `${g} rampa atlayışı yap`, d: 2, w: 8, get: () => S().stunts || 0 },
+  { k: 'rob', ic: '💰', n: g => g > 1 ? `${g} kasa / kamyon soy` : 'Bir kasa ya da kamyon soy', d: 1, w: 4, get: () => S().robberies || 0 },
+  { k: 'heist', ic: '🏦', n: g => g > 1 ? `${g} büyük soygun bitir` : 'Bir büyük soygun bitir', d: 1, w: 3, get: () => gorevQ('life23', 'total') },
+  { k: 'pcall', ic: '🚓', n: g => `${g} polis telsiz çağrısı al`, d: 2, w: 8, get: () => gorevQ('life22', 'calls') },
+  { k: 'arrest', ic: '🔗', n: g => g > 1 ? `${g} şüpheli tutukla` : 'Bir şüpheli tutukla', d: 1, w: 6, get: () => gorevQ('life22', 'arrests') },
+  { k: 'side', ic: '🧭', n: g => g > 1 ? `${g} yan görev adımı bitir` : 'Bir yan görev bitir', d: 1, w: 3, get: () => gorevSum('life25', 'done') },
+  { k: 'street', ic: '🔵', n: g => `${g} sokak olayına müdahale et`, d: 2, w: 6, get: () => gorevQ('life19', 'total') },
+  { k: 'speed', ic: '⚡', n: g => `${g} km/s hıza çık`, d: 150, w: 220, max: 1, get: () => 0, f: v => Math.round(v) + ' km/s' },
+  { k: 'turf', ic: '🚩', n: g => g > 1 ? `${g} bölge ele geçir` : 'Bir çete bölgesi ele geçir', d: 1, w: 3, get: () => L31().caps },
+  { k: 'play', ic: '⏱', n: g => `Şehirde ${Math.round(g / 60)} dakika geçir`, d: 1800, w: 10800, get: () => S().play, f: v => Math.floor(v / 60) + ' dk' },
+  { k: 'fish', ic: '🎣', n: g => `${g} balık tut`, d: 3, w: 12, get: () => gorevQ('life2', 'fishN') },
+  { k: 'gym', ic: '💪', n: g => g > 1 ? `${g} antrenman yap` : 'Spor salonunda antrenman yap', d: 1, w: 4, get: () => gorevQ('life2', 'gymTot') },
+  { k: 'metro', ic: '🚇', n: g => `Metroyla ${g} yolculuk yap`, d: 2, w: 6, get: () => gorevQ('life3', 'rides') },
+  { k: 'film', ic: '🎬', n: g => g > 1 ? `Sinemada ${g} film izle` : 'Sinemada bir film izle', d: 1, w: 2, get: () => gorevQ('life3', 'films') },
+  { k: 'harv', ic: '🌱', n: g => `Bahçede ${g} hasat yap`, d: 2, w: 6, get: () => gorevQ('life4', 'harvests') },
+  { k: 'arcade', ic: '🕹', n: g => `Atari salonunda ${g} oyun oyna`, d: 2, w: 6, get: () => gorevQ('life4', 'arcadeN') },
+  { k: 'wash', ic: '🧽', n: g => g > 1 ? `Aracını ${g} kez yıkat` : 'Aracını yıkat', d: 1, w: 3, get: () => gorevQ('life5', 'washes') },
+  { k: 'kart', ic: '🏎', n: g => g > 1 ? `${g} karting yarışı koş` : 'Bir karting yarışı koş', d: 1, w: 3, get: () => gorevQ('life6', 'kartRaces') },
+  { k: 'coast', ic: '🎢', n: g => g > 1 ? `Hız trenine ${g} kez bin` : 'Hız trenine bin', d: 1, w: 3, get: () => gorevQ('life6', 'coaster') },
+  { k: 'cook', ic: '🍳', n: g => `Evde ${g} yemek pişir`, d: 2, w: 6, get: () => gorevQ('life10', 'dishes') },
+  { k: 'match', ic: '⚽', n: g => g > 1 ? `${g} spor maçı oyna` : 'Bir spor maçı oyna', d: 1, w: 4, get: () => gorevQ('life9', 'matches') },
+  { k: 'golf', ic: '⛳', n: g => `${g} tur golf oyna`, d: null, w: 2, get: () => gorevQ('life9', 'golfRounds') },
+  { k: 'spray', ic: '🎨', n: g => `${g} grafiti yap`, d: 2, w: 8, get: () => gorevQ('life21', 'sprays') },
+  { k: 'phone', ic: '📞', n: g => `${g} telefon aramasını yanıtla`, d: 2, w: 6, get: () => gorevQ('life17', 'answered') },
+  { k: 'ach', ic: '🏆', n: g => `${g} yeni başarım aç`, d: null, w: 2, get: () => Object.keys(state.ach || {}).length },
+  { k: 'medal', ic: '🥇', n: () => 'Bir hikâye bölümünde madalyanı yükselt', d: null, w: 1, get: () => gorevSum('life24', 'med') },
+  { k: 'treas', ic: '🗝', n: g => g > 1 ? `${g} hazine bul (online)` : 'Bir hazine bul (online)', d: null, w: 2, on: 1, get: () => gorevQ('life26', 'found') },
+  { k: 'duel', ic: '⚔', n: g => `${g} düello kazan (online)`, d: null, w: 3, on: 1, get: () => gorevQ('life26', 'duW') },
+  { k: 'help', ic: '🤝', n: g => `${g} oyuncuya görevde yardım et (online)`, d: null, w: 2, on: 1, get: () => gorevQ('life26', 'helped') },
+];
+const GOREV_BYK = Object.fromEntries(GOREV_T.map(t => [t.k, t]));
+const GOREV_POOL = { d: GOREV_T.filter(t => t.d && !t.on), w: GOREV_T.filter(t => t.w) };
+const GOREV_RW = { d: { cash: 1500, xp: 150 }, w: { cash: 6000, xp: 400 } };
+// sezon temaları (sırayla döner): kıyafet renkleri, araç boyası, unvanlar
+const GOREV_TH = [
+  { k: 'neon', n: 'Neon Geceler', ic: '🌃', col: '#b040ff', shirt: ['Neon Mor', '#9a2aff'], pants: ['Gece Siyahı', '#120c22'], cap: ['Neon Pembe', '#ff3ab0'], shoes: ['Lazer Yeşili', '#3aff8a'], paint: ['Neon Gece', '#7a1aff'], titles: ['Gece Kuşu', 'Neon Avcısı', 'Işıkların Efendisi', 'Neon Efsanesi'] },
+  { k: 'sahil', n: 'Sahil Sıcağı', ic: '🏖', col: '#ff8a2a', shirt: ['Gün Batımı', '#ff6a3a'], pants: ['Kum Beji', '#d8c088'], cap: ['Deniz Mavisi', '#1ab0d8'], shoes: ['Mercan', '#ff7a70'], paint: ['Tropik Turuncu', '#ff7a1a'], titles: ['Sörfçü', 'Kumsal Kralı', 'Dalga Avcısı', 'Sahilin Efsanesi'] },
+  { k: 'firtina', n: 'Fırtına Sezonu', ic: '⛈', col: '#3a8aff', shirt: ['Şimşek Mavisi', '#2a6aff'], pants: ['Kurşun Gri', '#3a404a'], cap: ['Yıldırım Sarısı', '#ffe02a'], shoes: ['Bulut Beyazı', '#f4f6fa'], paint: ['Fırtına Grisi', '#4a5a7a'], titles: ['Yağmur Sürücüsü', 'Fırtına Kovalayan', 'Şimşek', 'Kasırga'] },
+  { k: 'altin', n: 'Altın Çağ', ic: '👑', col: '#ffc020', shirt: ['Altın', '#e8b020'], pants: ['Kraliyet Laciverti', '#16204a'], cap: ['Altın Sarısı', '#ffd23a'], shoes: ['Bordo', '#6a1424'], paint: ['24 Ayar', '#d4a017'], titles: ['Varlıklı', 'Altın Çocuk', 'Şehrin Patronu', 'Altın Efsane'] },
+  { k: 'orman', n: 'Yeşil Vadi', ic: '🌿', col: '#2ac870', shirt: ['Orman Yeşili', '#2a8a4a'], pants: ['Toprak', '#5a4026'], cap: ['Yaprak', '#7ad83a'], shoes: ['Yosun', '#4a6a2a'], paint: ['Zümrüt', '#0f8a5a'], titles: ['Gezgin', 'Vadi Bekçisi', 'Doğa Ruhu', 'Vadinin Efsanesi'] },
+  { k: 'buz', n: 'Buz Devri', ic: '❄', col: '#6ae0ff', shirt: ['Buz Mavisi', '#8ad8ff'], pants: ['Kar Beyazı', '#eef4f8'], cap: ['Kutup', '#2a7ab8'], shoes: ['Gece Mavisi', '#1a2a4a'], paint: ['Buzul', '#a8e8ff'], titles: ['Soğukkanlı', 'Kar Kaplanı', 'Buz Kralı', 'Kutup Efsanesi'] },
+];
+const GOREV_SLOT = { shirt: '👕 Tişört', pants: '👖 Pantolon', cap: '🧢 Şapka', shoes: '👟 Ayakkabı', paint: '🚗 Araç boyası' };
+const gorevSeasonOf = t => Math.floor((gorevDayOf(t) - GOREV_EPOCH) / GOREV_SLEN);
+const gorevTheme = s => GOREV_TH[((s % GOREV_TH.length) + GOREV_TH.length) % GOREV_TH.length];
+// seviye ödülü (1..30)
+function gorevRew(lvl, th) {
+  const T = { 5: 0, 15: 1, 25: 2, 30: 3 }, C = { 3: 'cap', 8: 'shirt', 12: 'pants', 20: 'paint', 27: 'shoes' };
+  if (T[lvl] != null) return { kind: 'title', id: `${th.k}_t${T[lvl]}`, cash: lvl === 30 ? 25000 : 0, txt: `🎖 Unvan: “${th.titles[T[lvl]]}”${lvl === 30 ? ' + $25.000' : ''}` };
+  if (C[lvl]) { const s = C[lvl]; return { kind: 'cos', id: `${th.k}_${s}`, txt: `${GOREV_SLOT[s]}: ${th[s][0]}` }; }
+  if (lvl % 10 === 0) return { kind: 'cash', amt: 5000 + lvl * 300, txt: `💰 ${gorevUsd(5000 + lvl * 300)}` };
+  if (lvl % 2) return { kind: 'cash', amt: 1000 + lvl * 200, txt: `💵 ${gorevUsd(1000 + lvl * 200)}` };
+  return { kind: 'rep', amt: 10 + lvl * 2, txt: `⭐ +${10 + lvl * 2} itibar` };
+}
+function gorevCos(id) {   // id → { th, slot, name, hex } ya da unvan
+  const [tk, s] = String(id).split('_'), th = GOREV_TH.find(q => q.k === tk); if (!th) return null;
+  if (s && s[0] === 't') { const i = +s.slice(1); return th.titles[i] ? { th, slot: 'title', name: th.titles[i], i } : null; }
+  return th[s] && GOREV_SLOT[s] ? { th, slot: s, name: th[s][0], hex: th[s][1] } : null;
+}
+const gorevLvl = () => Math.min(GOREV_MAXL, Math.floor(L31().xp / GOREV_XPL));
+function gorevPick(seed, pool, n, skip = []) {
+  const r = seeded(seed), p = pool.filter(t => !skip.includes(t.k)), out = [];
+  while (out.length < n && p.length) out.push(p.splice(Math.floor(r() * p.length), 1)[0]);
+  return out;
+}
+const gorevSeedD = day => day * 7919 + 31, gorevSeedW = wk => wk * 104729 + 7;
+function gorevMake(t, kind) { const v = t.get(); return { k: t.k, goal: t[kind], base: t.max ? 0 : v, best: 0, done: false, claimed: false }; }
+function gorevProg(c) { const t = GOREV_BYK[c.k]; if (!t) return 0; return Math.max(0, t.max ? c.best : t.get() - c.base); }
+// ödülü hesaba geçir (kendi kazancımız "$ kazan" görevini şişirmesin)
+function gorevPay(amt, label) { if (amt > 0) { earn(amt, label); L31().self += amt; } }
+function gorevAutoClaim(list, kind) {   // süresi biten ama alınmamış ödüller kendiliğinden yatırılır
+  let n = 0; for (const c of list) if (c.done && !c.claimed) { c.claimed = true; const L = L31(); if (kind === 'd') { L.sd++; L.totD++; } else { L.sw++; L.totW++; } gorevPay(GOREV_RW[kind].cash, kind === 'd' ? '📋 Günlük görev' : '📅 Haftalık görev'); gorevXp(GOREV_RW[kind].xp, true); n++; }
+  if (n) floatText(`🎁 ${n} görev ödülü otomatik yatırıldı`);
+}
+function gorevSeasonCheck(L, now) {
+  const s = gorevSeasonOf(now); if (L.season === s) return;
+  if (L.season != null) {
+    const th = gorevTheme(L.season), lv = gorevLvl();
+    for (let i = 1; i <= lv; i++) if (!L.claimed[i]) gorevGrant(i, th, true);
+    L.last = { s: L.season, n: th.n, ic: th.ic, col: th.col, lvl: lv, xp: L.xp, dd: L.sd, ww: L.sw };
+    const nt = gorevTheme(s);
+    showBig(`🏁 ${th.n.toUpperCase()} BİTTİ`, th.col, 6, `Seviye ${lv}/${GOREV_MAXL} · ${L.sd} günlük + ${L.sw} haftalık görev · yeni sezon: ${nt.ic} ${nt.n}`);
+    AudioSys.success();
+  }
+  L.season = s; L.xp = 0; L.claimed = {}; L.sd = 0; L.sw = 0;
+}
+function gorevXp(n, quiet) {
+  const L = L31(), before = gorevLvl(); L.xp += n; const after = gorevLvl();
+  if (after > before) {
+    const th = gorevTheme(L.season);
+    if (!quiet) { showBig(`🏅 SEZON SEVİYESİ ${after}`, th.col, 4, `${th.ic} ${th.n} · ödülün hazır: ${gorevRew(after, th).txt}`); AudioSys.success(); haptic([40, 30, 80]); }
+    floatText(`🎁 Seviye ${after} ödülü · Telefon → Görevler`);
+    if (MP.on) mpSend({ t: 'gorev_lvl', lvl: after, sn: th.n, ic: th.ic, col: th.col, ttl: gorevTitleName() });
+  }
+}
+function gorevGrant(lvl, th, quiet) {
+  const L = L31(), R = gorevRew(lvl, th); L.claimed[lvl] = true;
+  if (R.kind === 'cash') gorevPay(R.amt, '🏅 Sezon kartı');
+  else if (R.kind === 'rep') addRep(R.amt, 'sezon kartı');
+  else { L.cos[R.id] = 1; if (R.cash) gorevPay(R.cash, '🏅 Sezon finali'); if (R.kind === 'title' && !L.title) L.title = R.id; }
+  if (!quiet) { floatText('🎁 ' + R.txt.replace(/^\S+ /, '')); AudioSys.cash(); }
+  return R;
+}
+const gorevTitleName = () => { const c = L31().title && gorevCos(L31().title); return c && c.slot === 'title' ? c.name : ''; };
+// ana tik: günlük/haftalık/sezon sıfırlama + ilerleme kontrolü
+function gorevTick() {
+  const L = L31(), now = gorevNow(), day = gorevDayOf(now), wk = gorevWeekOf(now);
+  if (L.day !== day && L.day != null) gorevAutoClaim(L.d, 'd');
+  if (L.week !== wk && L.week != null) gorevAutoClaim(L.w, 'w');
+  gorevSeasonCheck(L, now);   // eski sezonun ödülleri, otomatik yatan görev XP'si sayıldıktan sonra kapanır
+  if (L.day !== day) { L.day = day; L.d = gorevPick(gorevSeedD(day), GOREV_POOL.d, 3).map(t => gorevMake(t, 'd')); }
+  if (L.week !== wk) { L.week = wk; L.w = gorevPick(gorevSeedW(wk), GOREV_POOL.w, 5).map(t => gorevMake(t, 'w')); }
+  for (const [list, kind] of [[L.d, 'd'], [L.w, 'w']]) for (const c of list) {
+    if (c.done || !GOREV_BYK[c.k]) continue;
+    if (gorevProg(c) >= c.goal) {
+      c.done = true; const t = GOREV_BYK[c.k];
+      showBig(kind === 'd' ? '📋 GÜNLÜK GÖREV TAMAM' : '📅 HAFTALIK GÖREV TAMAM', '#7dff9a', 4, `${t.ic} ${t.n(c.goal)} · ödülü al: Telefon → Görevler`);
+      floatText(`🎁 +${gorevUsd(GOREV_RW[kind].cash)} · +${GOREV_RW[kind].xp} XP hazır`); AudioSys.success(); saveGame();
+    }
+  }
+}
+function gorevClaim(kind, i) {
+  const L = L31(), c = (kind === 'd' ? L.d : L.w)[i]; if (!c || !c.done || c.claimed) return false;
+  c.claimed = true; const R = GOREV_RW[kind];
+  gorevPay(R.cash, kind === 'd' ? '📋 Günlük görev' : '📅 Haftalık görev');
+  if (kind === 'd') { L.sd++; L.totD++; } else { L.sw++; L.totW++; }
+  AudioSys.cash(); floatText(`+${gorevUsd(R.cash)} · +${R.xp} XP`); gorevXp(R.xp);
+  if (kind === 'd' && L.d.length && L.d.every(q => q.claimed)) { gorevPay(2000, '📋 Günlük set bonusu'); floatText('🎉 Günün hepsi bitti · +$2.000 · +150 XP'); gorevXp(150); }
+  saveGame(); return true;
+}
+function gorevReroll(kind, i) {
+  const L = L31(), list = kind === 'd' ? L.d : L.w, c = list[i], day = gorevDayOf(gorevNow());
+  if (!c || c.done || L.rr === day) return false;
+  const seed = (kind === 'd' ? gorevSeedD(day) : gorevSeedW(L.week)) * 3 + i * 977 + day, nt = gorevPick(seed, GOREV_POOL[kind], 1, list.map(q => q.k))[0];
+  if (!nt) return false;
+  list[i] = gorevMake(nt, kind); L.rr = day; floatText(`🎲 Yeni görev: ${nt.ic} ${nt.n(nt[kind])}`); AudioSys.tone(880, 0.08, 0.1, 'triangle'); saveGame(); return true;
+}
+function gorevClaimLvl(lvl) {
+  const L = L31(); if (lvl < 1 || lvl > gorevLvl() || L.claimed[lvl]) return false;
+  gorevGrant(lvl, gorevTheme(L.season)); saveGame(); return true;
+}
+function gorevWear(id) {
+  const L = L31(), C = gorevCos(id); if (!C || !L.cos[id]) return false;
+  if (C.slot === 'title') { L.title = L.title === id ? null : id; floatText(L.title ? `🎖 Unvan: ${C.name}` : 'Unvan kaldırıldı'); gorevHud(); return true; }
+  if (C.slot === 'paint') {
+    const c = state.inCar; if (!c || c.dead || !c.paint) { floatText('🚗 Boyamak için bir araca bin'); return false; }
+    c.paintM = paintMat(C.hex); c.paint.material = c.paintM; floatText(`🎨 ${C.name} boyası uygulandı`); AudioSys.pickup(); return true;
+  }
+  if (!state.look) state.look = { ...DEFAULT_LOOK };
+  state.look[C.slot] = C.hex; applyLook(); floatText(`👕 ${C.name} giyildi`); AudioSys.pickup(); return true;
+}
+const gorevUnclaimed = () => { const L = L31(); let n = 0; for (const c of L.d.concat(L.w)) if (c.done && !c.claimed) n++; for (let i = 1; i <= gorevLvl(); i++) if (!L.claimed[i]) n++; return n; };
+function gorevBadge() {   // ana ekrandaki 🏅 simgesinde alınmamış ödül sayısı (CSS değişkeni → her yeniden çizimde görünür)
+  const ph = $('phone'); if (!ph) return; const n = gorevUnclaimed(), v = `"${n}"`;
+  if (ph.style.getPropertyValue('--gorevn') !== v) { ph.style.setProperty('--gorevn', v); ph.classList.toggle('gorevHas', n > 0); }
+}
+const gorevLeft = ms => { const m = Math.max(0, Math.ceil(ms / 60000)), d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60); return d ? `${d} gün ${h} sa` : h ? `${h} sa ${m % 60} dk` : `${m % 60} dk`; };
+function gorevHud() {
+  const el = $('gorevTitle'); if (!el) return;
+  const L = L31(), nm = gorevTitleName(), th = L.season != null ? gorevTheme(L.season) : null, t = nm ? `🎖 ${nm} · Sezon Sv.${gorevLvl()}` : '';
+  if (el.textContent !== t) { el.textContent = t; el.style.display = t ? '' : 'none'; if (th) el.style.color = th.col; }
+}
+// ---------------- telefon uygulaması
+function gorevRow(c, i, kind) {
+  const t = GOREV_BYK[c.k]; if (!t) return '';
+  const L = L31(), p = Math.min(c.goal, gorevProg(c)), f = t.f || (v => Math.floor(v)), pct = Math.round(p / c.goal * 100), rw = GOREV_RW[kind];
+  const canRr = !c.done && L.rr !== gorevDayOf(gorevNow());
+  const btn = c.claimed ? '<span class="gorevOk">✓</span>' : c.done ? `<button class="phBtn gorevGo" data-gorevc="${kind}${i}">AL</button>` : canRr ? `<button class="phBtn gorevRr" data-gorevr="${kind}${i}" title="Ücretsiz yenile">🎲</button>` : '';
+  return `<div class="gorevCh ${c.done ? 'dn' : ''} ${c.claimed ? 'cl' : ''}"><i class="phIc">${t.ic}</i><div><b>${t.n(c.goal)}</b>
+    <div class="gorevBar"><span style="width:${pct}%"></span></div><small>${f(p)} / ${f(c.goal)} · ${gorevUsd(rw.cash)} + ${rw.xp} XP</small></div>${btn}</div>`;
+}
+function gorevHtml(head) {
+  gorevTick();
+  const L = L31(), now = gorevNow(), th = gorevTheme(L.season), lv = gorevLvl(), into = lv >= GOREV_MAXL ? GOREV_XPL : L.xp - lv * GOREV_XPL, un = gorevUnclaimed();
+  const sEnd = (GOREV_EPOCH + (L.season + 1) * GOREV_SLEN) * GOREV_DMS, dNow = new Date(now), nm = gorevTitleName();
+  const midnight = new Date(dNow.getFullYear(), dNow.getMonth(), dNow.getDate() + 1).getTime(), monday = new Date(dNow.getFullYear(), dNow.getMonth(), dNow.getDate() + 7 - (dNow.getDay() + 6) % 7).getTime();
+  const sLeft = Math.max(1, Math.round((sEnd - Math.round(Date.UTC(dNow.getFullYear(), dNow.getMonth(), dNow.getDate()))) / GOREV_DMS));
+  const tab = L.tab || 'd', cnt = k => { const a = k === 'd' ? L.d : k === 'w' ? L.w : null; if (a) return a.filter(c => c.done && !c.claimed).length; let n = 0; for (let i = 1; i <= lv; i++) if (!L.claimed[i]) n++; return n; };
+  let h = head('🏅 Görevler', '#c8781a') + `<div class="gorevBan" style="--gc:${th.col}"><div class="gorevBanT"><span>${th.ic}</span><div><b>${th.n}</b><small>Sezon ${L.season + 1} · ${sLeft} gün kaldı${nm ? ` · 🎖 ${esc(nm)}` : ''}</small></div><em>${lv}</em></div>
+    <div class="gorevBar big"><span style="width:${Math.round(into / GOREV_XPL * 100)}%"></span></div><small>${lv >= GOREV_MAXL ? 'Sezon kartı tamamlandı! 🏆' : `Seviye ${lv + 1} için ${into} / ${GOREV_XPL} XP`}${un ? ` · <b class="gorevNew">🎁 ${un} ödül bekliyor</b>` : ''}</small></div>
+    <div class="phTabs gorevTabs">${[['d', '📋 Günlük'], ['w', '📅 Haftalık'], ['s', '🏅 Sezon']].map(([k, n]) => `<button data-gorevt="${k}" class="${k === tab ? 'on' : ''}">${n}${cnt(k) ? ` <em>${cnt(k)}</em>` : ''}</button>`).join('')}</div><div class="phBody">`;
+  if (tab === 'd' || tab === 'w') {
+    const list = tab === 'd' ? L.d : L.w, rrUsed = L.rr === gorevDayOf(now);
+    h += `<p class="phNote">${tab === 'd' ? `Her gün herkes için aynı 3 görev · yenilenmesine <b>${gorevLeft(midnight - now)}</b> · hepsini bitirene +$2.000 bonus` : `Bu haftanın 5 görevi · Pazartesi 00:00'da yenilenir · <b>${gorevLeft(monday - now)}</b> kaldı`}</p>`;
+    h += list.map((c, i) => gorevRow(c, i, tab)).join('');
+    h += `<p class="phNote gorevFoot">🎲 ${rrUsed ? 'Bugünkü ücretsiz yenileme kullanıldı · yarın yine var' : 'Bugün 1 ücretsiz yenileme hakkın var · bitmemiş bir görevin yanındaki 🎲 ile değiştir'}</p>`;
+    h += `<p class="phNote">Toplam: ${L.totD} günlük · ${L.totW} haftalık görev</p>`;
+  } else {
+    h += `<p class="phNote">Görev ödülleriyle XP kazan · her ${GOREV_XPL} XP bir seviye · ödüller ücretsiz, tek kart · sezon bitince alınmamış ödüller otomatik verilir</p>`;
+    for (let i = 1; i <= GOREV_MAXL; i++) {
+      const R = gorevRew(i, th), got = L.claimed[i], open = i <= lv, sp = R.kind === 'title' || R.kind === 'cos';
+      h += `<div class="gorevLv ${open ? 'op' : ''} ${got ? 'cl' : ''} ${sp ? 'sp' : ''}"><em>${i}</em><div>${R.txt}${sp ? '<small>Sezona özel</small>' : ''}</div>${got ? '<span class="gorevOk">✓</span>' : open ? `<button class="phBtn gorevGo" data-gorevl="${i}">AL</button>` : '<span class="gorevLock">🔒</span>'}</div>`;
+    }
+    const own = Object.keys(L.cos).map(id => [id, gorevCos(id)]).filter(q => q[1]);
+    h += `<div class="phSec">Gardırop & unvanlar</div>`;
+    if (!own.length) h += '<div class="phEmpty">Henüz sezon ödülü yok · 3. seviyede ilk kıyafet açılır</div>';
+    for (const [id, C] of own) {
+      const on = C.slot === 'title' ? L.title === id : C.slot === 'paint' ? false : !!(state.look && state.look[C.slot] === C.hex);
+      const sw = C.hex ? `<i class="sw" style="background:${C.hex}"></i>` : '<i class="phIc">🎖</i>';
+      const lab = C.slot === 'title' ? (on ? 'ÇIKAR' : 'TAK') : C.slot === 'paint' ? 'BOYA' : on ? 'GİYİLİ' : 'GİY';
+      h += `<div class="phRow">${sw}<div><b>${esc(C.name)}</b><small>${C.slot === 'title' ? 'Unvan · adının yanında görünür' : GOREV_SLOT[C.slot]} · ${C.th.ic} ${C.th.n}</small></div><button class="phBtn" data-gorevw="${id}" ${on && C.slot !== 'title' ? 'disabled' : ''}>${lab}</button></div>`;
+    }
+    if (L.last) h += `<div class="phSec">Geçen sezon</div><div class="phRow"><i class="phIc">${L.last.ic}</i><div><b>${L.last.n} · Sezon ${L.last.s + 1}</b><small>Seviye ${L.last.lvl}/${GOREV_MAXL} · ${L.last.xp} XP · ${L.last.dd} günlük + ${L.last.ww} haftalık görev</small></div></div>`;
+  }
+  return h + '</div>';
+}
+function gorevClick(d) {
+  const L = L31();
+  setTimeout(gorevBadge, 0);
+  if (d.gorevt) { L.tab = d.gorevt; renderPhone('gorev'); return true; }
+  if (d.gorevc) { gorevClaim(d.gorevc[0], +d.gorevc.slice(1)); renderPhone('gorev'); return true; }
+  if (d.gorevr) { gorevReroll(d.gorevr[0], +d.gorevr.slice(1)); renderPhone('gorev'); return true; }
+  if (d.gorevl) { gorevClaimLvl(+d.gorevl); renderPhone('gorev'); return true; }
+  if (d.gorevw) { gorevWear(d.gorevw); renderPhone('gorev'); return true; }
+  return false;
+}
+const GOREV = { t: 0, turf: null };
+PLUG.save.push('life31');
+APPS.splice(APPS.findIndex(a => a[0] === 'settings'), 0, ['gorev', '🏅', 'Görevler', '#c8781a']);
+PLUG.apps.gorev = { html: gorevHtml, click: gorevClick };
+PLUG.build.push(() => {
+  document.head.insertAdjacentHTML('beforeend', `<style>
+.gorevBan{margin:8px 10px 0;padding:10px 12px;border-radius:14px;background:linear-gradient(135deg,var(--gc) 0%,#1a1d26 85%);box-shadow:0 3px 10px #0006}
+.gorevBan>small{display:block;color:#ffffffcc;font-size:12px;margin-top:4px}
+.gorevBanT{display:flex;align-items:center;gap:10px}.gorevBanT>span{font-size:30px}.gorevBanT div{flex:1;min-width:0}.gorevBanT b{display:block;font-size:17px}.gorevBanT small{color:#ffffffcc;font-size:12px}
+.gorevBanT em{font:400 40px 'Big Shoulders Display','Noto Emoji',sans-serif;font-style:normal;color:#fff;text-shadow:0 2px 6px #0008;min-width:44px;text-align:center}
+.gorevBar{height:7px;border-radius:4px;background:#ffffff1e;overflow:hidden;margin:5px 0 3px}.gorevBar span{display:block;height:100%;border-radius:4px;background:linear-gradient(90deg,#ffb020,#7dff9a);transition:width .3s}
+.gorevBar.big{height:10px;background:#0006}
+.gorevNew{color:#ffe14a}
+.gorevTabs button{min-height:36px;font-size:13px}.gorevTabs button.on{background:#c8781a}.gorevTabs em{font-style:normal;background:#ff3a3a;border-radius:9px;padding:0 6px;margin-left:2px;font-size:11px}
+.gorevCh{display:flex;align-items:center;gap:8px;padding:9px 4px;border-bottom:1px solid #ffffff10}.gorevCh>div{flex:1;min-width:0}.gorevCh b{display:block;font-size:14.5px}.gorevCh small{color:#ffffff99;font-size:12px}
+.gorevCh.dn .gorevBar span{background:#7dff9a}.gorevCh.cl{opacity:.55}
+.gorevGo{background:#1a9a50;min-width:58px;animation:gorevPulse 1.2s infinite}.gorevRr{min-width:44px;background:#3a3f57;font-size:18px}
+@keyframes gorevPulse{50%{box-shadow:0 0 0 4px #7dff9a55}}
+.gorevOk{color:#7dff9a;font-size:22px;font-weight:700;min-width:44px;text-align:center}.gorevLock{min-width:44px;text-align:center;opacity:.5}
+.gorevLv{display:flex;align-items:center;gap:10px;padding:7px 4px;border-bottom:1px solid #ffffff0c;opacity:.5;font-size:14px}.gorevLv.op{opacity:1}.gorevLv.cl{opacity:.6}
+.gorevLv>em{font:400 22px 'Big Shoulders Display','Noto Emoji',sans-serif;font-style:normal;width:32px;height:32px;border-radius:50%;background:#ffffff14;display:flex;align-items:center;justify-content:center;flex:none}
+.gorevLv.op>em{background:#c8781a}.gorevLv.sp>div{color:#ffd23a;font-weight:700}.gorevLv>div{flex:1;min-width:0}.gorevLv small{display:block;color:#ffffff77;font-size:11px;font-weight:400}
+.gorevFoot{margin-top:10px}
+.phApp[data-app=gorev] i{position:relative}#phone.gorevHas .phApp[data-app=gorev] i::after{content:var(--gorevn);position:absolute;top:-6px;right:-6px;min-width:22px;height:22px;padding:0 5px;box-sizing:border-box;border-radius:11px;background:#ff3a3a;color:#fff;font:700 13px/22px sans-serif;text-align:center;box-shadow:0 2px 4px #0008;border:2px solid #fff}
+#gorevTitle{font:700 12px 'Barlow Semi Condensed','Noto Emoji',sans-serif;text-shadow:1px 1px 0 #000,0 0 6px #000;letter-spacing:.5px;text-align:right;margin:-1px 0 2px}
+</style>`);
+  const rh = $('rankHud'); if (rh) rh.insertAdjacentHTML('afterend', '<div id="gorevTitle" style="display:none"></div>');
+  ACHIEVEMENTS.push({ id: 'gorev_s10', name: 'Sezon Yıldızı', desc: 'Bir sezonda kartın 10. seviyesine ulaş', reward: 2500, test: () => gorevLvl() >= 10 });
+  ACHIEVEMENTS.push({ id: 'gorev_50', name: 'Görev Makinesi', desc: '50 günlük/haftalık görev ödülü al', reward: 5000, test: () => L31().totD + L31().totW >= 50 });
+});
+PLUG.update.push(dt => {
+  const c = state.inCar;
+  if (c && state.life31) { const v = carSpeed(c) * 3.6; for (const q of state.life31.d.concat(state.life31.w)) if (!q.done && GOREV_BYK[q.k] && GOREV_BYK[q.k].max && v > q.best) q.best = v; }
+  GOREV.t -= state.realDt || dt; if (GOREV.t > 0) return; GOREV.t = 0.5;
+  if (!(state.now > 0.2)) return;
+  // bölge ele geçirme sayacı (oyuncunun eline yeni geçen bölgeler)
+  const mine = Object.keys(state.turf || {}).filter(k => state.turf[k] === 'player');
+  if (GOREV.turf) { for (const k of mine) if (!GOREV.turf.includes(k)) L31().caps++; }
+  GOREV.turf = mine;
+  gorevTick(); gorevHud();
+  gorevBadge();
+});
+PLUG.packets.push(d => {
+  if (d.t !== 'gorev_lvl') return false;
+  const lvl = Math.max(1, Math.min(GOREV_MAXL, d.lvl | 0)), col = /^#[0-9a-f]{3,8}$/i.test(d.col || '') ? d.col : '#ffd23a';
+  mpFeed(`🏅 <b style="color:${col}">${esc(nameOf(d.id))}</b>${d.ttl ? ` <i>“${esc(String(d.ttl).slice(0, 30))}”</i>` : ''} · ${esc(String(d.ic || '').slice(0, 4))} ${esc(String(d.sn || 'Sezon').slice(0, 30))} kartında <b>Seviye ${lvl}</b>!`);
+  return true;
+});
+
+
 function polMapDots(dot) { const E = PCR.call; if (!E || state.interior) return; const w = state.waypoint; if (w && w.pol) dot(w.x, w.z, Math.sin(state.now * 8) > 0 ? '#3a7aff' : '#ff3040', 10, true); }
 // ---------------- station: rank, vehicles by rank, dispatch toggle
 { const _si = stationItems;
