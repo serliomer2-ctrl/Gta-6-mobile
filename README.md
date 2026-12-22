@@ -465,6 +465,16 @@ Yeni aşama türleri: görev içi telefon araması, fark edilmeden takip, sürel
 - Bölge yoksa oyun eskisi gibi çalışıyor: aynı mini harita, aynı büyük harita görünümü, ızgaraya göre rotalar.
 - İsteğe bağlı bölge alanları: `sub` (varış alt yazısı), `labelX` / `labelZ` (harita yazısının yeri), `mapColor` (bölge adının rengi), `ic` (arama simgesi).
 
+## 🌾 Güney Kırsalı · Yeşilköy (güney bölgesi)
+- **Konum:** Şehrin güneyi, x −2200…470, z 860…2400 (REGIONS kaydı `rgS`, mode `max`). Havalimanının güneyinde inişli çıkışlı tarlalar, doğu ucunda okyanusa inen sahil yarı.
+- **Ulaşım – Sahil Yolu:** Şehrin doğu çevre yolu (x = 360) güneye aynen devam eder; havalimanı çiti (x 340) ile kumsal (x 369) arasındaki boş şeritten geçer, z ≈ 900’de batıya kıvrılıp Yeşilköy meydanına ulaşır. Batı bölgesinin alanına girmez, pist/çite dokunmaz. Diğer yollar: **Bağ Yolu** (kasaba → köprü → çiftlik → motokros), **İstasyon Yolu**, **Yalı Yolu** (kasaba → seyir terası).
+- **Arazi:** Yamalı tarlalar (buğday, ayçiçeği, lavanta, sürülmüş toprak, mera, koru), çit sıraları, bağlar, meyve bahçeleri, saman balyaları, Gölcük’ten doğan **Değirmen Çayı** ve üstünde taş köprü, yel değirmeni.
+- **Yeşilköy:** Çeşmeli meydan, çalışan saat kulesi (oyun saatini gösterir), Çınar Kahvesi, fırın, bakkal, eczane, postane vb. dükkân tabelaları, pazar tezgâhları, akşam yanan pencereler ve sokak lambaları, yol boyu evler.
+- **🧺 Köy Pazarı:** Meydanda `PAZARI AÇ` halkası → taze yumurta, süt, peynir, ekmek, meyve-sebze (poşete, açlık sistemiyle uyumlu) ve “hemen ye” köy kahvaltısı / üzüm / ayran.
+- **Mekânlar:** Altınbaşak Çiftliği (ahır, silolar, inek ve koyun ağılları, ödünç alınabilir pikap), Toz Pist Motokros (atlama tümsekli toprak pist, 2 kros motoru, tribün), Eski Yeşilköy İstasyonu (trensiz peron, paslı ray, su kulesi), Martı Yarı Seyir Terası (yar kenarı korkuluk, dürbün, bank).
+- **Canlılık:** Yollarda gidip gelen traktörler ve köy arabaları (oyuncunun önünde durur), otlayan inek/koyunlar, daire çizen kuş sürüleri, dönen değirmen kanatları, fıskiye.
+- **Keşif:** Her mekânı ilk ziyarette +$40 “Keşif” ödülü (kayıt anahtarı `life36`). Mini harita ve büyük haritada (M) tarlalar, nehir, yollar, kasaba ve 5 mekân noktası görünür.
+
 ## 🎨 Görsel iyileştirmeler (3D modeller)
 - 🔫 Silahlar artık sınıfına göre farklı görünüyor: tabanca, UZI tipi hafif makineli, dürbünlü taramalı tüfek, ahşap kundaklı pompalı, omuz roketatarı ve parlayan bobinli lazer — elindeki silah seçtiğin silaha göre anında değişiyor (kaplamalar/altın skin aynen çalışıyor).
 - 🧍 Silah artık eldeki avuca oturuyor ve nişan alırken namlu ileri bakıyor (eskiden hazır karakterlerde kolun içinde kayboluyordu); NPC'ler, polisler ve çeteciler de tabanca/UZI/pompalı taşıyor.

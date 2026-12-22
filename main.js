@@ -23946,6 +23946,584 @@ PLUG.update.push(dt => {
 });
 
 
+// ============================================================ 🌾 GÜNEY KIRSALI · Yeşilköy (south region: farmland, river, small town, motocross, old station, sea cliff)
+// prefix rgS / RGS_ · save key life36 · region rect x -2200..470, z 860..2400 · reached from the city's south-east corner by "Sahil Yolu"
+// (it continues the east ring road x = 360 straight south through the free strip between the airport fence (x 340) and the beach (x 369)).
+const RGS = {
+  b: { x0: -2200, x1: 470, z0: 860, z1: 2400 },
+  town: { x: -560, z: 1280 }, farm: { x: -1360, z: 1100 }, moto: { x: -1830, z: 1760 }, station: { x: -1000, z: 1762 }, view: { x: 412, z: 2055 }, mill: { x: -300, z: 1480 },
+  veh: [], animals: [], flocks: [], mats: {}, inside: false, bannerT: 0, gmapDone: false, poisFor: null, clockT: 0, t: 0, built: false,
+};
+const rgSR = mulberry32(0x5e9a11);
+const rgSRr = (a, b) => a + rgSR() * (b - a);
+// ---- Catmull-Rom densify (m spacing)
+function rgSSmooth(P, step = 8) {
+  const out = [];
+  for (let i = 0; i < P.length - 1; i++) {
+    const p0 = P[Math.max(0, i - 1)], p1 = P[i], p2 = P[i + 1], p3 = P[Math.min(P.length - 1, i + 2)];
+    const n = Math.max(1, Math.ceil(Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) / step));
+    for (let k = 0; k < n; k++) { const t = k / n, t2 = t * t, t3 = t2 * t; out.push([0, 1].map(j => 0.5 * (2 * p1[j] + (-p0[j] + p2[j]) * t + (2 * p0[j] - 5 * p1[j] + 4 * p2[j] - p3[j]) * t2 + (-p0[j] + 3 * p1[j] - 3 * p2[j] + p3[j]) * t3))); }
+  }
+  out.push(P[P.length - 1].slice()); return out;
+}
+// ---- segment grid: nearest polyline point queries (result in RGS_Q)
+const RGS_Q = { d: 1e9, px: 0, pz: 0, sg: null, t: 0, s: 0 };
+function rgSLines(polys, pad = 40, cell = 64) {
+  const S = [], grid = new Map();
+  polys.forEach((P, p) => {
+    let s = 0;
+    for (let i = 0; i < P.length - 1; i++) {
+      const [ax, az] = P[i], [bx, bz] = P[i + 1], l = Math.hypot(bx - ax, bz - az) || 1e-6;
+      const sg = { ax, az, bx, bz, l, ux: (bx - ax) / l, uz: (bz - az) / l, p, i, s0: s }; s += l; S.push(sg);
+      const cx0 = Math.floor((Math.min(ax, bx) - pad) / cell), cx1 = Math.floor((Math.max(ax, bx) + pad) / cell), cz0 = Math.floor((Math.min(az, bz) - pad) / cell), cz1 = Math.floor((Math.max(az, bz) + pad) / cell);
+      for (let cx = cx0; cx <= cx1; cx++) for (let cz = cz0; cz <= cz1; cz++) { const k = cx * 4096 + cz; let a = grid.get(k); if (!a) grid.set(k, a = []); a.push(sg); }
+    }
+  });
+  return { S, grid, cell, pad };
+}
+function rgSNear(L, x, z) {
+  const a = L.grid.get(Math.floor(x / L.cell) * 4096 + Math.floor(z / L.cell)); RGS_Q.d = 1e9; RGS_Q.sg = null;
+  if (!a) return 1e9;
+  for (const g of a) {
+    let t = (x - g.ax) * g.ux + (z - g.az) * g.uz; t = t < 0 ? 0 : t > g.l ? g.l : t;
+    const px = g.ax + g.ux * t, pz = g.az + g.uz * t, d = Math.hypot(x - px, z - pz);
+    if (d < RGS_Q.d) { RGS_Q.d = d; RGS_Q.px = px; RGS_Q.pz = pz; RGS_Q.sg = g; RGS_Q.t = t / g.l; RGS_Q.s = g.s0 + t; }
+  }
+  return RGS_Q.d;
+}
+// ---- roads (connector + country roads)
+const RGS_ROADS = [
+  { name: 'Sahil Yolu', w: 9, main: true, pts: [[360, 362], [360, 520], [360, 700], [360, 840], [354, 900], [322, 950], [250, 996], [120, 1050], [-40, 1110], [-200, 1170], [-340, 1225], [-450, 1266], [-532, 1280]] },
+  { name: 'Bağ Yolu', w: 8, pts: [[-588, 1280], [-700, 1294], [-850, 1318], [-1000, 1316], [-1140, 1292], [-1270, 1240], [-1350, 1182], [-1440, 1215], [-1580, 1360], [-1700, 1520], [-1762, 1612]] },
+  { name: 'İstasyon Yolu', w: 7, pts: [[-850, 1318], [-868, 1440], [-918, 1580], [-972, 1696], [-990, 1734]] },
+  { name: 'Yalı Yolu', w: 8, pts: [[-560, 1308], [-550, 1420], [-492, 1560], [-382, 1700], [-222, 1820], [-22, 1925], [180, 1995], [320, 2040], [394, 2052]] },
+];
+for (const r of RGS_ROADS) r.sp = rgSSmooth(r.pts, 6);
+RGS.roadL = rgSLines(RGS_ROADS.map(r => r.sp), 40);
+// ---- river (from a small lake, south-west to the region edge) + motocross loop
+RGS.lake = { x: -1050, z: 1025, R: 55 };
+RGS.riverPts = rgSSmooth([[-1050, 1050], [-1072, 1120], [-1104, 1200], [-1140, 1292], [-1172, 1420], [-1180, 1560], [-1250, 1700], [-1300, 1850], [-1250, 2000], [-1150, 2150], [-1060, 2300], [-1010, 2420]], 8);
+RGS.riverHW = 8;
+RGS.riverL = rgSLines([RGS.riverPts], 40);
+{ const P = [], M0 = RGS.moto; for (let i = 0; i <= 64; i++) { const a = i / 64 * Math.PI * 2; const r = 1 + 0.16 * Math.sin(a * 3 + 0.4); P.push([M0.x + Math.cos(a) * 110 * r, M0.z + Math.sin(a) * 70 * r]); } RGS.trackPts = P; RGS.trackL = rgSLines([P], 20, 32); let s = 0; for (let i = 1; i < P.length; i++) s += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); RGS.trackLen = s; RGS.jumps = [0.07, 0.24, 0.41, 0.58, 0.76, 0.9].map(f => f * s); }
+// ---- base terrain: gentle rolling farmland + a headland with a sea cliff in the south-east
+function rgSRoll(x, z) { return 4 + 2.0 * Math.sin(x * 0.0061 + 0.7) * Math.cos(z * 0.0052 - 0.3) + 1.2 * Math.sin(x * 0.0127 + z * 0.0094 + 1.1) + 0.5 * Math.sin(z * 0.023 - x * 0.006); }
+function rgSBase(x, z) {
+  const fn = smooth(862, 990, z), fe = 1 - smooth(292, 366, x), fw = smooth(-2198, -2110, x), fs = 1 - smooth(2320, 2398, z);
+  let h = rgSRoll(x, z) * fn * fe;
+  const hd = smooth(110, 330, x) * (1 - smooth(150, 300, Math.abs(z - 2060)));
+  if (hd > 0) { const cl = 1 - smooth(436, 466, x); h = Math.max(h, (15 + rgSRoll(x, z) * 0.5) * hd * cl * fn); }
+  return h * fw * fs;
+}
+RGS.pads = [[RGS.town, 150, 60], [RGS.farm, 100, 50], [RGS.moto, 150, 60], [RGS.station, 60, 40], [{ x: 400, z: 2052 }, 30, 26], [RGS.mill, 18, 22]].map(([p, r, f]) => ({ x: p.x, z: p.z, r, f, h: rgSBase(p.x, p.z) }));
+RGS.town.y = RGS.pads[0].h; RGS.farm.y = RGS.pads[1].h; RGS.moto.y = RGS.pads[2].h; RGS.station.y = RGS.pads[3].h;
+function rgSPre(x, z) {   // base + flattened pads + motocross jumps
+  let h = rgSBase(x, z);
+  for (const P of RGS.pads) { const d = Math.hypot(x - P.x, z - P.z); if (d < P.r + P.f) h = lerp(h, P.h, 1 - smooth(P.r, P.r + P.f, d)); }
+  return h;
+}
+// river level (per dense river vertex, never above the banks, falling downstream)
+{ const P = RGS.riverPts, rl = []; for (const [x, z] of P) { let m = 1e9; for (let a = 0; a < 6.28; a += 0.8) m = Math.min(m, rgSPre(x + Math.cos(a) * 14, z + Math.sin(a) * 14)); rl.push(Math.max(0.7, m - 1.2)); }
+  for (let i = 1; i < rl.length; i++) rl[i] = Math.min(rl[i], rl[i - 1]); for (let k = 0; k < 6; k++) for (let i = 1; i < rl.length - 1; i++) rl[i] = Math.min(rl[i], (rl[i - 1] + rl[i] + rl[i + 1]) / 3);
+  RGS.rl = rl; let m = 1e9; for (let a = 0; a < 6.28; a += 0.4) m = Math.min(m, rgSPre(RGS.lake.x + Math.cos(a) * (RGS.lake.R + 10), RGS.lake.z + Math.sin(a) * (RGS.lake.R + 10))); RGS.lakeL = Math.min(rl[0], Math.max(0.7, m - 1.2)); rl[0] = Math.min(rl[0], RGS.lakeL); for (let i = 1; i < rl.length; i++) rl[i] = Math.min(rl[i], rl[i - 1]); }
+// bridges: where a road crosses the river
+RGS.bridges = [];
+for (const r of RGS_ROADS) { const P = r.sp; for (let i = 0; i < P.length - 1; i++) { const mx = (P[i][0] + P[i + 1][0]) / 2, mz = (P[i][1] + P[i + 1][1]) / 2; if (rgSNear(RGS.riverL, mx, mz) < 4 && !RGS.bridges.some(B => Math.hypot(B.x - mx, B.z - mz) < 60)) {
+  const dx = P[i + 1][0] - P[i][0], dz = P[i + 1][1] - P[i][1], l = Math.hypot(dx, dz), si = RGS_Q.sg.i + RGS_Q.t, li = Math.min(RGS.rl.length - 1, Math.round(si));
+  RGS.bridges.push({ x: mx, z: mz, ux: dx / l, uz: dz / l, half: RGS.riverHW + 19, w: r.w + 1.6, y: RGS.rl[li] + 3.2, road: r }); } } }
+function rgSRiverE(x, z) {   // signed distance to the water edge (negative = in the water) and level
+  let e = 1e9, lv = RGS.lakeL;
+  const dl = Math.hypot(x - RGS.lake.x, z - RGS.lake.z) - RGS.lake.R; if (dl < e) e = dl;
+  const d = rgSNear(RGS.riverL, x, z); if (d - RGS.riverHW < e) { e = d - RGS.riverHW; const s = RGS_Q.sg.i + RGS_Q.t, i0 = Math.floor(s), f = s - i0, rl = RGS.rl; lv = rl[Math.min(i0, rl.length - 1)] * (1 - f) + rl[Math.min(i0 + 1, rl.length - 1)] * f; }
+  RGS_Q.lv = lv; return e;
+}
+function rgSRoadH(px, pz, road) {   // road surface height at a centre-line point (bridge ramps included)
+  let h = rgSPre(px, pz);
+  for (const B of RGS.bridges) { const a = Math.abs((px - B.x) * B.ux + (pz - B.z) * B.uz); if (a < B.half + 70 && Math.abs((px - B.x) * -B.uz + (pz - B.z) * B.ux) < 12) h = Math.max(h, B.y - Math.max(0, a - B.half) * 0.06); }
+  return h;
+}
+function rgSTerrain(x, z) {   // visual terrain (no bridge decks)
+  let h = rgSPre(x, z);
+  const d = rgSNear(RGS.roadL, x, z); let keep = -1e9;
+  if (d < 22) { const r = RGS_ROADS[RGS_Q.sg.p], hw = r.w / 2, w = 1 - smooth(hw + 1, hw + 16, d), px = RGS_Q.px, pz = RGS_Q.pz; if (w > 0) { const hc = rgSRoadH(px, pz, r); h = lerp(h, hc, w);
+    for (const B of RGS.bridges) { const a = Math.abs((px - B.x) * B.ux + (pz - B.z) * B.uz); if (a >= B.half - 1 && a < B.half + 80 && Math.hypot(px - B.x, pz - B.z) < B.half + 90) keep = h; } } }
+  if (Math.abs(z - RGS.moto.z) < 120 && Math.abs(x - RGS.moto.x) < 160) { const dt = rgSNear(RGS.trackL, x, z); if (dt < 7) { const s = RGS_Q.s; let j = 0; for (const js of RGS.jumps) { const u = Math.abs(s - js); if (u < 9) j = Math.max(j, 1.7 * (0.5 + 0.5 * Math.cos(Math.PI * u / 9))); } h += j * (1 - smooth(4.5, 7, dt)); } }
+  const e = rgSRiverE(x, z);
+  if (e < 40) { const lv = RGS_Q.lv, t = e < 0 ? lv - 0.55 - Math.min(0.75, -e * 0.16) : lv - 0.45 + e * 0.2; if (t < h) h = Math.max(t, keep); }
+  return h;
+}
+function rgSDeck(x, z) { for (const B of RGS.bridges) { const dx = x - B.x, dz = z - B.z, a = dx * B.ux + dz * B.uz, c = dx * -B.uz + dz * B.ux; if (Math.abs(a) < B.half && Math.abs(c) < B.w / 2) return B.y; } return -1e9; }
+function rgSGround(x, z) { const h = rgSTerrain(x, z); return Math.max(h, rgSDeck(x, z)); }
+// ---- patchwork fields (10 m aligned parcels, own seeded stream)
+const RGS_CROPS = [
+  { n: 'wheat', c: '#c9a547', w: 4 }, { n: 'wheat2', c: '#d8bb5c', w: 2 }, { n: 'green', c: '#6c9a3b', w: 3 }, { n: 'green2', c: '#88a94a', w: 2 }, { n: 'plough', c: '#7b5d3d', w: 2 },
+  { n: 'pasture', c: '#5f903f', w: 3 }, { n: 'sun', c: '#d6b229', w: 1 }, { n: 'lav', c: '#8c7ab6', w: 1 }, { n: 'fallow', c: '#a19b5d', w: 1 }, { n: 'wood', c: '#3e6a2d', w: 2 },
+];
+{ const cols = [], tw = RGS_CROPS.reduce((a, c) => a + c.w, 0), pickCrop = () => { let r = rgSR() * tw; for (const c of RGS_CROPS) { if ((r -= c.w) < 0) return c; } return RGS_CROPS[0]; };
+  for (let x = RGS.b.x0; x < RGS.b.x1;) { const w = Math.min(RGS.b.x1 - x, Math.round(rgSRr(7, 15)) * 10), rows = []; for (let z = RGS.b.z0; z < RGS.b.z1;) { const d = Math.min(RGS.b.z1 - z, Math.round(rgSRr(6, 14)) * 10); rows.push({ z0: z, z1: z + d, crop: pickCrop() }); z += d; } cols.push({ x0: x, x1: x + w, rows }); x += w; }
+  RGS.cols = cols; }
+function rgSField(x, z) { for (const c of RGS.cols) if (x < c.x1) { for (const r of c.rows) if (z < r.z1) return r; return c.rows[c.rows.length - 1]; } return RGS.cols[RGS.cols.length - 1].rows[0]; }
+// special areas (no fields): vineyards, orchards, paddocks
+RGS.vines = [{ x0: -790, x1: -630, z0: 1380, z1: 1500 }, { x0: -210, x1: -70, z0: 1290, z1: 1400 }];
+RGS.orch = [{ x0: -1010, x1: -890, z0: 1120, z1: 1220 }, { x0: -460, x1: -340, z0: 1000, z1: 1100 }];
+RGS.cows = { x0: -1470, x1: -1385, z0: 1020, z1: 1090 }; RGS.sheep = { x0: -1310, x1: -1240, z0: 1020, z1: 1100 };
+const rgSIn = (A, x, z, m = 0) => x > A.x0 - m && x < A.x1 + m && z > A.z0 - m && z < A.z1 + m;
+function rgSSpecial(x, z) {   // → 'town' | 'farm' | 'moto' | 'station' | 'view' | 'vine' | 'orch' | 'pad' | null
+  for (const V of RGS.vines) if (rgSIn(V, x, z)) return 'vine';
+  for (const O of RGS.orch) if (rgSIn(O, x, z)) return 'orch';
+  const P = RGS.pads;
+  for (let i = 0; i < P.length; i++) if (Math.hypot(x - P[i].x, z - P[i].z) < P[i].r + 10) return ['town', 'farm', 'moto', 'station', 'view', 'pad'][i];
+  if (x > 150 && z > 1780) return 'view';
+  return null;
+}
+REGIONS.push({
+  id: 'rgS', name: 'Güney Kırsalı', b: RGS.b, mode: 'max',
+  ground: rgSGround,
+  roads: RGS_ROADS.map(r => ({ pts: r.pts, w: r.w, name: r.name })),
+  pois: [
+    { n: 'Yeşilköy', sub: 'Saat kuleli kasaba meydanı · köy pazarı', cat: 'eglence', ic: '🏘', x: RGS.town.x, z: RGS.town.z },
+    { n: 'Altınbaşak Çiftliği', sub: 'İnekler, koyunlar, ahır ve silolar', cat: 'eglence', ic: '🐄', x: RGS.farm.x, z: RGS.farm.z + 40 },
+    { n: 'Toz Pist Motokros', sub: 'Atlama rampalı toprak pist · motor hazır', cat: 'eglence', ic: '🏍', x: RGS.moto.x + 70, z: RGS.moto.z - 140 },
+    { n: 'Eski Yeşilköy İstasyonu', sub: 'Tren yok, hatıralar var', cat: 'eglence', ic: '🚉', x: RGS.station.x, z: RGS.station.z },
+    { n: 'Martı Yarı Seyir Terası', sub: 'Okyanusa bakan sahil yarı', cat: 'eglence', ic: '🌅', x: RGS.view.x, z: RGS.view.z },
+  ],
+  mapDraw: (g, X, Z, k, theme) => rgSMapDraw(g, X, Z, k, theme),
+});
+// ---- map layer (default = dark minimap palette, 'gmap' = light map style)
+function rgSMix(a, b, t) { const A = new THREE.Color(a), B = new THREE.Color(b); return '#' + A.lerp(B, t).getHexString(); }
+function rgSMapDraw(g, X, Z, k, theme) {
+  const L = theme === 'gmap', bg = L ? '#f1efe9' : '#2c4a2a', b = RGS.b;
+  if (L) RGS.gmapDone = true;
+  g.fillStyle = L ? '#e6efd9' : '#2f4d2b'; g.fillRect(X(b.x0), Z(b.z0), (b.x1 - b.x0) * k, (b.z1 - b.z0) * k);
+  for (const c of RGS.cols) for (const r of c.rows) {
+    const x0 = c.x0, x1 = Math.min(c.x1, 368);
+    if (x1 <= x0) continue;
+    g.fillStyle = r.crop.mapL || (r.crop.mapL = rgSMix(r.crop.c, '#f4f1e6', 0.62)); if (!L) g.fillStyle = r.crop.mapD || (r.crop.mapD = rgSMix(r.crop.c, '#22381f', 0.62));
+    g.fillRect(X(x0) + 0.5, Z(r.z0) + 0.5, Math.max(1, (x1 - x0) * k - 1), Math.max(1, (r.z1 - r.z0) * k - 1));
+  }
+  // headland / cliff meadow
+  g.fillStyle = L ? '#cfe6c4' : '#36592f'; g.beginPath(); g.ellipse(X(330), Z(2060), 150 * k, 290 * k, 0, 0, 7); g.fill();
+  g.strokeStyle = L ? '#9a8f7a' : '#6a6458'; g.lineWidth = Math.max(1.5, 3 * k); g.beginPath(); g.moveTo(X(452), Z(1800)); g.quadraticCurveTo(X(470), Z(2060), X(452), Z(2330)); g.stroke();
+  for (const A of [...RGS.vines, ...RGS.orch]) { g.fillStyle = RGS.vines.includes(A) ? (L ? '#c9d9a8' : '#3f5a2a') : (L ? '#b9dcae' : '#35612e'); g.fillRect(X(A.x0), Z(A.z0), (A.x1 - A.x0) * k, (A.z1 - A.z0) * k); }
+  // river + lake
+  g.strokeStyle = L ? '#aadaff' : '#1f5f8f'; g.lineCap = g.lineJoin = 'round'; g.lineWidth = Math.max(2, RGS.riverHW * 2 * k);
+  g.beginPath(); RGS.riverPts.forEach(([x, z], i) => i ? g.lineTo(X(x), Z(z)) : g.moveTo(X(x), Z(z))); g.stroke();
+  g.fillStyle = g.strokeStyle; g.beginPath(); g.arc(X(RGS.lake.x), Z(RGS.lake.z), RGS.lake.R * k, 0, 7); g.fill();
+  // motocross track
+  g.strokeStyle = L ? '#d9b98a' : '#7a5a3a'; g.lineWidth = Math.max(2, 9 * k); g.beginPath(); RGS.trackPts.forEach(([x, z], i) => i ? g.lineTo(X(x), Z(z)) : g.moveTo(X(x), Z(z))); g.closePath(); g.stroke();
+  // town ground
+  g.fillStyle = L ? '#ebe7e0' : '#3a3d40'; g.beginPath(); g.arc(X(RGS.town.x), Z(RGS.town.z), 150 * k, 0, 7); g.fill();
+  // roads
+  for (const pass of [0, 1]) for (const r of RGS_ROADS) {
+    g.strokeStyle = pass ? (L ? (r.main ? '#fde293' : '#ffffff') : '#666b73') : (L ? '#d6d2c8' : '#3a3e44'); g.lineWidth = Math.max(pass ? 2 : 3.2, (r.w + (pass ? 0 : 3)) * k);
+    g.beginPath(); r.sp.forEach(([x, z], i) => i ? g.lineTo(X(x), Z(z)) : g.moveTo(X(x), Z(z))); g.stroke();
+  }
+  // buildings
+  g.fillStyle = L ? '#dcd8cf' : '#454a54'; for (const o of RGS.mapBld || []) g.fillRect(X(o[0]), Z(o[1]), Math.max(1, o[2] * k), Math.max(1, o[3] * k));
+  g.fillStyle = L ? '#e8e4dc' : '#5a5e66'; g.fillRect(X(RGS.town.x - 28), Z(RGS.town.z - 28), 56 * k, 56 * k);
+  if (L) {
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.strokeStyle = '#ffffffcc'; g.lineWidth = 5;
+    const lbl = (t, x, z, col, s) => { g.font = `600 ${s}px "Barlow Semi Condensed", Arial`; g.fillStyle = col; g.strokeText(t, X(x), Z(z)); g.fillText(t, X(x), Z(z)); };
+    lbl('GÜNEY KIRSALI', -900, 1060, '#5f6368', 30); lbl('Yeşilköy', RGS.town.x, RGS.town.z - 175, '#3c4043', 26); lbl('Altınbaşak Çiftliği', RGS.farm.x, RGS.farm.z - 80, '#5f6368', 18);
+    lbl('Toz Pist', RGS.moto.x, RGS.moto.z, '#a0602a', 18); lbl('Eski İstasyon', RGS.station.x, RGS.station.z + 40, '#5f6368', 16); lbl('Martı Yarı', 340, 2130, '#2e7d32', 18); lbl('Gölcük', RGS.lake.x, RGS.lake.z, '#1a73e8', 15); lbl('Değirmen Çayı', -1260, 1880, '#1a73e8', 15);
+    lbl('Sahil Yolu', 160, 1000, '#8a6d00', 14);
+  }
+}
+// ---- farm market (food system: GROCERY / state.bag / state.food)
+function rgSMarketItems() {
+  const bag = state.bag || (state.bag = {}), full = n => cnt(bag) + n > BAG_CAP;
+  const it = [{ sec: `🧺 Taze köy ürünleri · poşet ${cnt(bag)}/${BAG_CAP} · 🍔 ${Math.round(state.food ?? 100)} · 💧 ${Math.round(state.water ?? 100)}` }];
+  for (const k of ['eggs', 'milk', 'cheese', 'bread', 'apple', 'tomato', 'melon', 'ayran']) {
+    const G = GROCERY[k]; if (!G) continue; const p = Math.max(1, Math.round(G.p * 0.8));
+    it.push({ name: `${G.i} Köy ${G.n.toLocaleLowerCase('tr')}`, desc: `Çiftlikten taze · 🍔 +${G.f} · 💧 ${G.w >= 0 ? '+' : ''}${G.w} · poşette ${bag[k] || 0}`, price: p, dis: full(1) ? 'POŞET DOLU' : null, buy: () => { bag[k] = (bag[k] || 0) + 1; floatText(`🛍 ${G.i} ${G.n} poşete eklendi`); } });
+  }
+  it.push({ sec: '🍳 Hemen ye' });
+  const eat = (n, f, w, msg) => () => { state.food = clamp((state.food ?? 100) + f, 0, 100); state.water = clamp((state.water ?? 100) + w, 0, 100); if (!state.dead) state.health = Math.min(100, state.health + 4); floatText(`${msg} · 🍔 ${Math.round(state.food)} · 💧 ${Math.round(state.water)}`); };
+  it.push({ name: '🍳 Köy kahvaltısı tabağı', desc: 'Bal, kaymak, peynir, domates · 🍔 +45 · 💧 +10', price: 24, buy: eat('k', 45, 10, '🍳 Afiyet olsun!') });
+  it.push({ name: '🍇 Bağdan bir salkım üzüm', desc: '🍔 +8 · 💧 +10', price: 4, buy: eat('u', 8, 10, '🍇 Mis gibi üzüm') });
+  it.push({ name: '🥛 Bakır tasta ayran', desc: '🍔 +4 · 💧 +28', price: 3, buy: eat('a', 4, 28, '🥛 Buz gibi ayran') });
+  return it;
+}
+PLUG.shops.rgsMarket = { title: '🧺 YEŞİLKÖY KÖY PAZARI', items: rgSMarketItems };
+PLUG.save.push('life36');
+// ============================================================ build
+PLUG.build.push(() => rgSBuild());
+function rgSBuild() {
+  const LOW = QUALITY === 'low', HIGH = QUALITY === 'high', shadows = !LOW, b = RGS.b;
+  const grp = new THREE.Group(); grp.name = 'rgS'; scene.add(grp); RGS.grp = grp;
+  const vcM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.02 }); RGS.mats.vc = vcM;
+  const addMesh = (geo, mat, cast = shadows, recv = true) => { const m = new THREE.Mesh(geo, mat); m.castShadow = cast; m.receiveShadow = recv; grp.add(m); return m; };
+  const C = (geo, hex) => colorize(geo, hex);
+  const box = (x, y, z, w, h, d, hex, ry = 0) => C(new THREE.BoxGeometry(w, h, d).rotateY(ry).translate(x, y + h / 2, z), hex);
+  const cyl = (x, y, z, r, h, hex, seg = 10, r2 = r) => C(new THREE.CylinderGeometry(r2, r, h, seg).translate(x, y + h / 2, z), hex);
+  const G = rgSGround;
+  // ---------- terrain (height field, vertex-coloured fields over a neutral detail texture)
+  {
+    const S = LOW ? 16 : 10, nx = Math.ceil((b.x1 - b.x0) / S) + 1, nz = Math.ceil((b.z1 - b.z0) / S) + 1;
+    const H = new Float32Array(nx * nz), col = new Float32Array(nx * nz * 3), tc = new THREE.Color(), tmp = new THREE.Color();
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) H[j * nx + i] = rgSTerrain(Math.min(b.x1, b.x0 + i * S), Math.min(b.z1, b.z0 + j * S));
+    const cliffC = new THREE.Color('#8d877c'), dirtC = new THREE.Color('#8a6d47'), vergeC = new THREE.Color('#6f7a44'), bankC = new THREE.Color('#857553'), lawnC = new THREE.Color('#5f8c3d'), yardC = new THREE.Color('#8c7a55'), vineC = new THREE.Color('#7e7548'), meadowC = new THREE.Color('#6c9a47');
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+      const x = Math.min(b.x1, b.x0 + i * S), z = Math.min(b.z1, b.z0 + j * S), k = j * nx + i, h = H[k];
+      const sp = rgSSpecial(x, z);
+      if (sp === 'town' || sp === 'station' || sp === 'pad') tc.copy(lawnC);
+      else if (sp === 'farm') tc.copy(Math.hypot(x - RGS.farm.x, z - RGS.farm.z) < 55 ? yardC : lawnC);
+      else if (sp === 'moto') tc.copy(lawnC);
+      else if (sp === 'view') tc.copy(meadowC);
+      else if (sp === 'vine' || sp === 'orch') tc.copy(sp === 'vine' ? vineC : lawnC);
+      else tc.set(rgSField(x, z).crop.c);
+      const n = 0.9 + 0.1 * Math.sin(x * 0.11 + z * 0.07) * Math.sin(z * 0.13 - x * 0.05); tc.multiplyScalar(n);
+      if (Math.abs(x - RGS.moto.x) < 160 && Math.abs(z - RGS.moto.z) < 120 && rgSNear(RGS.trackL, x, z) < 7.5) tc.copy(dirtC);
+      const dr = rgSNear(RGS.roadL, x, z); if (dr < RGS_ROADS[RGS_Q.sg ? RGS_Q.sg.p : 0].w / 2 + 3.5) tc.lerp(vergeC, 0.75);
+      const e = rgSRiverE(x, z); if (e < 4) tc.copy(bankC).multiplyScalar(e < 0 ? 0.7 : 1);
+      // slope → rock
+      const hx = H[j * nx + Math.min(nx - 1, i + 1)] - H[j * nx + Math.max(0, i - 1)], hz = H[Math.min(nz - 1, j + 1) * nx + i] - H[Math.max(0, j - 1) * nx + i], sl = Math.hypot(hx, hz) / (2 * S);
+      if (sl > 0.22) tc.lerp(cliffC, smooth(0.22, 0.45, sl));
+      col[k * 3] = tc.r; col[k * 3 + 1] = tc.g; col[k * 3 + 2] = tc.b;
+    }
+    const det = canvasTex(LOW ? 128 : 256, LOW ? 128 : 256, (g, w, h) => { g.fillStyle = '#ececec'; g.fillRect(0, 0, w, h); speckle(g, w, h, LOW ? 2500 : 9000, ['#d2d2d2', '#fafafa', '#c6c6c6', '#ffffff', '#dedede'], 1, 3); for (let y = 0; y < h; y += 8) { g.fillStyle = 'rgba(0,0,0,0.05)'; g.fillRect(0, y, w, 2); } });
+    const tM = new THREE.MeshStandardMaterial({ map: det, vertexColors: true, roughness: 1 }); RGS.mats.terrain = tM;
+    const CX = 3, CZ = 2, ci = Math.ceil((nx - 1) / CX), cj = Math.ceil((nz - 1) / CZ);
+    for (let a = 0; a < CX; a++) for (let c = 0; c < CZ; c++) {
+      const i0 = a * ci, i1 = Math.min(nx - 1, i0 + ci), j0 = c * cj, j1 = Math.min(nz - 1, j0 + cj), w = i1 - i0 + 1, d = j1 - j0 + 1;
+      if (w < 2 || d < 2) continue;
+      const pos = new Float32Array(w * d * 3), nor = new Float32Array(w * d * 3), uv = new Float32Array(w * d * 2), cc = new Float32Array(w * d * 3), idx = [];
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        const v = (j - j0) * w + (i - i0), k = j * nx + i, x = Math.min(b.x1, b.x0 + i * S), z = Math.min(b.z1, b.z0 + j * S), h = H[k];
+        pos[v * 3] = x; pos[v * 3 + 1] = h < 0.08 ? h - 0.14 : h; pos[v * 3 + 2] = z;
+        const hx = H[j * nx + Math.min(nx - 1, i + 1)] - H[j * nx + Math.max(0, i - 1)], hz = H[Math.min(nz - 1, j + 1) * nx + i] - H[Math.max(0, j - 1) * nx + i];
+        const nl = Math.hypot(hx, 2 * S, hz); nor[v * 3] = -hx / nl; nor[v * 3 + 1] = 2 * S / nl; nor[v * 3 + 2] = -hz / nl;
+        uv[v * 2] = x / 7; uv[v * 2 + 1] = z / 7; cc[v * 3] = col[k * 3]; cc[v * 3 + 1] = col[k * 3 + 1]; cc[v * 3 + 2] = col[k * 3 + 2];
+      }
+      for (let j = 0; j < d - 1; j++) for (let i = 0; i < w - 1; i++) { const q = j * w + i; idx.push(q, q + w, q + 1, q + 1, q + w, q + w + 1); }
+      const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setAttribute('color', new THREE.BufferAttribute(cc, 3)); geo.setIndex(idx);
+      geo.computeBoundingSphere(); addMesh(geo, tM, false, true);
+    }
+  }
+  // ---------- roads (ribbons at the flattened centre height; bridge spans skipped)
+  {
+    const rt = canvasTex(64, 256, (g, w, h) => { g.fillStyle = '#4a4c50'; g.fillRect(0, 0, w, h); speckle(g, w, h, 1800, ['#3f4145', '#55575b', '#46484c', '#5e6064'], 1, 2); g.fillStyle = '#d8d6cc'; g.fillRect(2, 0, 2, h); g.fillRect(w - 4, 0, 2, h); g.fillStyle = '#e0c050'; for (let y = 0; y < h; y += 64) g.fillRect(w / 2 - 1, y, 2, 36); });
+    const rM = new THREE.MeshStandardMaterial({ map: rt, roughness: 0.92, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, side: THREE.DoubleSide }); RGS.mats.road = rM;
+    const geos = [];
+    for (const r of RGS_ROADS) {
+      const P = rgSSmooth(r.pts, 4), pos = [], uv = [], idx = []; let s = 0, prevIn = false, base = -1;
+      r.prof = [];
+      for (let i = 0; i < P.length; i++) {
+        const [x, z] = P[i], q = P[Math.min(P.length - 1, i + 1)], p = P[Math.max(0, i - 1)], dx = q[0] - p[0], dz = q[1] - p[1], l = Math.hypot(dx, dz) || 1, nx2 = -dz / l, nz2 = dx / l;
+        if (i) s += Math.hypot(x - P[i - 1][0], z - P[i - 1][1]);
+        const y = Math.max(G(x, z), rgSRoadH(x, z, r)) * (z > b.z0 ? 1 : 0); r.prof.push([x, y, z, s]);
+        const onB = rgSDeck(x, z) > -1e8, hw = r.w / 2;
+        if (onB) { prevIn = false; continue; }
+        const v = pos.length / 3; pos.push(x + nx2 * hw, y + 0.07, z + nz2 * hw, x - nx2 * hw, y + 0.07, z - nz2 * hw); uv.push(0, s / 12, 1, s / 12);
+        if (prevIn) idx.push(v - 2, v - 1, v, v - 1, v + 1, v);
+        prevIn = true;
+      }
+      const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals();
+      // normals of a ribbon built as (left,right) pairs face down if winding is reversed → force up
+      const nn = geo.attributes.normal; for (let i = 0; i < nn.count; i++) if (nn.getY(i) < 0) nn.setXYZ(i, -nn.getX(i), -nn.getY(i), -nn.getZ(i));
+      geos.push(geo);
+    }
+    const rm = addMesh(mergeGeometries(geos), rM, false, true); rm.renderOrder = 1;
+  }
+  // ---------- static vertex-coloured parts (buildings, bridge, props) → one merged mesh; windows / bulbs separate
+  const parts = [], wins = [], mapBld = [];
+  const winM = new THREE.MeshStandardMaterial({ color: 0x27323e, roughness: 0.25, metalness: 0.3, emissive: 0xffc27a, emissiveIntensity: 0 }); RGS.mats.win = winM;
+  const solid = (x, z, w, d, h, y0) => { addSolidBox(x, z, w, d, y0 + h, 'rgS'); };
+  const gable = (w, d, rh) => { const s = new THREE.Shape(); s.moveTo(-w / 2, 0); s.lineTo(w / 2, 0); s.lineTo(0, rh); s.closePath(); return new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: false }).translate(0, 0, -d / 2); };
+  // house: footprint w (along facing axis x) × d, ry rotation; door on local +z side
+  const house = (x, z, w, d, h, ry, wall, roof, o = {}) => {
+    const y = o.y ?? G(x, z) - 0.15, cs = Math.cos(ry), sn = Math.sin(ry), L = (lx, lz) => [x + lx * cs + lz * sn, z - lx * sn + lz * cs];
+    const tr = geo => geo.rotateY(ry).translate(x, y, z);
+    parts.push(C(tr(new THREE.BoxGeometry(w, h + 1.5, d).translate(0, (h + 1.5) / 2 - 1.5, 0)), wall));
+    parts.push(C(tr(new THREE.BoxGeometry(w + 0.3, 0.5, d + 0.3).translate(0, 0.0, 0)), '#8a8378'));
+    if (o.flat) parts.push(C(tr(new THREE.BoxGeometry(w + 0.4, 0.35, d + 0.4).translate(0, h + 0.17, 0)), roof));
+    else { const g2 = gable(d + 0.8, w + 0.8, o.rh ?? Math.min(3.2, d * 0.42)).rotateY(Math.PI / 2).translate(0, h, 0); parts.push(C(tr(g2), roof)); }
+    parts.push(C(tr(new THREE.BoxGeometry(1.2, 2.2, 0.12).translate(o.doorX ?? 0, 1.1, d / 2 + 0.04)), o.door || '#6a4a30'));
+    const floors = Math.max(1, Math.floor(h / 3)), nW = Math.max(1, Math.floor(w / 3.2));
+    for (let f = 0; f < floors; f++) for (let k = 0; k < nW; k++) {
+      const lx = -w / 2 + (k + 0.5) * w / nW; if (f === 0 && Math.abs(lx - (o.doorX ?? 0)) < 1.3) continue;
+      for (const side of [1, -1]) wins.push(tr(new THREE.BoxGeometry(1.0, 1.25, 0.1).translate(lx, f * 3 + 1.55, side * (d / 2 + 0.03))));
+    }
+    if (d > 6) for (const side of [1, -1]) wins.push(tr(new THREE.BoxGeometry(0.1, 1.25, 1.0).translate(side * (w / 2 + 0.03), 1.55, 0)));
+    const ex = Math.abs(w * cs) + Math.abs(d * sn), ez = Math.abs(w * sn) + Math.abs(d * cs);
+    solid(x, z, ex * 0.92, ez * 0.92, h + 2, y); mapBld.push([x - ex / 2, z - ez / 2, ex, ez]);
+    return { y, L };
+  };
+  const WALLS = ['#f2ead8', '#e8d6b8', '#f4e2cf', '#dfe6dc', '#efe2c4', '#f6f0e4', '#e6d0c0', '#d8dccc'], ROOFS = ['#a8482e', '#b35a36', '#8a3e2a', '#9a5a3a', '#6a5a52'];
+  // ---------- Yeşilköy: square, fountain, clock tower, shops, houses
+  const T = RGS.town, ty = T.y, sq = { x0: T.x - 28, x1: T.x + 28, z0: T.z - 28, z1: T.z + 28 };
+  parts.push(C(new THREE.BoxGeometry(56, 0.5, 56).translate(T.x, ty - 0.17, T.z), '#c9bba2'));
+  for (let i = -24; i <= 24; i += 8) { parts.push(C(new THREE.BoxGeometry(56, 0.04, 0.25).translate(T.x, ty + 0.09, T.z + i), '#aa9c84')); parts.push(C(new THREE.BoxGeometry(0.25, 0.04, 56).translate(T.x + i, ty + 0.09, T.z), '#aa9c84')); }
+  // fountain
+  parts.push(cyl(T.x, ty, T.z, 4.2, 0.8, '#b8b0a2', 20), cyl(T.x, ty + 0.8, T.z, 4.3, 0.18, '#d6cfc2', 20), cyl(T.x, ty, T.z, 0.6, 2.6, '#c8c0b0', 10), cyl(T.x, ty + 2.6, T.z, 1.6, 0.3, '#d6cfc2', 14, 0.7));
+  solid(T.x, T.z, 8.4, 8.4, 1.0, ty);
+  const waterM = new THREE.MeshStandardMaterial({ color: 0x4d8fae, roughness: 0.08, metalness: 0.2, transparent: true, opacity: 0.82 }); RGS.mats.water = waterM;
+  { const fw = merge([new THREE.CylinderGeometry(3.95, 3.95, 0.1, 20).translate(0, 0.66, 0), new THREE.CylinderGeometry(1.4, 1.4, 0.08, 14).translate(0, 2.88, 0)]); const m = addMesh(fw, waterM, false, false); m.position.set(T.x, ty, T.z);
+    const jet = addMesh(new THREE.CylinderGeometry(0.05, 0.35, 1.5, 8, 1, true).translate(0, 0.75, 0), new THREE.MeshStandardMaterial({ color: 0xcfe8f4, transparent: true, opacity: 0.55, roughness: 0.1, depthWrite: false }), false, false); jet.position.set(T.x, ty + 2.9, T.z); RGS.jet = jet; }
+  // clock tower (north side)
+  const ct = { x: T.x, z: sq.z0 - 5, h: 19 };
+  parts.push(box(ct.x, ty - 1, ct.z, 6.4, ct.h + 1, 6.4, '#d9ccb0'), box(ct.x, ty, ct.z, 7.0, 1.2, 7.0, '#b9ab90'), box(ct.x, ty + ct.h, ct.z, 7.2, 0.6, 7.2, '#b9ab90'));
+  for (const [dx, dz] of [[2.6, 2.6], [-2.6, 2.6], [2.6, -2.6], [-2.6, -2.6]]) parts.push(box(ct.x + dx, ty + ct.h + 0.6, ct.z + dz, 0.5, 2.6, 0.5, '#d9ccb0'));
+  parts.push(C(new THREE.ConeGeometry(4.9, 5.5, 4).rotateY(Math.PI / 4).translate(ct.x, ty + ct.h + 3.2 + 2.75, ct.z), '#5a6a72'), box(ct.x, ty + ct.h + 3.0, ct.z, 6.6, 0.3, 6.6, '#b9ab90'));
+  parts.push(C(new THREE.BoxGeometry(1.5, 2.6, 0.2).translate(ct.x, ty + 1.3, ct.z + 3.25), '#5a3a22'));
+  wins.push(new THREE.BoxGeometry(0.8, 2.0, 0.1).translate(ct.x, ty + 6, ct.z + 3.24), new THREE.BoxGeometry(0.8, 2.0, 0.1).translate(ct.x, ty + 10, ct.z + 3.24));
+  solid(ct.x, ct.z, 7, 7, ct.h + 9, ty); mapBld.push([ct.x - 3.5, ct.z - 3.5, 7, 7]);
+  { const face = canvasTex(256, 256, g => { g.fillStyle = '#f4efe2'; g.beginPath(); g.arc(128, 128, 124, 0, 7); g.fill(); g.lineWidth = 10; g.strokeStyle = '#2a2a2a'; g.stroke(); g.fillStyle = '#2a2a2a'; g.font = 'bold 34px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; for (let i = 1; i <= 12; i++) { const a = i / 12 * Math.PI * 2; g.fillText(String(i), 128 + Math.sin(a) * 92, 128 - Math.cos(a) * 92); } });
+    const fM = new THREE.MeshStandardMaterial({ map: face, transparent: true, alphaTest: 0.5, roughness: 0.6, emissive: 0xfff0c8, emissiveMap: face, emissiveIntensity: 0 }); RGS.mats.clock = fM;
+    const fy = ty + ct.h - 3, faces = [];
+    RGS.clockFaces = [];
+    for (let q = 0; q < 4; q++) { const ry = q * Math.PI / 2, nx2 = Math.sin(ry), nz2 = Math.cos(ry); faces.push(new THREE.PlaneGeometry(4, 4).rotateY(ry).translate(ct.x + nx2 * 3.23, fy, ct.z + nz2 * 3.23)); RGS.clockFaces.push({ x: ct.x + nx2 * 3.3, y: fy, z: ct.z + nz2 * 3.3, ry }); }
+    addMesh(mergeGeometries(faces), fM, false, false);
+    const hands = new THREE.InstancedMesh(new THREE.BoxGeometry(0.16, 1, 0.06).translate(0, 0.5, 0), new THREE.MeshBasicMaterial({ color: 0x1a1a1a }), 8); hands.frustumCulled = false; grp.add(hands); RGS.hands = hands; }
+  // shops around the square (name signs from one atlas)
+  const SHOPS_T = [['ÇINAR KAHVESİ', '#7a3a1a', '#ffe9b0'], ['KÖY FIRINI', '#a8641e', '#fff4d8'], ['BAKKAL', '#2a5a8a', '#ffffff'], ['BERBER', '#3a3a3a', '#ffd23a'], ['ECZANE', '#1a7a3a', '#ffffff'], ['POSTANE', '#c8a020', '#1a1a1a'], ['LOKANTA', '#8a1e1e', '#fff0d0'], ['KIRTASİYE', '#4a2a7a', '#ffffff']];
+  const atlas = canvasTex(1024, 256, g => { SHOPS_T.forEach(([t, bg, fg], i) => { const x = (i % 4) * 256, y = Math.floor(i / 4) * 128; g.fillStyle = bg; g.fillRect(x, y, 256, 128); g.strokeStyle = fg; g.lineWidth = 5; g.strokeRect(x + 8, y + 8, 240, 112); g.fillStyle = fg; g.font = `bold ${t.length > 10 ? 30 : 38}px "Barlow Semi Condensed", Arial`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, x + 128, y + 66); }); });
+  const signM = new THREE.MeshStandardMaterial({ map: atlas, emissive: 0xffffff, emissiveMap: atlas, emissiveIntensity: 0.1, roughness: 0.7 }); RGS.mats.sign = signM;
+  const signs = [];
+  const sign = (i, x, y, z, ry, w = 4.4) => { const q = new THREE.PlaneGeometry(w, w / 2), uv = q.attributes.uv, u0 = (i % 4) / 4, v0 = 1 - (Math.floor(i / 4) + 1) / 2; for (let k = 0; k < uv.count; k++) uv.setXY(k, u0 + uv.getX(k) / 4, v0 + uv.getY(k) / 2); signs.push(q.rotateY(ry).translate(x, y, z)); };
+  const shopAt = (i, x, z, ry, w, d) => { const hh = house(x, z, w, d, 6.2, ry, pick(WALLS, rgSR), pick(ROOFS, rgSR), { y: ty - 0.15, flat: i % 3 === 1 }); const [sx, sz] = hh.L(0, d / 2 + 0.2); sign(i, sx, ty + 3.6, sz, ry); parts.push(C(new THREE.BoxGeometry(w - 1, 0.15, 2.2).rotateY(ry).translate(...(([a, c]) => [a, ty + 2.9, c])(hh.L(0, d / 2 + 1.1))), ['#c83a2a', '#2a7a4a', '#d8a020', '#2a5aa0'][i % 4])); };
+  shopAt(0, sq.x1 - 8, sq.z0 - 7, Math.PI, 14, 10); shopAt(1, sq.x0 + 8, sq.z0 - 7, Math.PI, 14, 10);
+  shopAt(2, sq.x1 + 7, sq.z0 + 9, Math.PI / 2 * 3, 14, 10); shopAt(3, sq.x1 + 7, sq.z1 - 9, Math.PI / 2 * 3, 14, 10);
+  shopAt(4, sq.x0 - 7, sq.z0 + 9, Math.PI / 2, 14, 10); shopAt(5, sq.x0 - 7, sq.z1 - 9, Math.PI / 2, 14, 10);
+  shopAt(6, sq.x0 + 8, sq.z1 + 7, 0, 14, 10); shopAt(7, sq.x1 - 8, sq.z1 + 7, 0, 14, 10);
+  addMesh(mergeGeometries(signs), signM, false, false);
+  // cafe tables & umbrellas, market stalls, benches, lamp posts
+  for (const [dx, dz] of [[14, -20], [20, -20], [14, -14], [20, -14]]) { parts.push(cyl(T.x + dx, ty, T.z + dz, 0.5, 0.75, '#f0f0f0', 10), cyl(T.x + dx, ty, T.z + dz, 0.05, 2.4, '#888888', 6), C(new THREE.ConeGeometry(1.6, 0.6, 8).translate(T.x + dx, ty + 2.5, T.z + dz), dx === 14 ? '#c83a2a' : '#f4f0e8')); for (const s2 of [-1, 1]) parts.push(box(T.x + dx + s2 * 0.9, ty, T.z + dz, 0.45, 0.45, 0.45, '#6a4a30')); }
+  for (let k = 0; k < 3; k++) { const sx = T.x - 20 + k * 6.5, sz = T.z + 14; parts.push(box(sx, ty, sz, 5, 0.9, 2.2, '#8a6a44'), C(new THREE.BoxGeometry(5.4, 0.12, 2.8).rotateX(0.18).translate(sx, ty + 2.5, sz), ['#d8402a', '#2a8a4a', '#e0a020'][k])); for (const [ox, oz] of [[-2.4, -1], [2.4, -1], [-2.4, 1], [2.4, 1]]) parts.push(box(sx + ox, ty, sz + oz, 0.12, 2.5, 0.12, '#5a4a3a')); for (let f = 0; f < 6; f++) parts.push(box(sx - 2 + f * 0.8, ty + 0.9, sz - 0.4, 0.6, 0.3, 0.6, ['#d83020', '#f0a020', '#60a030', '#e8d040', '#a04080', '#f06030'][(f + k) % 6])); solid(sx, sz, 5, 2.2, 1.0, ty); }
+  for (const [dx, dz, r] of [[-12, -22, 0], [12, 22, 0], [-22, -6, Math.PI / 2], [22, 6, Math.PI / 2]]) parts.push(box(T.x + dx, ty + 0.42, T.z + dz, 2.2, 0.12, 0.6, '#7a5a3a', r), box(T.x + dx, ty, T.z + dz, 0.3, 0.42, 0.5, '#444444', r));
+  const lampP = [];
+  for (const [dx, dz] of [[-26, -26], [26, -26], [-26, 26], [26, 26], [-26, 0], [26, 0], [0, 26]]) lampP.push([T.x + dx, ty, T.z + dz]);
+  // houses along the roads near town
+  for (const r of RGS_ROADS) { const P = r.prof; let last = -1e9;
+    for (let i = 0; i < P.length; i++) { const [x, , z, s] = P[i], dT = Math.hypot(x - T.x, z - T.z); if (dT < 48 || dT > 230 || s - last < 19) continue; last = s;
+      const q = P[Math.min(P.length - 1, i + 1)], p = P[Math.max(0, i - 1)], dx = q[0] - p[0], dz = q[2] - p[2], l = Math.hypot(dx, dz) || 1, nx2 = -dz / l, nz2 = dx / l;
+      for (const side of [1, -1]) { if (rgSR() < 0.18) continue; const off = r.w / 2 + 10 + rgSR() * 4, hx = x + nx2 * off * side, hz = z + nz2 * off * side;
+        if (rgSNear(RGS.roadL, hx, hz) < r.w / 2 + 7 || Math.abs(hx - T.x) < 36 && Math.abs(hz - T.z) < 36 || mapBld.some(o => hx > o[0] - 6 && hx < o[0] + o[2] + 6 && hz > o[1] - 6 && hz < o[1] + o[3] + 6)) continue;
+        const ry = Math.atan2(-nx2 * side, -nz2 * side), w = 8 + rgSR() * 4, d = 7 + rgSR() * 2, hh = rgSR() < 0.35 ? 6.2 : 3.4;
+        house(hx, hz, w, d, hh, ry, pick(WALLS, rgSR), pick(ROOFS, rgSR));
+        if (rgSR() < 0.5 && dT < 200) lampP.push([x - nx2 * (r.w / 2 + 1.2) * side, G(x - nx2 * (r.w / 2 + 1.2) * side, z - nz2 * (r.w / 2 + 1.2) * side), z - nz2 * (r.w / 2 + 1.2) * side]);
+      } } }
+  // ---------- farm: barn, farmhouse, silos, paddock fences, hay
+  const F = RGS.farm, fy = F.y;
+  { // barn (gambrel-ish: tall walls + steep roof)
+    const bx0 = F.x + 10, bz0 = F.z - 15;
+    parts.push(box(bx0, fy - 1.5, bz0, 20, 8.5, 13, '#a8322a'), C(gable(14, 21, 5.5).rotateY(Math.PI / 2).translate(bx0, fy + 7, bz0), '#4a4a4e'));
+    parts.push(box(bx0, fy, bz0 + 6.56, 6, 5, 0.12, '#f0e8d8'), box(bx0, fy, bz0 + 6.62, 5.4, 4.6, 0.1, '#7a2420'));
+    for (const s2 of [-1, 1]) parts.push(C(new THREE.BoxGeometry(0.25, 6.6, 0.1).rotateZ(s2 * 0.86).translate(bx0, fy + 2.5, bz0 + 6.7), '#f0e8d8'));
+    solid(bx0, bz0, 20, 13, 13, fy); mapBld.push([bx0 - 10, bz0 - 6.5, 20, 13]);
+    for (const [sx, sz] of [[F.x + 30, F.z - 22], [F.x + 37, F.z - 22]]) { parts.push(cyl(sx, fy - 1, sz, 3, 15, '#c8ccd0', 14), C(new THREE.SphereGeometry(3, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2).translate(sx, fy + 14, sz), '#9aa0a8')); solid(sx, sz, 6, 6, 18, fy); mapBld.push([sx - 3, sz - 3, 6, 6]); }
+    house(F.x - 22, F.z - 10, 11, 9, 6.2, 0, '#f6f0e4', '#a8482e', { y: fy - 0.15 });
+    // fences around the two paddocks (posts + two rails), solid
+    const fence = (A) => { const segs = [[A.x0, A.z0, A.x1, A.z0], [A.x1, A.z0, A.x1, A.z1], [A.x1, A.z1, A.x0, A.z1], [A.x0, A.z1, A.x0, A.z0]];
+      for (const [ax, az, bx2, bz] of segs) { const l = Math.hypot(bx2 - ax, bz - az), n = Math.ceil(l / 3); for (let k = 0; k <= n; k++) { const x = ax + (bx2 - ax) * k / n, z = az + (bz - az) * k / n; parts.push(box(x, G(x, z) - 0.2, z, 0.18, 1.5, 0.18, '#7a5a3a')); }
+        for (let k = 0; k < n; k++) { const x = ax + (bx2 - ax) * (k + 0.5) / n, z = az + (bz - az) * (k + 0.5) / n, yy = G(x, z), ry = Math.atan2(bz - az, bx2 - ax); if (k === 1 && az === A.z1) continue; for (const hh of [0.55, 1.05]) parts.push(C(new THREE.BoxGeometry(l / n, 0.1, 0.07).rotateY(-ry).translate(x, yy + hh, z), '#9a7a52')); }
+        const gx = Math.min(ax, bx2), gz = Math.min(az, bz); if (az === bz) { const gap = az === A.z1 ? [ax + (bx2 - ax) * 1 / n, ax + (bx2 - ax) * 2 / n] : null; if (gap) { const g0 = Math.min(...gap), g1 = Math.max(...gap); addSolid(gx, g0, az - 0.15, az + 0.15, G(gx, az) + 1.4, 'rgS'); addSolid(g1, Math.max(ax, bx2), az - 0.15, az + 0.15, G(gx, az) + 1.4, 'rgS'); } else addSolid(gx, Math.max(ax, bx2), az - 0.15, az + 0.15, G(gx, az) + 1.4, 'rgS'); } else addSolid(ax - 0.15, ax + 0.15, gz, Math.max(az, bz), G(ax, gz) + 1.4, 'rgS'); } };
+    fence(RGS.cows); fence(RGS.sheep);
+    parts.push(box((RGS.cows.x0 + RGS.cows.x1) / 2, G((RGS.cows.x0 + RGS.cows.x1) / 2, RGS.cows.z0 + 6) - 0.1, RGS.cows.z0 + 6, 4, 0.7, 1, '#8a8a90'));
+    for (let k = 0; k < 6; k++) parts.push(C(new THREE.CylinderGeometry(0.75, 0.75, 1.3, 12).rotateZ(Math.PI / 2).translate(F.x + 18 + (k % 3) * 1.4, fy + 0.75 + Math.floor(k / 3) * 1.4, F.z + 2), '#d8bf6a'));
+  }
+  // ---------- windmill (blades turn)
+  { const W = RGS.mill, wy = RGS.pads[5].h;
+    parts.push(cyl(W.x, wy - 1, W.z, 3.6, 14, '#ece4d4', 14, 2.6), C(new THREE.ConeGeometry(3.2, 3.4, 14).translate(W.x, wy + 13 + 1.7, W.z), '#6a4a3a'), box(W.x, wy, W.z + 3.4, 1.3, 2.3, 0.3, '#5a3a22'));
+    solid(W.x, W.z, 7, 7, 17, wy); mapBld.push([W.x - 3.5, W.z - 3.5, 7, 7]);
+    const bl = []; for (let q = 0; q < 4; q++) { const a = q * Math.PI / 2; bl.push(C(new THREE.BoxGeometry(1.5, 8.5, 0.12).translate(0.5, 4.6, 0).rotateZ(a), '#efe6d0'), C(new THREE.BoxGeometry(0.18, 9, 0.18).translate(0, 4.5, 0).rotateZ(a), '#6a4a30')); }
+    bl.push(C(new THREE.CylinderGeometry(0.4, 0.4, 0.8, 8).rotateX(Math.PI / 2), '#4a3a30'));
+    const m = addMesh(mergeGeometries(bl), vcM); m.position.set(W.x, wy + 12.2, W.z + 3.4); RGS.blades = m; }
+  // ---------- old station (no trains): building, platform, rusty rails, water tower
+  { const S0 = RGS.station, sy = S0.y, sx = S0.x - 14, sz = S0.z + 8;
+    house(sx, sz, 22, 8, 6.2, Math.PI, '#e8d8b0', '#7a3a2a', { y: sy - 0.15, rh: 2.2 });
+    parts.push(box(sx, sy - 0.4, sz - 8, 60, 1.25, 6, '#9a968c')); addSolid(sx - 30, sx + 30, sz - 11, sz - 5, sy + 0.85, 'rgS');
+    for (let x = sx - 70; x < sx + 70; x += 1.2) parts.push(box(x, G(x, sz - 14) - 0.05, sz - 14, 0.3, 0.16, 2.6, '#5a4632'));
+    for (const o of [-0.75, 0.75]) parts.push(box(sx, G(sx, sz - 14) + 0.1, sz - 14 + o, 140, 0.16, 0.12, '#7a5038'));
+    const st = signTexM(512, 128, '#1a3a6a', '#ffffff', 'YEŞİLKÖY', 'İSTASYONU · 1928'); const stM = new THREE.MeshStandardMaterial({ map: st, roughness: 0.7 });
+    const sg = addMesh(new THREE.PlaneGeometry(5, 1.25), stM, false, false); sg.position.set(sx, sy + 5.0, sz - 4.15); sg.rotation.y = Math.PI;
+    for (const o of [-2.2, 2.2]) parts.push(box(sx + o, sy + 0.85, sz - 9.5, 0.12, 2.4, 0.12, '#3a3a3a'));
+    const sg2 = addMesh(new THREE.PlaneGeometry(4.6, 1.15), stM, false, false); sg2.position.set(sx, sy + 3.0, sz - 9.56); sg2.rotation.y = Math.PI; sg2.scale.set(1, 1, 1);
+    const sg3 = sg2.clone(); sg3.rotation.y = 0; sg3.position.z = sz - 9.44; grp.add(sg3);
+    parts.push(box(sx - 6, sy + 0.85, sz - 6.5, 2.4, 0.12, 0.7, '#7a5a3a'), box(sx + 6, sy + 0.85, sz - 6.5, 2.4, 0.12, 0.7, '#7a5a3a'));
+    const wx = sx + 40, wz = sz + 2; for (const [ox, oz] of [[-1.6, -1.6], [1.6, -1.6], [-1.6, 1.6], [1.6, 1.6]]) parts.push(box(wx + ox, G(wx, wz) - 0.3, wz + oz, 0.3, 8, 0.3, '#5a4a3e')); parts.push(cyl(wx, G(wx, wz) + 7.6, wz, 2.6, 3.8, '#6a7076', 14), C(new THREE.ConeGeometry(2.8, 1.4, 14).translate(wx, G(wx, wz) + 12.1, wz), '#4a4e52')); solid(wx, wz, 4, 4, 12, G(wx, wz)); mapBld.push([wx - 2.6, wz - 2.6, 5.2, 5.2]); }
+  // ---------- motocross: start gate, stands, tyre markers, sign
+  { const M0 = RGS.moto, my = M0.y, P = RGS.trackPts;
+    const gx = P[0][0], gz = P[0][1];
+    parts.push(box(gx, my, gz - 6, 0.4, 4.5, 0.4, '#202020'), box(gx, my, gz + 6, 0.4, 4.5, 0.4, '#202020'), box(gx, my + 4.2, gz, 0.5, 1.2, 12.4, '#ff7a1a'));
+    const tb = signTexM(512, 128, '#ff7a1a', '#141414', 'TOZ PİST', 'MOTOKROS · ATLAMA RAMPALI'); const tbM = new THREE.MeshStandardMaterial({ map: tb, roughness: 0.7 }); const tbm = addMesh(new THREE.PlaneGeometry(11.6, 1.1), tbM, false, false); tbm.position.set(gx + 0.27, my + 4.2, gz); tbm.rotation.y = Math.PI / 2; const tbm2 = tbm.clone(); tbm2.rotation.y = -Math.PI / 2; tbm2.position.x = gx - 0.27; grp.add(tbm2);
+    const sx = M0.x, sz = M0.z - 4; for (let k = 0; k < 4; k++) parts.push(box(sx, my + k * 0.7, sz + k * 1.2, 24, 0.7, 1.4, k % 2 ? '#9a9a9e' : '#b8b8bc')); parts.push(box(sx, my, sz + 5, 24, 3.6, 0.3, '#6a6a70'), box(sx, my + 4.6, sz + 2.5, 25, 0.25, 6.5, '#ff7a1a'));
+    for (const ox of [-12, 12]) for (const oz of [0, 5]) parts.push(box(sx + ox, my, sz + oz, 0.25, 4.6, 0.25, '#4a4a4a'));
+    solid(sx, sz + 2.5, 24, 6.5, 3.6, my); mapBld.push([sx - 12, sz - 1, 24, 7]);
+  }
+  // ---------- sea-cliff viewpoint: deck, railing, telescope, bench, stone wall on the cliff top
+  { const V = RGS.view, vy = G(V.x, V.z);
+    parts.push(box(V.x, vy - 0.4, V.z, 18, 0.62, 12, '#8a6a4a'));
+    for (let z = V.z - 6; z <= V.z + 6.01; z += 2) parts.push(box(V.x + 8.8, vy, z, 0.15, 1.15, 0.15, '#5a4030'));
+    for (let x = V.x - 9; x <= V.x + 9.01; x += 2) for (const s2 of [-1, 1]) parts.push(box(x, vy, V.z + s2 * 5.9, 0.15, 1.15, 0.15, '#5a4030'));
+    parts.push(box(V.x + 8.8, vy + 1.05, V.z, 0.14, 0.12, 12, '#7a5a40'), box(V.x, vy + 1.05, V.z - 5.9, 18, 0.12, 0.14, '#7a5a40'), box(V.x, vy + 1.05, V.z + 5.9, 18, 0.12, 0.14, '#7a5a40'));
+    addSolid(V.x + 8.7, V.x + 9.4, V.z - 6, V.z + 6, vy + 1.3, 'rgS');
+    parts.push(cyl(V.x + 6.5, vy, V.z + 3, 0.08, 1.3, '#3a3a3a', 6), C(new THREE.CylinderGeometry(0.16, 0.22, 0.9, 8).rotateZ(Math.PI / 2 - 0.2).translate(V.x + 6.6, vy + 1.45, V.z + 3), '#2a4a6a'));
+    parts.push(box(V.x + 2, vy + 0.45, V.z - 3.5, 2.6, 0.12, 0.6, '#7a5a3a'), box(V.x + 2, vy, V.z - 3.5, 0.3, 0.45, 0.5, '#444444'));
+    for (let z = 1860; z < 2270; z += 6) { if (Math.abs(z - V.z) < 8) continue; const x = 436 - 3 * Math.pow((z - 2060) / 200, 2), y = G(x, z); if (y < 6) continue; parts.push(box(x, y - 0.4, z, 0.8, 1.2, 6.1, '#9a948a')); addSolid(x - 0.4, x + 0.4, z - 3, z + 3, y + 0.8, 'rgS'); }
+    const vt = signTexM(512, 128, '#2a5a3a', '#ffffff', 'MARTI YARI', 'SEYİR TERASI'); const vm = addMesh(new THREE.PlaneGeometry(3.6, 0.9), new THREE.MeshStandardMaterial({ map: vt, roughness: 0.7 }), false, false); vm.position.set(V.x - 9.5, vy + 1.8, V.z - 7); vm.rotation.y = -Math.PI / 2; parts.push(box(V.x - 9.6, vy, V.z - 7, 0.12, 1.4, 0.12, '#3a3a3a'));
+  }
+  // ---------- bridges
+  for (const B of RGS.bridges) { const ry = Math.atan2(B.ux, B.uz), L = B.half * 2;
+    parts.push(C(new THREE.BoxGeometry(B.w, 0.7, L).rotateY(ry).translate(B.x, B.y - 0.62, B.z), '#a8a29a'), C(new THREE.BoxGeometry(B.w - 0.6, 0.06, L).rotateY(ry).translate(B.x, B.y + 0.04, B.z), '#4e5054'));
+    for (const s2 of [-1, 1]) { const ox = -B.uz * s2 * (B.w / 2 - 0.25), oz = B.ux * s2 * (B.w / 2 - 0.25); parts.push(C(new THREE.BoxGeometry(0.4, 0.9, L).rotateY(ry).translate(B.x + ox, B.y, B.z + oz), '#c8c2b8')); addSolid(B.x + ox - Math.abs(B.ux) * L / 2 - 0.3, B.x + ox + Math.abs(B.ux) * L / 2 + 0.3, B.z + oz - Math.abs(B.uz) * L / 2 - 0.3, B.z + oz + Math.abs(B.uz) * L / 2 + 0.3, B.y + 0.9, 'rgS_rail'); }
+    for (const a of [-B.half * 0.45, B.half * 0.45]) { const px = B.x + B.ux * a, pz = B.z + B.uz * a, py = rgSTerrain(px, pz); parts.push(C(new THREE.BoxGeometry(B.w - 1, B.y - py, 1.4).rotateY(ry).translate(px, py + (B.y - py) / 2 - 0.6, pz), '#9a948a')); }
+  }
+  // the bridge rail solids above are AABBs: only correct for near-axis bridges → drop them if the bridge is diagonal (keeps the deck drivable)
+  for (let i = SOLIDS.length - 1; i >= 0; i--) if (SOLIDS[i].rgS_rail) { const B = RGS.bridges.find(B2 => Math.abs((SOLIDS[i].x0 + SOLIDS[i].x1) / 2 - B2.x) < B2.half + 2 && Math.abs((SOLIDS[i].z0 + SOLIDS[i].z1) / 2 - B2.z) < B2.half + 2); if (B && Math.min(Math.abs(B.ux), Math.abs(B.uz)) > 0.2) SOLIDS.splice(i, 1); }
+  // ---------- water: river ribbon + lake
+  { const pos = [], idx = [], P = RGS.riverPts, hw = RGS.riverHW + 2.2;
+    for (let i = 0; i < P.length; i++) { const q = P[Math.min(P.length - 1, i + 1)], p = P[Math.max(0, i - 1)], dx = q[0] - p[0], dz = q[1] - p[1], l = Math.hypot(dx, dz) || 1, nx2 = -dz / l, nz2 = dx / l, y = RGS.rl[i];
+      pos.push(P[i][0] + nx2 * hw, y, P[i][1] + nz2 * hw, P[i][0] - nx2 * hw, y, P[i][1] - nz2 * hw); if (i) { const v = i * 2; idx.push(v - 2, v, v - 1, v - 1, v, v + 1); } }
+    const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); rg.setIndex(idx); rg.computeVertexNormals(); const nn = rg.attributes.normal; for (let i = 0; i < nn.count; i++) nn.setXYZ(i, 0, 1, 0);
+    const lg = new THREE.CircleGeometry(RGS.lake.R + 2.5, 40).rotateX(-Math.PI / 2).translate(RGS.lake.x, RGS.lakeL, RGS.lake.z); lg.deleteAttribute('uv');
+    const rwM = new THREE.MeshStandardMaterial({ color: 0x3e7690, roughness: 0.12, metalness: 0.25, transparent: true, opacity: 0.88, side: THREE.DoubleSide }); RGS.mats.river = rwM;
+    addMesh(mergeGeometries([rg, lg.toNonIndexed()].map(g => g.index ? g.toNonIndexed() : g)), rwM, false, true); }
+  // ---------- merged static parts
+  if (parts.length) { const m = addMesh(mergeGeometries(parts), vcM); m.geometry.computeBoundingSphere(); }
+  if (wins.length) addMesh(mergeGeometries(wins), winM, false, false);
+  RGS.mapBld = mapBld;
+  // lamp posts (instanced poles + emissive bulbs)
+  { const n = lampP.length, poleG = merge([C(new THREE.CylinderGeometry(0.09, 0.12, 4.2, 6).translate(0, 2.1, 0), '#2a2e34'), C(new THREE.BoxGeometry(0.9, 0.08, 0.08).translate(0.4, 4.15, 0), '#2a2e34')]);
+    const poles = new THREE.InstancedMesh(poleG, vcM, n), bulbM = new THREE.MeshStandardMaterial({ color: 0xfff1cf, emissive: 0xffd28a, emissiveIntensity: 0 }), bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(0.22, 8, 6).translate(0.8, 4.0, 0), bulbM, n); RGS.mats.bulb = bulbM;
+    const o = new THREE.Object3D(); lampP.forEach(([x, y, z], i) => { o.position.set(x, y, z); o.rotation.set(0, Math.atan2(T.x - x, T.z - z) - Math.PI / 2, 0); o.updateMatrix(); poles.setMatrixAt(i, o.matrix); bulbs.setMatrixAt(i, o.matrix); });
+    poles.computeBoundingSphere(); bulbs.computeBoundingSphere(); grp.add(poles, bulbs); }
+  // ---------- instanced vegetation & field props
+  const inst = (geo, mat, list, cast = false) => { if (!list.length) return null; const m = new THREE.InstancedMesh(geo, mat, list.length), o = new THREE.Object3D(), c = new THREE.Color(); list.forEach((L, i) => { o.position.set(L[0], L[1], L[2]); o.rotation.set(L[6] || 0, L[3] || 0, 0); o.scale.set(L[4] || 1, L[5] || L[4] || 1, L[7] || L[4] || 1); o.updateMatrix(); m.setMatrixAt(i, o.matrix); if (L[8]) m.setColorAt(i, c.set(L[8])); }); if (m.instanceColor) m.instanceColor.needsUpdate = true; m.computeBoundingSphere(); m.castShadow = cast; m.receiveShadow = true; grp.add(m); return m; };
+  const okFree = (x, z, m = 6) => x > b.x0 + 20 && x < 400 && z > 905 && z < b.z1 - 20 && rgSNear(RGS.roadL, x, z) > 6 + m && rgSRiverE(x, z) > m && !mapBld.some(o => x > o[0] - m && x < o[0] + o[2] + m && z > o[1] - m && z < o[1] + o[3] + m) && !(Math.abs(x - T.x) < 70 && Math.abs(z - T.z) < 70);
+  const hedges = [], trees = [], poplars = [], bales = [], orchardT = [], vines = [], rocks = [];
+  const hedgeP = LOW ? 0.22 : 0.45, treeCap = LOW ? 450 : HIGH ? 1500 : 1000;
+  const hedgeSeg = (x, z, ry) => { if (!okFree(x, z, 3) || rgSSpecial(x, z) || rgSNear(RGS.trackL, x, z) < 14) return; const y = rgSTerrain(x, z); hedges.push([x, y + 0.45, z, ry, 1, 1, 0, 1, ['#3f6b2c', '#4a7432', '#37612a'][Math.floor(rgSR() * 3)]]); if (rgSR() < 0.12 && trees.length < treeCap) (rgSR() < 0.4 ? poplars : trees).push([x + rgSRr(-2, 2), y - 0.2, z + rgSRr(-2, 2), rgSR() * 6, rgSRr(0.8, 1.3), 0, 0, 0, null]); };
+  for (const c of RGS.cols) for (const r of c.rows) {
+    if (rgSR() < hedgeP) for (let x = c.x0 + 5; x < c.x1; x += 10) hedgeSeg(x, r.z1, 0);
+    if (rgSR() < hedgeP) for (let z = r.z0 + 5; z < r.z1; z += 10) hedgeSeg(c.x1, z, Math.PI / 2);
+    const cx = (c.x0 + c.x1) / 2, cz = (r.z0 + r.z1) / 2, sp = rgSSpecial(cx, cz);
+    if (r.crop.n === 'wood' && !sp) { const n = Math.round((c.x1 - c.x0) * (r.z1 - r.z0) / (LOW ? 420 : 220)); for (let k = 0; k < n && trees.length < treeCap; k++) { const x = rgSRr(c.x0 + 4, c.x1 - 4), z = rgSRr(r.z0 + 4, r.z1 - 4); if (!okFree(x, z, 3) || rgSSpecial(x, z)) continue; (rgSR() < 0.25 ? poplars : trees).push([x, rgSTerrain(x, z) - 0.2, z, rgSR() * 6, rgSRr(0.9, 1.5), 0, 0, 0, null]); } }
+    if ((r.crop.n === 'wheat' || r.crop.n === 'wheat2' || r.crop.n === 'fallow') && !sp && rgSR() < 0.55) { const n = LOW ? 3 : 7; for (let k = 0; k < n; k++) { const x = rgSRr(c.x0 + 6, c.x1 - 6), z = rgSRr(r.z0 + 6, r.z1 - 6); if (!okFree(x, z, 2) || rgSSpecial(x, z)) continue; bales.push([x, rgSTerrain(x, z) + 0.7, z, rgSR() * 6, 1, 1, 0, 1, null]); } }
+  }
+  for (const V of RGS.vines) for (let z = V.z0 + 2; z < V.z1; z += 3.2) for (let x = V.x0 + 5; x < V.x1; x += 10) if (okFree(x, z, 1)) vines.push([x, rgSTerrain(x, z) + 0.65, z, 0, 1, 1, 0, 1, (z * 7 | 0) % 3 ? '#4f7d2e' : '#5a8a34']);
+  for (const O of RGS.orch) for (let z = O.z0 + 4; z < O.z1; z += 8) for (let x = O.x0 + 4; x < O.x1; x += 8) if (okFree(x, z, 1)) orchardT.push([x + rgSRr(-0.6, 0.6), rgSTerrain(x, z) - 0.1, z, rgSR() * 6, rgSRr(0.85, 1.1), 0, 0, 0, null]);
+  // scattered trees around the town, river banks, roadside
+  for (let k = 0; k < (LOW ? 140 : 380) && trees.length < treeCap; k++) { const s = rgSR(), P = RGS.riverPts[Math.floor(s * RGS.riverPts.length)], side = rgSR() < 0.5 ? -1 : 1, x = P[0] + side * rgSRr(13, 26), z = P[1] + rgSRr(-6, 6); if (okFree(x, z, 3)) (rgSR() < 0.5 ? poplars : trees).push([x, rgSTerrain(x, z) - 0.2, z, rgSR() * 6, rgSRr(0.9, 1.4), 0, 0, 0, null]); }
+  for (let k = 0; k < (LOW ? 60 : 160); k++) { const a = rgSR() * 6.28, d = rgSRr(60, 240), x = T.x + Math.cos(a) * d, z = T.z + Math.sin(a) * d; if (okFree(x, z, 5)) trees.push([x, rgSTerrain(x, z) - 0.2, z, rgSR() * 6, rgSRr(0.9, 1.3), 0, 0, 0, null]); }
+  for (let z = 1810; z < 2320; z += LOW ? 6 : 3.2) { const x = 452 + rgSRr(-7, 9), y = rgSTerrain(x, z); if (y < 1.5) continue; rocks.push([x, y * rgSRr(0.35, 0.8), z, rgSR() * 6, rgSRr(3, 6), Math.max(2, y * rgSRr(0.4, 0.7)), rgSR() * 0.6, rgSRr(3, 6), null]); }
+  for (let k = 0; k < (LOW ? 20 : 60); k++) { const z = rgSRr(1830, 2300), x = rgSRr(466, 482); rocks.push([x, 0, z, rgSR() * 6, rgSRr(0.6, 2), rgSRr(0.5, 1.4), rgSR(), rgSRr(0.6, 2), null]); }
+  const treeG = merge([C(new THREE.CylinderGeometry(0.22, 0.32, 3, 6).translate(0, 1.5, 0), '#5a4030'), C(new THREE.IcosahedronGeometry(2.4, LOW ? 0 : 1).scale(1, 0.85, 1).translate(0, 4.4, 0), '#4e7a30')]);
+  const popG = merge([C(new THREE.CylinderGeometry(0.2, 0.28, 2.4, 6).translate(0, 1.2, 0), '#5a4030'), C(new THREE.ConeGeometry(1.5, 9, 7).translate(0, 6.6, 0), '#4a7a34')]);
+  const orchG = merge([C(new THREE.CylinderGeometry(0.15, 0.22, 1.6, 6).translate(0, 0.8, 0), '#5a4030'), C(new THREE.IcosahedronGeometry(1.6, 0).translate(0, 2.6, 0), '#5e8e36'), ...(LOW ? [] : [[0.9, 2.9, 0.9], [-1.0, 2.4, 0.6], [0.3, 2.2, -1.2], [-0.4, 3.6, -0.5], [1.2, 2.3, -0.4]].map(([x, y, z]) => C(new THREE.IcosahedronGeometry(0.2, 0).translate(x, y, z), '#d83a28')))]);
+  inst(treeG, vcM, trees, shadows); inst(popG, vcM, poplars, shadows); inst(orchG, vcM, orchardT, HIGH);
+  inst(C(new THREE.BoxGeometry(10, 1.6, 1.5), '#ffffff'), vcM, hedges, HIGH);
+  inst(C(new THREE.CylinderGeometry(0.75, 0.75, 1.3, LOW ? 8 : 12).rotateZ(Math.PI / 2), '#d8bf6a'), vcM, bales, HIGH);
+  inst(merge([C(new THREE.BoxGeometry(10, 1.2, 0.7), '#ffffff'), C(new THREE.BoxGeometry(0.1, 1.7, 0.1).translate(-4.9, -0.2, 0), '#6a5a48')]), vcM, vines, false);
+  inst(C(new THREE.DodecahedronGeometry(1, 0), '#8f897e'), vcM, rocks, false);
+  // motocross tyre markers along both track edges
+  { const tyres = [], P = RGS.trackPts; for (let i = 0; i < P.length - 1; i += LOW ? 2 : 1) { const [x, z] = P[i], q = P[i + 1], dx = q[0] - x, dz = q[1] - z, l = Math.hypot(dx, dz) || 1; for (const s2 of [-1, 1]) { const tx = x - dz / l * 6.5 * s2, tz = z + dx / l * 6.5 * s2; tyres.push([tx, rgSTerrain(tx, tz) + 0.25, tz, 0, 1, 1, 0, 1, i % 4 < 2 ? '#ffffff' : '#ff5a1a']); } }
+    inst(C(new THREE.TorusGeometry(0.45, 0.2, 5, 10).rotateX(Math.PI / 2), '#ffffff'), vcM, tyres, false); }
+  // ---------- animals (instanced bodies + heads; idle grazing / slow wander)
+  {
+    const cowB = merge([C(new THREE.BoxGeometry(1.0, 0.95, 2.1).translate(0, 1.25, 0), '#f2f0ea'), C(new THREE.BoxGeometry(1.02, 0.6, 0.7).translate(0, 1.35, 0.3), '#1e1e1e'), C(new THREE.BoxGeometry(1.02, 0.5, 0.5).translate(0, 1.15, -0.6), '#1e1e1e'), ...[[-0.35, 0.7], [0.35, 0.7], [-0.35, -0.75], [0.35, -0.75]].map(([x, z]) => C(new THREE.BoxGeometry(0.22, 0.8, 0.22).translate(x, 0.4, z), '#e8e4dc')), C(new THREE.BoxGeometry(0.08, 0.7, 0.08).translate(0, 1.2, -1.08), '#2a2a2a'), C(new THREE.BoxGeometry(0.5, 0.25, 0.4).translate(0, 0.82, -0.3), '#f0b0b0')]);
+    const cowH = merge([C(new THREE.BoxGeometry(0.5, 0.5, 0.75).translate(0, 0, 0.38), '#f2f0ea'), C(new THREE.BoxGeometry(0.42, 0.3, 0.2).translate(0, -0.1, 0.8), '#e0a8a0'), C(new THREE.BoxGeometry(0.75, 0.08, 0.08).translate(0, 0.27, 0.12), '#e8e0c8'), C(new THREE.BoxGeometry(0.52, 0.2, 0.3).translate(0, 0.12, 0.35), '#1e1e1e')]);
+    const shB = merge([C(new THREE.IcosahedronGeometry(0.62, 1).scale(0.9, 0.75, 1.25).translate(0, 0.95, 0), '#ece6d6'), ...[[-0.25, 0.42], [0.25, 0.42], [-0.25, -0.45], [0.25, -0.45]].map(([x, z]) => C(new THREE.BoxGeometry(0.12, 0.6, 0.12).translate(x, 0.3, z), '#2a2622'))]);
+    const shH = merge([C(new THREE.BoxGeometry(0.3, 0.34, 0.45).translate(0, 0, 0.2), '#2a2622'), C(new THREE.BoxGeometry(0.5, 0.08, 0.12).translate(0, 0.12, 0.05), '#2a2622')]);
+    const mk = (A, n, kind) => { for (let i = 0; i < n; i++) { const x = rgSRr(A.x0 + 4, A.x1 - 4), z = rgSRr(A.z0 + 4, A.z1 - 4); RGS.animals.push({ A, kind, x, z, h: rgSR() * 6.28, tx: x, tz: z, t: rgSR() * 6, walk: false, ph: rgSR() * 6.28 }); } };
+    mk(RGS.cows, LOW ? 6 : 10, 0); mk(RGS.sheep, LOW ? 8 : 16, 1);
+    const nC = RGS.animals.filter(a => a.kind === 0).length, nS = RGS.animals.length - nC;
+    RGS.animI = [new THREE.InstancedMesh(cowB, vcM, nC), new THREE.InstancedMesh(cowH, vcM, nC), new THREE.InstancedMesh(shB, vcM, nS), new THREE.InstancedMesh(shH, vcM, nS)];
+    for (const m of RGS.animI) { m.frustumCulled = false; m.castShadow = HIGH; grp.add(m); }
+    let ic = 0, is = 0; for (const a of RGS.animals) a.slot = a.kind === 0 ? ic++ : is++;
+  }
+  // ---------- ambient traffic: tractors & country cars following the roads (own path followers)
+  {
+    const wheel = (x, y, z, r, w) => C(new THREE.CylinderGeometry(r, r, w, 10).rotateZ(Math.PI / 2).translate(x, y, z), '#1c1c1c');
+    const tractorG = merge([C(new THREE.BoxGeometry(1.3, 0.9, 2.4).translate(0, 1.1, 0.5), '#2f8a3a'), C(new THREE.BoxGeometry(1.4, 1.4, 1.3).translate(0, 2.0, -0.6), '#2f8a3a'), C(new THREE.BoxGeometry(1.3, 1.0, 1.2).translate(0, 2.2, -0.6), '#9ac8d8'), C(new THREE.BoxGeometry(1.6, 0.12, 1.6).translate(0, 2.8, -0.6), '#e8e8e0'), C(new THREE.CylinderGeometry(0.06, 0.06, 1.0, 6).translate(0.4, 2.0, 1.2), '#333333'), wheel(-0.85, 0.75, -0.7, 0.75, 0.45), wheel(0.85, 0.75, -0.7, 0.75, 0.45), wheel(-0.7, 0.45, 1.3, 0.45, 0.3), wheel(0.7, 0.45, 1.3, 0.45, 0.3), C(new THREE.BoxGeometry(1.6, 0.9, 2.2).translate(0, 0.9, -3.2), '#b85a2a'), wheel(-0.85, 0.4, -3.4, 0.4, 0.25), wheel(0.85, 0.4, -3.4, 0.4, 0.25), C(new THREE.BoxGeometry(1.4, 0.5, 1.9).translate(0, 1.5, -3.2), '#d8bf6a')]);
+    const carG = merge([C(new THREE.BoxGeometry(1.75, 0.7, 4.2).translate(0, 0.65, 0), '#ffffff'), C(new THREE.BoxGeometry(1.55, 0.6, 2.2).translate(0, 1.3, -0.2), '#ffffff'), C(new THREE.BoxGeometry(1.5, 0.5, 2.25).translate(0, 1.3, -0.2), '#2a3440'), C(new THREE.BoxGeometry(1.5, 0.15, 0.05).translate(0, 0.75, 2.11), '#f8f0c0'), C(new THREE.BoxGeometry(1.5, 0.15, 0.05).translate(0, 0.75, -2.11), '#c02020'), wheel(-0.85, 0.34, 1.3, 0.34, 0.25), wheel(0.85, 0.34, 1.3, 0.34, 0.25), wheel(-0.85, 0.34, -1.3, 0.34, 0.25), wheel(0.85, 0.34, -1.3, 0.34, 0.25)]);
+    const nT = LOW ? 2 : 3, nCar = LOW ? 3 : 6, tm = new THREE.InstancedMesh(tractorG, vcM, nT), cm = new THREE.InstancedMesh(carG, vcM, nCar), cc = new THREE.Color();
+    tm.frustumCulled = cm.frustumCulled = false; tm.castShadow = cm.castShadow = shadows; grp.add(tm, cm); RGS.vehI = [tm, cm];
+    const CARC = ['#c83a2a', '#e8e4da', '#2a5a9a', '#3a6a3a', '#d8a030', '#6a6a70', '#8a2a3a'];
+    for (let i = 0; i < nCar; i++) cm.setColorAt(i, cc.set(CARC[i % CARC.length])); cm.instanceColor.needsUpdate = true;
+    const roadsFor = [0, 1, 3, 2, 0, 1, 3, 0, 1];
+    for (let i = 0; i < nT; i++) RGS.veh.push({ m: tm, slot: i, road: RGS_ROADS[[1, 3, 2][i % 3]], s: 0, dir: i % 2 ? -1 : 1, v: 5.5, vmax: 5.5, len: 6 });
+    for (let i = 0; i < nCar; i++) RGS.veh.push({ m: cm, slot: i, road: RGS_ROADS[roadsFor[i]], s: 0, dir: i % 2 ? 1 : -1, v: 13, vmax: rgSRr(11, 16), len: 4.4 });
+    for (const V of RGS.veh) { const P = V.road.prof, L = P[P.length - 1][3]; V.L = L; V.s = rgSRr(0.08, 0.92) * L; V.i = 0; }
+  }
+  // ---------- birds (two flocks)
+  { const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.25, -0.9, 0.35, -0.1, 0, 0, -0.25, 0, 0, 0.25, 0, 0, -0.25, 0.9, 0.35, -0.1], 3)); bg.computeVertexNormals();
+    const n = LOW ? 8 : 14, fl = [[-900, 1450], [-250, 1900]];
+    const bm = new THREE.InstancedMesh(bg, new THREE.MeshBasicMaterial({ color: 0x222222, side: THREE.DoubleSide }), n * fl.length); bm.frustumCulled = false; grp.add(bm); RGS.birdI = bm;
+    fl.forEach(([x, z], f) => { for (let i = 0; i < n; i++) RGS.flocks.push({ cx: x, cz: z, r: rgSRr(30, 70), a: rgSR() * 6.28, sp: rgSRr(0.18, 0.3) * (f ? -1 : 1), y: rgSRr(22, 38), ph: rgSR() * 6.28 }); }); }
+  // ---------- drivable vehicles to borrow: dirt bikes at the track, a pickup at the farm
+  try {
+    const M0 = RGS.moto, P = RGS.trackPts[0];
+    for (const [k, col, dx] of [['bike', '#ff6a1a', 0], ['bike', '#2a8aff', 3]]) { const c = createCar(k, col, P[0] + 10 + dx, P[1] - 14, Math.PI / 2, 'free'); c.driver = false; c.rgS = true; }
+    const pc = createCar('pickup', '#6a8a4a', RGS.farm.x + 2, RGS.farm.z + 18, Math.PI / 2, 'free'); pc.driver = false; pc.rgS = true;
+  } catch (e) { console.error('rgS cars', e); }
+  // ---------- farm market zone in the square (sign/ring are lifted onto the square level)
+  { const before = scene.children.length; makeZone('rgsMarket', T.x - 13, T.z + 10, 'KÖY PAZARI', '🧺', '#2e5a1c', '#ffe9a0', 0x8ad04a, { label: 'PAZARI AÇ', sub: 'Taze çiftlik ürünleri' });
+    const lift = new THREE.Group(); lift.position.y = ty - 0.25; scene.add(lift); for (const o of scene.children.slice(before)) if (o !== lift) lift.add(o); }
+  RGS.built = true;
+}
+// ============================================================ per-frame
+PLUG.update.push(dt => rgSUpdate(dt));
+function rgSUpdate(dt) {
+  if (!RGS.built) return;
+  RGS.t += dt;
+  const p = player.pos, b = RGS.b, near = !state.interior && p.z > b.z0 - 500 && p.x > b.x0 - 300 && p.z < b.z1 + 300;
+  RGS.grp.visible = !state.interior && p.z > -400;
+  // lights at night
+  const nf = typeof nightF === 'number' ? nightF : 0;
+  RGS.mats.win.emissiveIntensity = nf * 0.9; RGS.mats.bulb.emissiveIntensity = 0.2 + nf * 2.4; RGS.mats.clock.emissiveIntensity = nf * 0.7; RGS.mats.sign.emissiveIntensity = 0.1 + nf * 0.6;
+  if (!near) return;
+  // region banner + first-visit rewards
+  const inside = p.x > b.x0 && p.x < b.x1 && p.z > 900 && p.z < b.z1;
+  if (inside && !RGS.inside && RGS.t - RGS.bannerT > 90) { RGS.bannerT = RGS.t; showBig('GÜNEY KIRSALI', '#ffe9a0', 3, 'Yeşilköy · çiftlikler, bağlar ve sahil yarları'); }
+  RGS.inside = inside;
+  if (inside && Math.floor(RGS.t * 2) % 2 === 0) { const L = state.life36 || (state.life36 = { v: {} }); if (!L.v) L.v = {}; const R = REGIONS.find(r => r.id === 'rgS');
+    R.pois.forEach((q, i) => { if (!L.v[i] && Math.hypot(p.x - q.x, p.z - q.z) < 45) { L.v[i] = 1; earn(40, '🧭 Keşif: ' + q.n); floatText(`🧭 Keşfedildi: ${q.n} · +$40`); AudioSys.tone(880, 0.12, 0.08, 'sine'); try { saveGame(); } catch (e) { } } }); }
+  // clock hands (every 0.5 s)
+  if ((RGS.clockT -= dt) <= 0 && RGS.hands) { RGS.clockT = 0.5; const t = state.time || 0, ha = (t % 12) / 12 * Math.PI * 2, ma = (t % 1) * Math.PI * 2, o = RGS._o || (RGS._o = new THREE.Object3D()); o.rotation.order = 'YXZ'; let k = 0;
+    for (const F of RGS.clockFaces) for (const [a, len, off] of [[ha, 1.05, 0.02], [ma, 1.6, 0.06]]) { o.position.set(F.x + Math.sin(F.ry) * off, F.y, F.z + Math.cos(F.ry) * off); o.rotation.set(0, F.ry, -a); o.scale.set(1, len, 1); o.updateMatrix(); RGS.hands.setMatrixAt(k++, o.matrix); }
+    RGS.hands.instanceMatrix.needsUpdate = true; }
+  if (RGS.blades) RGS.blades.rotation.z -= dt * 0.6;
+  if (RGS.jet) RGS.jet.scale.y = 1 + Math.sin(RGS.t * 9) * 0.08;
+  const o = RGS._o2 || (RGS._o2 = new THREE.Object3D());
+  // animals (only when the player is close)
+  if (Math.hypot(p.x - RGS.farm.x, p.z - RGS.farm.z) < 420) {
+    const [cb, ch, sb, sh] = RGS.animI;
+    for (const a of RGS.animals) {
+      a.t -= dt;
+      if (a.t <= 0) { a.walk = Math.random() < 0.4; a.t = a.walk ? MR(3, 7) : MR(4, 10); if (a.walk) { a.tx = MR(a.A.x0 + 3, a.A.x1 - 3); a.tz = MR(a.A.z0 + 3, a.A.z1 - 3); } }
+      if (a.walk) { const dx = a.tx - a.x, dz = a.tz - a.z, d = Math.hypot(dx, dz); if (d > 0.5) { const th = Math.atan2(dx, dz); a.h += wrapA(th - a.h) * Math.min(1, dt * 2); const v = a.kind ? 0.7 : 0.5; a.x += Math.sin(a.h) * v * dt; a.z += Math.cos(a.h) * v * dt; } else a.walk = false; }
+      const y = rgSGround(a.x, a.z), bob = a.walk ? Math.abs(Math.sin(RGS.t * 6 + a.ph)) * 0.05 : 0;
+      o.position.set(a.x, y + bob, a.z); o.rotation.set(0, a.h, 0); o.scale.set(1, 1, 1); o.updateMatrix(); (a.kind ? sb : cb).setMatrixAt(a.slot, o.matrix);
+      const graze = a.walk ? 0.1 : 0.75 + Math.sin(RGS.t * 1.7 + a.ph) * 0.18, hz = a.kind ? 0.62 : 1.05, hy = a.kind ? 1.05 : 1.45;
+      o.position.set(a.x + Math.sin(a.h) * hz, y + hy + bob, a.z + Math.cos(a.h) * hz); o.rotation.set(graze, a.h, 0, 'YXZ'); o.updateMatrix(); (a.kind ? sh : ch).setMatrixAt(a.slot, o.matrix); o.rotation.order = 'XYZ';
+    }
+    for (const m of RGS.animI) m.instanceMatrix.needsUpdate = true;
+  }
+  // ambient vehicles
+  { const pc = state.inCar ? state.inCar.group.position : p;
+    for (const V of RGS.veh) {
+      const P = V.road.prof;
+      // find the profile index for s (walk from the previous index)
+      let i = V.i; while (i < P.length - 2 && P[i + 1][3] < V.s) i++; while (i > 0 && P[i][3] > V.s) i--; V.i = i;
+      const A = P[i], B2 = P[i + 1], f = clamp((V.s - A[3]) / ((B2[3] - A[3]) || 1), 0, 1), dx = (B2[0] - A[0]) * V.dir, dz = (B2[2] - A[2]) * V.dir, l = Math.hypot(dx, dz) || 1, ux = dx / l, uz = dz / l;
+      const lane = V.road.w * 0.25, x = lerp(A[0], B2[0], f) - uz * lane, z = lerp(A[2], B2[2], f) + ux * lane, y = lerp(A[1], B2[1], f) + 0.05;
+      const qx = pc.x - x, qz = pc.z - z, fwd = qx * ux + qz * uz, side = Math.abs(qx * -uz + qz * ux);
+      const want = fwd > 0 && fwd < 12 + V.len && side < 3.2 && Math.abs(pc.y - y) < 4 ? 0 : V.vmax;
+      V.v = damp(V.v, want, want ? 1.2 : 5, dt); V.s += V.v * V.dir * dt;
+      if (V.s > V.L - 3) { V.s = V.L - 3; V.dir = -1; } else if (V.s < 3) { V.s = 3; V.dir = 1; }
+      if (Math.abs(x - p.x) > 900 || Math.abs(z - p.z) > 900) { o.scale.set(0, 0, 0); } else o.scale.set(1, 1, 1);
+      o.position.set(x, y, z); o.rotation.set(0, Math.atan2(ux, uz), 0); o.updateMatrix(); V.m.setMatrixAt(V.slot, o.matrix);
+    }
+    for (const m of RGS.vehI) m.instanceMatrix.needsUpdate = true; }
+  // birds
+  if (RGS.birdI) { const m = RGS.birdI; RGS.flocks.forEach((B, i) => { B.a += B.sp * dt; const x = B.cx + Math.cos(B.a) * B.r + Math.sin(RGS.t * 0.1 + i) * 30, z = B.cz + Math.sin(B.a) * B.r, y = rgSBase(B.cx, B.cz) + B.y + Math.sin(RGS.t * 0.7 + B.ph) * 2;
+    o.position.set(x, y, z); o.rotation.set(0, B.a + (B.sp > 0 ? Math.PI : 0), 0); const fl = Math.sin(RGS.t * 9 + B.ph); o.scale.set(1.2, fl * 1.3, 1.2); o.updateMatrix(); m.setMatrixAt(i, o.matrix); }); m.instanceMatrix.needsUpdate = true; }
+}
+// ---- minimap / big-map dots
+PLUG.dots.push(dot => { if (!RGS.built) return; dot(RGS.town.x, RGS.town.z, '#8ad04a', 7, false); dot(RGS.farm.x, RGS.farm.z + 40, '#e0b040', 6, false); dot(RGS.moto.x + 70, RGS.moto.z - 140, '#ff8a30', 6, false); dot(RGS.station.x, RGS.station.z, '#c8a882', 6, false); dot(RGS.view.x, RGS.view.z, '#40c8ff', 6, false); });
+
+
 function polMapDots(dot) { const E = PCR.call; if (!E || state.interior) return; const w = state.waypoint; if (w && w.pol) dot(w.x, w.z, Math.sin(state.now * 8) > 0 ? '#3a7aff' : '#ff3040', 10, true); }
 // ---------------- station: rank, vehicles by rank, dispatch toggle
 { const _si = stationItems;
@@ -28104,6 +28682,7 @@ function loop(now) {
 
 initLobby();
 addEventListener('beforeunload', () => { if (MP.on) mpLeave(true); });
+
 
 
 
