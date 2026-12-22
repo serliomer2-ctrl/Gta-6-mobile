@@ -402,6 +402,16 @@ Yeni aşama türleri: görev içi telefon araması, fark edilmeden takip, sürel
 - Hedef ekrandaysa üstünde **parlayan bir elmas işaret** ve mesafesi görünür; ekran dışındaysa ekranın kenarında **hedefi gösteren bir ok** belirir.
 - Telefon, mağaza, büyük harita, diyalog ve tam ekran pencereler açıkken panel kendiliğinden gizlenir.
 
+## 🧭 Keşif · Koleksiyonlar
+
+- **💿 Kayıp Plaklar (30):** Şehre dağılmış, parıldayan dönen plaklar. Sahilde, Doğa Parkı tepesinde, parklarda, sanayi bölgesinde, şehir sokaklarında ve bazı **çatılarda** (binaya gir → merdiven/asansör → Çatı) saklı. Üstünden geçince toplanır, her plak kendine özel kısa bir melodi çalar; melodiyi telefondan tekrar dinleyebilirsin.
+- **🔭 Manzara Noktaları (15):** Teleskoplu banklar. Yanında dur ve **E / etkileşim** tuşuna bas: oyun o noktadan bir **panorama** çeker ve albümüne ekler (tarihli). Tepe zirvesi, iskele ucu, kumsallar, parklar, liman, iki gökdelen çatısı, helikopterle inilen kule pisti ve iki adada noktalar var.
+- **🎨 Sokak Sanatı (20):** Bina duvarlarına çizilmiş özgün duvar resimleri. Önünde dur ya da kamerayla uzaktan nişan al ve **E** ile fotoğrafla.
+- **📱 Keşif uygulaması:** Her setin ilerlemesi, ödüller, plak melodileri (▶), bulunanlar için 📍 GPS, panorama + duvar resmi **albümü**.
+- **🗺 İpucu haritası:** Plak $1.500, manzara/sanat $2.000. En yakın bulunmamış parçanın ~25 m'lik bölgesi haritada yanıp söner ve GPS kurulur. Haritada yalnızca bulduğun ve ipucu aldığın yerler görünür.
+- **Ödüller:** Her buluntu para kazandırır, ara hedeflerde bonus var. Set tamamlayınca büyük ödül + unvan (🎶 Plak Kurdu, 🔭 Manzara Avcısı, 🎨 Sokak Küratörü); 30 plak 📻 **Kayıp Plaklar Mixtape**'i açar. Üç seti bitiren **🧭 Büyük Kaşif** olur. 7 yeni başarım.
+- **Online:** İlk buluntu, her 5'te bir ve set tamamlama odadaki herkese sohbet akışında duyurulur.
+
 ## 🛡 Admin 2 — oyundaki her şeyi yönet
 Admin hesabıyla giriş yapınca admin panelinde (🛡 düğmesi) yeni yetkiler:
 - **Oyuncu detay paneli (⚙):** odadaki her oyuncunun durumu (hesap, bebek mi, hapiste mi, polis mi, aranma, eş, ekip, evcil hayvan, şirket) ve canlı işlemler: 🧑 **bebeklikten çıkar**, 🔓 hapisten çıkar / ⛓ hapse at, ⭐ aranmayı sil, 👮 rozetini al, 💔 evliliği bitir, 💚 dirilt / 💤 bayılt, 🧊 dondur, 🔇 sustur, 🚫 görevini iptal et, ☠ başındaki ödülü sil, 🎭 kostümü çıkar, 💸 para al / 🏦 parayı ayarla; ayrıca git, yanına çek, iyileştir, para/silah/araç ver, at, yasakla.

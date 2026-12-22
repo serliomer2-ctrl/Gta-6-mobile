@@ -17708,6 +17708,470 @@ function navWorld(T, d, dt) {
 }
 
 
+// ============================================================ 🧭 KEŞİF: exploration & collections (Kayıp Plaklar · Manzara Noktaları · Sokak Sanatı)
+const KESIF_L = () => { const L = state.life30 || (state.life30 = {}); L.rec = L.rec || {}; L.view = L.view || {}; L.mur = L.mur || {}; L.hints = L.hints || {}; L.rew = L.rew || {}; L.titles = L.titles || []; return L; };
+PLUG.save.push('life30');
+const KESIF = { recs: [], views: [], murals: [], avoid: [], recMesh: null, sparks: null, tab: 'plak', near: null, muralThumb: {}, playT: 0, hintNear: '' };
+const KESIF_SETS = {
+  plak: { n: 'Kayıp Plaklar', ic: '💿', col: '#ff4fa0', hint: 1500, list: () => KESIF.recs, got: id => !!KESIF_L().rec[id] },
+  manzara: { n: 'Manzara Noktaları', ic: '🔭', col: '#3ac8ff', hint: 2000, list: () => KESIF.views, got: id => !!KESIF_L().view[id] },
+  sanat: { n: 'Sokak Sanatı', ic: '🎨', col: '#ffb020', hint: 2000, list: () => KESIF.murals, got: id => !!KESIF_L().mur[id] },
+};
+const KESIF_TITLES = { plak: '🎶 Plak Kurdu', manzara: '🔭 Manzara Avcısı', sanat: '🎨 Sokak Küratörü', all: '🧭 Büyük Kaşif' };
+const kesifCount = set => KESIF_SETS[set].list().filter(o => KESIF_SETS[set].got(o.id)).length;
+const kesifTotal = set => KESIF_SETS[set].list().length;
+const kesifDate = () => { const d = new Date(); return `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.${d.getFullYear()} · ${clockStr()}`; };
+
+// ---------------- placement helpers (seeded → identical every session)
+function kesifFarFromAll(x, z, sep, own, ownSep) {
+  for (const a of KESIF.avoid) if (Math.hypot(a[0] - x, a[1] - z) < (a[2] === undefined ? sep : a[2])) return false;
+  if (own) for (const o of own) if (Math.hypot(o.x - x, o.z - z) < ownSep) return false;
+  return true;
+}
+function kesifGroundOk(x, z) {
+  if (x > WATERLINE - 4 && !(onDock(x, z) && Math.abs(z - DOCK.z) < DOCK.w / 2 - 0.6)) { const I = islandAt(x, z, -12); if (!I) return null; }
+  if (x < BOUNDS.x0 + 4 || z < BOUNDS.z0 + 4 || (x < WATERLINE && z > BOUNDS.z1 - 4)) return null;
+  const y = groundY(x, z);
+  if (insideBuilding(x, y + 0.6, z) || insideBuilding(x, y + 1.6, z)) return null;
+  const h = collide(x, z, 0.9, y + 0.5);
+  if (h.hit || Math.abs(h.x - x) > 0.01 || Math.abs(h.z - z) > 0.01) return null;
+  return y;
+}
+// spiral search around an anchor for a free ground spot
+function kesifNear(ax, az, maxR, sep, own, ownSep) {
+  for (let r = 0; r <= maxR; r += 3) for (let k = 0; k < (r ? 10 : 1); k++) {
+    const a = k / 10 * Math.PI * 2 + r * 0.37, x = ax + Math.cos(a) * r, z = az + Math.sin(a) * r;
+    const y = kesifGroundOk(x, z); if (y === null || !kesifFarFromAll(x, z, sep, own, ownSep)) continue;
+    return { x, y, z };
+  }
+  return null;
+}
+function kesifBuildAvoid() {
+  const A = KESIF.avoid; A.length = 0;
+  for (const p of PACKAGES) A.push([p.x, p.z]);
+  if (typeof ARTIFACTS !== 'undefined') for (const a of ARTIFACTS) { try { A.push(artifactPos(a)); } catch (e) { } }
+  for (const r of ramps) A.push([r.x, r.z]);
+  for (const t of GW.tags) A.push([t.x, t.z]);
+  for (const s of SHOPS) A.push([s.x, s.z]);
+  for (const p of HELIPADS) A.push([p[0], p[2]]);
+  for (const d of DOORS) A.push([d.x, d.z]);
+  A.push([MUS.x, MUS.z]);
+  // nature park: observation tower, dish, cable car stations and line, plus the pine forest (same seed as buildHill → identical on every quality)
+  A.push([HILL.x + 6, HILL.z - 4, 14], [HILL.x + 14, HILL.z + 10, 8], [HILL.x, HILL.z + 48, 12], [HILL.x, -390, 12]);
+  for (let z = -390; z > HILL.z + 48; z -= 8) A.push([HILL.x, z, 9]);
+  const r = mulberry32(9911); let n = 0;
+  for (let k = 0; k < 900 && n < 260; k++) { const a = r() * Math.PI * 2, d = 25 + r() * (HILL.R - 30), x = HILL.x + Math.cos(a) * d, z = HILL.z + Math.sin(a) * d; if (Math.abs(x - HILL.x) < 12 || Math.hypot(x - HILL.x, z - HILL.z) < 28) continue; r(); A.push([x, z, 3.2]); n++; }
+  for (const L of [TREES, PALMS, STREET_TREES]) for (const t of L) A.push([t[0], t[2], 2.4]);
+}
+const KESIF_REC_A = ['Gece', 'Mavi', 'Kayıp', 'Altın', 'Sisli', 'Neon', 'Eski', 'Yaz', 'Kırık', 'Tuzlu'];
+const KESIF_REC_B = ['Rıhtım', 'Dalga', 'Radyo', 'Sokak', 'Martı', 'Fener', 'Kaset', 'Rüzgar', 'Liman', 'Kumsal'];
+const KESIF_GENRES = ['Funk', 'Caz', 'Disko', 'Synth-pop', 'Lo-fi', 'Surf Rock', 'Bossa Nova', 'Anadolu Psikedelik'];
+function kesifPlaceRecords() {
+  const r = mulberry32(30030), RR = (a, b) => a + r() * (b - a), out = KESIF.recs;
+  const add = (p, where) => { if (!p) return false; out.push({ id: 'p' + out.length, x: p.x, y: p.y, z: p.z, where }); return true; };
+  const groundIn = (n, where, gen, tries = 400) => { let k = 0, t = 0; while (k < n && t++ < tries) { const [x, z] = gen(); const y = kesifGroundOk(x, z); if (y === null || !kesifFarFromAll(x, z, 14, out, 45)) continue; add({ x, y, z }, where); k++; } };
+  groundIn(5, 'Sahil', () => [RR(BEACH_X0 + 10, WATERLINE - 7), RR(-HALF - 30, HALF + 30)]);
+  groundIn(5, 'Doğa parkı tepesi', () => { const a = r() * Math.PI * 2, d = RR(12, HILL.R - 18); return [HILL.x + Math.cos(a) * d, HILL.z + Math.sin(a) * d]; });
+  const blk = f => { const L = []; for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) if (f(blocks[i][j])) L.push(blocks[i][j]); return L; };
+  const parks = blk(b => b.park), ind = blk(b => b.dist === 'industrial'), city = blk(b => !b.park && b.dist !== 'industrial' && b.dist !== 'beach');
+  groundIn(4, 'Park', () => { const b = parks[Math.floor(r() * parks.length)]; return [b.cx + RR(-32, 32), b.cz + RR(-32, 32)]; });
+  groundIn(4, 'Sanayi bölgesi', () => { const b = ind[Math.floor(r() * ind.length)]; return [b.cx + RR(-33, 33), b.cz + RR(-33, 33)]; });
+  // rooftops reachable by the stair huts (walk in, take the stairs/elevator → "Çatıya çık")
+  const roofs = DOORS.filter(d => d.roof && d.bld).sort((a, b) => a.id - b.id); let k = 0, t = 0;
+  while (k < 4 && t++ < 300 && roofs.length) {
+    const d = roofs[Math.floor(r() * roofs.length)], o = d.bld, y = d.roof.y;
+    const x = RR(o.x0 + 2.5, o.x1 - 2.5), z = RR(o.z0 + 2.5, o.z1 - 2.5);
+    if (Math.abs(roofHeight(x, z) - y) > 0.15 || insideBuilding(x, y + 0.6, z) || collide(x, z, 0.9, y + 0.5).hit) continue;
+    if (Math.hypot(x - d.roof.sx, z - d.roof.sz) < 3 || !kesifFarFromAll(x, z, 8, out, 45)) continue;
+    add({ x, y, z }, 'Çatı (binaya gir · merdiven/asansör → çatı)'); k++;
+  }
+  groundIn(30 - out.length, 'Şehir sokakları', () => { const b = city[Math.floor(r() * city.length)]; return [b.cx + RR(-34, 34), b.cz + RR(-34, 34)]; }, 3000);
+  out.forEach((o, i) => { const g = mulberry32(9100 + i); o.n = `${KESIF_REC_A[Math.floor(g() * 10)]} ${KESIF_REC_B[(i * 3 + Math.floor(g() * 10)) % 10]}`; o.genre = KESIF_GENRES[Math.floor(g() * KESIF_GENRES.length)]; o.no = i + 1; o.hue = g(); });
+}
+const KESIF_VIEW_DEF = [
+  ['Zirve Seyir Tepesi', () => [HILL.x - 12, HILL.z - 10], () => [0, 0]],
+  ['Kuzey Yamacı', () => [HILL.x + 80, HILL.z + 85], () => [200, 200]],
+  ['Çam Patikası', () => [HILL.x - 95, HILL.z + 40], () => [-400, 100]],
+  ['İskele Ucu', () => [DOCK.x1 - 3, DOCK.z], () => [DOCK.x1 + 400, DOCK.z]],
+  ['Gün Batımı Kumsalı', () => [SHORE_X - 4, -260], () => [SHORE_X + 400, -300]],
+  ['Martı Burnu', () => [SHORE_X - 4, 300], () => [SHORE_X + 400, 360]],
+  ['Gölet Parkı', () => [blocks[6][5].cx + 14, blocks[6][5].cz - 14], () => [0, 0]],
+  ['Çınaraltı Parkı', () => [blocks[1][2].cx - 12, blocks[1][2].cz + 12], () => [0, 0]],
+  ['Liman Vinçleri', () => [blocks[4][N - 1].cx, HALF + 40], () => [blocks[4][N - 1].cx, -200]],
+  ['Gökdelen Terası', 'roof0', () => [SHORE_X + 300, 0]],
+  ['Çatı Bahçesi', 'roof1', () => [-300, -300]],
+  ['Kule Helipadı', 'heli', () => [SHORE_X + 400, 0]],
+  ['Fener Adası', () => { const I = ISLES.find(q => q.id === 'fener') || ISLES[0]; return [I.x - I.R * 0.55, I.z]; }, () => [0, 0]],
+  ['Palmiye Adası Kıyısı', () => { const I = ISLES.find(q => q.id === 'palm') || ISLES[0]; return [I.x - I.R * 0.6, I.z + 20]; }, () => [0, 0]],
+  ['Müze Bahçesi', () => [MUS.x + 24, MUS.z - 34], () => [0, 0]],
+];
+function kesifPlaceViews() {
+  const out = KESIF.views;
+  const roofs = DOORS.filter(d => d.roof && d.bld).sort((a, b) => b.roof.y - a.roof.y || a.id - b.id), usedBlk = new Set();
+  // a rooftop spot right at the parapet, on the side that faces the view
+  const roofSpot = (lx, lz) => {
+    for (const d of roofs) {
+      const key = d.blk ? d.blk.i + ',' + d.blk.j : 'x' + d.id; if (usedBlk.has(key)) continue;
+      const o = d.bld, y = d.roof.y, cx = (o.x0 + o.x1) / 2, cz = (o.z0 + o.z1) / 2, dl = Math.hypot(lx - cx, lz - cz) || 1, dx = (lx - cx) / dl, dz = (lz - cz) / dl;
+      for (let k = 0; k < 14; k++) {
+        const x = clamp(cx + dx * 400, o.x0 + 2.4, o.x1 - 2.4) - dx * k, z = clamp(cz + dz * 400, o.z0 + 2.4, o.z1 - 2.4) - dz * k;
+        if (Math.abs(roofHeight(x, z) - y) > 0.15 || insideBuilding(x, y + 0.6, z) || collide(x, z, 1.2, y + 0.5).hit || Math.hypot(x - d.roof.sx, z - d.roof.sz) < 3.5) continue;
+        if (!kesifFarFromAll(x, z, 6, KESIF.recs, 8)) continue;
+        usedBlk.add(key); return { x, y, z, where: 'Çatı (binaya gir · merdiven/asansör → çatı)' };
+      }
+    }
+    return null;
+  };
+  for (const [n, at, look] of KESIF_VIEW_DEF) {
+    let p = null;
+    if (at === 'roof0' || at === 'roof1') { const [lx, lz] = look(); p = roofSpot(lx, lz); }
+    else if (at === 'heli') { const H = HELIPADS[2]; if (H) p = { x: H[0] - 4, y: H[1], z: H[2] - 4, where: 'Gökdelen çatısı · sadece helikopterle' }; }
+    else { const [ax, az] = at(); p = kesifNear(ax, az, 45, 10, out, 40); if (p) { const b = blockAt(p.x, p.z); p.where = islandAt(p.x, p.z) ? 'Ada (feribot / tekne / uçak)' : onDock(p.x, p.z) ? 'Sahil iskelesi' : p.z < -365 ? 'Doğa parkı tepesi' : p.x > BEACH_X0 ? 'Sahil' : b && b.park ? 'Park' : p.z > HALF ? 'Liman / sanayi kıyısı' : 'Şehir'; } }
+    if (!p) continue;
+    const [lx, lz] = look();
+    out.push({ id: 'v' + out.length, n, x: p.x, y: p.y, z: p.z, where: p.where, yaw: Math.atan2(lx - p.x, lz - p.z), look: [lx, lz] });
+  }
+}
+const KESIF_MURAL_N = ['Neon Yüz', 'Gün Batımı Dalgası', 'Bauhaus Rüyası', 'Sokak Kedisi', 'Palmiye Şarkısı', 'Paslı Robot', 'Gece Mozaiği', 'Her Şeyi Gören Göz', 'Pembe Ahtapot', 'Martıların Dansı',
+  'Kırık Kalpler', 'Mor Ufuk', 'Uykucu Ay', 'Şehir Ritmi', 'Mercan Bahçesi', 'Kozmik Balık', 'Altın Kuş', 'Gülümseyen Güneş', 'Turuncu Ritim', 'Gece Bekçisi'];
+function kesifPlaceMurals() {
+  const r = mulberry32(30777), out = KESIF.murals, shopB = new Set(DOORS.filter(d => d.type === 'shop').map(d => d.bld));
+  // ROOFS holds the true footprint of every city building ([x, top, z, w, d, style]); group them per block
+  const per = new Map();
+  for (const R of ROOFS) { const [x, top, z, w, d, style] = R; if (style === 'house' || top < 5.5 || top > 400) continue; const b = blockAt(x, z); if (!b || b.park) continue; if (!per.has(b)) per.set(b, []); per.get(b).push(R); }
+  const L = [...per.keys()].sort((p, q) => p.i - q.i || p.j - q.j);
+  for (let i = L.length - 1; i > 0; i--) { const k = Math.floor(r() * (i + 1)); [L[i], L[k]] = [L[k], L[i]]; }
+  for (let pass = 0; pass < 3 && out.length < 20; pass++) for (const b of L) {
+    if (out.length >= 20) break;
+    if (pass === 0 && out.some(m => m.blk === b)) continue;
+    const list = per.get(b); let done = false;
+    for (let t = 0; t < 30 && !done; t++) {
+      const [x, top, z, w, d] = list[Math.floor(r() * list.length)];
+      const o = b.bld.find(q => Math.abs(q.x0 - (x - w / 2 - 0.3)) < 0.01 && Math.abs(q.z0 - (z - d / 2 - 0.3)) < 0.01);
+      if (!o || shopB.has(o)) continue;
+      const side = Math.floor(r() * 4), nx = [1, -1, 0, 0][side], nz = [0, 0, 1, -1][side];
+      const len = nx ? d : w; if (len < 7.5) continue;
+      if (DOORS.some(q => q.bld === o && q.nx === nx && q.nz === nz)) continue;
+      const along = (r() - 0.5) * (len - 6);
+      const X = nx ? x + nx * w / 2 : x + along, Z = nz ? z + nz * d / 2 : z + along, gy = groundY(X + nx * 2, Z + nz * 2);
+      let ok = true;
+      for (const s of [-2.4, 0, 2.4]) { const px = X + nx * 0.5 + (nz ? s : 0), pz = Z + nz * 0.5 + (nx ? s : 0); if (insideBuilding(px, gy + 2, pz) || insideBuilding(px, gy + 3.2, pz)) { ok = false; break; } }
+      if (!ok) continue;
+      for (const dd of [1.5, 3, 5]) { const px = X + nx * dd, pz = Z + nz * dd; if (insideBuilding(px, gy + 1.5, pz) || collide(px, pz, 0.6, gy + 1).hit) { ok = false; break; } }
+      if (!ok || !kesifFarFromAll(X, Z, 9, out, pass ? 26 : 45)) continue;
+      const g = mulberry32(5100 + out.length);
+      out.push({ id: 's' + out.length, n: KESIF_MURAL_N[out.length], x: X + nx * 0.04, y: gy, z: Z + nz * 0.04, nx, nz, blk: b, seed: 5100 + out.length, motif: out.length % 10, hue: g(), where: b.dist === 'industrial' ? 'Sanayi bölgesi' : b.dist === 'downtown' ? 'Şehir merkezi' : b.dist === 'beach' ? 'Sahil şeridi' : b.dist === 'residential' ? 'Konut bölgesi' : 'Şehir' });
+      done = true;
+    }
+  }
+}
+// ---------------- procedural mural art (original, generated in code)
+function kesifDrawMural(g, W, H, M) {
+  const r = mulberry32(M.seed), h0 = M.hue * 360, hsl = (dh, s, l, a = 1) => `hsla(${(h0 + dh + 720) % 360},${s}%,${l}%,${a})`;
+  const bg = g.createLinearGradient(0, 0, W, H); bg.addColorStop(0, hsl(0, 70, 55)); bg.addColorStop(1, hsl(60, 75, 35)); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  const circ = (x, y, rr, c) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, rr, 0, Math.PI * 2); g.fill(); };
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  const m = M.motif;
+  if (m === 0 || m === 7) {   // big face / all-seeing eye
+    for (let i = 0; i < 14; i++) { g.strokeStyle = hsl(i * 25, 80, 60, 0.6); g.lineWidth = 10; g.beginPath(); g.moveTo(W / 2, H / 2); g.lineTo(W / 2 + Math.cos(i / 14 * 6.28) * W, H / 2 + Math.sin(i / 14 * 6.28) * W); g.stroke(); }
+    if (m === 0) {
+      circ(W / 2, H / 2, H * 0.38, hsl(180, 60, 70)); circ(W / 2 - 50, H / 2 - 25, 26, '#fff'); circ(W / 2 + 50, H / 2 - 25, 26, '#fff'); circ(W / 2 - 44, H / 2 - 22, 12, '#111'); circ(W / 2 + 56, H / 2 - 22, 12, '#111');
+      g.strokeStyle = '#111'; g.lineWidth = 9; g.beginPath(); g.arc(W / 2, H / 2 + 15, 55, 0.2, Math.PI - 0.2); g.stroke();
+      for (let i = 0; i < 9; i++) { g.fillStyle = hsl(i * 40, 85, 55); g.beginPath(); g.moveTo(W / 2 - 120 + i * 30, H / 2 - H * 0.3); g.lineTo(W / 2 - 105 + i * 30, H / 2 - H * 0.52 - r() * 30); g.lineTo(W / 2 - 90 + i * 30, H / 2 - H * 0.3); g.fill(); }
+    } else {
+      g.fillStyle = '#fff'; g.beginPath(); g.ellipse(W / 2, H / 2, W * 0.32, H * 0.25, 0, 0, Math.PI * 2); g.fill();
+      circ(W / 2, H / 2, H * 0.2, hsl(200, 70, 45)); circ(W / 2, H / 2, H * 0.1, '#0a0a0a'); circ(W / 2 + 14, H / 2 - 14, 10, '#fff');
+      g.strokeStyle = '#111'; g.lineWidth = 8; g.beginPath(); g.ellipse(W / 2, H / 2, W * 0.32, H * 0.25, 0, 0, Math.PI * 2); g.stroke();
+    }
+  } else if (m === 1) {   // sunset waves
+    circ(W / 2, H * 0.55, H * 0.32, hsl(40, 95, 62));
+    for (let k = 0; k < 6; k++) { g.fillStyle = hsl(180 + k * 12, 70, 30 + k * 6); g.beginPath(); g.moveTo(0, H); for (let x = 0; x <= W; x += 8) g.lineTo(x, H * 0.55 + k * 22 + Math.sin(x * 0.03 + k * 1.7) * 12); g.lineTo(W, H); g.fill(); }
+  } else if (m === 2) {   // bauhaus shapes
+    for (let i = 0; i < 16; i++) { const t = Math.floor(r() * 3), x = r() * W, y = r() * H, s = 20 + r() * 70; g.fillStyle = [hsl(0, 85, 50), hsl(150, 80, 50), hsl(220, 85, 60), '#111', '#f4f0e6'][Math.floor(r() * 5)];
+      if (t === 0) circ(x, y, s, g.fillStyle); else if (t === 1) g.fillRect(x - s / 2, y - s / 2, s, s); else { g.beginPath(); g.moveTo(x, y - s); g.lineTo(x + s, y + s); g.lineTo(x - s, y + s); g.fill(); } }
+  } else if (m === 3) {   // street cat
+    circ(W / 2, H * 0.58, H * 0.32, '#222');
+    g.fillStyle = '#222'; g.beginPath(); g.moveTo(W / 2 - 95, H * 0.42); g.lineTo(W / 2 - 75, H * 0.08); g.lineTo(W / 2 - 25, H * 0.32); g.fill(); g.beginPath(); g.moveTo(W / 2 + 95, H * 0.42); g.lineTo(W / 2 + 75, H * 0.08); g.lineTo(W / 2 + 25, H * 0.32); g.fill();
+    circ(W / 2 - 40, H * 0.55, 18, hsl(90, 90, 60)); circ(W / 2 + 40, H * 0.55, 18, hsl(90, 90, 60)); g.fillStyle = '#000'; g.fillRect(W / 2 - 44, H * 0.55 - 15, 8, 30); g.fillRect(W / 2 + 36, H * 0.55 - 15, 8, 30);
+    circ(W / 2, H * 0.68, 8, hsl(330, 80, 70)); g.strokeStyle = '#eee'; g.lineWidth = 3; for (const s of [-1, 1]) for (let k = 0; k < 3; k++) { g.beginPath(); g.moveTo(W / 2 + s * 20, H * 0.7 + k * 6); g.lineTo(W / 2 + s * 110, H * 0.64 + k * 14); g.stroke(); }
+  } else if (m === 4) {   // palm + birds
+    circ(W * 0.7, H * 0.35, 50, hsl(50, 95, 70));
+    g.strokeStyle = '#2a1a10'; g.lineWidth = 14; g.beginPath(); g.moveTo(W * 0.3, H); g.quadraticCurveTo(W * 0.25, H * 0.5, W * 0.36, H * 0.25); g.stroke();
+    g.fillStyle = hsl(120, 60, 25); for (let k = 0; k < 7; k++) { const a = -2.9 + k * 0.45; g.beginPath(); g.ellipse(W * 0.36 + Math.cos(a) * 55, H * 0.25 + Math.sin(a) * 30, 60, 13, a, 0, Math.PI * 2); g.fill(); }
+    g.strokeStyle = '#111'; g.lineWidth = 4; for (let k = 0; k < 5; k++) { const x = W * 0.55 + r() * W * 0.4, y = H * 0.1 + r() * H * 0.4; g.beginPath(); g.moveTo(x - 14, y); g.quadraticCurveTo(x - 7, y - 9, x, y); g.quadraticCurveTo(x + 7, y - 9, x + 14, y); g.stroke(); }
+  } else if (m === 5) {   // rusty robot
+    g.fillStyle = hsl(20, 30, 55); g.fillRect(W / 2 - 90, H * 0.25, 180, H * 0.6); g.strokeStyle = '#111'; g.lineWidth = 7; g.strokeRect(W / 2 - 90, H * 0.25, 180, H * 0.6);
+    g.beginPath(); g.moveTo(W / 2, H * 0.25); g.lineTo(W / 2, H * 0.08); g.stroke(); circ(W / 2, H * 0.07, 12, hsl(0, 90, 55));
+    circ(W / 2 - 40, H * 0.45, 24, '#111'); circ(W / 2 + 40, H * 0.45, 24, '#111'); circ(W / 2 - 40, H * 0.45, 12, hsl(180, 100, 60)); circ(W / 2 + 40, H * 0.45, 12, hsl(180, 100, 60));
+    for (let k = 0; k < 6; k++) { g.fillStyle = k % 2 ? '#eee' : '#111'; g.fillRect(W / 2 - 60 + k * 20, H * 0.66, 20, 18); }
+  } else if (m === 6) {   // triangle mosaic
+    const s = 48; for (let y = 0; y < H + s; y += s) for (let x = 0; x < W + s; x += s) for (const up of [0, 1]) { g.fillStyle = hsl(r() * 120 - 60, 70, 30 + r() * 45); g.beginPath(); if (up) { g.moveTo(x, y); g.lineTo(x + s, y); g.lineTo(x, y + s); } else { g.moveTo(x + s, y); g.lineTo(x + s, y + s); g.lineTo(x, y + s); } g.fill(); }
+    circ(W / 2, H / 2, 60, 'rgba(0,0,0,0.55)'); g.fillStyle = hsl(40, 95, 65); g.font = 'bold 70px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('★', W / 2, H / 2 + 4);
+  } else if (m === 8) {   // pink octopus
+    circ(W / 2, H * 0.38, H * 0.25, hsl(320, 80, 65));
+    g.strokeStyle = hsl(320, 80, 60); g.lineWidth = 18; for (let k = 0; k < 7; k++) { const x0 = W / 2 - 75 + k * 25; g.beginPath(); g.moveTo(x0, H * 0.5); g.bezierCurveTo(x0 - 30 + r() * 60, H * 0.7, x0 - 40 + r() * 80, H * 0.85, x0 - 20 + r() * 40, H * 0.97); g.stroke(); }
+    circ(W / 2 - 30, H * 0.36, 16, '#fff'); circ(W / 2 + 30, H * 0.36, 16, '#fff'); circ(W / 2 - 27, H * 0.37, 8, '#111'); circ(W / 2 + 33, H * 0.37, 8, '#111');
+    for (let k = 0; k < 12; k++) circ(r() * W, r() * H, 4 + r() * 8, 'rgba(255,255,255,0.45)');
+  } else {   // dancing birds over a city skyline
+    for (let k = 0; k < 18; k++) { g.fillStyle = hsl(200 + r() * 40, 30, 15 + r() * 15); const w = 20 + r() * 40, hh = 40 + r() * 150; g.fillRect(k * (W / 18), H - hh, w, hh); }
+    g.strokeStyle = '#fff'; g.lineWidth = 6; for (let k = 0; k < 9; k++) { const x = r() * W, y = H * 0.1 + r() * H * 0.45, s = 12 + r() * 20; g.beginPath(); g.moveTo(x - s, y); g.quadraticCurveTo(x - s / 2, y - s * 0.7, x, y); g.quadraticCurveTo(x + s / 2, y - s * 0.7, x + s, y); g.stroke(); }
+  }
+  // spray drips + border fade + artist signature
+  for (let k = 0; k < 10; k++) { g.fillStyle = hsl(r() * 360, 80, 55, 0.7); const x = r() * W, y = r() * H * 0.6, l = 20 + r() * 60; g.fillRect(x, y, 3, l); circ(x + 1.5, y + l, 3, g.fillStyle); }
+  const vg = g.createRadialGradient(W / 2, H / 2, H * 0.4, W / 2, H / 2, W * 0.62); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.35)'); g.fillStyle = vg; g.fillRect(0, 0, W, H);
+  g.fillStyle = 'rgba(255,255,255,0.9)'; g.font = 'italic bold 20px Arial'; g.textAlign = 'right'; g.textBaseline = 'alphabetic'; g.fillText('VB·' + String(M.seed - 5100 + 1).padStart(2, '0'), W - 14, H - 12);
+}
+// ---------------- meshes
+function kesifBuildMeshes() {
+  // 💿 vinyl records: one instanced mesh (disc + coloured label), plus sparkles
+  const disc = colorize(new THREE.CylinderGeometry(0.42, 0.42, 0.03, 28).rotateX(Math.PI / 2), '#151518'), grooves = colorize(new THREE.TorusGeometry(0.28, 0.008, 4, 28), '#4a4a52'), grooves2 = colorize(new THREE.TorusGeometry(0.35, 0.008, 4, 28), '#3a3a40');
+  const label = colorize(new THREE.CylinderGeometry(0.14, 0.14, 0.036, 20).rotateX(Math.PI / 2), '#ffffff');
+  KESIF.recMesh = new THREE.InstancedMesh(merge([disc, grooves, grooves2, label]), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.25, metalness: 0.3, emissive: 0x2a2a2a }), KESIF.recs.length);
+  KESIF.recs.forEach((o, i) => KESIF.recMesh.setColorAt(i, new THREE.Color().setHSL(o.hue, 0.9, 0.6)));
+  KESIF.recMesh.frustumCulled = false; scene.add(KESIF.recMesh);
+  const star = canvasTex(64, 64, g => { const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.25, 'rgba(255,220,250,0.8)'); gr.addColorStop(1, 'rgba(255,120,200,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); g.fillStyle = '#fff'; g.fillRect(30, 2, 4, 60); g.fillRect(2, 30, 60, 4); });
+  const sp = new THREE.BufferGeometry(); sp.setAttribute('position', new THREE.BufferAttribute(new Float32Array(KESIF.recs.length * 3 * 3), 3));
+  KESIF.sparks = new THREE.Points(sp, new THREE.PointsMaterial({ map: star, size: 0.6, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: 0xffc8f0 })); KESIF.sparks.frustumCulled = false; scene.add(KESIF.sparks);
+  // 🔭 viewpoints: bench + telescope on a tripod + a small sign
+  for (const v of KESIF.views) {
+    const parts = [], wood = '#8a5a34', iron = '#2a2e34';
+    parts.push(colorize(new THREE.BoxGeometry(1.8, 0.08, 0.45).translate(0, 0.48, -1.1), wood), colorize(new THREE.BoxGeometry(1.8, 0.4, 0.06).translate(0, 0.78, -1.33), wood));
+    for (const s of [-0.8, 0.8]) parts.push(colorize(new THREE.BoxGeometry(0.06, 0.48, 0.45).translate(s, 0.24, -1.1), iron));
+    for (let k = 0; k < 3; k++) { const a = k / 3 * Math.PI * 2; parts.push(colorize(new THREE.CylinderGeometry(0.025, 0.03, 1.25, 5).rotateX(0.22).rotateY(a).translate(Math.sin(a) * 0.14, 0.6, Math.cos(a) * 0.14), iron)); }
+    parts.push(colorize(new THREE.CylinderGeometry(0.07, 0.1, 0.75, 12).rotateX(Math.PI / 2 - 0.12).translate(0, 1.28, 0.18), '#c8a040'), colorize(new THREE.CylinderGeometry(0.105, 0.105, 0.06, 12).rotateX(Math.PI / 2 - 0.12).translate(0, 1.32, 0.56), '#1a1a1a'));
+    parts.push(colorize(new THREE.BoxGeometry(0.06, 1.1, 0.06).translate(1.2, 0.55, -0.6), iron));
+    const m = new THREE.Mesh(merge(parts), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.25 }));
+    m.position.set(v.x, v.y, v.z); m.rotation.y = v.yaw; scene.add(m);
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.5), new THREE.MeshBasicMaterial({ map: signTexM(256, 140, '#0a3a5a', '#ffffff', '🔭 MANZARA', v.n.toUpperCase()), side: THREE.DoubleSide }));
+    sign.position.set(1.2, 1.3, -0.6); m.add(sign);
+    v.mesh = m;
+  }
+  // 🎨 murals on walls
+  for (const M of KESIF.murals) {
+    const tex = canvasTex(512, 300, (g, W, H) => kesifDrawMural(g, W, H, M)); tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 2.7), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.92, polygonOffset: true, polygonOffsetFactor: -2 }));
+    mesh.position.set(M.x, M.y + 2.15, M.z); mesh.rotation.y = Math.atan2(M.nx, M.nz); scene.add(mesh); M.mesh = mesh; M.tex = tex;
+  }
+}
+// ---------------- jingles: every record is its own short generated tune
+function kesifJingle(o) {
+  if (!AudioSys.ctx) return 0;
+  const g = mulberry32(7300 + o.no), scales = [[0, 2, 4, 7, 9, 12, 14], [0, 3, 5, 7, 10, 12, 15], [0, 2, 3, 5, 7, 9, 10, 12], [0, 3, 5, 6, 7, 10, 12]], sc = scales[Math.floor(g() * scales.length)];
+  const base = 55 + Math.floor(g() * 10), step = 0.12 + g() * 0.08, type = ['triangle', 'square', 'sawtooth', 'sine'][Math.floor(g() * 4)], mtof = n => 440 * Math.pow(2, (n - 69) / 12);
+  let idx = Math.floor(g() * 3), t = 0;
+  for (let k = 0; k < 14; k++) {
+    if (g() < 0.16 && k > 0 && k < 13) { t += step; continue; }
+    idx = clamp(idx + Math.floor(g() * 5) - 2, 0, sc.length - 1); const len = (k === 13 ? 3 : g() < 0.25 ? 2 : 1) * step;
+    AudioSys.note(mtof(base + sc[idx]), len * 1.3, 0.09, { type, det: 5, att: 0.01, cut: 3200, end: 900, delay: t });
+    if (k % 4 === 0) AudioSys.note(mtof(base - 12 + sc[(k >> 2) % 3 === 1 ? 3 : 0]), step * 3.5, 0.12, { type: 'sine', det: 2, att: 0.01, cut: 900, end: 300, delay: t });
+    if (k % 2 === 0) AudioSys.tone(5200, 0.03, 0.02, 'square', 0.5, t);
+    t += len;
+  }
+  AudioSys.note(mtof(base + 12), step * 4, 0.06, { type: 'triangle', det: 6, delay: t, cut: 4000, end: 1200 });
+  return t + step * 4;
+}
+function kesifPlayAll() {
+  const L = KESIF_L(), got = KESIF.recs.filter(o => L.rec[o.id]); if (!got.length) return;
+  clearTimeout(KESIF.mixT); let i = 0;
+  const next = () => { if (i >= got.length || state.soundMode === 2) return; const o = got[i++]; floatText(`💿 ${o.no}. ${o.n} · ${o.genre}`); const d = kesifJingle(o) || 2; KESIF.mixT = setTimeout(next, (d + 0.6) * 1000); };
+  next();
+}
+// ---------------- rewards
+function kesifCelebrate(set, item) {
+  const L = KESIF_L(), S0 = KESIF_SETS[set], n = kesifCount(set), tot = kesifTotal(set);
+  const per = { plak: 200, manzara: 300, sanat: 250 }[set]; earn(per, `${S0.ic} ${S0.n}`);
+  let sub = `+$${per} · ${item.n}`, big = `${S0.ic} ${S0.n.toUpperCase()} ${n}/${tot}`;
+  const ms = { plak: { 10: 2500, 20: 5000 }, manzara: { 5: 1500, 10: 3000 }, sanat: { 10: 3000 } }[set];
+  if (ms[n] && !L.rew[set + n]) { L.rew[set + n] = 1; earn(ms[n], `${S0.ic} ${S0.n} · ${n} buluntu`); sub = `+$${per + ms[n]} · ARA ÖDÜL: ${n} buluntu!`; }
+  if (n === tot && !L.rew[set + 'all']) {
+    L.rew[set + 'all'] = 1; const prize = { plak: 25000, manzara: 15000, sanat: 20000 }[set]; earn(prize, `${S0.ic} ${S0.n} tamamlandı`);
+    if (!L.titles.includes(KESIF_TITLES[set])) L.titles.push(KESIF_TITLES[set]);
+    big = `${S0.ic} SET TAMAMLANDI!`; sub = `${S0.n} ${tot}/${tot} · +$${prize} · Unvan: ${KESIF_TITLES[set]}${set === 'plak' ? ' · 📻 Kayıp Plaklar Mixtape açıldı (telefon → Keşif)' : ''}`;
+    if (Object.keys(KESIF_SETS).every(s => kesifCount(s) === kesifTotal(s)) && !L.titles.includes(KESIF_TITLES.all)) { L.titles.push(KESIF_TITLES.all); sub += ` · ${KESIF_TITLES.all}!`; }
+    for (let k = 0; k < 40; k++) FX.add.spawn(player.pos.x, player.pos.y + 1.5, player.pos.z, MR(-5, 5), MR(3, 9), MR(-5, 5), 1, 0.8, 0.2, 2.5, 0.8, 2.6, 1, 6);
+  }
+  showBig(big, S0.col, 3.2, sub); AudioSys.success(); haptic([25, 25, 60]);
+  if (L.hints[set] && L.hints[set].id === item.id) { delete L.hints[set]; if (state.waypoint && state.waypoint.kesif) state.waypoint = null; }
+  if (MP.on && (n % 5 === 0 || n === tot || n === 1)) mpSend({ t: 'kesif_found', set, n, tot, nm: String(item.n).slice(0, 40) });
+  if (state.phoneOpen && state.phoneApp === 'kesif') renderPhone('kesif');
+  saveGame();
+}
+function kesifTakeRecord(o) {
+  const L = KESIF_L(); if (L.rec[o.id]) return;
+  L.rec[o.id] = Date.now(); AudioSys.pickup();
+  floatText(`💿 ${o.no}. ${o.n} · ${o.genre}`);
+  for (let k = 0; k < 18; k++) FX.add.spawn(o.x, o.y + 0.9, o.z, MR(-2, 2), MR(1.5, 4), MR(-2, 2), 1, 0.4, 0.8, 2.2, 0.5, 2, 1, 5);
+  setTimeout(() => kesifJingle(o), 650);
+  kesifCelebrate('plak', o);
+}
+function kesifSnapMural(M) {
+  const L = KESIF_L(); if (L.mur[M.id]) return;
+  L.mur[M.id] = Date.now(); kesifShutter();
+  kesifCelebrate('sanat', M);
+}
+function kesifShutter() {
+  AudioSys.burst && AudioSys.burst(0.08, 4000, 0.4, 'highpass'); AudioSys.tone(1800, 0.05, 0.08, 'square');
+  const f = $('fade'); if (!f) return; f.style.transition = 'none'; f.style.background = '#fff'; f.style.opacity = 0.75;
+  requestAnimationFrame(() => { f.style.transition = 'opacity .5s'; f.style.opacity = 0; setTimeout(() => f.style.background = '#000', 600); });
+}
+// render a panorama from the viewpoint and store a small JPEG thumbnail
+const KESIF_THUMB_W = 160, KESIF_THUMB_H = 90, KESIF_THUMB_MAX = 7000;
+function kesifCapture(v) {
+  const c = camera, p0 = c.position.clone(), q0 = c.quaternion.clone(), hg = player.human && player.human.g, vis = hg ? hg.visible : true;
+  const fx = Math.sin(v.yaw), fz = Math.cos(v.yaw), high = v.y > 8 && v.z > -365, y = v.y + (high ? 3 : 1.75), fwd = high ? 1.6 : 0.9;
+  const ld = Math.hypot(v.look[0] - v.x, v.look[1] - v.z) || 1, pitch = high ? clamp(Math.atan2(y, ld), 0.06, 0.42) : 0.05;
+  let url = '';
+  try {
+    if (hg) hg.visible = false; if (v.mesh) v.mesh.visible = false;
+    c.position.set(v.x + fx * fwd, y, v.z + fz * fwd); c.lookAt(v.x + fx * 100, y - Math.tan(pitch) * 100, v.z + fz * 100); c.updateMatrixWorld();
+    if (composer) composer.render(); else renderer.render(scene, c);
+    const src = renderer.domElement, cv = document.createElement('canvas'); cv.width = KESIF_THUMB_W; cv.height = KESIF_THUMB_H;
+    const sw = src.width, sh = src.height, ar = KESIF_THUMB_W / KESIF_THUMB_H; let cw = sw, ch = sw / ar; if (ch > sh) { ch = sh; cw = sh * ar; }
+    const g = cv.getContext('2d'); g.drawImage(src, (sw - cw) / 2, (sh - ch) / 2, cw, ch, 0, 0, KESIF_THUMB_W, KESIF_THUMB_H);
+    for (const q of [0.6, 0.45, 0.3, 0.2]) { url = cv.toDataURL('image/jpeg', q); if (url.length <= KESIF_THUMB_MAX) break; }
+    if (url.length > KESIF_THUMB_MAX || url.length < 200) url = '';
+  } catch (e) { url = ''; }
+  finally { c.position.copy(p0); c.quaternion.copy(q0); c.updateMatrixWorld(); if (hg) hg.visible = vis; if (v.mesh) v.mesh.visible = true; }
+  return url;
+}
+function kesifPanorama(v) {
+  const L = KESIF_L(), first = !L.view[v.id], img = kesifCapture(v);
+  L.view[v.id] = { t: kesifDate(), img, at: Date.now() }; kesifShutter();
+  if (first) kesifCelebrate('manzara', v);
+  else { showBig('🔭 PANORAMA YENİLENDİ', '#3ac8ff', 2.4, `${v.n} · albümde güncellendi`); saveGame(); }
+  if (!img) floatText('🔭 Görüntü alınamadı · nokta yine de kaydedildi');
+}
+// ---------------- hints
+function kesifBuyHint(set) {
+  const S0 = KESIF_SETS[set], L = KESIF_L();
+  const left = S0.list().filter(o => !S0.got(o.id)); if (!left.length) { floatText('🧭 Bu setin hepsini buldun!'); return; }
+  if (state.money < S0.hint) { floatText(`🧭 Yetersiz para · ipucu $${S0.hint}`); AudioSys.fail(); return; }
+  let best = null, bd = 1e9; for (const o of left) { const d = Math.hypot(o.x - player.pos.x, o.z - player.pos.z); if (d < bd) { bd = d; best = o; } }
+  state.money -= S0.hint; ledger(`🧭 İpucu haritası · ${S0.n}`, -S0.hint); if (S().spent !== undefined) S().spent += S0.hint;
+  const g = mulberry32(4400 + best.id.charCodeAt(0) * 100 + parseInt(best.id.slice(1), 10) + Math.floor(Date.now() / 60000)), a = g() * Math.PI * 2, rr = 6 + g() * 12;
+  const h = { id: best.id, x: best.x + Math.cos(a) * rr, z: best.z + Math.sin(a) * rr, r: 25 };
+  L.hints[set] = h; state.waypoint = { x: h.x, z: h.z, label: `🧭 ${S0.n} · ipucu bölgesi`, kesif: set };
+  AudioSys.cash(); showBig('🧭 İPUCU HARİTASI', S0.col, 3, `${S0.ic} En yakın ${S0.n.toLowerCase()} bu bölgede (~25 m) · ${best.where}${best.y > 3 && set !== 'sanat' ? ' · yükseklerde ara!' : ''}`);
+  saveGame();
+}
+// ---------------- per-frame update
+function kesifUpdate(dt) {
+  if (!KESIF.recMesh) return;
+  const t = state.now, L = KESIF_L(), m4k = KESIF.m4 || (KESIF.m4 = new THREE.Matrix4()), qk = KESIF.q || (KESIF.q = new THREE.Quaternion()), vk = KESIF.v || (KESIF.v = new THREE.Vector3()), sk = KESIF.s || (KESIF.s = new THREE.Vector3()), ek = KESIF.e || (KESIF.e = new THREE.Euler());
+  const sp = KESIF.sparks.geometry.attributes.position, px = player.pos.x, pz = player.pos.z, active = !state.interior && !state.dead && pz > -8000;
+  for (let i = 0; i < KESIF.recs.length; i++) {
+    const o = KESIF.recs[i], got = !!L.rec[o.id], by = o.y + 0.95 + Math.sin(t * 2 + i) * 0.12;
+    m4k.compose(vk.set(o.x, by, o.z), qk.setFromEuler(ek.set(0.15, t * 1.8 + i, 0)), sk.setScalar(got ? 0 : 1)); KESIF.recMesh.setMatrixAt(i, m4k);
+    for (let k = 0; k < 3; k++) { const a = t * (1.2 + k * 0.4) + k * 2.1 + i, rr = 0.45 + 0.12 * Math.sin(t * 3 + k); if (got) sp.setXYZ(i * 3 + k, 0, -500, 0); else sp.setXYZ(i * 3 + k, o.x + Math.cos(a) * rr, by + Math.sin(t * 2.5 + k * 2) * 0.35, o.z + Math.sin(a) * rr); }
+    if (got || !active) continue;
+    if (Math.abs(o.x - px) < 4 && Math.abs(o.z - pz) < 4 && Math.hypot(o.x - px, o.z - pz) < (state.inCar ? 3 : 1.7) && Math.abs(player.pos.y - o.y) < 2.6) kesifTakeRecord(o);
+  }
+  KESIF.recMesh.instanceMatrix.needsUpdate = true; sp.needsUpdate = true;
+  KESIF.sparks.material.opacity = 0.65 + Math.sin(t * 6) * 0.35;
+  if (!active || state.inCar) return;
+  // viewpoints
+  for (const v of KESIF.views) {
+    if (Math.abs(v.x - px) > 4 || Math.abs(v.z - pz) > 4 || Math.abs(player.pos.y - v.y) > 2.5) continue;
+    if (Math.hypot(v.x - px, v.z - pz) < 2.8 && !state.interact) state.interact = { label: L.view[v.id] ? `🔭 Panoramayı yenile · ${v.n}` : `🔭 PANORAMA ÇEK · ${v.n}`, fn: () => kesifPanorama(v) };
+  }
+  // murals: stand in front, or aim the camera at one from a distance
+  if (!state.interact) {
+    const cd = KESIF.cd || (KESIF.cd = new THREE.Vector3()); camera.getWorldDirection(cd);
+    let best = null, bs = 0;
+    for (const M of KESIF.murals) {
+      const dx = px - M.x, dz = pz - M.z; if (Math.abs(dx) > 20 || Math.abs(dz) > 20) continue;
+      const front = dx * M.nx + dz * M.nz, d = Math.hypot(dx, dz); if (front < 1.2 || d > 18 || Math.abs(player.pos.y - M.y) > 4) continue;
+      const tx = M.x - camera.position.x, ty = M.y + 2.1 - camera.position.y, tz = M.z - camera.position.z, tl = Math.hypot(tx, ty, tz) || 1, aim = (tx * cd.x + ty * cd.y + tz * cd.z) / tl;
+      if (d > 7 && aim < 0.86) continue;
+      const sc = aim - d * 0.01; if (!best || sc > bs) { best = M; bs = sc; }
+    }
+    if (best) state.interact = L.mur[best.id] ? { label: `🎨 ${best.n} · koleksiyonunda`, fn: () => floatText(`🎨 "${best.n}" zaten albümünde`) } : { label: `📷 DUVAR RESMİNİ FOTOĞRAFLA · ${best.n}`, fn: () => kesifSnapMural(best) };
+  }
+  // hint area entered
+  for (const s in L.hints) { const h = L.hints[s]; if (Math.hypot(h.x - px, h.z - pz) < h.r) { if (KESIF.hintNear !== s + h.id) { KESIF.hintNear = s + h.id; floatText(`🧭 İpucu bölgesindesin · ${KESIF_SETS[s].ic} etrafa bak`); } } }
+}
+// ---------------- map dots: only found items and hinted areas (no spoilers)
+function kesifDots(dot) {
+  const L = KESIF_L();
+  for (const s in KESIF_SETS) for (const o of KESIF_SETS[s].list()) if (KESIF_SETS[s].got(o.id)) dot(o.x, o.z, KESIF_SETS[s].col, 3, false);
+  for (const s in L.hints) { const h = L.hints[s]; if (Math.sin(state.now * 6) > -0.3) dot(h.x, h.z, KESIF_SETS[s].col, 9, true); }
+}
+// ---------------- phone app
+function kesifMuralThumb(M) {
+  if (KESIF.muralThumb[M.id]) return KESIF.muralThumb[M.id];
+  const c = document.createElement('canvas'); c.width = 160; c.height = 94; c.getContext('2d').drawImage(M.tex.image, 0, 0, 160, 94);
+  return (KESIF.muralThumb[M.id] = c.toDataURL('image/jpeg', 0.7));
+}
+function kesifAppHtml(head) {
+  const L = KESIF_L(), tab = KESIF.tab, tot = Object.keys(KESIF_SETS).reduce((a, s) => a + kesifCount(s), 0), all = Object.keys(KESIF_SETS).reduce((a, s) => a + kesifTotal(s), 0);
+  let h = head('🧭 Keşif', '#0f6a5a') + `<div class="phBody kesifApp"><div class="phBal"><small>Toplam keşif ${L.titles.length ? '· ' + L.titles.map(esc).join(' · ') : ''}</small><b>${tot}/${all}</b></div>`;
+  h += `<div class="kesifTabs">${[['plak', '💿 Plak'], ['manzara', '🔭 Manzara'], ['sanat', '🎨 Sanat'], ['album', '🖼 Albüm']].map(([k, n]) => `<button class="phBtn ${tab === k ? '' : 'off'}" data-kesiftab="${k}">${n}</button>`).join('')}</div>`;
+  if (tab === 'album') {
+    const vs = KESIF.views.filter(v => L.view[v.id]), ms = KESIF.murals.filter(m => L.mur[m.id]);
+    h += `<div class="phSec">Panoramalar ${vs.length}/${KESIF.views.length}</div>`;
+    h += vs.length ? `<div class="kesifGrid">${vs.map(v => `<div class="kesifPic">${L.view[v.id].img ? `<img src="${L.view[v.id].img}" alt="">` : '<div class="kesifNo">🔭</div>'}<b>${esc(v.n)}</b><small>${esc(L.view[v.id].t || '')}</small></div>`).join('')}</div>` : '<div class="phRow"><div><small>Henüz panorama yok · bir manzara noktasında E / etkileşim tuşuna bas</small></div></div>';
+    h += `<div class="phSec">Sokak sanatı ${ms.length}/${KESIF.murals.length}</div>`;
+    h += ms.length ? `<div class="kesifGrid">${ms.map(m => `<div class="kesifPic"><img src="${kesifMuralThumb(m)}" alt=""><b>${esc(m.n)}</b><small>${esc(m.where)}</small></div>`).join('')}</div>` : '<div class="phRow"><div><small>Henüz fotoğraflanan duvar resmi yok</small></div></div>';
+    return h + '</div>';
+  }
+  const S0 = KESIF_SETS[tab], n = kesifCount(tab), T = kesifTotal(tab), hint = L.hints[tab];
+  h += `<div class="kesifBar"><i style="width:${T ? n / T * 100 : 0}%;background:${S0.col}"></i></div><div class="phRow"><div><b>${S0.ic} ${S0.n} · ${n}/${T}</b><small>${{ plak: 'Şehre dağılmış dönen plakları bul · her biri kendi melodisini açar', manzara: 'Teleskoplu bankta dur → E: panorama çek, albüme eklenir', sanat: 'Duvar resimlerinin önünde dur ya da kamerayla nişan al → E: fotoğrafla' }[tab]}</small></div></div>`;
+  h += `<div class="phSec">Ödüller</div><div class="phRow"><div><small>${{ plak: 'Her plak $200 · 10: +$2.500 · 20: +$5.000 · 30: +$25.000 + 🎶 Plak Kurdu unvanı + 📻 Mixtape', manzara: 'Her panorama $300 · 5: +$1.500 · 10: +$3.000 · 15: +$15.000 + 🔭 Manzara Avcısı unvanı', sanat: 'Her duvar resmi $250 · 10: +$3.000 · 20: +$20.000 + 🎨 Sokak Küratörü unvanı' }[tab]}<br>Üç seti de bitir: ${KESIF_TITLES.all}</small></div></div>`;
+  h += `<div class="phRow"><div><b>🗺 İpucu haritası · $${S0.hint.toLocaleString('tr-TR')}</b><small>${hint ? 'Aktif ipucu var · bölge haritada yanıp sönüyor' : 'En yakın bulunmamış parçanın bölgesini haritada işaretler'}</small></div>${hint ? `<button class="phBtn" data-kesifgps="${tab}">📍 GPS</button>` : ''}<button class="phBtn" data-kesifhint="${tab}" ${n === T || state.money < S0.hint ? 'disabled' : ''}>SATIN AL</button></div>`;
+  if (tab === 'plak' && L.rew.plakall) h += `<div class="phRow"><div><b>📻 Kayıp Plaklar Mixtape</b><small>30 melodinin hepsi arka arkaya</small></div><button class="phBtn" data-kesifmix="1">▶ ÇAL</button></div>`;
+  h += `<div class="phSec">Koleksiyon</div>`;
+  for (const o of S0.list()) {
+    const got = S0.got(o.id);
+    if (!got) { h += `<div class="phRow kesifLocked"><div><b>${S0.ic} ${tab === 'plak' ? o.no + '. ' : ''}???</b><small>${esc(o.where)}</small></div></div>`; continue; }
+    const extra = tab === 'plak' ? `<small>${esc(o.genre)} · ${esc(o.where)}</small>` : tab === 'manzara' ? `<small>${esc(L.view[o.id].t || '')} · ${esc(o.where)}</small>` : `<small>${esc(o.where)}</small>`;
+    h += `<div class="phRow"><div><b>${S0.ic} ${tab === 'plak' ? o.no + '. ' : ''}${esc(o.n)}</b>${extra}</div>${tab === 'plak' ? `<button class="phBtn" data-kesifplay="${o.id}">▶</button>` : ''}<button class="phBtn off" data-kesifgo="${tab}:${o.id}">📍</button></div>`;
+  }
+  return h + '</div>';
+}
+function kesifAppClick(d) {
+  if (d.kesiftab) { KESIF.tab = d.kesiftab; renderPhone('kesif'); return true; }
+  if (d.kesifplay) { const o = KESIF.recs.find(q => q.id === d.kesifplay); if (o) { kesifJingle(o); floatText(`💿 ${o.no}. ${o.n} · ${o.genre}`); } return true; }
+  if (d.kesifmix) { kesifPlayAll(); return true; }
+  if (d.kesifhint) { kesifBuyHint(d.kesifhint); renderPhone('kesif'); return true; }
+  if (d.kesifgps) { const h = KESIF_L().hints[d.kesifgps]; if (h) { state.waypoint = { x: h.x, z: h.z, label: `🧭 ${KESIF_SETS[d.kesifgps].n} · ipucu bölgesi`, kesif: d.kesifgps }; floatText('📍 İpucu bölgesi işaretlendi'); closePhone(); } return true; }
+  if (d.kesifgo) { const [s, id] = d.kesifgo.split(':'), o = KESIF_SETS[s] && KESIF_SETS[s].list().find(q => q.id === id); if (o) { state.waypoint = { x: o.x, z: o.z, label: `${KESIF_SETS[s].ic} ${o.n}` }; floatText('📍 ' + o.n + ' işaretlendi'); closePhone(); } return true; }
+  return false;
+}
+// ---------------- multiplayer feed
+function kesifPacket(d) {
+  if (d.t !== 'kesif_found') return false;
+  const S0 = KESIF_SETS[d.set]; if (!S0) return true;
+  const n = Math.max(0, Math.min(999, +d.n || 0)), tot = Math.max(1, Math.min(999, +d.tot || 1));
+  mpFeed(`🧭 <b>${esc(nameOf(d.id))}</b> ${S0.ic} ${esc(S0.n)} ${n === tot ? '<b>setini tamamladı!</b>' : `${n}/${tot} buldu`} <small>(${esc(String(d.nm || '').slice(0, 40))})</small>`);
+  return true;
+}
+PLUG.build.push(() => {
+  kesifBuildAvoid(); kesifPlaceRecords(); kesifPlaceViews(); kesifPlaceMurals(); kesifBuildMeshes();
+  APPS.splice(APPS.findIndex(a => a[0] === 'settings'), 0, ['kesif', '🧭', 'Keşif', '#0f6a5a']);
+  PLUG.apps.kesif = { html: kesifAppHtml, click: kesifAppClick };
+  ACHIEVEMENTS.push(
+    { id: 'kesifRec10', name: 'Plak Avcısı', desc: '10 kayıp plak bul', reward: 1000, test: () => kesifCount('plak') >= 10 },
+    { id: 'kesifRec30', name: 'Altın Kulak', desc: '30 kayıp plağın hepsini bul', reward: 5000, test: () => kesifCount('plak') >= kesifTotal('plak') && kesifTotal('plak') > 0 },
+    { id: 'kesifView5', name: 'Manzara Meraklısı', desc: '5 manzara noktasında panorama çek', reward: 1000, test: () => kesifCount('manzara') >= 5 },
+    { id: 'kesifView15', name: 'Ufuk Çizgisi', desc: 'Tüm manzara noktalarında panorama çek', reward: 5000, test: () => kesifCount('manzara') >= kesifTotal('manzara') && kesifTotal('manzara') > 0 },
+    { id: 'kesifMur10', name: 'Sokak Fotoğrafçısı', desc: '10 duvar resmini fotoğrafla', reward: 1000, test: () => kesifCount('sanat') >= 10 },
+    { id: 'kesifMur20', name: 'Açık Hava Müzesi', desc: '20 duvar resminin hepsini fotoğrafla', reward: 5000, test: () => kesifCount('sanat') >= kesifTotal('sanat') && kesifTotal('sanat') > 0 },
+    { id: 'kesifAll', name: 'Büyük Kaşif', desc: 'Üç keşif setini de tamamla', reward: 30000, test: () => Object.keys(KESIF_SETS).every(s => kesifTotal(s) > 0 && kesifCount(s) >= kesifTotal(s)) });
+  document.head.insertAdjacentHTML('beforeend', `<style>
+.kesifTabs{display:flex;gap:6px;margin:6px 0 8px}.kesifTabs .phBtn{flex:1;min-width:0;padding:0 4px;font-size:13px}
+.kesifBar{height:8px;border-radius:5px;background:#ffffff14;overflow:hidden;margin:4px 2px 2px}.kesifBar i{display:block;height:100%;border-radius:5px}
+.kesifLocked{opacity:.55}.kesifApp .phRow .phBtn{min-width:46px}
+.kesifGrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:4px 2px}
+.kesifPic{background:#ffffff0d;border-radius:10px;overflow:hidden;min-width:0}.kesifPic img,.kesifNo{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;background:#000}
+.kesifNo{display:flex;align-items:center;justify-content:center;font-size:28px}
+.kesifPic b{display:block;font-size:13px;padding:4px 6px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.kesifPic small{display:block;font-size:11px;color:#ffffff88;padding:0 6px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+</style>`);
+});
+PLUG.update.push(kesifUpdate);
+PLUG.dots.push(kesifDots);
+PLUG.packets.push(kesifPacket);
+
+
 function polMapDots(dot) { const E = PCR.call; if (!E || state.interior) return; const w = state.waypoint; if (w && w.pol) dot(w.x, w.z, Math.sin(state.now * 8) > 0 ? '#3a7aff' : '#ff3040', 10, true); }
 // ---------------- station: rank, vehicles by rank, dispatch toggle
 { const _si = stationItems;
