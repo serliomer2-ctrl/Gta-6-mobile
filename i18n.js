@@ -8,7 +8,7 @@
   const NAMES = { tr: 'Türkçe', en: 'English', de: 'Deutsch', es: 'Español', fr: 'Français', ru: 'Русский', pt: 'Português' };
   const FLAGS = { tr: '🇹🇷', en: '🇬🇧', de: '🇩🇪', es: '🇪🇸', fr: '🇫🇷', ru: '🇷🇺', pt: '🇧🇷' };
   const SPEECH = { tr: 'tr-TR', en: 'en-US', de: 'de-DE', es: 'es-ES', fr: 'fr-FR', ru: 'ru-RU', pt: 'pt-BR' };
-  const AVAIL = ['tr', 'en', 'de', 'es', 'pt'];   // languages whose i18n/<code>.json ships with the game
+  const AVAIL = ['tr', 'en', 'de', 'es', 'pt', 'fr', 'ru'];   // languages whose i18n/<code>.json ships with the game
   for (const c of Object.keys(NAMES)) if (!AVAIL.includes(c)) delete NAMES[c];
   const KEY = 'vistabay_lang';
   const I = window.I18N = { lang: 'tr', ready: false, names: NAMES, flags: FLAGS, list: Object.keys(NAMES), map: null, nmap: null, rx: null, cache: new Map(), listeners: [] };
@@ -46,7 +46,9 @@
       if (kt.length >= 3 && /[A-Za-zÀ-ÿĀ-ž]{3}/.test(kt) && !/[{}]/.test(kt)) ph.push(kt);
     }
     ph.sort((a, b) => b.length - a.length);
-    try { I.rx = ph.length ? new RegExp('(?<![\\p{L}\\p{N}])(?:' + ph.map(esc).join('|') + ')(?![\\p{L}\\p{N}])', 'gu') : null; } catch (e) { I.rx = null; }
+    // word boundaries only on the sides that start/end with a letter or digit ("%12 indirim", "'ya büyüt" still match inside sentences)
+    const W = /[\p{L}\p{N}]/u, bnd = k => (W.test(k[0]) ? '(?<![\\p{L}\\p{N}])' : '') + esc(k) + (W.test(k[k.length - 1]) ? '(?![\\p{L}\\p{N}])' : '');
+    try { I.rx = ph.length ? new RegExp(ph.map(bnd).join('|'), 'gu') : null; } catch (e) { I.rx = null; }
   }
 
   // ---------------- DOM
