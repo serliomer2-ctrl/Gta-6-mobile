@@ -17566,6 +17566,7 @@ function navBlocked() {
 function navLayout() {
   const pw = NAV.el.panel.offsetWidth || 220, W = innerWidth, x0 = W / 2 - pw / 2 - 8, x1 = W / 2 + pw / 2 + 8;
   let y = 10 + NAV.inset.t, yl = 80, yr = 80;
+  const land = innerWidth > innerHeight;   // landscape: the panel stays at the very top; info pills under it (zone, police, events…) move down instead
   const scan = el => {
     for (const e of el.children) {
       if (!e.id || e.id.startsWith('nav') || e.id === 'bigMsg' || e.id === 'fade' || e.id === 'hud' || e.id === 'touch') continue;
@@ -17574,7 +17575,7 @@ function navLayout() {
       if (!mid && !lft && !rgt) continue;
       const cs = getComputedStyle(e); if (cs.display === 'none' || cs.visibility === 'hidden' || +cs.opacity < 0.05) continue;
       if (cs.position !== 'fixed' && cs.position !== 'absolute') continue;
-      if (mid) y = Math.max(y, r.bottom + 6);
+      if (mid && (!land || r.top < 58)) y = Math.max(y, r.bottom + 6);
       if (lft && r.top < innerHeight * 0.4) yl = Math.max(yl, r.bottom + 34);
       if (rgt && r.top < innerHeight * 0.4) yr = Math.max(yr, r.bottom + 34);
     }
@@ -17583,11 +17584,19 @@ function navLayout() {
   NAV.pw = NAV.el.panel.offsetWidth || 220; NAV.ph = NAV.el.panel.offsetHeight || 70;
   NAV.dock = innerWidth < 600 && innerHeight > innerWidth * 1.15;   // portrait phone: the top row is full (minimap + money), keep the screen centre clear
   if (document.body.classList.contains('navDock') !== NAV.dock) { document.body.classList.toggle('navDock', NAV.dock); NAV.txt.ty = null; }
-  const small = !NAV.dock && innerHeight < 520;   // landscape phones: compact panel, smaller marker and edge arrow (portrait keeps the docked size)
+  const small = !NAV.dock && (innerHeight < 520 || (land && innerHeight < 700));   // landscape phones: compact panel, smaller marker and edge arrow (portrait keeps the docked size)
   if (document.body.classList.contains('navSmall') !== small) document.body.classList.toggle('navSmall', small);
   if (NAV.dock) { const yL = Math.max(10 + NAV.inset.t, yl - 34); NAV.pw = NAV.el.panel.offsetWidth || 200; NAV.ph = NAV.el.panel.offsetHeight || 52; NAV.topT = Math.min(yL, innerHeight * 0.32); yl = NAV.topT + NAV.ph + 40; }
   else NAV.topT = Math.min(y, innerHeight * 0.45);
   NAV.yl = Math.min(yl, innerHeight * 0.55); NAV.yr = Math.min(yr, innerHeight * 0.55);
+  if (document.body.classList.contains('navLand') !== land) document.body.classList.toggle('navLand', land);
+  // move only the info pills that would sit under the panel (each by just enough)
+  const pb = NAV.topT + (NAV.el.panel.offsetHeight || 50) + 6;
+  for (const id of ['agHud', 'revHud', 'gwHud', 'polHud', 'onlPill', 'zoneHud', 'modeHud']) {
+    const e = document.getElementById(id); if (!e || !e.offsetHeight) continue;
+    const cur = parseFloat(e.style.marginTop) || 0, top = e.getBoundingClientRect().top - cur, m = land && NAV.on ? Math.max(0, Math.round(pb - top)) : 0;
+    if (cur !== m) e.style.marginTop = m ? m + 'px' : '';
+  }
 }
 // GPS-style road route for any target (missions too), recomputed a few times a second
 function navRoute(P, T, dt) {
@@ -17621,6 +17630,7 @@ function navTurn(P, car, R) {
   return acc < 20 ? { ic: 'flag', txt: 'Hedef tam önünde' } : { ic: 'straight', txt: `Düz devam et · hedef ${rnd(acc)}` };
 }
 function navHide() {
+  for (const id of ['agHud', 'revHud', 'gwHud', 'polHud', 'onlPill', 'zoneHud', 'modeHud']) { const e = document.getElementById(id); if (e && e.style.marginTop) e.style.marginTop = ''; }
   if (!NAV.on) return; NAV.on = false; NAV.txt.cls = null;
   NAV.el.panel.classList.remove('on'); NAV.el.mark.style.display = 'none'; NAV.el.edge.style.display = 'none'; NAV.mk.on = NAV.edge.on = false;
 }
@@ -23834,6 +23844,7 @@ function loop(now) {
 
 initLobby();
 addEventListener('beforeunload', () => { if (MP.on) mpLeave(true); });
+
 
 
 
