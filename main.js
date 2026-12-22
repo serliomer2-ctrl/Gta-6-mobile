@@ -489,10 +489,10 @@ function init() {
     composer = new EffectComposer(renderer, rt);
     composer.addPass(new RenderPass(scene, camera));
     if (QUALITY === 'high') { try { aoPass = new GTAOPass(scene, camera, innerWidth * dpr, innerHeight * dpr); aoPass.output = GTAOPass.OUTPUT.Default; aoPass.blendIntensity = 0.9; aoPass.updateGtaoMaterial({ radius: 0.9, distanceExponent: 1.4, thickness: 2.5, scale: 1.4, samples: 12, distanceFallOff: 1 }); aoPass.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 }); composer.addPass(aoPass); } catch (e) { console.warn('AO', e); aoPass = null; } }
-    bloomPass = new UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), 0.25, 0.45, 0.95);
+    bloomPass = new UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), 0.25, 0.5, 0.92);
     composer.addPass(bloomPass);
     composer.addPass(new OutputPass());
-    composer.addPass(new ShaderPass(GradeShader));
+    composer.addPass(mdLitGrade = new ShaderPass(mdLitGradeShader));
     if (QUALITY === 'medium') { fxaaPass = new ShaderPass(FXAAShader); composer.addPass(fxaaPass); fxaaPass.material.uniforms.resolution.value.set(1 / (innerWidth * dpr), 1 / (innerHeight * dpr)); }
   }
 
@@ -502,8 +502,9 @@ function init() {
   sunLight.castShadow = QUALITY !== 'low';
   const sm = QUALITY === 'high' ? 2048 : 1024;
   sunLight.shadow.mapSize.set(sm, sm);
-  const sc = sunLight.shadow.camera; sc.left = -95; sc.right = 95; sc.top = 95; sc.bottom = -95; sc.near = 10; sc.far = 900;
-  sunLight.shadow.bias = -0.0004; sunLight.shadow.normalBias = 0.05;
+  const sc = sunLight.shadow.camera, sr = QUALITY === 'high' ? 110 : 85; sc.left = -sr; sc.right = sr; sc.top = sr; sc.bottom = -sr; sc.near = 60; sc.far = 800;
+  sunLight.shadow.bias = -0.00025; sunLight.shadow.normalBias = QUALITY === 'high' ? 0.04 : 0.06;
+  mdLitTexel = 2 * sr / sm;
   scene.add(sunLight, sunLight.target);
   M.flash = new THREE.PointLight(0xff9040, 0, 60, 1.6); scene.add(M.flash);
   M.headSpot = new THREE.SpotLight(0xfff2d8, 0, 70, 0.55, 0.5, 1.2); scene.add(M.headSpot, M.headSpot.target);
@@ -511,12 +512,15 @@ function init() {
   // sky
   sky = new Sky(); sky.scale.setScalar(6000); scene.add(sky);
   const u = sky.material.uniforms; u.turbidity.value = 5; u.rayleigh.value = 1.4; u.mieCoefficient.value = 0.004; u.mieDirectionalG.value = 0.82;
-  envScene = new THREE.Scene(); const envSky = new Sky(); envSky.scale.setScalar(500); envSky.material.uniforms = u; envScene.add(envSky);
+  mdLitPatchSky(sky.material); mdLitSkyU = u;
+  envScene = new THREE.Scene(); const envSky = new Sky(); envSky.scale.setScalar(500); mdLitPatchSky(envSky.material);
+  envSky.material.uniforms = mdLitEnvU = Object.assign({}, u, { uEnv: { value: 1 }, uGround: { value: new THREE.Color(0.05, 0.045, 0.04) }, uCity: { value: new THREE.Color(0, 0, 0) } }); envScene.add(envSky);
   pmrem = new THREE.PMREMGenerator(renderer);
   // stars
-  const sp = []; for (let i = 0; i < 1800; i++) { const th = Math.random() * Math.PI * 2, ph = Math.random() * Math.PI * 0.48; sp.push(Math.cos(th) * Math.sin(ph + 0.05) * 3500, Math.cos(ph) * 3500, Math.sin(th) * Math.sin(ph + 0.05) * 3500); }
-  const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
-  stars = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 1.6, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false }));
+  const sp = [], scol = []; for (let i = 0; i < 1800; i++) { const th = Math.random() * Math.PI * 2, ph = Math.random() * Math.PI * 0.48; sp.push(Math.cos(th) * Math.sin(ph + 0.05) * 3500, Math.cos(ph) * 3500, Math.sin(th) * Math.sin(ph + 0.05) * 3500);
+    const b = 0.25 + 0.75 * Math.pow(Math.random(), 3), t = Math.random(); scol.push(b * (t < 0.15 ? 1 : t > 0.85 ? 0.8 : 0.92), b * 0.93, b * (t < 0.15 ? 0.78 : 1)); }   // mdLit: varied brightness + slight blue/yellow tint
+  const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3)); sg.setAttribute('color', new THREE.Float32BufferAttribute(scol, 3));
+  stars = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, vertexColors: true, size: QUALITY === 'low' ? 1.6 : 2, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false }));
   scene.add(stars);
 
   buildMaterials();
@@ -3009,11 +3013,57 @@ const sunDir = new THREE.Vector3();
 let nightF = 0;
 let rainLines, rainPos, cloudDome;
 const RAIN_N = 1400;
+// mdLit: colour palette + helpers for the global look
+const mdLitC = { blue: new THREE.Color(0x34466e), night: new THREE.Color(0x0b1222), gold: new THREE.Color(0xffb468), set: new THREE.Color(0xff7a3a), moon: new THREE.Color(0x9fb4ff),
+  hDay: new THREE.Color(0xc4dcff), hSet: new THREE.Color(0xffc8a0), hBlue: new THREE.Color(0x5868a8), hNight: new THREE.Color(0x2c3a66), gDay: new THREE.Color(0x4a3e2c), gNight: new THREE.Color(0x161420) };
+const mdLitV = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+let mdLitGrade = null, mdLitSkyU = null, mdLitEnvU = null, mdLitTexel = 0.2;
+const mdLitGradeShader = {
+  uniforms: { tDiffuse: { value: null }, uSat: { value: 1.06 }, uCon: { value: 1.07 }, uVig: { value: 0.32 }, uTint: { value: new THREE.Vector3(1.02, 1.0, 0.97) }, uShadowT: { value: new THREE.Vector3(0.92, 0.98, 1.06) }, uHiT: { value: new THREE.Vector3(1.0, 1.0, 1.0) } },
+  vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uSat, uCon, uVig; uniform vec3 uTint, uShadowT, uHiT; varying vec2 vUv;
+    void main(){ vec4 c = texture2D(tDiffuse, vUv); vec3 col = c.rgb;
+      float l = dot(col, vec3(0.2126,0.7152,0.0722)); col = mix(vec3(l), col, uSat);
+      col = (col-0.5)*uCon + 0.5; col *= uTint;
+      col = mix(col, col*uShadowT, smoothstep(0.5,0.0,l)*0.4);
+      col = mix(col, col*uHiT, smoothstep(0.45,0.95,l));
+      vec2 d = vUv-0.5; col *= 1.0 - uVig*dot(d,d)*2.0;
+      gl_FragColor = vec4(clamp(col,0.0,1.0), c.a); }`
+};
+// Sky shader additions (no extra draw call): overcast grey sky in rain, night gradient + moon, lightning flash,
+// ground colour below the horizon; in the env-map copy also a warm band of city lights at night (car paint/glass reflections).
+function mdLitPatchSky(mat) {
+  Object.assign(mat.uniforms, { uNight: { value: 0 }, uOver: { value: 0 }, uFlash: { value: 0 }, uEnv: { value: 0 }, uMoonDir: { value: new THREE.Vector3(0, 1, 0) },
+    uNZen: { value: new THREE.Color(0.002, 0.004, 0.012) }, uNHor: { value: new THREE.Color(0.02, 0.028, 0.06) }, uOverCol: { value: new THREE.Color(0.3, 0.32, 0.35) },
+    uGround: { value: new THREE.Color(0.3, 0.3, 0.3) }, uCity: { value: new THREE.Color(0, 0, 0) }, uTwi: { value: new THREE.Color(0, 0, 0) } });
+  mat.fragmentShader = mat.fragmentShader.replace('uniform vec3 up;', `uniform vec3 up;
+    uniform float uNight, uOver, uFlash, uEnv; uniform vec3 uMoonDir, uNZen, uNHor, uOverCol, uGround, uCity, uTwi;`).replace('gl_FragColor = vec4( retColor, 1.0 );', `
+    float upY = direction.y;
+    vec3 ovc = uOverCol * (0.72 + 0.4 * clamp(upY * 1.6 + 0.25, 0.0, 1.0));
+    retColor = mix(retColor, ovc, uOver);
+    float hz = pow(1.0 - clamp(upY, 0.0, 1.0), 4.0);
+    float md = max(dot(direction, normalize(uMoonDir)), 0.0);
+    float moon = smoothstep(0.99955, 0.99972, md) * 1.6 + pow(md, 700.0) * 0.18 + pow(md, 30.0) * 0.025;
+    retColor += (mix(uNZen, uNHor, hz) + vec3(0.78, 0.84, 1.0) * moon * (1.0 - uOver * 0.85)) * uNight;
+    vec2 sh = normalize(vSunDirection.xz + vec2(1e-4)); float tw = max(dot(normalize(direction.xz + vec2(1e-4)), sh), 0.0);
+    retColor += uTwi * (0.25 + 0.75 * tw * tw) * pow(1.0 - clamp(upY, 0.0, 1.0), 6.0) * (1.0 - uOver);
+    retColor += uFlash * vec3(0.55, 0.6, 0.78) * (0.35 + 0.65 * clamp(upY + 0.2, 0.0, 1.0));
+    float gnd = smoothstep(0.0, -0.07, upY);
+    retColor = mix(retColor, uGround, gnd);
+    if (uEnv > 0.5) {
+      float band = smoothstep(-0.16, -0.01, upY) * smoothstep(0.2, 0.0, upY);
+      float az = atan(direction.z, direction.x) * 48.0;
+      float win = step(0.45, fract(sin(floor(az) * 12.9898 + floor(upY * 70.0) * 4.1) * 43758.5453));
+      retColor += uCity * band * (0.25 + 1.2 * win);
+    }
+    gl_FragColor = vec4( retColor, 1.0 );`);
+  mat.needsUpdate = true;
+}
 function buildWeather() {
   rainPos = new Float32Array(RAIN_N * 6);
   for (let i = 0; i < RAIN_N; i++) { const x = MR(-25, 25), y = MR(0, 30), z = MR(-25, 25); rainPos.set([x, y, z, x, y - 0.9, z], i * 6); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(rainPos, 3).setUsage(THREE.DynamicDrawUsage));
-  rainLines = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xb0c4e0, transparent: true, opacity: 0.45, depthWrite: false }));
+  rainLines = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xc0d0e8, transparent: true, opacity: 0.45, depthWrite: false, fog: false }));
   rainLines.frustumCulled = false; rainLines.visible = false; scene.add(rainLines);
 }
 function updateWeather(dt) {
@@ -3037,8 +3087,8 @@ function updateWeather(dt) {
   if (state.weather === 'storm' && rain > 0.6 && Math.random() < dt * 0.12) { state.lightning = 1; setTimeout(() => AudioSys.thunder(), MR(300, 1800)); }
   state.lightning = Math.max(0, state.lightning - dt * (Math.random() < 0.5 ? 3 : 9));
   clouds.position.copy(camera.position); clouds.material.uniforms.uTime.value = state.now;
-  M.road.roughness = lerp(0.82, 0.12, rain); M.road.color.setScalar(lerp(1, 0.6, rain)); M.road.envMapIntensity = 1 + rain * 1.5;
-  M.sidewalk.roughness = lerp(0.9, 0.3, rain); M.sidewalk.color.setHex(0xc4c0b8).multiplyScalar(lerp(1, 0.7, rain));
+  M.road.roughness = lerp(0.82, 0.2, rain); M.road.color.setScalar(lerp(1, 0.38, rain)); M.road.envMapIntensity = 1 + rain * 0.4;
+  M.sidewalk.roughness = lerp(0.9, 0.38, rain); M.sidewalk.color.setHex(0xc4c0b8).multiplyScalar(lerp(1, 0.58, rain)); M.sidewalk.envMapIntensity = 1 + rain * 0.3;
 }
 function updateSky(dt) {
   state.time = (state.time + dt * TIME_SPEED) % 24;
@@ -3048,22 +3098,28 @@ function updateSky(dt) {
   const y = sunDir.y;
   const night = smooth(0.05, -0.14, y), day = 1 - night, sunset = 1 - smooth(0.0, 0.38, Math.abs(y));
   nightF = night;
-  const tgt = player.pos;
-  sunLight.target.position.copy(tgt);
-  if (y > -0.05) {
-    sunLight.position.copy(tgt).addScaledVector(sunDir, 400);
-    sunLight.intensity = 3.4 * smooth(-0.05, 0.22, y);
-    sunLight.color.setHex(0xfff2e0).lerp(tmpC.setHex(0xff8040), sunset * 0.8);
-  } else {
-    tmpV2.set(-sunDir.x, -sunDir.y, sunDir.z).normalize();
-    sunLight.position.copy(tgt).addScaledVector(tmpV2, 400);
-    sunLight.intensity = 0.5 * smooth(-0.05, -0.22, y);
-    sunLight.color.setHex(0x8fa8ff);
+  const deep = smooth(-0.03, -0.22, y), gold = y > -0.05 ? 1 - smooth(0.02, 0.3, y) : 0;   // mdLit: deep night / golden hour factors
+  const tgt = mdLitV[0].copy(player.pos);
+  tmpV2.set(-sunDir.x, -sunDir.y, sunDir.z).normalize();
+  const ld = y > -0.05 ? sunDir : tmpV2;
+  if (sunLight.castShadow) {   // snap the shadow frustum to whole texels: no shimmering edges while moving
+    const r = mdLitV[1].set(0, 1, 0).cross(ld); if (r.lengthSq() < 1e-6) r.set(1, 0, 0); r.normalize(); const uu = mdLitV[2].crossVectors(ld, r);
+    const a = tgt.dot(r), b = tgt.dot(uu), T = mdLitTexel;
+    tgt.addScaledVector(r, Math.round(a / T) * T - a).addScaledVector(uu, Math.round(b / T) * T - b);
   }
-  hemi.intensity = 0.14 + 0.56 * day;
-  hemi.color.setHex(0x34446e).lerp(tmpC.setHex(0xbfd8ff), day);
-  hemi.groundColor.setHex(0x151018).lerp(tmpC.setHex(0x4a3a28), day);
-  const fog = tmpC.copy(C_DAY).lerp(C_SET, sunset * 0.85).lerp(C_NIGHT, night);
+  sunLight.target.position.copy(tgt);
+  sunLight.position.copy(tgt).addScaledVector(ld, 400);
+  if (y > -0.05) {
+    sunLight.intensity = 3.4 * smooth(-0.05, 0.22, y);
+    sunLight.color.setHex(0xfff4e4).lerp(mdLitC.gold, gold * 0.75).lerp(mdLitC.set, gold * gold * 0.7);
+  } else {
+    sunLight.intensity = 0.55 * smooth(-0.05, -0.22, y);
+    sunLight.color.copy(mdLitC.moon);
+  }
+  hemi.intensity = 0.27 + 0.43 * day;
+  hemi.color.copy(mdLitC.hBlue).lerp(mdLitC.hNight, deep).lerp(tmpC.copy(mdLitC.hDay).lerp(mdLitC.hSet, sunset * 0.45), day);
+  hemi.groundColor.copy(mdLitC.gNight).lerp(mdLitC.gDay, day);
+  const fog = tmpC.copy(C_DAY).lerp(C_SET, sunset * 0.85).lerp(tmpC2.copy(mdLitC.blue).lerp(mdLitC.night, deep), night);
   const rain = state.rain;
   if (rain > 0.001) fog.lerp(tmpC2.setRGB(0.3, 0.32, 0.35).multiplyScalar(0.2 + 0.8 * day), rain * 0.8);
   scene.fog.color.copy(fog);
@@ -3074,8 +3130,28 @@ function updateSky(dt) {
   sunLight.intensity *= 1 - 0.8 * rain;
   hemi.intensity = hemi.intensity * (1 - 0.25 * rain) + state.lightning * 3;
   if (state.interior === 'gen') { sunLight.intensity *= 0.18; hemi.intensity *= 0.7; }   // indoors: daylight only through the windows
-  renderer.toneMappingExposure = (0.85 + night * 0.1) * (1 - 0.12 * rain);
-  stars.material.opacity = night;
+  renderer.toneMappingExposure = (0.85 + 0.06 * gold * day + night * 0.12) * (1 - 0.1 * rain);
+  if (mdLitSkyU) {   // mdLit: sky look per time/weather
+    const U = mdLitSkyU, set2 = gold * day;
+    U.turbidity.value = 4 + 5 * set2 + 6 * rain; U.rayleigh.value = 1.15 + 1.6 * set2; U.mieCoefficient.value = 0.0035 + 0.004 * set2;
+    U.uNight.value = night; U.uOver.value = Math.min(1, rain * 1.15 + state.fog * 0.5); U.uFlash.value = state.lightning * 0.6;
+    U.uMoonDir.value.copy(tmpV2); U.uOverCol.value.copy(fog).multiplyScalar(0.95);
+    U.uGround.value.copy(fog);
+    U.uNZen.value.setRGB(0.003, 0.006, 0.02).lerp(tmpC2.setRGB(0.018, 0.034, 0.1), 1 - deep);
+    U.uNHor.value.setRGB(0.02, 0.03, 0.075).lerp(tmpC2.setRGB(0.07, 0.08, 0.16), 1 - deep);
+    U.uTwi.value.setRGB(0.5, 0.2, 0.08).multiplyScalar(night * (1 - deep) * 0.6);
+    mdLitEnvU.uGround.value.setRGB(0.07, 0.065, 0.06).multiplyScalar(0.12 + 0.88 * day).lerp(tmpC2.copy(fog).multiplyScalar(0.5), 0.35 + rain * 0.4);
+    mdLitEnvU.uCity.value.setRGB(1, 0.62, 0.32).multiplyScalar(0.22 * night);
+  }
+  if (mdLitGrade) {   // mdLit: colour grade — warm golden hour, cool blue night, desaturated rain
+    const G = mdLitGrade.uniforms, g2 = gold * day;
+    G.uSat.value = (1.06 + 0.1 * g2 - 0.1 * night) * (1 - 0.2 * rain);
+    G.uCon.value = 1.07 + 0.03 * night - 0.04 * rain;
+    G.uTint.value.set(1.02 + 0.05 * g2 - 0.06 * night, 1.0 - 0.01 * g2 - 0.01 * night, 0.97 - 0.07 * g2 + 0.07 * night + 0.03 * rain);
+    G.uHiT.value.set(1 + 0.05 * g2 + 0.04 * night, 1 + 0.01 * night, 1 - 0.05 * g2 - 0.04 * night);
+    G.uVig.value = 0.3 + 0.12 * night;
+  }
+  stars.material.opacity = night * (1 - 0.92 * Math.max(state.cloud * 0.6, rain, state.fog));
   for (const k in M.fac) M.fac[k].emissiveIntensity = night * (k === 'glass' ? 0.45 : 0.6);
   M.sign.emissiveIntensity = night * 0.85;
   M.lampHead.color.setRGB(1, 0.85, 0.55).multiplyScalar(0.3 + night * 3.2);
@@ -3088,7 +3164,8 @@ function updateSky(dt) {
   cu.uLit.value.setRGB(1, 0.97, 0.92).lerp(tmpC2.setRGB(1, 0.62, 0.42), sunset * 0.8).multiplyScalar(0.06 + 0.94 * day).lerp(tmpC2.setRGB(0.42, 0.44, 0.47), state.rain * 0.75).addScalar(state.lightning);
   if (state.fog > 0.01) { cu.uLit.value.lerp(scene.fog.color, state.fog * 0.7); }
   cu.uShade.value.setRGB(0.58, 0.62, 0.7).lerp(tmpC2.setRGB(0.55, 0.4, 0.45), sunset * 0.6).multiplyScalar(0.05 + 0.95 * day).lerp(tmpC2.setRGB(0.22, 0.23, 0.25).multiplyScalar(0.2 + 0.8 * day), state.rain * 0.8);
-  if (bloomPass) bloomPass.strength = 0.18 + night * 0.3 + sunset * 0.08;
+  if (night > 0.01) { cu.uLit.value.lerp(tmpC2.setRGB(0.045, 0.055, 0.1), night * 0.6); cu.uShade.value.lerp(tmpC2.setRGB(0.02, 0.025, 0.05), night * 0.6); }   // mdLit: bluish night clouds
+  if (bloomPass) { bloomPass.strength = 0.16 + night * 0.38 + sunset * 0.1 + rain * night * 0.12; bloomPass.radius = 0.45 + 0.2 * night; }
   // ocean
   const u = ocean.material.uniforms;
   u.uSunDir.value.copy(sunDir); u.uSunCol.value.copy(sunLight.color).multiplyScalar((y > 0 ? 1 : 0.15) * (1 - rain));

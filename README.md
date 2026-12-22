@@ -440,6 +440,11 @@ Yeni aşama türleri: görev içi telefon araması, fark edilmeden takip, sürel
 - **Online**: odadayken rekor kırarsan herkes "X Neon Yılan'da yeni rekor: 1234" bildirimini görür; salon menüsündeki **🌐 Oda Rekorları** tablosu odadaki oyuncuların rekorlarını gösterir.
 
 ## 🎨 Görsel iyileştirmeler (3D modeller)
+- Gökyüzü gün boyunca daha doğal: gün batımında sıcak altın/turuncu tonlar, alacakaranlıkta mavi saat, gece koyu lacivert gökyüzü, ay diski ve renkleri farklı yıldızlar.
+- Yağmurda gökyüzü kapalı-gri olur; ıslak yollar artık beyaz parlamıyor, koyu ve hafif yansımalı görünüyor; şimşek gökyüzünü de aydınlatıyor.
+- Araba boyası ve camlarda daha gerçekçi yansıma: ortam haritasında zemin ve gece şehir ışıkları bandı var.
+- Saate göre renk ayarı (altın saat sıcak, gece soğuk mavi, yağmur soluk) ve gece neon/lamba parlaması (bloom) biraz daha güçlü.
+- Gölgeler hareket ederken titremiyor (texel'e kilitleme), orta kalitede daha keskin; mobilde ekstra işlem/geçiş yok.
 - ✈ Uçaklar yeniden modellendi: torna (lathe) profilli gövdeler, kuyruğa doğru kalkan arka gövde, sivrilen/eğimli kanatlar (flap-aileron çizgileri, jette winglet), gerçek kokpit camları ve oval kabin pencereleri, yeni pervaneler (uç boyalı palalar), jette arka gövdeye monteli turbofan motorlar, kargo uçağında turboprop nasel; lastik+jant tekerlekler, tekerlek kaportaları, deniz uçağına şekilli şamandıralar; her uçakta özgün gövde şeridi (livery).
 - 🚦 Tüm hava araçlarında seyir ışıkları: sol kanat kırmızı, sağ kanat yeşil, kuyruk beyaz; yanıp sönen strobe ve kırmızı beacon (ek ışık kaynağı yok, tek paylaşılan materyal).
 - 🚁 Helikopter: damla biçimli kabin, sarmal ön cam + çene camları, motor kaputu, egzozlar, eğimli kuyruk dikmesi, kavisli kızak boruları, uçları sarı rotor palaları; polis helikopterinde arama ışığı, mavi-kırmızı tepe lambası ve "POLİS" yazısı, ışık hüzmesi artık kaynağında parlak, yere doğru sönümlü.
