@@ -440,6 +440,21 @@ Yeni aşama türleri: görev içi telefon araması, fark edilmeden takip, sürel
 - **Online**: odadayken rekor kırarsan herkes "X Neon Yılan'da yeni rekor: 1234" bildirimini görür; salon menüsündeki **🌐 Oda Rekorları** tablosu odadaki oyuncuların rekorlarını gösterir.
 
 ## 🎨 Görsel iyileştirmeler (3D modeller)
+- 🚗 Araçlar: farlar, ızgara, plakalar ve stoplar artık yuvarlak gövdenin içine gömülmüyor; projektörlü farlar, gündüz LED şeridi, sinyaller, sis farları, krom ızgara, egzoz, difüzör ve plaka çerçeveleri görünür.
+- 🪟 Kabin artık tek parça cam değil: gövde renginde A/B/C direkleri, tavan rayları, ayna kapakları; panel van, pikap kasası (roll bar), SUV tavan barı, süper arabada kanat, zırhlıda cam ızgaraları ve tampon demiri.
+- 🛞 Jantlar araca göre farklı (çift kollu, ince spor, arazi tipi, çelik jant) + fren diski, bijon ve göbek kapağı; stop lambaları fren yaparken ve trafikte beklerken parlıyor (gece kırmızı kalır).
+- 🚓 Polis aracında "POLİS" kapı yazısı, ışık bar tabanı, tampon demiri ve ızgara flaşörleri; takside damalı şerit ve tepe lambası; otobüste pencere direkleri, iki camlı kapı, klima ünitesi, aynalar ve hat tabelası.
+- 🏍 Motosiklet (depo, çatal, zincir, amortisör, egzoz, çamurluklar), bisiklet (teller, aynakol, pedal, zincir), scooter ve go-kart yeniden modellendi; toplam üçgen sayısı orta kalitede %10, düşük kalitede %48 azaldı.
+- **Yollar:** Asfalt artık tek düze değil: ton farkları, lastik izleri, yağ lekeleri, yama parçaları, zift dolgulu çatlaklar ve aşınmış (yer yer silinmiş) şerit/yaya geçidi boyaları; kaldırım dibinde beton oluk ve ızgaralar, şeritlerde rögar kapakları.
+- **Kaldırımlar:** Her bloğun etrafında yükseltilmiş beton bordür taşı; yaya geçitlerinin ucunda sarı hissedilebilir zemin; kaldırım dokusu pahlı 50 cm beton plaklara (çatlak, sakız, leke) dönüştü.
+- **Sokak lambaları:** Döküm kaide, incelen direk, kuğu boyunlu kol ve kobra tipi armatür; gece armatür camı parlıyor ve altında hafif bir ışık konisi beliriyor (gerçek ışık eklenmedi).
+- **Trafik ışıkları:** Ağırlık kollu direk, siper (vizör) ve beyaz çerçeveli arka plakalı lamba kafası, direkte ikinci kafa, yaya butonu; yanan lambaların etrafında renkli hale var ve özgün sokak adı tabelaları (ör. "Martı Cd.", "Vista Blv.") kollarda.
+- **Sokak mobilyası:** Çıtalı bank (döküm ayak/kolçak), kapaklı çöp kovası, ayrıntılı yangın musluğu; hız sınırı "50" ve otopark "P" tabelaları. Hepsi InstancedMesh, düşük kalitede eski basit modeller kullanılıyor.
+- 🌊 Deniz: gerçek derinliğe göre renk geçişi (sığda turkuaz, açıkta lacivert), dalga tepelerinde ışık geçişi, güneş yolunda pırıltılar, kıyıda gelip giden köpük çizgisi ve açık denizde beyaz köpükler; uzakta titreme azaltıldı.
+- 🚤 Sürat teknesi, jet-ski ve lüks yat yeniden modellendi: V-tabanlı gövde, su hattı şeridi, tik güverte, kokpit koltukları, direksiyon konsolu, sarmal ön cam, korkuluklar, dıştan takma motor, flybridge ve hardtop; giderken arkada köpüklü dümen suyu izi çıkıyor.
+- ⚓ İskele: tek tek tahta kalaslar, ıslak/yosunlu kazıklar, çapraz destekler, halat korkuluk, babalar, usturmaçalar, merdiven ve iskele lambaları; marinada yakıt pompası, can simitleri, bağlama halatları ve dalgayla sallanan şamandıralar.
+- ⛴ Feribot: çift başlı gerçek gövde, pencere sıraları, filikalar, köprü üstü, radar direği, şeritli bacalar, rampa kuleleri; seyirde arkasında köpük izi.
+- 🏴‍☠️ Batıklar: paslı çelik tekne ve eski ahşap korsan gemisi; çökmüş güverte, açıkta kaburgalar, yırtık delik, kırık direkler, toplar ve yosunlar.
 - Gökyüzü gün boyunca daha doğal: gün batımında sıcak altın/turuncu tonlar, alacakaranlıkta mavi saat, gece koyu lacivert gökyüzü, ay diski ve renkleri farklı yıldızlar.
 - Yağmurda gökyüzü kapalı-gri olur; ıslak yollar artık beyaz parlamıyor, koyu ve hafif yansımalı görünüyor; şimşek gökyüzünü de aydınlatıyor.
 - Araba boyası ve camlarda daha gerçekçi yansıma: ortam haritasında zemin ve gece şehir ışıkları bandı var.
