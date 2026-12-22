@@ -17460,6 +17460,8 @@ function navBuild() {
   background:linear-gradient(180deg,#14161cf0,#0c0e12e8);border:2px solid var(--nc,#ffc020);border-radius:40px;box-shadow:0 4px 16px #000a,0 0 14px color-mix(in srgb,var(--nc,#ffc020) 35%,transparent);
   font-family:'Barlow Semi Condensed','Noto Emoji',sans-serif;color:#fff;will-change:transform;transition:border-color .3s}
 #navPanel.on{display:flex}
+body.navDock #navPanel{left:calc(12px + env(safe-area-inset-left,0px));min-width:0;max-width:calc(100vw - 24px);gap:7px;padding:3px 11px 3px 3px;border-width:2px}
+body.navDock #navDial{width:38px;height:38px}body.navDock #navDist{font-size:19px}body.navDock #navLbl,body.navDock #navHint{font-size:12px}body.navDock #navLbl{max-width:170px}
 #navDial{position:relative;flex:none;width:54px;height:54px;border-radius:50%;background:radial-gradient(circle at 50% 40%,#2a2e38,#090a0d);box-shadow:inset 0 0 0 2px #ffffff22}
 #navDial svg{position:absolute;inset:0;width:100%;height:100%;will-change:transform}
 #navRot path{fill:var(--nc,#ffc020)}
@@ -17575,7 +17577,11 @@ function navLayout() {
   };
   scan($('hud')); scan(document.body);
   NAV.pw = NAV.el.panel.offsetWidth || 220; NAV.ph = NAV.el.panel.offsetHeight || 70;
-  NAV.topT = Math.min(y, innerHeight * 0.45); NAV.yl = Math.min(yl, innerHeight * 0.55); NAV.yr = Math.min(yr, innerHeight * 0.55);
+  NAV.dock = innerWidth < 600 && innerHeight > innerWidth * 1.15;   // portrait phone: the top row is full (minimap + money), keep the screen centre clear
+  if (document.body.classList.contains('navDock') !== NAV.dock) { document.body.classList.toggle('navDock', NAV.dock); NAV.txt.ty = null; }
+  if (NAV.dock) { const yL = Math.max(10 + NAV.inset.t, yl - 34); NAV.pw = NAV.el.panel.offsetWidth || 200; NAV.ph = NAV.el.panel.offsetHeight || 52; NAV.topT = Math.min(yL, innerHeight * 0.32); yl = NAV.topT + NAV.ph + 40; }
+  else NAV.topT = Math.min(y, innerHeight * 0.45);
+  NAV.yl = Math.min(yl, innerHeight * 0.55); NAV.yr = Math.min(yr, innerHeight * 0.55);
 }
 // GPS-style road route for any target (missions too), recomputed a few times a second
 function navRoute(P, T, dt) {
@@ -17628,7 +17634,7 @@ function navUpdate(dt) {
   if (NAV.layT <= 0) { NAV.layT = 0.5; navLayout(); }
   NAV.top = NAV.top < 0 ? NAV.topT : lerp(NAV.top, NAV.topT, Math.min(1, dt * 8));
   const ty = Math.round(NAV.top);
-  if (NAV.txt.ty !== ty) { NAV.txt.ty = ty; E.panel.style.transform = `translate(-50%,${ty}px)`; }
+  if (NAV.txt.ty !== ty) { NAV.txt.ty = ty; E.panel.style.transform = NAV.dock ? `translate(0,${ty}px)` : `translate(-50%,${ty}px)`; }
   if (!T) {   // only the "arrived" flash is left
     navSet('cls', E.panel, 'on done', 'className'); navSet('col', E.panel, '#7dff9a', 'nc'); navSet('dist', E.dist, 'VARDIN'); navSet('badge', E.badge, ''); navSet('lbl', E.lbl, 'Hedefe ulaştın' + (NAV.flashTxt ? ' · ' + NAV.flashTxt : ''));
     E.hint.classList.remove('on'); E.mark.style.display = 'none'; E.edge.style.display = 'none'; NAV.mk.on = NAV.edge.on = false; NAV.txt.hint = null; return;
@@ -17698,9 +17704,14 @@ function navWorld(T, d, dt) {
   const tx = ex > 0 ? (bx1 - cx) / ex : ex < 0 ? (bx0 - cx) / ex : 1e9, tyy = ey > 0 ? (by1 - cy) / ey : ey < 0 ? (by0 - cy) / ey : 1e9, t = Math.max(0, Math.min(tx, tyy));
   const px = cx + ex * t, rot = Math.atan2(ex, -ey); let py = cy + ey * t;
   if (px < 150) py = Math.max(py, NAV.yl || 0); else if (px > W - 150) py = Math.max(py, NAV.yr || 0);   // keep clear of minimap / money column
-  if (isTouch && (px < 200 || px > W - 200)) py = Math.min(py, Hh - 290 - I.b);                         // and of the touch buttons
-  if (!NAV.edge.on) { NAV.edge.on = true; E.edge.style.display = 'block'; NAV.edge.x = px; NAV.edge.y = py; NAV.edge.a = rot; }
-  const k = Math.min(1, dt * 10); NAV.edge.x = lerp(NAV.edge.x, px, k); NAV.edge.y = lerp(NAV.edge.y, py, k);
+  let pxx = px;
+  if (isTouch && (px < 200 || px > W - 200)) {
+    const lim = Hh - 290 - I.b, need = (px < 150 ? NAV.yl : px > W - 150 ? NAV.yr : 0) || 0;
+    if (lim >= need + 10) py = Math.min(py, lim);                                                          // and of the touch buttons
+    else { pxx = clamp(px, 215 + I.l, W - 215 - I.r); py = clamp(py, by0, Math.max(by0, Hh * 0.5)); }   // short landscape screen: no free edge strip, step inwards
+  }
+  if (!NAV.edge.on) { NAV.edge.on = true; E.edge.style.display = 'block'; NAV.edge.x = pxx; NAV.edge.y = py; NAV.edge.a = rot; }
+  const k = Math.min(1, dt * 10); NAV.edge.x = lerp(NAV.edge.x, pxx, k); NAV.edge.y = lerp(NAV.edge.y, py, k);
   let dr = rot - NAV.edge.a; dr = Math.atan2(Math.sin(dr), Math.cos(dr)); NAV.edge.a += dr * k;
   E.edge.style.transform = `translate(${NAV.edge.x.toFixed(1)}px,${NAV.edge.y.toFixed(1)}px)`;
   const ra = Math.round(NAV.edge.a * 180 / Math.PI); if (NAV.txt.ea !== ra) { NAV.txt.ea = ra; E.eA.style.transform = `rotate(${ra}deg)`; }
@@ -23817,6 +23828,7 @@ function loop(now) {
 
 initLobby();
 addEventListener('beforeunload', () => { if (MP.on) mpLeave(true); });
+
 
 
 
