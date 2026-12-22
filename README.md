@@ -485,6 +485,19 @@ Yeni aşama türleri: görev içi telefon araması, fark edilmeden takip, sürel
 - **Harita:** küçük haritada ve Google tarzı büyük haritada çöl, mesalar, kanyon, dere, otoyol + kavşak, toprak yollar, binalar ve etiketler; 4 yer (Kaktüs Kavşağı, Kızıl Kanyon, Gümüşkaya, Çöl Gözlemevi) arama listesinde.
 - **Teknik:** önek `rgw`/`RGW`, kayıt anahtarı `life34`, mağaza tipi `rgwDiner`, multiplayer paketi yok. Bölge `REGIONS` ile (x −2200…−440, z −700…850, `mode: 'max'`); zemin yüksekliği görünen ağ ile birebir aynı (üçgen enterpolasyonu), otoyol yüzeyi analitik ve pürüzsüz (araç zıplamaz). Kanyon duvarları/mesalar/binalar `addSolid` katı kutuları; mesa tepelerine helikopterle inilebilir.
 
+## 🌲 Kuzey Ormanları (yeni kuzey bölgesi)
+
+- **Nerede:** Şehrin kuzeyi, doğa parkı tepesinin doğusundan geçen iki şeritli **Kuzey Ormanları Yolu** ile gidilir (şehrin kuzey kenarında x = 0 caddesinden ayrılır). Bölge: x −600…372, z −2400…−770; doğuda sahil/deniz olduğu gibi kalır.
+- **Arazi:** Yumuşak inişli çıkışlı orman zemini, **Kartal Tepesi** (zirve ~139 m, kayalık tepe, kışın karla kaplanır), kuzey ve batı kenarlarında yükselen sırtlar. Çam ve geniş yapraklı ağaçlardan sık bir orman (InstancedMesh, karolara bölünmüş, mesafeye göre seyrelir; düşük kalitede daha az ağaç). Geniş yapraklı ağaçlar mevsime göre renk değiştirir (ilkbahar açık yeşil, sonbahar turuncu/kırmızı/sarı, kışın çıplak). Ağaçlar oyuncu için katıdır (yürürken ya da araçla çarpınca durdurur).
+- **Ayna Göl:** Kendi su yüzeyi olan sakin bir göl; **yüzülebilir ve dalınabilir** (yüzme sistemi gölü tanır). Doğu kıyısında 3 göl kulübesi (geceleri pencereler yanar), iskele ve 3 kayık.
+- **🚣 Kayık kiralama:** İskelenin ucunda E → **$25** ile kayık kirala, joystick / WASD ile kürek çek; iskelenin yanında “Kayığı iskeleye bağla”, kıyıya yakınken “Kıyıya çık”.
+- **Şelale ve dere:** Kartal Tepesi’nin batı yamacındaki kayalıklardan dökülen şelale, göle akan dere ve derenin üstünde **Eski Taş Köprü** (kemerli).
+- **⛺ Çam Kamp Alanı:** Gölün batısında çadırlar, titreyen kamp ateşi ve **Kamp Dükkanı** (közde sosis, çikolata, termos çay, çadırda uyuyup sabaha geçme, zirveyi haritada işaretleyen patika haritası).
+- **Diğer yerler:** Gözetleme kulesi (E ile tırman, ilk çıkışta +$150), Kereste Ocağı (kütük yığınları, hangar, yükleyici, sürülebilir pikap), spiral **Kartal Tepesi Yolu** sonunda seyir terası; zirvedeki taş yığınına yürüyerek çıkana bir kerelik **+$500** ödül.
+- **Canlılık:** Otlayan, yaklaşınca kaçan geyikler; göl, orman ve dağ üstünde dönen kuş sürüleri; gündüz kuş cıvıltıları; yolda gidip gelen 2–4 araç (önlerine çıkınca dururlar, kaçırılabilirler).
+- **Harita:** Minimap / büyük harita orman, çayırlar, dağ eş yükselti halkaları, göl, dere ve yolları çizer (`mapDraw(g, X, Z, k, 'gmap')` açık renkli harita teması). Haritada 4 yer (POI) ve 5 nokta.
+- **Teknik:** önek `RGN_`, kayıt anahtarı `life35`, çok oyunculu paket yok. Yüzme için küçük `patch.py` (waterY / shouldSwim / underwaterFx göl kontrolü).
+
 ## 🎨 Görsel iyileştirmeler (3D modeller)
 - 🔫 Silahlar artık sınıfına göre farklı görünüyor: tabanca, UZI tipi hafif makineli, dürbünlü taramalı tüfek, ahşap kundaklı pompalı, omuz roketatarı ve parlayan bobinli lazer — elindeki silah seçtiğin silaha göre anında değişiyor (kaplamalar/altın skin aynen çalışıyor).
 - 🧍 Silah artık eldeki avuca oturuyor ve nişan alırken namlu ileri bakıyor (eskiden hazır karakterlerde kolun içinde kayboluyordu); NPC'ler, polisler ve çeteciler de tabanca/UZI/pompalı taşıyor.

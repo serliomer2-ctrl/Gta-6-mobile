@@ -9606,14 +9606,14 @@ function buildMarina() {
 }
 // ---------------- swimming & diving
 const WATER_Y = -0.25, O2_MAX = 30;
-const waterY = (x, z) => WATER_Y + (x > WATERLINE ? waveH(x, z) * 0.6 : 0);
+const waterY = (x, z) => (x < WATERLINE - 4 && typeof RGN_inLake === 'function' && RGN_inLake(x, z)) ? RGN_WL : WATER_Y + (x > WATERLINE ? waveH(x, z) * 0.6 : 0);
 function shouldSwim() {
-  const p = player.pos; if (state.interior || p.x < WATERLINE - 4) return false;
+  const p = player.pos; if (state.interior || (p.x < WATERLINE - 4 && !(typeof RGN_inLake === 'function' && RGN_inLake(p.x, p.z)))) return false;
   return waterY(p.x, p.z) - groundY(p.x, p.z) > 1.15 && p.y < waterY(p.x, p.z) + 0.2;
 }
 function startSwim() {
   state.swim = { under: false, o2: O2_MAX }; document.body.classList.add('swimming');
-  for (let k = 0; k < 14; k++) FX.norm.spawn(player.pos.x + MR(-0.6, 0.6), WATER_Y + 0.1, player.pos.z + MR(-0.6, 0.6), MR(-1.5, 1.5), MR(2, 4.5), MR(-1.5, 1.5), 0.8, 0.5, 1.2, 0.9, 0.95, 1, 0.7, 10);
+  for (let k = 0; k < 14; k++) FX.norm.spawn(player.pos.x + MR(-0.6, 0.6), waterY(player.pos.x, player.pos.z) + 0.1, player.pos.z + MR(-0.6, 0.6), MR(-1.5, 1.5), MR(2, 4.5), MR(-1.5, 1.5), 0.8, 0.5, 1.2, 0.9, 0.95, 1, 0.7, 10);
   AudioSys.burst && AudioSys.burst(0.4, 900, 0.5, 'lowpass', 0.5);
   if (!startSwim.hint) { startSwim.hint = 1; floatText(isTouch ? '🏊 Yüzüyorsun · 🤿 ile dal' : '🏊 Yüzüyorsun · C: dal · Space: yüksel'); }
 }
@@ -9645,7 +9645,7 @@ function updateSwim(dt) {
   const bar = $('o2Bar'); if (S.under || S.o2 < O2_MAX) { bar.style.display = 'block'; bar.firstChild.style.width = (S.o2 / O2_MAX * 100) + '%'; } else bar.style.display = 'none';
 }
 function underwaterFx() {
-  const cam = camera.position, under = cam.x > WATERLINE - 4 && cam.y < waterY(cam.x, cam.z) - 0.05 && !state.interior;
+  const cam = camera.position, under = (cam.x > WATERLINE - 4 || (typeof RGN_inLake === 'function' && RGN_inLake(cam.x, cam.z))) && cam.y < waterY(cam.x, cam.z) - 0.05 && !state.interior;
   if (under) { scene.fog.color.setRGB(0.03, 0.17, 0.24); scene.fog.near = 0; scene.fog.far = state.swim && state.swim.under ? 38 : 22; }
   if (under !== underwaterFx.on) { underwaterFx.on = under; document.body.classList.toggle('underwater', under); }
 }
@@ -23942,6 +23942,7 @@ PLUG.update.push(dt => {
   const key = R ? R.id || R.name : '_city';
   if (!R && (!prev || Math.abs(p.x) > HALF + 260 || Math.abs(p.z) > HALF + 260)) return;   // back in the open between areas: no banner
   if (now - (RGMAP.ban[key] ?? -1e9) < 60) return; RGMAP.ban[key] = now;
+  if (R && R.ownBanner) return;   // the region shows its own big entry title
   if (R) rgMapBanner('📍 ' + R.name, R.sub || 'Bölgeye hoş geldin'); else rgMapBanner('📍 Vista Bay', 'Şehre dönüş');
 });
 
@@ -24641,6 +24642,7 @@ function rgwHwyPts(step = 20) { const P = []; for (let x = -369; x > -2016; x -=
 
 REGIONS.push({
   id: 'rgw', name: 'Batı Çölü', b: RGW.b, mode: 'max', ground: rgwGround,
+  ownBanner: true,
   roads: [{ pts: rgwHwyPts(), w: 16, name: 'Batı Çölü Otoyolu' }, ...RGW.dirt.map(p => ({ pts: p.pts, w: p.w, name: p.name }))],
   mapDraw: (g, X, Z, k, theme) => rgwMapDraw(g, X, Z, k, theme),
   pois: [
@@ -25271,6 +25273,702 @@ PLUG.build.push(() => {
   for (const e of RGW.cull) { const o = e.o; if (o.isInstancedMesh) { o.computeBoundingBox(); bb.copy(o.boundingBox); } else bb.setFromObject(o); if (!bb.isEmpty()) e.b = [bb.min.x, bb.max.x, bb.min.z, bb.max.z]; }
   RGW.built = true;
 });
+
+
+// ============================================================ 🌲 KUZEY ORMANLARI — north region: rolling pine / broadleaf forest, Ayna Göl lake (swimmable, rowboats),
+// Kartal Tepesi mountain (spiral road, summit viewpoint), waterfall + creek, old stone bridge, lakeside cabins & dock, Çam camp site (store, campfire),
+// ranger tower, logging yard, deer, birds, ambient cars. Prefix RGN_ · save key life35 · no multiplayer packets.
+const RGN_B = { x0: -600, x1: 900, z0: -2400, z1: -770 };
+const RGN_GX1 = 372;                                   // land ends here — the beach / sea east of it stays untouched
+const RGN_CS = 4;                                      // ground grid cell (m)
+const RGN_WL = 6;                                      // Ayna Göl water level (above the default grass plane at y 0.02)
+const RGN_LAKE = { x: -300, z: -1480, rx: 165, rz: 115 };
+const RGN_MT = { x: -20, z: -2050, R: 400, H: 125 };
+const RGN_FALLS = [-134, -1816], RGN_BRIDGE = [-213, -1663], RGN_PEAK = [-20, -2050];
+const RGN_TOWER = [95, -1150], RGN_CAMP = [-512, -1412], RGN_STORE = [-540, -1440], RGN_LOG = [-405, -1712], RGN_DOCK = { x0: -153, x1: -108, z: -1490 };
+const RGN_RIVER = [[-134, -1816], [-150, -1770], [-172, -1725], [-196, -1688], [-214, -1660], [-232, -1628], [-252, -1596], [-266, -1570]];
+const RGN_MAIN = [[0, -364], [0, -430], [22, -492], [68, -548], [94, -615], [100, -700], [92, -790], [72, -880], [84, -975], [60, -1070], [5, -1160], [-45, -1250], [-70, -1345],
+  [-50, -1440], [-62, -1530], [-105, -1605], [-160, -1650], [-212, -1664], [-265, -1670], [-335, -1668], [-400, -1655], [-455, -1620], [-498, -1562], [-516, -1495], [-520, -1452]];
+const RGN_SPIR = (() => {   // spiral around Kartal Tepesi: the radius follows the cone so the road climbs at an even grade
+  const M3 = RGN_MT, hOf = d => M3.H * Math.pow((Math.cos(Math.PI * Math.min(d, M3.R) / M3.R) + 1) / 2, 1.3), dOf = h => Math.acos(2 * Math.pow(clamp(h / M3.H, 0, 1), 1 / 1.3) - 1) * M3.R / Math.PI, h1 = hOf(120);
+  const p = [[-105, -1605], [-98, -1636]]; for (let a = 100; a >= -200; a -= 10) { const r = Math.min(392, dOf(h1 * (100 - a) / 300)), th = a * Math.PI / 180; p.push([M3.x + Math.cos(th) * r, M3.z + Math.sin(th) * r]); } return p; })();
+const RGN_SPUR = [[-380, -1662], [-388, -1678], [-398, -1694]];
+const RGN = { roads: null, G: null, row: null, pads: [], trees: [], tiles: [], deer: [], birds: null, cars: [], hash: new Map(), tx: null, tz: null, tr: null, cullT: 0, season: -1,
+  mats: {}, flames: [], far: [], boats: [], chirpT: 3, entered: false, towerTop: 0, boatSlot: [-157, -1490], summitT: 0 };
+const RGN_L = () => state.life35 || (state.life35 = { v: 1, summit: 0, rows: 0, tower: 0, camp: 0 });
+PLUG.save.push('life35');
+
+// ---------------- terrain shape
+function RGN_lakeRho(x, z) {
+  const dx = (x - RGN_LAKE.x) / RGN_LAKE.rx, dz = (z - RGN_LAKE.z) / RGN_LAKE.rz, a = Math.atan2(dz, dx);
+  return Math.hypot(dx, dz) / (1 + 0.07 * Math.sin(a * 3 + 1) + 0.04 * Math.sin(a * 5 + 2));
+}
+function RGN_inLake(x, z) { return z < -1300 && z > -1660 && x > -510 && x < -90 && RGN_lakeRho(x, z) < 1.05; }
+const RGN_meadow = (x, z) => Math.sin(x * 0.012 + 2) * Math.sin(z * 0.015 + 0.7) + 0.4 * Math.sin(x * 0.031 - z * 0.024 + 1);
+function RGN_nat(x, z) {                                // natural terrain (no roads / creek)
+  const sf = smooth(-770, -900, z), cf = smooth(RGN_GX1, 262, x);
+  let h = 4 + 5 * Math.sin(x * 0.0105 + 1.3) * Math.sin(z * 0.0087 + 0.4) + 2.4 * Math.sin(x * 0.023 + z * 0.017 + 2) + 1.1 * Math.sin(x * 0.057 - z * 0.041) + 0.45 * Math.sin(x * 0.13 + z * 0.11);
+  h += 10 * smooth(-1000, -1500, z) + 70 * smooth(-2250, -2400, z) + 45 * smooth(-540, -600, x);
+  const dm = Math.hypot(x - RGN_MT.x, z - RGN_MT.z);
+  if (dm < RGN_MT.R) { const t = (Math.cos(Math.PI * dm / RGN_MT.R) + 1) / 2; h += RGN_MT.H * Math.pow(t, 1.3) + 6 * Math.sin(x * 0.031) * Math.sin(z * 0.027 + 1) * t; }
+  const rho = RGN_lakeRho(x, z);
+  if (rho < 2.3) {
+    const pr = rho < 1 ? RGN_WL - 0.4 - 4.6 * smooth(1, 0.55, rho) : rho < 1.15 ? lerp(RGN_WL - 0.4, RGN_WL + 0.7, (rho - 1) / 0.15) : RGN_WL + 0.7 + (rho - 1.15) * 5;
+    h = lerp(h, pr, rho <= 1.15 ? 1 : smooth(2.3, 1.15, rho));
+  }
+  return 0.12 + Math.max(0, h) * sf * cf;
+}
+const RGN_rdepth = (x, z) => 1.4 + 3.6 * Math.exp(-((x - RGN_BRIDGE[0]) ** 2 + (z - RGN_BRIDGE[1]) ** 2) / 1225) + 1.2 * Math.exp(-((x - RGN_FALLS[0]) ** 2 + (z - RGN_FALLS[1]) ** 2) / 100);
+function RGN_segD(P, x, z) { let b = 1e9; for (let i = 0; i < P.length - 1; i++) { const [ax, az] = P[i], dx = P[i + 1][0] - ax, dz = P[i + 1][1] - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0, 1); b = Math.min(b, Math.hypot(x - ax - dx * t, z - az - dz * t)); } return b; }
+function RGN_spline(P, step) {
+  const out = [];
+  for (let i = 0; i < P.length - 1; i++) {
+    const p0 = P[Math.max(0, i - 1)], p1 = P[i], p2 = P[i + 1], p3 = P[Math.min(P.length - 1, i + 2)], n = Math.max(1, Math.ceil(Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) / step));
+    for (let k = 0; k < n; k++) { const t = k / n, t2 = t * t, t3 = t2 * t, f = (a, b, c, d) => 0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3); out.push([f(p0[0], p1[0], p2[0], p3[0]), f(p0[1], p1[1], p2[1], p3[1])]); }
+  }
+  out.push(P[P.length - 1].slice()); return out;
+}
+function RGN_road(name, ctrl, w, kind, pin, G = 0.085) {
+  const P = RGN_spline(ctrl, 2), n = P.length, raw = new Float32Array(n), fix = new Uint8Array(n), y = new Float32Array(n), s = new Float32Array(n);
+  for (let i = 1; i < n; i++) s[i] = s[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]);
+  for (let i = 0; i < n; i++) { const [x, z] = P[i]; if (z > RGN_B.z1 - 4) { raw[i] = 0; fix[i] = 1; } else raw[i] = Math.max(RGN_nat(x, z), z < -1300 ? RGN_WL + 1 : 0); }
+  if (pin != null) { raw[0] = pin; fix[0] = 1; }
+  const W = 14;
+  for (let i = 0; i < n; i++) { if (fix[i]) { y[i] = raw[i]; continue; } let a = 0, c = 0; for (let j = Math.max(0, i - W); j <= Math.min(n - 1, i + W); j++) { a += raw[j]; c++; } y[i] = a / c; }
+  const fwd = () => { for (let i = 1; i < n; i++) if (!fix[i]) { const d = (s[i] - s[i - 1]) * G; y[i] = clamp(y[i], y[i - 1] - d, y[i - 1] + d); } };
+  fwd(); for (let i = n - 2; i >= 0; i--) if (!fix[i]) { const d = (s[i + 1] - s[i]) * G; y[i] = clamp(y[i], y[i + 1] - d, y[i + 1] + d); } fwd();
+  return { name, w, flat: w / 2 + 3.5, kind, pts: P, y, s, ctrl };
+}
+function RGN_prep() {
+  if (RGN.roads) return;
+  const main = RGN_road('Kuzey Ormanları Yolu', RGN_MAIN, 9, 'asph');
+  const near = (x, z) => { let b = 0, bd = 1e9; main.pts.forEach((p, i) => { const d = Math.hypot(p[0] - x, p[1] - z); if (d < bd) { bd = d; b = i; } }); return main.y[b]; };
+  RGN.roads = [main, RGN_road('Kartal Tepesi Yolu', RGN_SPIR, 8, 'asph2', near(...RGN_SPIR[0]), 0.115), RGN_road('Kereste Yolu', RGN_SPUR, 6, 'dirt', near(...RGN_SPUR[0]))];
+}
+function RGN_bake() {
+  RGN_prep();
+  const nx = Math.round((RGN_GX1 - RGN_B.x0) / RGN_CS) + 1, nz = Math.round((RGN_B.z1 - RGN_B.z0) / RGN_CS) + 2, N2 = nx * nz;
+  const H = new Float32Array(N2), RD = new Float32Array(N2).fill(99), RY = new Float32Array(N2), RV = new Float32Array(N2).fill(99);
+  const ras = (P, ext, cb) => {
+    for (let i = 0; i < P.length - 1; i++) {
+      const [ax, az] = P[i], [bx, bz] = P[i + 1], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1;
+      const i0 = Math.max(0, Math.floor((Math.min(ax, bx) - ext - RGN_B.x0) / RGN_CS)), i1 = Math.min(nx - 1, Math.ceil((Math.max(ax, bx) + ext - RGN_B.x0) / RGN_CS));
+      const j0 = Math.max(0, Math.floor((Math.min(az, bz) - ext - RGN_B.z0) / RGN_CS)), j1 = Math.min(nz - 1, Math.ceil((Math.max(az, bz) + ext - RGN_B.z0) / RGN_CS));
+      for (let gj = j0; gj <= j1; gj++) for (let gi = i0; gi <= i1; gi++) { const px = RGN_B.x0 + gi * RGN_CS, pz = RGN_B.z0 + gj * RGN_CS, t = clamp(((px - ax) * dx + (pz - az) * dz) / L2, 0, 1); cb(gj * nx + gi, Math.hypot(px - ax - dx * t, pz - az - dz * t), i, t); }
+    }
+  };
+  for (const r of RGN.roads) ras(r.pts, r.flat + 15, (k, d, i, t) => { const dn = d - r.flat; if (dn < RD[k]) { RD[k] = dn; RY[k] = r.y[i] + (r.y[i + 1] - r.y[i]) * t; } });
+  ras(RGN_RIVER, 12, (k, d) => { if (d < RV[k]) RV[k] = d; });
+  for (let gj = 0; gj < nz; gj++) for (let gi = 0; gi < nx; gi++) {
+    const k = gj * nx + gi, x = RGN_B.x0 + gi * RGN_CS, z = RGN_B.z0 + gj * RGN_CS;
+    let h = RGN_nat(x, z);
+    if (RV[k] < 9) h -= RGN_rdepth(x, z) * smooth(7, 1.5, RV[k]);
+    if (RD[k] < 14) h = lerp(h, RY[k], smooth(14, 0, RD[k]));
+    H[k] = h;
+  }
+  RGN.G = { nx, nz, H, RD, RY, RV };
+}
+function RGN_grid(x, z) {
+  const G = RGN.G, fx = (x - RGN_B.x0) / RGN_CS, fz = (z - RGN_B.z0) / RGN_CS;
+  const i = clamp(Math.floor(fx), 0, G.nx - 2), j = clamp(Math.floor(fz), 0, G.nz - 2), u = clamp(fx - i, 0, 1), v = clamp(fz - j, 0, 1), k = j * G.nx + i, H = G.H;
+  return (H[k] * (1 - u) + H[k + 1] * u) * (1 - v) + (H[k + G.nx] * (1 - u) + H[k + G.nx + 1] * u) * v;
+}
+const RGN_cell = (A, x, z) => { const G = RGN.G, i = clamp(Math.round((x - RGN_B.x0) / RGN_CS), 0, G.nx - 1), j = clamp(Math.round((z - RGN_B.z0) / RGN_CS), 0, G.nz - 1); return A[j * G.nx + i]; };
+function RGN_ground(x, z) {
+  if (x > RGN_GX1 || z > RGN_B.z1) return null;
+  if (!RGN.G) RGN_bake();
+  const W = RGN.row; if (W && Math.abs(x - W.x) < 1.4 && Math.abs(z - W.z) < 1.4) return RGN_WL + 0.3;
+  const g = RGN_grid(x, z);
+  for (const P of RGN.pads) if (x > P[0] && x < P[1] && z > P[2] && z < P[3]) return Math.max(g, P[4]);
+  return g;
+}
+// road sample helper: point / tangent / height at arc length s
+function RGN_at(r, s, o) {
+  const S = r.s, n = S.length; s = clamp(s, 0, S[n - 1]);
+  let lo = 0, hi = n - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (S[m] <= s) lo = m; else hi = m; }
+  const t = (s - S[lo]) / ((S[hi] - S[lo]) || 1), a = r.pts[lo], b = r.pts[hi], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+  o.x = a[0] + (b[0] - a[0]) * t; o.z = a[1] + (b[1] - a[1]) * t; o.y = r.y[lo] + (r.y[hi] - r.y[lo]) * t; o.tx = (b[0] - a[0]) / L; o.tz = (b[1] - a[1]) / L; o.gr = (r.y[hi] - r.y[lo]) / L; return o;
+}
+function RGN_nearRoad(r, x, z) { let b = 0, bd = 1e9; r.pts.forEach((p, i) => { const d = Math.hypot(p[0] - x, p[1] - z); if (d < bd) { bd = d; b = i; } }); return b; }
+
+// ---------------- minimap / big map
+function RGN_mapDraw(g, X, Z, k, theme) {
+  RGN_prep();
+  const L = theme === 'gmap', w = (X(RGN_GX1) - X(RGN_B.x0)), h = Z(RGN_B.z1) - Z(RGN_B.z0);
+  g.fillStyle = L ? '#d6ebce' : '#22422a'; g.fillRect(X(RGN_B.x0), Z(RGN_B.z0), w, h);
+  // forest shading: darker patches, meadows lighter
+  for (let z = RGN_B.z0 + 20; z < RGN_B.z1 - 10; z += 40) for (let x = RGN_B.x0 + 20; x < RGN_GX1 - 20; x += 40) {
+    const m = RGN_meadow(x, z); if (m > 0.55) { g.fillStyle = L ? '#e4f1dc' : '#33573a'; g.beginPath(); g.arc(X(x), Z(z), 27 * k, 0, 7); g.fill(); }
+    else if (m < -0.4) { g.fillStyle = L ? '#c3e0b8' : '#1b3722'; g.beginPath(); g.arc(X(x), Z(z), 27 * k, 0, 7); g.fill(); }
+  }
+  // mountain: rock & contour rings
+  const M3 = RGN_MT, mg = g.createRadialGradient(X(M3.x), Z(M3.z), 0, X(M3.x), Z(M3.z), M3.R * 0.75 * k);
+  mg.addColorStop(0, L ? '#eeece6' : '#9a978e'); mg.addColorStop(0.45, L ? '#dcdcd2' : '#5d6158'); mg.addColorStop(1, L ? 'rgba(214,235,206,0)' : 'rgba(34,66,42,0)');
+  g.fillStyle = mg; g.beginPath(); g.arc(X(M3.x), Z(M3.z), M3.R * 0.75 * k, 0, 7); g.fill();
+  g.strokeStyle = L ? 'rgba(120,110,90,0.35)' : 'rgba(200,200,180,0.22)'; g.lineWidth = Math.max(1, k);
+  for (let hh = 20; hh < M3.H; hh += 25) { const t = Math.pow(hh / M3.H, 1 / 1.3), d = Math.acos(2 * t - 1) / Math.PI * M3.R; g.beginPath(); g.arc(X(M3.x), Z(M3.z), d * k, 0, 7); g.stroke(); }
+  // lake + creek
+  g.fillStyle = L ? '#aadaff' : '#1f5f8f'; g.beginPath();
+  for (let i = 0; i <= 64; i++) { const a = i / 64 * Math.PI * 2, f = 1.05 * (1 + 0.07 * Math.sin(a * 3 + 1) + 0.04 * Math.sin(a * 5 + 2)), x = RGN_LAKE.x + Math.cos(a) * f * RGN_LAKE.rx, z = RGN_LAKE.z + Math.sin(a) * f * RGN_LAKE.rz; i ? g.lineTo(X(x), Z(z)) : g.moveTo(X(x), Z(z)); }
+  g.fill();
+  g.strokeStyle = L ? '#aadaff' : '#2a74a8'; g.lineWidth = Math.max(2, 5 * k); g.lineCap = 'round'; g.beginPath(); RGN_RIVER.forEach(([x, z], i) => i ? g.lineTo(X(x), Z(z)) : g.moveTo(X(x), Z(z))); g.stroke();
+  // roads
+  for (const pass of [0, 1]) for (const r of RGN.roads) {
+    if (L && pass === 0) { g.strokeStyle = '#c9c4b8'; g.lineWidth = r.w * k + 3; } else if (pass === 0) continue;
+    else { g.strokeStyle = L ? (r.kind === 'dirt' ? '#efe6d2' : '#ffffff') : (r.kind === 'dirt' ? '#6a5a44' : '#6a6f78'); g.lineWidth = Math.max(2, r.w * k * (L ? 1 : 1.3)); }
+    g.lineJoin = 'round'; g.beginPath(); r.pts.forEach(([x, z], i) => { if (i % 4 && i !== r.pts.length - 1) return; i ? g.lineTo(X(x), Z(z)) : g.moveTo(X(x), Z(z)); }); g.stroke();
+  }
+  // places
+  g.fillStyle = L ? '#d8cfc0' : '#5a4a3a';
+  for (const [x, z, ww, dd] of [[-102, -1415, 6, 7], [-106, -1460, 6, 7], [-102, -1525, 6, 7], [RGN_STORE[0], RGN_STORE[1], 6, 5], [RGN_LOG[0], RGN_LOG[1], 60, 36], [RGN_TOWER[0], RGN_TOWER[1], 5, 5]]) g.fillRect(X(x - ww / 2), Z(z - dd / 2), ww * k, dd * k);
+  g.fillStyle = L ? '#b89a70' : '#8a6a46'; g.fillRect(X(RGN_DOCK.x0), Z(RGN_DOCK.z - 1.3), (RGN_DOCK.x1 - RGN_DOCK.x0) * k, Math.max(1.5, 2.6 * k));
+  if (L) {
+    const lbl = (t, x, z, col, size) => { g.font = `600 ${size}px "Barlow Semi Condensed", Arial`; g.textAlign = 'center'; g.lineWidth = 5; g.strokeStyle = '#ffffffcc'; g.fillStyle = col; g.strokeText(t, X(x), Z(z)); g.fillText(t, X(x), Z(z)); };
+    lbl('KUZEY ORMANLARI', 120, -1000, '#2e7d32', 30); lbl('Ayna Göl', RGN_LAKE.x, RGN_LAKE.z, '#1a73e8', 26); lbl('Kartal Tepesi ▲ 139 m', RGN_PEAK[0], RGN_PEAK[1] - 20, '#5f6368', 22);
+    lbl('Çam Kamp Alanı', RGN_CAMP[0], RGN_CAMP[1] + 30, '#a05a20', 18); lbl('Kereste Ocağı', RGN_LOG[0], RGN_LOG[1] - 30, '#7a5a30', 18); lbl('Şelale', RGN_FALLS[0] + 30, RGN_FALLS[1], '#1a73e8', 18);
+  }
+}
+REGIONS.push({ id: 'north', name: 'Kuzey Ormanları', b: RGN_B, ground: RGN_ground, mode: 'set',
+  ownBanner: true,
+  roads: [[RGN_MAIN, 9, 'Kuzey Ormanları Yolu'], [RGN_SPIR, 8, 'Kartal Tepesi Yolu'], [RGN_SPUR, 6, 'Kereste Yolu']].map(([pts, w, name]) => ({ pts, w, name })),
+  mapDraw: RGN_mapDraw,
+  pois: [{ n: 'Ayna Göl İskelesi', sub: 'Kayık kiralama · göl kulübeleri', cat: 'eglence', ic: '🚣', x: -122, z: -1490 },
+    { n: 'Çam Kamp Alanı', sub: 'Kamp dükkanı · kamp ateşi', cat: 'yemek', ic: '⛺', x: RGN_CAMP[0], z: RGN_CAMP[1] },
+    { n: 'Kartal Tepesi Seyir Noktası', sub: 'Zirve 139 m · manzara', cat: 'eglence', ic: '🏔', x: -133, z: -2009 },
+    { n: 'Şelale & Eski Taş Köprü', sub: 'Kuzey Ormanları', cat: 'eglence', ic: '💧', x: RGN_BRIDGE[0], z: RGN_BRIDGE[1] }] });
+PLUG.dots.push(dot => { dot(-122, -1490, '#3ab0ff', 6, false); dot(RGN_STORE[0], RGN_STORE[1], '#ffb030', 6, false); dot(-133, -2009, '#ffffff', 6, false); dot(RGN_TOWER[0], RGN_TOWER[1], '#9ad06a', 5, false); dot(RGN_LOG[0], RGN_LOG[1], '#c08040', 5, false); });
+
+// ---------------- build
+function RGN_tex() {
+  const q = QUALITY === 'low' ? 256 : 512;
+  const detail = canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#d4d4d4'; g.fillRect(0, 0, w, h); for (let i = 0; i < 2600; i++) { const v = 150 + Math.random() * 105 | 0; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 3, 1 + Math.random() * 3); } });
+  const road = (dirt) => canvasTex(128, q, (g, w, h) => {
+    g.fillStyle = dirt ? '#7a6a52' : '#3c3e42'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 2500; i++) { const v = Math.random(); g.fillStyle = dirt ? `rgba(${v > 0.5 ? '160,140,110' : '80,66,50'},0.5)` : `rgba(${v > 0.5 ? '110,110,114' : '30,30,32'},0.5)`; g.fillRect(Math.random() * w, Math.random() * h, 2, 2); }
+    if (!dirt) { g.fillStyle = '#e8e8e0'; g.fillRect(5, 0, 4, h); g.fillRect(w - 9, 0, 4, h); g.fillStyle = '#f0c030'; g.fillRect(w / 2 - 2, 0, 4, h * 0.55); }
+    else { g.fillStyle = 'rgba(60,48,34,0.5)'; g.fillRect(w * 0.22, 0, 14, h); g.fillRect(w * 0.7, 0, 14, h); }
+  });
+  const streak = canvasTex(64, 256, (g, w, h) => { g.fillStyle = 'rgba(210,235,245,0.55)'; g.fillRect(0, 0, w, h); for (let i = 0; i < 90; i++) { g.fillStyle = `rgba(255,255,255,${0.3 + Math.random() * 0.6})`; g.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 2, 8 + Math.random() * 30); } });
+  const ripple = canvasTex(128, 128, (g, w, h) => { const im = g.createImageData(w, h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const a = Math.sin((x / w) * Math.PI * 6 + Math.sin(y / h * Math.PI * 4) * 1.5), b = Math.cos((y / h) * Math.PI * 8 + Math.sin(x / w * Math.PI * 2) * 2), i = (y * w + x) * 4; im.data[i] = 128 + a * 40; im.data[i + 1] = 128 + b * 40; im.data[i + 2] = 255; im.data[i + 3] = 255; } g.putImageData(im, 0, 0); }, false);
+  const flame = canvasTex(64, 128, (g, w, h) => { const gr = g.createRadialGradient(w / 2, h * 0.78, 2, w / 2, h * 0.6, h * 0.55); gr.addColorStop(0, 'rgba(255,250,200,1)'); gr.addColorStop(0.3, 'rgba(255,170,40,0.9)'); gr.addColorStop(0.7, 'rgba(220,60,10,0.35)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.beginPath(); g.moveTo(w / 2, 0); g.quadraticCurveTo(w, h * 0.7, w / 2, h); g.quadraticCurveTo(0, h * 0.7, w / 2, 0); g.fill(); });
+  return { detail, road: road(false), dirt: road(true), streak, ripple, flame };
+}
+function RGN_build() {
+  if (!RGN.G) RGN_bake();
+  const before = new Set(scene.children);
+  const T = RGN_tex(), G = RGN.G, lo = QUALITY === 'low', hi = QUALITY === 'high', MM = RGN.mats;
+  MM.vc = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
+  MM.win = new THREE.MeshStandardMaterial({ color: 0x6a7480, emissive: 0xffb060, emissiveIntensity: 0, roughness: 0.4 });
+  const statics = [], wins = [], addStatic = (list, mat, cast = true) => { if (!list.length) return null; const m = new THREE.Mesh(merge(list), mat); m.castShadow = cast && !lo; m.receiveShadow = true; scene.add(m); m.geometry.computeBoundingSphere(); CHUNK_MESHES.push(m); return m; };
+  const B = (L, w, h, d, col, x, y, z, ry = 0, rx = 0, rz = 0) => { const g = colorize(new THREE.BoxGeometry(w, h, d), col); if (rz) g.rotateZ(rz); if (rx) g.rotateX(rx); if (ry) g.rotateY(ry); g.translate(x, y, z); L.push(g); return g; };
+  const Cy = (L, r1, r2, h, col, x, y, z, seg = 8, rx = 0, ry = 0, rz = 0) => { const g = colorize(new THREE.CylinderGeometry(r1, r2, h, seg), col); if (rz) g.rotateZ(rz); if (rx) g.rotateX(rx); if (ry) g.rotateY(ry); g.translate(x, y, z); L.push(g); return g; };
+  const prism = (len, w, h) => new THREE.CylinderGeometry(1, 1, len, 3).rotateZ(Math.PI / 2).rotateX(-Math.PI / 2).scale(1, h / 1.5, w / 1.732).translate(0, h / 3, 0);
+  const place = (L, from, rot, X, Y, Z) => { for (let i = from; i < L.length; i++) L[i].rotateY(rot).translate(X, Y, Z); };
+  const gy = (x, z) => RGN_grid(x, z);
+
+  // ---- terrain (chunked, vertex coloured)
+  {
+    const st = hi ? 1 : lo ? 3 : 2, H = G.H, nx = G.nx, nz = G.nz, mat = new THREE.MeshStandardMaterial({ vertexColors: true, map: T.detail, roughness: 0.95 });
+    const idx = (n) => { const a = []; for (let i = 0; i < n; i += st) a.push(i); if (a[a.length - 1] !== n - 1) a.push(n - 1); return a; };
+    const IX = idx(nx), JZ = idx(nz), c = new THREE.Color(), tmp = new THREE.Color();
+    const vis = (gi, gj) => {
+      const k = gj * nx + gi, x = RGN_B.x0 + gi * RGN_CS, z = RGN_B.z0 + gj * RGN_CS;
+      let h = H[k];
+      if (G.RV[k] < 10 && Math.hypot(x - RGN_BRIDGE[0], z - RGN_BRIDGE[1]) < 12) h = RGN_nat(x, z) - RGN_rdepth(x, z) * smooth(7, 1.5, G.RV[k]);
+      else h -= 0.25 * smooth(-1, -4, G.RD[k]);
+      return h;
+    };
+    const colAt = (gi, gj, h, ny) => {
+      const k = gj * nx + gi, x = RGN_B.x0 + gi * RGN_CS, z = RGN_B.z0 + gj * RGN_CS, n1 = Math.sin(x * 0.05 + 1) * Math.sin(z * 0.043) + 0.5 * Math.sin(x * 0.13 - z * 0.11);
+      c.setRGB(0.25 + n1 * 0.03, 0.38 + n1 * 0.04, 0.16 + n1 * 0.01);
+      const m = smooth(0.35, 0.8, RGN_meadow(x, z)); if (m > 0) c.lerp(tmp.setRGB(0.42, 0.53, 0.24), m * 0.8);
+      const rock = Math.max(smooth(0.86, 0.68, ny), smooth(78, 105, h) * 0.85); if (rock > 0) c.lerp(tmp.setRGB(0.4 + n1 * 0.03, 0.39, 0.35), rock);
+      if (h > 118) c.lerp(tmp.setRGB(0.5, 0.49, 0.47), smooth(118, 134, h));
+      const rho = RGN_lakeRho(x, z); if (rho < 1.25) c.lerp(rho < 1 ? tmp.setRGB(0.32, 0.31, 0.24) : tmp.setRGB(0.6, 0.55, 0.4), smooth(1.25, 1.08, rho));
+      if (G.RV[k] < 5) c.lerp(tmp.setRGB(0.36, 0.36, 0.32), smooth(5, 2, G.RV[k]));
+      if (G.RD[k] < 1.5) c.lerp(tmp.setRGB(0.47, 0.44, 0.38), smooth(1.5, -2, G.RD[k]));
+      if (x > 325) c.lerp(tmp.setRGB(0.78, 0.7, 0.5), smooth(325, 360, x));
+      if (Math.abs(x - RGN_LOG[0]) < 34 && Math.abs(z - RGN_LOG[1]) < 22) c.lerp(tmp.setRGB(0.55, 0.45, 0.3), 0.85);
+      const dc = Math.hypot(x - RGN_CAMP[0], z - RGN_CAMP[1]); if (dc < 26) c.lerp(tmp.setRGB(0.46, 0.4, 0.28), smooth(26, 12, dc) * 0.8);
+      if (z > -800) c.lerp(tmp.setRGB(0.3, 0.45, 0.2), smooth(-800, -772, z));
+      return c;
+    };
+    const CXN = 2, CZN = 4, ci = Math.ceil(IX.length / CXN), cj = Math.ceil(JZ.length / CZN);
+    for (let a = 0; a < CXN; a++) for (let b = 0; b < CZN; b++) {
+      const xs = IX.slice(a * ci, Math.min(IX.length, (a + 1) * ci + 1)), zs = JZ.slice(b * cj, Math.min(JZ.length, (b + 1) * cj + 1)), W = xs.length, D = zs.length;
+      if (W < 2 || D < 2) continue;
+      const pos = new Float32Array(W * D * 3), nor = new Float32Array(W * D * 3), col = new Float32Array(W * D * 3), uv = new Float32Array(W * D * 2), ind = [];
+      for (let j = 0; j < D; j++) for (let i = 0; i < W; i++) {
+        const gi = xs[i], gj = zs[j], v = j * W + i, x = RGN_B.x0 + gi * RGN_CS, z = RGN_B.z0 + gj * RGN_CS, h = vis(gi, gj);
+        const hx = H[gj * nx + Math.min(nx - 1, gi + 1)] - H[gj * nx + Math.max(0, gi - 1)], hz = H[Math.min(nz - 1, gj + 1) * nx + gi] - H[Math.max(0, gj - 1) * nx + gi];
+        pos[v * 3] = x; pos[v * 3 + 1] = h; pos[v * 3 + 2] = z;
+        const L = Math.hypot(hx, 2 * RGN_CS, hz); nor[v * 3] = -hx / L; nor[v * 3 + 1] = 2 * RGN_CS / L; nor[v * 3 + 2] = -hz / L;
+        colAt(gi, gj, h, nor[v * 3 + 1]); col[v * 3] = c.r; col[v * 3 + 1] = c.g; col[v * 3 + 2] = c.b; uv[v * 2] = x / 7; uv[v * 2 + 1] = z / 7;
+      }
+      for (let j = 0; j < D - 1; j++) for (let i = 0; i < W - 1; i++) { const p = j * W + i; ind.push(p, p + W, p + 1, p + 1, p + W, p + W + 1); }
+      const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setIndex(ind); geo.computeBoundingSphere();
+      const m = new THREE.Mesh(geo, mat); m.receiveShadow = true; scene.add(m); CHUNK_MESHES.push(m);
+    }
+  }
+  // ---- roads (ribbons)
+  {
+    MM.road = new THREE.MeshStandardMaterial({ map: T.road, roughness: 0.9 });
+    MM.road2 = new THREE.MeshStandardMaterial({ map: T.road, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+    MM.dirt = new THREE.MeshStandardMaterial({ map: T.dirt, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+    for (const r of RGN.roads) {
+      const P = r.pts, n = P.length, pos = [], uv = [], nor = [], ind = [], hw = r.w / 2;
+      for (let i = 0; i < n; i++) {
+        const a = P[Math.max(0, i - 1)], b = P[Math.min(n - 1, i + 1)], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, tx = (b[0] - a[0]) / L, tz = (b[1] - a[1]) / L, rx = -tz, rz = tx, y = r.y[i] + 0.07;
+        pos.push(P[i][0] - rx * hw, y, P[i][1] - rz * hw, P[i][0] + rx * hw, y, P[i][1] + rz * hw); nor.push(0, 1, 0, 0, 1, 0); uv.push(0, r.s[i] / 12, 1, r.s[i] / 12);
+        if (i < n - 1) { const p = i * 2; ind.push(p, p + 1, p + 2, p + 1, p + 3, p + 2); }
+      }
+      // split into ~300 m pieces for culling
+      const per = 150;
+      for (let s0 = 0; s0 < n - 1; s0 += per) {
+        const s1 = Math.min(n - 1, s0 + per), geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(pos.slice(s0 * 6, (s1 + 1) * 6), 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor.slice(s0 * 6, (s1 + 1) * 6), 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv.slice(s0 * 4, (s1 + 1) * 4), 2));
+        const ii = []; for (let i = 0; i < s1 - s0; i++) { const p = i * 2; ii.push(p, p + 1, p + 2, p + 1, p + 3, p + 2); } geo.setIndex(ii); geo.computeBoundingSphere();
+        const m = new THREE.Mesh(geo, r.kind === 'dirt' ? MM.dirt : r.kind === 'asph2' ? MM.road2 : MM.road); m.receiveShadow = true; scene.add(m); CHUNK_MESHES.push(m);
+      }
+      void ind;
+      // guard rails on embankments + curve marker posts
+      const rail = [], o = {};
+      let prev = [null, null];
+      for (let i = 0; i < n; i += 3) {
+        const a = P[Math.max(0, i - 1)], b = P[Math.min(n - 1, i + 1)], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, tx = (b[0] - a[0]) / L, tz = (b[1] - a[1]) / L;
+        for (const sd of [0, 1]) {
+          const sg = sd ? 1 : -1, qx = P[i][0] - tz * sg * (hw + 5), qz = P[i][1] + tx * sg * (hw + 5), drop = r.y[i] - RGN_nat(qx, qz);
+          const px = P[i][0] - tz * sg * (hw + 0.6), pz = P[i][1] + tx * sg * (hw + 0.6), py = r.y[i];
+          if (drop > 2.2 && P[i][1] < RGN_B.z1 - 6 && r.kind !== 'dirt' && Math.hypot(P[i][0] - RGN_BRIDGE[0], P[i][1] - RGN_BRIDGE[1]) > 16) {
+            B(rail, 0.12, 0.85, 0.12, '#6e7278', px, py + 0.42, pz);
+            const pv = prev[sd]; if (pv && pv[3] === i - 3) { const dx = px - pv[0], dz = pz - pv[2], ln = Math.hypot(dx, dz); B(rail, ln + 0.1, 0.3, 0.06, '#c4c8cc', (px + pv[0]) / 2, (py + pv[1]) / 2 + 0.68, (pz + pv[2]) / 2, Math.atan2(-dz, dx)); }
+            prev[sd] = [px, py, pz, i];
+          }
+        }
+      }
+      void o; addStatic(rail, MM.vc, false);
+    }
+  }
+  // ---- lake water, creek, waterfall
+  {
+    MM.lake = new THREE.MeshStandardMaterial({ color: 0x1d4c5c, roughness: 0.22, metalness: 0.05, envMapIntensity: 0.7, transparent: true, opacity: 0.86, normalMap: T.ripple, normalScale: new THREE.Vector2(0.1, 0.1), depthWrite: false });
+    T.ripple.repeat.set(34, 26);
+    const lake = new THREE.Mesh(new THREE.CircleGeometry(1, 64).rotateX(-Math.PI / 2).scale(RGN_LAKE.rx * 1.2, 1, RGN_LAKE.rz * 1.2).translate(RGN_LAKE.x, RGN_WL, RGN_LAKE.z), MM.lake);
+    lake.renderOrder = 2; scene.add(lake); CHUNK_MESHES.push(lake); lake.geometry.computeBoundingSphere();
+    MM.river = new THREE.MeshStandardMaterial({ color: 0x5a8ea0, map: T.streak, roughness: 0.15, transparent: true, opacity: 0.88, depthWrite: false });
+    MM.fall = MM.river.clone(); MM.fall.map = T.streak.clone(); MM.fall.map.needsUpdate = true; MM.fall.color.set(0xeaf6fa); MM.fall.opacity = 0.95; MM.fall.side = THREE.DoubleSide;
+    const P = RGN_spline(RGN_RIVER, 3), n = P.length, pos = [], uv = [], ind = []; let s = 0, yPrev = 1e9;
+    for (let i = 0; i < n; i++) {
+      const a = P[Math.max(0, i - 1)], b = P[Math.min(n - 1, i + 1)], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, rx = -(b[1] - a[1]) / L, rz = (b[0] - a[0]) / L, w = lerp(1.8, 2.8, Math.min(1, i / 12));
+      if (i) s += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]);
+      let y = RGN_nat(P[i][0], P[i][1]) - RGN_rdepth(P[i][0], P[i][1]) + 0.55; y = Math.max(RGN_WL + 0.04, Math.min(y, yPrev)); yPrev = y;
+      pos.push(P[i][0] - rx * w, y, P[i][1] - rz * w, P[i][0] + rx * w, y, P[i][1] + rz * w); uv.push(0, s / 8, 1, s / 8);
+      if (i < n - 1) { const p = i * 2; ind.push(p, p + 1, p + 2, p + 1, p + 3, p + 2); }
+    }
+    const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); rg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); rg.setIndex(ind); rg.computeVertexNormals();
+    const river = new THREE.Mesh(rg, MM.river); river.renderOrder = 1; scene.add(river); rg.computeBoundingSphere(); CHUNK_MESHES.push(river);
+    // waterfall: rock cliff upstream of the pool + falling sheet
+    const [fx, fz] = RGN_FALLS, dx = (RGN_RIVER[1][0] - fx), dz = (RGN_RIVER[1][1] - fz), dl = Math.hypot(dx, dz), ux = -dx / dl, uz = -dz / dl, g0 = RGN_nat(fx, fz) - RGN_rdepth(fx, fz) + 0.55, top = g0 + 13;
+    const rocks = [], rr = mulberry32(911);
+    for (let k = 0; k < 14; k++) {
+      const side = (k % 2 ? 1 : -1) * (3.2 + rr() * 5), back = 6.5 + rr() * 5, x = fx + ux * back - uz * side, z = fz + uz * back + ux * side, r = 2.2 + rr() * 2.2, base = gy(x, z) - 1;
+      const g = colorize(new THREE.DodecahedronGeometry(r, 0).scale(1, 1.3 + rr() * 0.8, 1), rr() < 0.5 ? '#6f6c66' : '#5e5c58'); g.rotateY(rr() * 6); g.translate(x, Math.max(base + r * 0.6, top - 3 - rr() * 9), z); rocks.push(g);
+    }
+    for (let k = 0; k < 4; k++) { const g = colorize(new THREE.DodecahedronGeometry(3.8, 0).scale(1.3, 2.4, 1.1), '#66635c'); g.translate(fx + ux * (9.5 + k * 1.5) + uz * (k - 1.5) * 3.2, top - 6 + k % 2, fz + uz * (9.5 + k * 1.5) - ux * (k - 1.5) * 3.2); rocks.push(g); }
+    for (let k = 0; k < 7; k++) { const a = k / 7 * 6.28, x = fx + Math.cos(a) * 6.2, z = fz + Math.sin(a) * 6.2; rocks.push(colorize(new THREE.DodecahedronGeometry(0.9 + rr() * 0.6, 0), '#77746c').translate(x, gy(x, z) + 0.2, z)); }
+    addStatic(rocks, MM.vc);
+    addSolidBox(fx + ux * 9, fz + uz * 9, 8, 8, top + 1, 'rock');
+    const fp = [], fu = [], fi = [], SEG = 8;
+    for (let i = 0; i <= SEG; i++) { const t = i / SEG, back = 4.6 - 4.0 * t * t, y = lerp(top, g0 - 0.1, t), cx = fx + ux * back, cz = fz + uz * back, w = 2.2 + t * 0.8; fp.push(cx + uz * w, y, cz - ux * w, cx - uz * w, y, cz + ux * w); fu.push(0, t * 3, 1, t * 3); if (i < SEG) { const p = i * 2; fi.push(p, p + 2, p + 1, p + 1, p + 2, p + 3); } }
+    const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.Float32BufferAttribute(fp, 3)); fg.setAttribute('uv', new THREE.Float32BufferAttribute(fu, 2)); fg.setIndex(fi); fg.computeVertexNormals();
+    const fall = new THREE.Mesh(fg, MM.fall); fall.renderOrder = 1; scene.add(fall); RGN.far.push([fall, fx, fz, 12]);
+    MM.foam = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false });
+    RGN.foam = new THREE.Mesh(new THREE.CircleGeometry(3.4, 20).rotateX(-Math.PI / 2), MM.foam); RGN.foam.position.set(fx + ux * 0.8, g0 + 0.05, fz + uz * 0.8); scene.add(RGN.foam);
+    const pool = new THREE.Mesh(new THREE.CircleGeometry(6.4, 24).rotateX(-Math.PI / 2).translate(fx, g0 - 0.02, fz), MM.river); scene.add(pool); RGN.far.push([pool, fx, fz, 8], [RGN.foam, fx, fz, 5]);
+  }
+  // ---- old stone bridge
+  {
+    const r = RGN.roads[0], i = RGN_nearRoad(r, ...RGN_BRIDGE), o = RGN_at(r, r.s[i], {}), y = r.y[i], th = Math.atan2(-o.tz, o.tx), st = [];
+    const sh = new THREE.Shape(); sh.moveTo(-13, 0); sh.lineTo(13, 0); sh.lineTo(13, -9); sh.lineTo(5.2, -9); sh.lineTo(5.2, -7.5); sh.absarc(0, -7.5, 5.2, 0, Math.PI, false); sh.lineTo(-5.2, -9); sh.lineTo(-13, -9); sh.closePath();
+    const arch = colorize(new THREE.ExtrudeGeometry(sh, { depth: 10.6, bevelEnabled: false, curveSegments: 10 }).translate(0, 0, -5.3), '#8a8276'); st.push(arch);
+    for (const sg of [-1, 1]) { st.push(colorize(new THREE.BoxGeometry(26.4, 0.9, 0.5).translate(0, 0.45, sg * 5.05), '#7e776c')); for (let k = -4; k <= 4; k++) st.push(colorize(new THREE.BoxGeometry(0.7, 0.25, 0.62).translate(k * 3.1, 0.95, sg * 5.05), '#6e685e')); }
+    for (const g of st) g.rotateY(th).translate(o.x, y + 0.02, o.z);
+    for (let k = -3; k <= 3; k++) for (const sg of [-1, 1]) { const ax = k * 3.9, az = sg * 5.05; addSolidBox(o.x + Math.cos(th) * ax + Math.sin(th) * az, o.z - Math.sin(th) * ax + Math.cos(th) * az, 0.7, 0.7, y + 1.1, 'bridge'); }
+    addStatic(st, MM.vc);
+  }
+  // ---- lakeside cabins + dock + rowboats
+  {
+    const L = [];
+    const cabin = (X, Z, rot, wallC, roofC) => {
+      const Y = gy(X, Z) - 0.1, f = L.length, w0 = wins.length;
+      B(L, 6.4, 0.6, 5.4, '#6f6a62', 0, 0.3, 0); B(L, 6, 2.8, 5, wallC, 0, 2.0, 0);
+      for (let k = 0; k < 6; k++) B(L, 6.06, 0.07, 5.06, '#5a3a20', 0, 0.8 + k * 0.48, 0);
+      const rf = colorize(prism(7, 6.2, 2.1), roofC); rf.translate(0, 3.38, 0); L.push(rf);
+      B(L, 1, 2, 0.1, '#3a2414', 1.6, 1.6, 2.53); B(L, 6, 0.15, 1.8, '#7a5232', 0, 0.62, 3.4);
+      for (const px of [-2.8, 2.8]) B(L, 0.15, 2.6, 0.15, '#5a3a20', px, 1.9, 4.2);
+      B(L, 6.4, 0.12, 2, roofC, 0, 3.2, 3.5, 0, -0.12);
+      B(L, 0.7, 2.4, 0.7, '#7a746a', -2.1, 4.4, -1.2);
+      B(wins, 1.1, 0.8, 0.08, '#fff', -1.2, 2.2, 2.53); B(wins, 0.08, 0.8, 1.2, '#fff', 3.03, 2.2, 0); B(wins, 0.08, 0.8, 1.2, '#fff', -3.03, 2.2, 0);
+      place(L, f, rot, X, Y, Z); place(wins, w0, rot, X, Y, Z);
+      const sw = Math.abs(Math.sin(rot)) > 0.5; addSolidBox(X, Z, sw ? 5.6 : 6.6, sw ? 6.6 : 5.6, Y + 4.5, 'cabin');
+    };
+    cabin(-102, -1415, -Math.PI / 2 + 0.2, '#8a5a34', '#3a4a30'); cabin(-106, -1460, -Math.PI / 2, '#9a6a3c', '#6a2a22'); cabin(-102, -1525, -Math.PI / 2 - 0.25, '#7a4e2e', '#2e3a4a');
+    // dock (walkable deck)
+    const dy = RGN_WL + 0.55, D = RGN_DOCK;
+    B(L, D.x1 - D.x0, 0.2, 2.6, '#8a6a46', (D.x0 + D.x1) / 2, dy - 0.1, D.z); B(L, 3, 0.2, 8, '#8a6a46', D.x0 + 1.5, dy - 0.1, D.z);
+    for (let x = D.x0 + 0.3; x < D.x1; x += 3.2) for (const s of [-1.2, 1.2]) Cy(L, 0.12, 0.12, 3.4, '#5a4026', x, dy - 1.8, D.z + s, 6);
+    for (const s of [-3.8, 3.8]) Cy(L, 0.14, 0.14, 1.2, '#5a4026', D.x0 + 0.4, dy + 0.3, D.z + s, 6);
+    RGN.pads.push([D.x0, D.x1, D.z - 1.35, D.z + 1.35, dy], [D.x0, D.x0 + 3, D.z - 4, D.z + 4, dy]);
+    RGN_sign(L, -106, -1485, Math.PI / 2, '🚣 KAYIK KİRALAMA', 'Ayna Göl · $25');
+    addStatic(L, MM.vc); addStatic(wins, MM.win, false); wins.length = 0;
+    // rowboats
+    const hs = new THREE.Shape(); hs.moveTo(0, 1.7); hs.quadraticCurveTo(0.7, 0.9, 0.62, -1.35); hs.lineTo(-0.62, -1.35); hs.quadraticCurveTo(-0.7, 0.9, 0, 1.7);
+    const hull = colorize(new THREE.ExtrudeGeometry(hs, { depth: 0.5, bevelEnabled: false, curveSegments: 6 }).rotateX(Math.PI / 2).translate(0, 0.42, 0), '#f2efe6');
+    const inner = colorize(new THREE.ShapeGeometry(hs, 6).scale(0.82, 0.86, 1).rotateX(-Math.PI / 2).translate(0, 0.43, 0), '#6a4a2a');
+    const stripe = colorize(new THREE.ExtrudeGeometry(hs, { depth: 0.12, bevelEnabled: false, curveSegments: 6 }).scale(1.02, 1.02, 1).rotateX(Math.PI / 2).translate(0, 0.2, 0), '#2a6aa8');
+    const seats = [colorize(new THREE.BoxGeometry(1.15, 0.06, 0.3).translate(0, 0.47, 0.3), '#8a6440'), colorize(new THREE.BoxGeometry(1.0, 0.06, 0.3).translate(0, 0.47, -0.8), '#8a6440')];
+    const boatGeo = merge([hull, inner, stripe, ...seats]), oarGeo = colorize(new THREE.BoxGeometry(2.4, 0.05, 0.12).translate(1.2, 0, 0), '#7a5a3a');
+    const slots = [[-157, -1490, -Math.PI / 2], [-151.5, -1496, Math.PI], [-151.5, -1484, 0.1]];
+    for (const [x, z, h] of slots) {
+      const b = new THREE.Mesh(boatGeo, MM.vc); b.position.set(x, RGN_WL - 0.15, z); b.rotation.y = h; b.castShadow = !lo; scene.add(b); RGN.far.push([b, x, z, 3]);
+      const oars = [-1, 1].map(s => { const o = new THREE.Mesh(oarGeo, MM.vc); o.position.set(s * 0.6, 0.55, -0.1); o.rotation.y = s > 0 ? 0 : Math.PI; o.rotation.z = -0.25; b.add(o); return o; });
+      RGN.boats.push({ m: b, oars, home: [x, z, h] });
+    }
+    RGN.boatSlot = slots[0];
+  }
+  // ---- camp site: tents, campfire, log seats, camp store
+  {
+    const L = [], [cx, cz] = RGN_CAMP, cy = gy(cx, cz);
+    const tentS = 1.35, tentCols = ['#e0702a', '#2a7ad0', '#3a9a4a', '#d0c030'];
+    [[-12, -6, 0.4], [10, -9, -0.5], [-9, 10, 2.6], [13, 8, 3.6]].forEach(([dx, dz, r], k) => { const x = cx + dx, z = cz + dz, y = gy(x, z); const g = colorize(new THREE.CylinderGeometry(0, 1.9, 1.9, 4, 1).rotateY(Math.PI / 4).scale(1.2 * tentS, tentS, tentS), tentCols[k]); g.rotateY(r).translate(x, y + 0.95 * tentS, z); L.push(g); B(L, 0.6, 1.4, 0.04, '#2a2a2a', x + Math.sin(r) * 1.35 * tentS, y + 0.7, z + Math.cos(r) * 1.35 * tentS, r); addSolidBox(x, z, 3.4, 3.4, y + 2.3, 'tent'); });
+    for (let k = 0; k < 9; k++) { const a = k / 9 * 6.28; L.push(colorize(new THREE.DodecahedronGeometry(0.28, 0), '#6a6660').translate(cx + Math.cos(a) * 0.95, cy + 0.12, cz + Math.sin(a) * 0.95)); }
+    for (let k = 0; k < 3; k++) Cy(L, 0.09, 0.09, 1.3, '#4a3020', cx, cy + 0.2, cz, 6, Math.PI / 2, k * 1.05);
+    for (let k = 0; k < 4; k++) { const a = k / 4 * 6.28 + 0.4; Cy(L, 0.22, 0.22, 2.2, '#6a4a2e', cx + Math.cos(a) * 3.4, cy + 0.25, cz + Math.sin(a) * 3.4, 7, 0, -a, Math.PI / 2); }
+    // flame (two crossed additive planes)
+    MM.flame = new THREE.MeshBasicMaterial({ map: T.flame, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, color: 0xffffff });
+    const fl = new THREE.Mesh(merge([new THREE.PlaneGeometry(1.2, 1.7).translate(0, 0.85, 0), new THREE.PlaneGeometry(1.2, 1.7).translate(0, 0.85, 0).rotateY(Math.PI / 2)]), MM.flame);
+    fl.position.set(cx, cy + 0.12, cz); scene.add(fl); RGN.flames.push(fl); RGN.far.push([fl, cx, cz, 2]);
+    addSolidBox(cx, cz, 1.4, 1.4, cy + 0.6, 'fire');
+    // camp store hut (door faces east)
+    const [sx, sz] = RGN_STORE, sy = gy(sx, sz) - 0.1, f = L.length, w0 = wins.length;
+    B(L, 6, 0.5, 5, '#6f6a62', 0, 0.25, 0); B(L, 5.6, 2.7, 4.6, '#7a5232', 0, 1.85, 0); const rf = colorize(prism(6.6, 5.6, 1.6), '#2e4a2e'); rf.translate(0, 3.2, 0); L.push(rf);
+    B(L, 5.6, 0.12, 1.6, '#2e4a2e', 0, 2.95, 3.1, 0, -0.15); B(L, 4.2, 1.0, 0.6, '#8a6a46', 0, 1.0, 2.6); for (const px of [-2.6, 2.6]) B(L, 0.14, 2.6, 0.14, '#5a3a20', px, 1.8, 3.8);
+    B(wins, 3.6, 1.0, 0.06, '#fff', 0, 2.1, 2.33);
+    place(L, f, Math.PI / 2, sx, sy, sz); place(wins, w0, Math.PI / 2, sx, sy, sz);
+    addSolidBox(sx - 0.3, sz, 5.4, 6.2, sy + 4, 'store');
+    const sellerP = [sx + 1.6, sz];
+    const seller = makeHuman({ skin: '#d8a070', shirt: '#3a6a3a', pants: '#4a3a2a', hair: '#6a4a2a', shoes: '#2a2a2a', cap: '#2e4a2e', beard: true }); seller.g.position.set(sellerP[0], sy + 0.5, sellerP[1]); seller.g.rotation.y = Math.PI / 2; RGN.far.push([seller.g, sellerP[0], sellerP[1], 2]);
+    RGN.storeAt = [sx + 4.4, sz];
+    RGN_sign(L, sx + 5.5, sz - 5, -Math.PI / 2 + 0.6, '⛺ ÇAM KAMP DÜKKANI', 'Yiyecek · içecek · kamp');
+    addStatic(L, MM.vc); addStatic(wins, MM.win, false);
+    wins.length = 0;
+  }
+  // ---- logging yard
+  {
+    const L = [], [lx, lz] = RGN_LOG, ly = gy(lx, lz);
+    const pile = (x, z, rows, len, col) => { const y0 = gy(x, z) - 0.05; for (let r = 0; r < rows; r++) for (let k = 0; k < rows - r; k++) Cy(L, 0.38, 0.38, len, col, x, y0 + 0.38 + r * 0.66, z + (k - (rows - r - 1) / 2) * 0.78, 7, 0, 0, Math.PI / 2); addSolidBox(x, z, len, rows * 0.8, y0 + rows * 0.66, 'logs'); };
+    pile(lx - 15, lz - 8, 5, 9, '#8a6440'); pile(lx - 15, lz + 6, 4, 8, '#7a5634'); pile(lx + 14, lz + 8, 5, 10, '#94704a');
+    // open shed
+    const shx = lx + 10, shz = lz - 10, shy = gy(shx, shz);
+    for (const [a, b] of [[-6, -3.5], [0, -3.5], [6, -3.5], [-6, 3.5], [0, 3.5], [6, 3.5]]) { B(L, 0.3, 4.2, 0.3, '#5a3a20', shx + a, shy + 2.1, shz + b); addSolidBox(shx + a, shz + b, 0.4, 0.4, shy + 4.2, 'shed'); }
+    B(L, 13.4, 0.2, 8.4, '#5a5e62', shx, shy + 4.3, shz, 0, 0.08);
+    Cy(L, 0.6, 0.6, 1.4, '#a0a0a0', shx - 2, shy + 1.1, shz, 16, Math.PI / 2); B(L, 4, 0.9, 1.4, '#6a6a6a', shx + 1, shy + 0.45, shz);   // saw
+    // loader crane
+    const kx = lx - 2, kz = lz + 12, ky = gy(kx, kz); B(L, 3, 1.4, 4.4, '#e0b020', kx, ky + 1.1, kz); B(L, 1.8, 1.4, 1.6, '#2a2a2a', kx, ky + 2.5, kz - 1); B(L, 0.4, 0.4, 7, '#e0b020', kx, ky + 3.6, kz + 3.2, 0, -0.45);
+    for (const s of [-1, 1]) Cy(L, 0.5, 0.5, 0.4, '#1a1a1a', kx + s * 1.5, ky + 0.5, kz + 1.4, 10, 0, 0, Math.PI / 2), Cy(L, 0.5, 0.5, 0.4, '#1a1a1a', kx + s * 1.5, ky + 0.5, kz - 1.4, 10, 0, 0, Math.PI / 2);
+    addSolidBox(kx, kz, 3.2, 4.6, ky + 3, 'loader');
+    // stumps
+    const rr = mulberry32(77); for (let k = 0; k < 16; k++) { const x = lx + (rr() - 0.5) * 90, z = lz - 26 - rr() * 30; Cy(L, 0.4, 0.5, 0.5, '#7a5a3a', x, gy(x, z) + 0.2, z, 7); }
+    RGN_sign(L, lx + 18, lz + 22, 0.3, '🪵 KERESTE OCAĞI', 'Vista Orman İşletmesi');
+    addStatic(L, MM.vc);
+    try { const c = createCar('pickup', '#a83a2a', lx + 2, lz - 2, 1.2, 'free'); c.driver = false; c.y = gy(lx + 2, lz - 2); c.group.position.y = c.y; } catch (e) { }
+  }
+  // ---- ranger tower
+  {
+    const L = [], [tx, tz] = RGN_TOWER, ty = gy(tx, tz) - 0.1, top = ty + 12;
+    for (const [a, b] of [[-1.8, -1.8], [1.8, -1.8], [-1.8, 1.8], [1.8, 1.8]]) B(L, 0.35, 12.2, 0.35, '#6a4a2e', tx + a, ty + 6.1, tz + b);
+    for (let k = 0; k < 4; k++) { const yy = ty + 1.5 + k * 3; B(L, 3.9, 0.14, 0.14, '#5a3a20', tx, yy, tz - 1.8, 0, 0, 0.6); B(L, 3.9, 0.14, 0.14, '#5a3a20', tx, yy, tz + 1.8, 0, 0, -0.6); B(L, 0.14, 0.14, 3.9, '#5a3a20', tx - 1.8, yy, tz, 0, 0.6); B(L, 0.14, 0.14, 3.9, '#5a3a20', tx + 1.8, yy, tz, 0, -0.6); }
+    B(L, 4.8, 0.25, 4.8, '#7a5a3a', tx, top, tz);
+    for (const s of [-1, 1]) { B(L, 4.8, 1.0, 0.1, '#6a4a2e', tx, top + 0.6, tz + s * 2.35); B(L, 0.1, 1.0, 4.8, '#6a4a2e', tx + s * 2.35, top + 0.6, tz); }
+    for (const [a, b] of [[-2.3, -2.3], [2.3, -2.3], [-2.3, 2.3], [2.3, 2.3]]) B(L, 0.18, 2.6, 0.18, '#5a3a20', tx + a, top + 1.4, tz + b);
+    L.push(colorize(new THREE.CylinderGeometry(0, 4.1, 1.7, 4).rotateY(Math.PI / 4).translate(tx, top + 3.5, tz), '#4a2a22'));
+    B(L, 0.7, 12.5, 0.12, '#4a3a2a', tx, ty + 6, tz + 2.1, 0, -0.08);   // ladder rails
+    for (let k = 0; k < 24; k++) B(L, 0.7, 0.06, 0.06, '#6a5a4a', tx, ty + 0.4 + k * 0.5, tz + 2.15 - k * 0.02);
+    addStatic(L, MM.vc);
+    addSolidBox(tx, tz, 4.2, 4.2, top - 0.05, 'tower');
+    RGN.pads.push([tx - 2.3, tx + 2.3, tz - 2.3, tz + 2.3, top + 0.13]); RGN.towerTop = top + 0.13;
+    RGN.towerBase = [tx, gy(tx, tz + 3.4), tz + 3.4];
+  }
+  // ---- summit viewpoint + cairn
+  {
+    const L = [], r = RGN.roads[1], e = r.pts[r.pts.length - 1], ey = r.y[r.y.length - 1], ox = e[0] - RGN_MT.x, oz = e[1] - RGN_MT.z, ol = Math.hypot(ox, oz), px = e[0] + ox / ol * 13, pz = e[1] + oz / ol * 13, py = ey + 0.25;
+    Cy(L, 6.5, 6.5, 0.5, '#9a958a', px, py - 0.25, pz, 24); Cy(L, 5.8, 7, 10, '#7a766e', px, py - 5.4, pz, 18);
+    for (let k = 0; k < 20; k++) { const a = Math.atan2(oz, ox) - 1.9 + k / 19 * 3.8; B(L, 0.12, 1.0, 0.12, '#3a3a3a', px + Math.cos(a) * 6.2, py + 0.5, pz + Math.sin(a) * 6.2); if (k) { const a0 = a - 3.8 / 19, x0 = px + Math.cos(a0) * 6.2, z0 = pz + Math.sin(a0) * 6.2, x1 = px + Math.cos(a) * 6.2, z1 = pz + Math.sin(a) * 6.2; B(L, Math.hypot(x1 - x0, z1 - z0) + 0.05, 0.08, 0.08, '#5a5a5a', (x0 + x1) / 2, py + 1.0, (z0 + z1) / 2, Math.atan2(-(z1 - z0), x1 - x0)); } }
+    Cy(L, 0.08, 0.1, 1.1, '#3a3a3a', px + ox / ol * 4, py + 0.55, pz + oz / ol * 4, 8); B(L, 0.5, 0.25, 0.25, '#2a6a3a', px + ox / ol * 4, py + 1.2, pz + oz / ol * 4);
+    B(L, 2.2, 0.12, 0.5, '#7a5a3a', px - ox / ol * 3, py + 0.45, pz - oz / ol * 3, Math.atan2(oz, ox) + Math.PI / 2);
+    RGN.pads.push([px - 5.5, px + 5.5, pz - 5.5, pz + 5.5, py]);
+    { const disc = colorize(new THREE.CircleGeometry(7.5, 24).rotateX(-Math.PI / 2).translate(e[0], ey + 0.05, e[1]), '#3c3e42'); L.push(disc); }
+    RGN.view = [px, pz, py];
+    // cairn + flag at the peak
+    const [qx, qz] = RGN_PEAK, qy = gy(qx, qz);
+    for (let k = 0; k < 6; k++) L.push(colorize(new THREE.DodecahedronGeometry(1.1 - k * 0.14, 0), '#8a867c').translate(qx + Math.sin(k) * 0.2, qy + 0.5 + k * 0.62, qz + Math.cos(k * 2) * 0.2));
+    Cy(L, 0.05, 0.05, 5, '#c8c8c8', qx + 1.4, qy + 2.5, qz, 6);
+    addStatic(L, MM.vc);
+    const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1).translate(0.8, 0, 0), new THREE.MeshStandardMaterial({ color: 0xd8202a, side: THREE.DoubleSide, roughness: 0.8 })); flag.position.set(qx + 1.45, qy + 4.5, qz); scene.add(flag); RGN.flag = flag;
+    addSolidBox(qx, qz, 2, 2, qy + 3.5, 'cairn');
+  }
+  // ---- road signs
+  {
+    const L = [], m = RGN.roads[0], sp = RGN.roads[1], o = {};
+    const atRoad = (r, s, side, t1, t2, bg, fg) => { RGN_at(r, s, o); const rx = -o.tz * side, rz = o.tx * side; RGN_sign(L, o.x + rx * (r.w / 2 + 2.2), o.z + rz * (r.w / 2 + 2.2), Math.atan2(-o.tx, -o.tz), t1, t2, bg, fg); };
+    atRoad(m, 30, 1, '🌲 KUZEY ORMANLARI', 'Ayna Göl 1.9 km · Kartal Tepesi 3 km', '#1f4a2a', '#f4f0e0');
+    atRoad(m, 520, 1, '⚠ VİRAJLI YOL', 'Orman yolu · 50 km/s', '#f2c230', '#1a1a1a');
+    atRoad(m, m.s[RGN_nearRoad(m, -105, -1605)] - 60, 1, '🏔 KARTAL TEPESİ ↗', '⛺ Kamp alanı · 🪵 Kereste ←', '#1f4a2a', '#f4f0e0');
+    atRoad(sp, 40, 1, '⚠ DİK YOKUŞ', 'Seyir noktası 1.2 km · %10', '#f2c230', '#1a1a1a');
+    atRoad(m, m.s[RGN_nearRoad(m, ...RGN_BRIDGE)] - 30, 1, '🌉 ESKİ TAŞ KÖPRÜ', 'Yapım 1887 · dikkat dar köprü', '#5a4a3a', '#f4f0e0');
+    addStatic(L, MM.vc);
+  }
+  // ---- forest (instanced, tiled; density by QUALITY, LOD-ish counts by distance)
+  RGN_forest();
+  RGN_fauna();
+  // ---- ambient cars on the main road
+  {
+    const r = RGN.roads[0], o = {}, s0 = r.s[RGN_nearRoad(r, 92, -800)], s1 = r.s[r.s.length - 1] - 10, kinds = [['pickup', '#3a5a3a'], ['suv', '#e8e4dc'], ['sedan', '#8a2a2a'], ['van', '#2a4a7a']];
+    const n = lo ? 2 : hi ? 4 : 3;
+    for (let k = 0; k < n; k++) {
+      const s = s0 + (s1 - s0) * (k + 0.3) / n, dir = k % 2 ? -1 : 1; RGN_at(r, s, o);
+      try { const c = createCar(kinds[k][0], kinds[k][1], o.x, o.z, 0, 'rgnA'); RGN.cars.push({ c, s, dir, v: 0, cruise: 10 + k * 1.2, s0, s1, wait: 0 }); } catch (e) { console.error('rgn car', e); }
+    }
+  }
+  for (const o of scene.children) if (!before.has(o)) o.userData.rgn = 1;
+}
+function RGN_sign(L, x, z, rot, t1, t2, bg = '#1f4a2a', fg = '#f4f0e0') {
+  const y = RGN_grid(x, z), dark = RGN.mats.signBack || (RGN.mats.signBack = new THREE.MeshStandardMaterial({ color: 0x3a3a34, roughness: 0.8 }));
+  const tex = signTexM(QUALITY === 'low' ? 256 : 512, QUALITY === 'low' ? 80 : 160, bg, fg, t1, t2), face = new THREE.MeshBasicMaterial({ map: tex });
+  const board = new THREE.Mesh(new THREE.BoxGeometry(4.4, 1.4, 0.12), [dark, dark, dark, dark, face, dark]); board.position.set(x, y + 2.6, z); board.rotation.y = rot; scene.add(board); RGN.far.push([board, x, z, 3]);
+  for (const s of [-1.8, 1.8]) L.push(colorize(new THREE.BoxGeometry(0.12, 3.3, 0.12), '#4a4a44').translate(s, 1.65, -0.1).rotateY(rot).translate(x, y, z));
+}
+function RGN_forest() {
+  const lo = QUALITY === 'low', hi = QUALITY === 'high', G = RGN.G, target = lo ? 2800 : hi ? 9500 : 5500, rr = mulberry32(3535);
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
+  mat.onBeforeCompile = sh => { sh.vertexShader = 'attribute float aLeaf;\n' + sh.vertexShader.replace('#include <color_vertex>', '#include <color_vertex>\n#if defined(USE_INSTANCING_COLOR) && defined(USE_COLOR)\n  vColor.xyz = mix(color.xyz, instanceColor.xyz, aLeaf);\n#endif'); };
+  mat.customProgramCacheKey = () => 'rgnTree';
+  const leafy = (g, col, leaf) => { g = colorize(g, col); g.setAttribute('aLeaf', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(leaf), 1)); return g; };
+  const seg = lo ? 5 : 7;
+  const pine = merge([leafy(new THREE.CylinderGeometry(0.16, 0.26, 2.6, lo ? 4 : 5, 1, true).translate(0, 1.3, 0), '#5a3e26', 0),
+    ...[[2.3, 3.8, 1.9, '#2c552c'], [1.75, 3.2, 3.8, '#326232'], [1.15, 2.6, 5.6, '#3a6e38']].slice(lo ? 1 : 0).map(([r, h, y, c]) => leafy(new THREE.ConeGeometry(r, h, seg, 1, true).translate(0, y + h / 2, 0), c, 1))]);
+  const broad = merge([leafy(new THREE.CylinderGeometry(0.2, 0.32, 3.4, lo ? 4 : 6, 1, true).translate(0, 1.7, 0), '#5a4430', 0),
+    leafy(new THREE.IcosahedronGeometry(2.4, lo ? 0 : 1).scale(1, 0.85, 1).translate(0, 4.6, 0), '#4c7c32', 1), leafy(new THREE.IcosahedronGeometry(1.6, 0).translate(0.9, 3.8, 0.6), '#56883a', 1)]);
+  const excl = [[-125, -1490, 26], [-104, -1465, 40], [RGN_CAMP[0], RGN_CAMP[1], 30], [RGN_STORE[0], RGN_STORE[1], 12], [RGN_LOG[0], RGN_LOG[1], 42], [RGN_TOWER[0], RGN_TOWER[1], 10], [-140, -2006, 24], [RGN_PEAK[0], RGN_PEAK[1], 14], [RGN_FALLS[0], RGN_FALLS[1], 20], [RGN_BRIDGE[0], RGN_BRIDGE[1], 22]];
+  const TW = 270, NTX = Math.ceil((RGN_GX1 - RGN_B.x0) / TW), NTZ = Math.ceil((RGN_B.z1 - RGN_B.z0) / TW), lists = [];
+  for (let k = 0; k < NTX * NTZ * 2; k++) lists.push([]);
+  const TX = [], TZ = [], TR = [];
+  let n = 0;
+  for (let tries = 0; tries < target * 30 && n < target; tries++) {
+    const x = RGN_B.x0 + 8 + rr() * (345 - RGN_B.x0 - 8), z = RGN_B.z0 + 8 + rr() * (RGN_B.z1 - 22 - RGN_B.z0 - 8);
+    if (RGN_cell(G.RD, x, z) < 5 || RGN_cell(G.RV, x, z) < 7 || RGN_lakeRho(x, z) < 1.22) continue;
+    if (excl.some(([ex, ez, er]) => Math.hypot(x - ex, z - ez) < er)) continue;
+    const h = RGN_grid(x, z); let p = smooth(124, 92, h); const m = RGN_meadow(x, z); if (m > 0.55) p *= 0.06; else if (m > 0.35) p *= 0.5;
+    if (z > -830) p *= 0.5; if (rr() > p) continue;
+    const isPine = rr() < 0.4 + 0.45 * smooth(25, 85, h) + (z < -1900 ? 0.2 : 0), s = 0.75 + rr() * 0.75;
+    const ti = Math.min(NTX - 1, Math.floor((x - RGN_B.x0) / TW)), tj = Math.min(NTZ - 1, Math.floor((z - RGN_B.z0) / TW));
+    lists[(tj * NTX + ti) * 2 + (isPine ? 0 : 1)].push([x, h, z, s, rr() * 6.28, 0.88 + rr() * 0.24, rr()]);
+    TX.push(x); TZ.push(z); TR.push(isPine ? 0.32 * s : 0.38 * s); n++;
+  }
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3(), c = new THREE.Color();
+  for (let k = 0; k < lists.length; k++) {
+    const L = lists[k]; if (!L.length) continue;
+    const isPine = k % 2 === 0, mesh = new THREE.InstancedMesh(isPine ? pine : broad, mat, L.length), base = new Float32Array(L.length * 3);
+    L.forEach(([x, y, z, s, r, sy, cv], i) => { m4.compose(v.set(x, y - 0.25, z), q.setFromEuler(e.set(0, r, 0)), sc.set(s, s * sy, s)); mesh.setMatrixAt(i, m4); c.set(isPine ? (cv < 0.5 ? '#2c5a2c' : '#356a34') : (cv < 0.5 ? '#4a7c30' : '#5a8a38')).multiplyScalar(0.85 + cv * 0.3); mesh.setColorAt(i, c); base[i * 3] = c.r; base[i * 3 + 1] = c.g; base[i * 3 + 2] = c.b; });
+    mesh.castShadow = !lo; mesh.receiveShadow = false; mesh.computeBoundingSphere(); scene.add(mesh);
+    const ti = (k >> 1) % NTX, tj = Math.floor((k >> 1) / NTX);
+    RGN.tiles.push({ mesh, n: L.length, pine: isPine, base, cx: RGN_B.x0 + (ti + 0.5) * TW, cz: RGN_B.z0 + (tj + 0.5) * TW });
+  }
+  RGN.tx = Float32Array.from(TX); RGN.tz = Float32Array.from(TZ); RGN.tr = Float32Array.from(TR);
+  for (let i = 0; i < TX.length; i++) { const key = Math.floor(TX[i] / 8) * 4096 + Math.floor(TZ[i] / 8); let a = RGN.hash.get(key); if (!a) RGN.hash.set(key, a = []); a.push(i); }
+  RGN.treeN = n;
+}
+function RGN_tint(s) {   // broadleaf instance colours per season (pines stay green)
+  const c = new THREE.Color(), pal = ['#c8661a', '#b23c1c', '#d8a020', '#8a8a28'].map(h => new THREE.Color(h)), spring = new THREE.Color('#6aa83e'), bare = new THREE.Color('#6a6250');
+  for (const T of RGN.tiles) {
+    if (T.pine) continue;
+    for (let i = 0; i < T.n; i++) {
+      c.setRGB(T.base[i * 3], T.base[i * 3 + 1], T.base[i * 3 + 2]);
+      const v = c.g / 0.2;
+      if (s === 0) c.copy(spring).multiplyScalar(v);
+      else if (s === 2) c.copy(pal[(i * 7) % 4]).multiplyScalar(v);
+      else if (s === 3) c.copy(bare).multiplyScalar(v);
+      T.mesh.setColorAt(i, c);
+    }
+    T.mesh.instanceColor.needsUpdate = true;
+  }
+}
+function RGN_fauna() {
+  const lo = QUALITY === 'low', hi = QUALITY === 'high', rr = mulberry32(4242);
+  // deer
+  const P = [], B = (w, h, d, col, x, y, z, rx = 0) => P.push(colorize(new THREE.BoxGeometry(w, h, d).rotateX(rx).translate(x, y, z), col));
+  B(0.46, 0.55, 1.3, '#8a5a34', 0, 1.05, 0); B(0.22, 0.6, 0.24, '#8a5a34', 0, 1.45, 0.62, -0.5); B(0.22, 0.24, 0.42, '#7a4e2c', 0, 1.78, 0.82); B(0.12, 0.14, 0.05, '#e8e0d0', 0, 1.0, -0.66);
+  for (const [a, b] of [[-0.15, 0.48], [0.15, 0.48], [-0.15, -0.48], [0.15, -0.48]]) B(0.09, 0.85, 0.09, '#6a4426', a, 0.42, b);
+  B(0.05, 0.3, 0.05, '#5a3a20', -0.1, 2.0, 0.76, 0.3); B(0.05, 0.3, 0.05, '#5a3a20', 0.1, 2.0, 0.76, 0.3);
+  const nd = lo ? 5 : hi ? 12 : 8, dm = new THREE.InstancedMesh(merge(P), RGN.mats.vc, nd); dm.frustumCulled = false; dm.castShadow = !lo; scene.add(dm);
+  const G = RGN.G;
+  for (let k = 0; k < nd; k++) {
+    let x = 0, z = 0; for (let t = 0; t < 400; t++) { x = -560 + rr() * 880; z = -2200 + rr() * 1350; if (RGN_meadow(x, z) > 0.45 && RGN_lakeRho(x, z) > 1.3 && RGN_cell(G.RD, x, z) > 12 && RGN_grid(x, z) < 70) break; }
+    RGN.deer.push({ hx: x, hz: z, x, z, h: rr() * 6.28, tx: x, tz: z, mode: 0, t: rr() * 5, v: 0 });
+  }
+  RGN.deerMesh = dm;
+  // birds
+  const wing = new THREE.BufferGeometry(); wing.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.25, 0, 0, -0.2, -1.0, 0.35, 0, 0, 0, 0.25, 1.0, 0.35, 0, 0, 0, -0.2], 3)); wing.computeVertexNormals();
+  const nb = lo ? 10 : hi ? 27 : 18, bm = new THREE.InstancedMesh(wing, new THREE.MeshBasicMaterial({ color: 0x1e1e22, side: THREE.DoubleSide }), nb); bm.frustumCulled = false; scene.add(bm);
+  const flocks = [[RGN_LAKE.x, RGN_LAKE.z, 110, RGN_WL + 34], [100, -1200, 80, 48], [RGN_MT.x, RGN_MT.z + 60, 140, 165]];
+  RGN.birds = { m: bm, list: Array.from({ length: nb }, (_, i) => ({ f: flocks[i % 3], ph: rr() * 6.28, r: 0.7 + rr() * 0.5, sp: 9 + rr() * 4, dy: rr() * 8 })) };
+}
+// ---------------- per-frame
+const _rgO = {}, _rgM = new THREE.Matrix4(), _rgQ = new THREE.Quaternion(), _rgE = new THREE.Euler(), _rgV = new THREE.Vector3(), _rgS = new THREE.Vector3(1, 1, 1);
+function RGN_update(dt) {
+  if (!RGN.G || !RGN.tiles) return;
+  const p = player.pos, cam = camera.position, near = p.z < -620 && p.x < 500, inR = p.z < -790 && p.x < RGN_GX1, t = state.now;
+  // tree tiles: fog culling + distance-based density
+  RGN.cullT -= dt;
+  if (RGN.cullT <= 0) {
+    RGN.cullT = 0.35; const far = scene.fog ? scene.fog.far * 1.05 : 900;
+    for (const T of RGN.tiles) { const d = Math.hypot(T.cx - cam.x, T.cz - cam.z) - 190; T.mesh.visible = !state.interior && d < far * 0.88; T.mesh.count = d < 260 ? T.n : Math.max(1, Math.floor(T.n * (d < 520 ? 0.5 : 0.25))); }
+    for (const [o, x, z, r] of RGN.far) o.visible = !state.interior && Math.hypot(x - cam.x, z - cam.z) - r < far * 0.85;
+    const fv = !state.interior && cam.z < -560; RGN.deerMesh.visible = fv; RGN.birds.m.visible = fv; if (RGN.flag) RGN.flag.visible = fv;
+    const s = seasonNow(); if (s !== RGN.season) { RGN.season = s; RGN_tint(s); }
+  }
+  if (!near || state.interior) return;
+  // water / fire / windows animation
+  const MM = RGN.mats;
+  if (MM.river) { MM.river.map.offset.y -= dt * 0.35; MM.fall.map.offset.y -= dt * 1.6; MM.lake.normalMap.offset.x += dt * 0.004; MM.lake.normalMap.offset.y += dt * 0.0025; }
+  if (RGN.foam) { const k = 0.9 + Math.sin(t * 7) * 0.08; RGN.foam.scale.set(k, 1, k); MM.foam.opacity = 0.45 + Math.sin(t * 5.3) * 0.1; }
+  MM.win.emissiveIntensity = nightF * 2.2;
+  for (const f of RGN.flames) { const k = 0.85 + 0.2 * Math.sin(t * 17) + 0.12 * Math.sin(t * 31 + 1); f.scale.set(0.9 + 0.1 * Math.sin(t * 13), k, 0.9 + 0.1 * Math.cos(t * 11)); f.rotation.y = t * 0.6; MM.flame.color.setScalar(0.75 + nightF * 0.9 + 0.12 * Math.sin(t * 23)); }
+  if (RGN.flag) RGN.flag.rotation.y = Math.sin(t * 1.7) * 0.35 + Math.sin(t * 4.3) * 0.1;
+  for (const b of RGN.boats) if (!RGN.row || b !== RGN.row.b) { b.m.position.y = RGN_WL - 0.15 + Math.sin(t * 1.4 + b.home[0]) * 0.04; b.m.rotation.z = Math.sin(t * 1.1 + b.home[1]) * 0.03; }
+  RGN_life(dt); RGN_carsUpdate(dt); RGN_player(dt, inR);
+}
+function RGN_life(dt) {
+  const p = player.pos, t = state.now;
+  // birds
+  const B = RGN.birds;
+  B.list.forEach((b, i) => { const [fx, fz, fr, fy] = b.f, a = t * b.sp / (fr * b.r) + b.ph, x = fx + Math.cos(a) * fr * b.r, z = fz + Math.sin(a) * fr * b.r, y = fy + b.dy + Math.sin(t * 0.7 + i) * 4;
+    _rgM.compose(_rgV.set(x, y, z), _rgQ.setFromEuler(_rgE.set(0, -a, 0)), _rgS.set(1.1, 0.3 + Math.abs(Math.sin(t * 9 + i * 1.7)) * 1.3, 1.1)); B.m.setMatrixAt(i, _rgM); });
+  B.m.instanceMatrix.needsUpdate = true;
+  // deer: graze, wander, flee from the player
+  const D = RGN.deerMesh; let dirty = false;
+  RGN.deer.forEach((d, i) => {
+    const dp = Math.hypot(d.x - p.x, d.z - p.z); if (dp > 320 && d.mode !== 2) return;
+    d.t -= dt; dirty = true;
+    if (dp < 16 && d.mode !== 2) { d.mode = 2; d.t = 5; const a = Math.atan2(d.x - p.x, d.z - p.z); d.tx = d.x + Math.sin(a) * 60; d.tz = d.z + Math.cos(a) * 60; }
+    if (d.t <= 0) { if (d.mode === 0) { d.mode = 1; d.t = 4 + Math.random() * 4; const a = Math.random() * 6.28, r = Math.random() * 35; d.tx = d.hx + Math.sin(a) * r; d.tz = d.hz + Math.cos(a) * r; } else { d.mode = 0; d.t = 4 + Math.random() * 6; } }
+    const sp = d.mode === 2 ? 9 : d.mode === 1 ? 1.6 : 0, dx = d.tx - d.x, dz = d.tz - d.z, dl = Math.hypot(dx, dz);
+    if (sp && dl > 0.5) { d.h += wrapA(Math.atan2(dx, dz) - d.h) * Math.min(1, dt * 4); d.x += Math.sin(d.h) * sp * dt; d.z += Math.cos(d.h) * sp * dt; if (RGN_lakeRho(d.x, d.z) < 1.12) { d.x -= Math.sin(d.h) * sp * dt * 2; d.z -= Math.cos(d.h) * sp * dt * 2; d.t = 0; } }
+    else if (d.mode === 2 && dl <= 0.5) { d.mode = 0; d.t = 3; d.hx = d.x; d.hz = d.z; }
+    const y = RGN_grid(d.x, d.z) + (sp > 3 ? Math.abs(Math.sin(t * 9 + i)) * 0.35 : 0), graze = d.mode === 0 ? Math.sin(t * 0.8 + i) * 0.15 + 0.2 : 0;
+    _rgM.compose(_rgV.set(d.x, y, d.z), _rgQ.setFromEuler(_rgE.set(graze, d.h, 0)), _rgS.set(1, 1, 1)); D.setMatrixAt(i, _rgM);
+  });
+  if (dirty) D.instanceMatrix.needsUpdate = true;
+}
+function RGN_carsUpdate(dt) {
+  const r = RGN.roads[0], o = _rgO, p = player.pos;
+  for (let i = RGN.cars.length - 1; i >= 0; i--) {
+    const A = RGN.cars[i], c = A.c;
+    if (c.mode !== 'rgnA' || c.dead || state.inCar === c) { RGN.cars.splice(i, 1); continue; }
+    const pd = Math.hypot(c.group.position.x - p.x, c.group.position.z - p.z);
+    if (pd > 700) { A.s += A.dir * A.cruise * dt; if (A.s > A.s1 || A.s < A.s0) { A.dir *= -1; A.s = clamp(A.s, A.s0, A.s1); } continue; }
+    RGN_at(r, A.s, o);
+    const fx = o.tx * A.dir, fz = o.tz * A.dir;
+    // stop for the player / player car ahead in the lane
+    const ax = c.group.position.x + fx * 8, az = c.group.position.z + fz * 8, blk = Math.hypot(ax - p.x, az - p.z) < 5.5;
+    A.v = damp(A.v, blk ? 0 : A.cruise, blk ? 4 : 0.8, dt);
+    A.s += A.dir * A.v * dt;
+    if (A.s > A.s1 || A.s < A.s0) { if (pd > 90) { A.dir *= -1; } A.s = clamp(A.s, A.s0, A.s1); A.v = 0; }
+    RGN_at(r, A.s, o);
+    const rx = -o.tz * A.dir, rz = o.tx * A.dir, x = o.x + rx * 2.3, z = o.z + rz * 2.3, y = RGN_ground(x, z) ?? o.y;
+    c.h = Math.atan2(o.tx * A.dir, o.tz * A.dir); c.y = y; c.group.position.set(x, y, z); c.group.rotation.set(-Math.atan(o.gr * A.dir), c.h, 0);
+    c.vx = Math.sin(c.h) * A.v; c.vz = Math.cos(c.h) * A.v;
+  }
+}
+function RGN_player(dt, inR) {
+  const p = player.pos, L = RGN_L(), car = state.inCar;
+  if (inR && !RGN.entered) { RGN.entered = true; showBig('🌲 KUZEY ORMANLARI', '#7dff9a', 3.2, 'Ayna Göl · Kartal Tepesi · Çam Kamp Alanı'); }
+  if (!inR) return;
+  // trees are solid (spatial hash, player only)
+  if (RGN.tx && !state.dead) {
+    const P = car ? car.group.position : p, pr = car ? 1.5 : 0.35, cx = Math.floor(P.x / 8), cz = Math.floor(P.z / 8);
+    if (!car || !(car.spec.heli || car.spec.plane) || (car.y || 0) < RGN_grid(P.x, P.z) + 6) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+      const lst = RGN.hash.get((cx + a) * 4096 + cz + b); if (!lst) continue;
+      for (const i of lst) { const dx = P.x - RGN.tx[i], dz = P.z - RGN.tz[i], d = Math.hypot(dx, dz), m = pr + RGN.tr[i]; if (d < m && d > 1e-4) { P.x = RGN.tx[i] + dx / d * m; P.z = RGN.tz[i] + dz / d * m;
+        if (car) { const sp = carSpeed(car); if (sp > 9) { AudioSys.crash(Math.min(1, sp / 30)); state.shake = Math.min(1, sp / 30); } car.vx *= 0.35; car.vz *= 0.35; if (car === state.inCar) p.set(P.x, p.y, P.z); } } }
+    }
+  }
+  // cars in the lake: heavy drag
+  if (car && !car.spec.heli && !car.spec.plane && RGN_inLake(car.group.position.x, car.group.position.z) && (car.y || 0) < RGN_WL - 0.6) { car.vx *= Math.exp(-3 * dt); car.vz *= Math.exp(-3 * dt); if (!RGN.wetHint) { RGN.wetHint = 1; floatText('🌊 Araç göle girdi!'); } }
+  // forest birdsong
+  RGN.chirpT -= dt;
+  if (RGN.chirpT <= 0) { RGN.chirpT = 3 + Math.random() * 6; if (state.time > 5.5 && state.time < 20 && !car && state.soundMode !== 2) { const f = 2400 + Math.random() * 1800; for (let k = 0; k < 2 + (Math.random() * 3 | 0); k++) AudioSys.tone(f * (1 + k * 0.08), 0.06, 0.02, 'sine', 1.3, k * 0.09); } }
+  if (state.dead || state.shopOpen) return;
+  // rowboat
+  const W = RGN.row;
+  if (W) {
+    if (car || state.swim || state.dead || p.y < RGN_WL - 0.4) { RGN_endRow(false); return; }
+    const rho = RGN_lakeRho(p.x, p.z); if (rho > 0.96) { const k = 0.96 / rho; p.x = RGN_LAKE.x + (p.x - RGN_LAKE.x) * k; p.z = RGN_LAKE.z + (p.z - RGN_LAKE.z) * k; }
+    if (p.x > RGN_DOCK.x0 - 1.6 && p.x < RGN_DOCK.x1 && Math.abs(p.z - RGN_DOCK.z) < 5.5) p.x = RGN_DOCK.x0 - 1.6;
+    const mv = Math.hypot(p.x - W.x, p.z - W.z); W.x = p.x; W.z = p.z; W.h += wrapA(player.yaw - W.h) * Math.min(1, dt * 3);
+    const b = W.b.m; b.position.set(p.x, RGN_WL - 0.12 + Math.sin(state.now * 1.6) * 0.03, p.z); b.rotation.y = W.h; b.rotation.z = Math.sin(state.now * 1.2) * 0.03;
+    W.ph += mv * 1.6; const sw = Math.sin(W.ph);
+    W.b.oars.forEach((o, k) => { o.rotation.y = (k ? 0 : Math.PI) + (k ? 1 : -1) * sw * 0.5; o.rotation.z = -0.25 + Math.cos(W.ph) * 0.15; });
+    const h = player.human; if (h) { h.g.position.set(p.x, RGN_WL + 0.02, p.z); h.g.rotation.set(0, W.h, 0); h.legL.rotation.x = h.legR.rotation.x = -1.45; h.kneeL.rotation.x = h.kneeR.rotation.x = 1.4; h.armL.rotation.x = h.armR.rotation.x = -1.1 + sw * 0.5; }
+    if (!state.interact) {
+      if (Math.hypot(p.x - (RGN_DOCK.x0 - 2), p.z - RGN_DOCK.z) < 7) state.interact = { label: '⚓ KAYIĞI İSKELEYE BAĞLA', fn: () => RGN_endRow(true) };
+      else if (rho > 0.88) state.interact = { label: '🏖 KIYIYA ÇIK', fn: () => RGN_endRow(false) };
+    }
+    return;
+  }
+  if (car || state.interact || state.swim) return;
+  const near = (x, z, r) => Math.hypot(p.x - x, p.z - z) < r;
+  if (near(RGN_DOCK.x0 + 1.5, RGN_DOCK.z, 3.2) && p.y > RGN_WL + 0.3) { state.interact = { label: '🚣 KAYIK KİRALA · $25', fn: RGN_startRow }; return; }
+  if (RGN.storeAt && near(RGN.storeAt[0], RGN.storeAt[1], 2.6)) { state.interact = { label: '⛺ KAMP DÜKKANI', fn: () => openShop('rgnCamp') }; return; }
+  if (RGN.towerBase) {
+    const tb = RGN.towerBase, top = RGN.towerTop;
+    if (p.y > top - 1 && near(RGN_TOWER[0], RGN_TOWER[1], 3.4)) { p.x = clamp(p.x, RGN_TOWER[0] - 2.1, RGN_TOWER[0] + 2.1); p.z = clamp(p.z, RGN_TOWER[1] - 2.1, RGN_TOWER[1] + 2.1); state.interact = { label: '⬇ KULEDEN İN', fn: () => { p.set(tb[0], tb[1] + 0.1, tb[2]); } }; return; }
+    if (near(tb[0], tb[2], 1.8)) { state.interact = { label: '🗼 GÖZETLEME KULESİNE TIRMAN', fn: () => { p.set(RGN_TOWER[0], top + 0.05, RGN_TOWER[1] - 0.5); player.vy = 0; if (!L.tower) { L.tower = 1; earn(150, '🗼 Gözetleme kulesi'); floatText('🗼 Orman manzarası · +$150'); } } }; return; }
+  }
+  // summit reward
+  if (!L.summit && near(RGN_PEAK[0], RGN_PEAK[1], 12) && p.y > RGN_grid(RGN_PEAK[0], RGN_PEAK[1]) - 3) { L.summit = 1; earn(500, '🏔 Kartal Tepesi zirvesi'); showBig('🏔 ZİRVE!', '#ffffff', 3.5, 'Kartal Tepesi · 139 m · +$500'); AudioSys.tone(660, 0.2, 0.1, 'triangle'); AudioSys.tone(990, 0.3, 0.1, 'triangle', 0, 0.18); }
+  if (!L.camp && near(RGN_CAMP[0], RGN_CAMP[1], 8)) { L.camp = 1; floatText('⛺ Çam Kamp Alanı · ateşin başında ısın'); }
+}
+function RGN_startRow() {
+  if (RGN.row) return;
+  if (state.money < 25) { floatText('💸 Kayık için $25 gerekli'); AudioSys.fail && AudioSys.fail(); return; }
+  state.money -= 25; state.shownMoney = state.money; ledger('🚣 Kayık kirası', -25); RGN_L().rows++;
+  const b = RGN.boats[0], [x, z, h] = b.home;
+  RGN.row = { b, x, z, h, ph: 0 }; player.pos.set(x, RGN_WL + 0.3, z); player.yaw = h; player.vy = 0;
+  floatText(isTouch ? '🚣 Joystick ile kürek çek' : '🚣 WASD ile kürek çek · E: iskele / kıyı'); AudioSys.cash && AudioSys.cash();
+}
+function RGN_endRow(dock) {
+  const W = RGN.row; if (!W) return; RGN.row = null;
+  const p = player.pos, [hx, hz, hh] = W.b.home; W.b.m.position.set(hx, RGN_WL - 0.15, hz); W.b.m.rotation.set(0, hh, 0);
+  if (player.human) player.human.g.rotation.set(0, player.yaw, 0);
+  if (dock) { p.set(RGN_DOCK.x0 + 1.5, RGN_WL + 0.6, RGN_DOCK.z); floatText('⚓ Kayık iskeleye bağlandı'); return; }
+  if (state.swim || p.y < RGN_WL - 0.4) return;
+  const dx = p.x - RGN_LAKE.x, dz = p.z - RGN_LAKE.z; let k = 1.0;
+  for (let i = 0; i < 40 && RGN_lakeRho(RGN_LAKE.x + dx * k, RGN_LAKE.z + dz * k) < 1.12; i++) k += 0.02;
+  const x = RGN_LAKE.x + dx * k, z = RGN_LAKE.z + dz * k; p.set(x, RGN_grid(x, z) + 0.1, z); floatText('🏖 Kıyıya çıktın · kayık iskeleye döndü');
+}
+PLUG.shops.rgnCamp = { title: '⛺ ÇAM KAMP DÜKKANI', items: () => {
+  const it = [{ sec: '🌲 Kuzey Ormanları · Ayna Göl kıyısı' }];
+  it.push({ name: '🌭 Közde sosis', desc: 'Kamp ateşinde · açlık +30', price: 8, buy: () => { state.food = Math.min(100, (state.food ?? 100) + 30); floatText('🌭 Mis gibi!'); } });
+  it.push({ name: '🍫 Kamp çikolatası', desc: 'Açlık +12 · can +5', price: 4, buy: () => { state.food = Math.min(100, (state.food ?? 100) + 12); state.health = Math.min(100, state.health + 5); } });
+  it.push({ name: '☕ Termos çay', desc: 'Susuzluk +35 · can +10', price: 5, buy: () => { state.water = Math.min(100, (state.water ?? 100) + 35); state.health = Math.min(100, state.health + 10); floatText('☕ Isındın'); } });
+  it.push({ name: '⛺ Çadırda uyu', desc: 'Sabah 07:00\'ye kadar dinlen · can dolar', price: 30, dis: MP.on ? 'ÇEVRİMİÇİ' : null, close: true, buy: () => { state.time = 7; state.health = 100; floatText('⛺ Günaydın! Kuş sesleriyle uyandın'); } });
+  it.push({ name: '🗺 Patika haritası', desc: 'Kartal Tepesi zirvesini haritada işaretle', price: 0, btn: 'İŞARETLE', close: true, buy: () => { state.waypoint = { x: RGN_PEAK[0], z: RGN_PEAK[1], label: 'Kartal Tepesi zirvesi' }; floatText('📍 Zirve işaretlendi'); } });
+  it.push({ sec: `🚣 Kiralanan kayık: ${RGN_L().rows} · 🏔 Zirve: ${RGN_L().summit ? 'çıkıldı ✓' : 'henüz değil'}` });
+  return it;
+} };
+PLUG.build.push(RGN_build);
+PLUG.update.push(RGN_update);
 
 
 function polMapDots(dot) { const E = PCR.call; if (!E || state.interior) return; const w = state.waypoint; if (w && w.pol) dot(w.x, w.z, Math.sin(state.now * 8) > 0 ? '#3a7aff' : '#ff3040', 10, true); }
@@ -29431,6 +30129,7 @@ function loop(now) {
 
 initLobby();
 addEventListener('beforeunload', () => { if (MP.on) mpLeave(true); });
+
 
 
 
