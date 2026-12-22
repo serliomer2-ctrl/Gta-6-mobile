@@ -61,6 +61,7 @@
     <div class="tag"><span>Açık dünya</span><span>Sahil şehri</span><span>Suç</span></div>
     <div id="authBox"></div>
     <div id="offlineBadge"></div>
+    <div id="buildTag">sayfa 26.12.22-6</div>
     <div id="modeBtns"><button id="playBtn">TEK OYUNCULU</button><button id="onlineBtn">🌐 ONLINE</button></div>
     <div id="lobby">
       <div class="lbRow"><label>Takma ad</label><input id="mpName" maxlength="14" autocomplete="off" spellcheck="false"></div>
@@ -199,6 +200,12 @@
   }
   window.addEventListener('online', show); window.addEventListener('offline', show);
   if (!('serviceWorker' in navigator) || location.protocol === 'file:') return;
+  // a new service worker took over while we are still on the start screen → reload once so the new game files are used right away
+  var hadCtl = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', function () {
+    var st = document.getElementById('start'), onStart = st && getComputedStyle(st).display !== 'none';
+    try { if (hadCtl && onStart && !sessionStorage.getItem('vbSwReload')) { sessionStorage.setItem('vbSwReload', '1'); location.reload(); } } catch (x) { }
+  });
   navigator.serviceWorker.addEventListener('message', function (e) { if (e.data && e.data.vbOffline) { window.VB_OFFLINE_READY = true; show(); } });
   navigator.serviceWorker.register('sw.js').then(function () { return navigator.serviceWorker.ready; })
     .then(function (r) { if (r.active) r.active.postMessage('vbStatus'); }).catch(function (e) { console.warn('service worker', e); });

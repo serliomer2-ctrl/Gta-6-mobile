@@ -671,6 +671,8 @@ function sandHeight(x) { return Math.max(-28, 0.03 - Math.max(0, x - SHORE_X) * 
 //   PLUG.save.push('lifeKey')      state[lifeKey] is saved / loaded        PLUG.apps[id] = { html(head), click(d) → true }  phone apps (also push to APPS)
 //   PLUG.shops[type] = { title, items() }  openShop(type)                  PLUG.keys.push(fn(e) → true if handled)  keydown (before game keys)
 const PLUG = { build: [], update: [], dots: [], packets: [], save: [], apps: {}, shops: {}, keys: [] };
+const VB_BUILD = '26.12.22-6';
+try { const bt = document.getElementById('buildTag'); if (bt) { const upd = () => { bt.textContent = `${bt.dataset.page || (bt.dataset.page = bt.textContent)} · oyun ${VB_BUILD} · ${innerWidth}×${innerHeight} @${(devicePixelRatio || 1).toFixed(2)}`; }; upd(); addEventListener('resize', upd); } } catch (e) { }
 const plugRun = (list, ...a) => { for (const f of list) { try { f(...a); } catch (e) { console.error('plugin', e); } } };
 
 // ============================================================ CITY
