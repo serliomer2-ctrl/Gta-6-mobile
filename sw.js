@@ -2,7 +2,7 @@
 // so single player starts and runs without internet. Online mode and accounts still need a connection.
 // Code files are fetched network-first (updates arrive as soon as the player is online again) with the
 // stored copy as fallback; the big models and the self-hosted fonts are served from the store first.
-const VERSION = 'vb-v7';
+const VERSION = 'vb-v8';
 const CORE = [
   './', 'index.html', 'main.js', 'portraits.js', 'style.css', 'assets/fonts.css', 'api-config.js', 'manifest.json', 'icon.svg',
   'lib/peerjs.min.js',
@@ -60,10 +60,13 @@ self.addEventListener('activate', e => {
 
 const timeout = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), ms))]);
 
-async function networkFirst(req, key) {
+async function networkFirst(req, key, ms) {
   const c = await caches.open(VERSION);
   try {
-    const r = await timeout(fetch(req), 4000);
+    // revalidate with the server (no stale HTTP-cache copies) and give big code files time to download on mobile data;
+    // when the device is really offline fetch fails at once and the stored copy is used
+    const fresh = req.mode === 'navigate' ? fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' }) : fetch(new Request(req, { cache: 'no-cache' }));
+    const r = await timeout(fresh, ms || 25000);
     if (r.ok) c.put(key, r.clone());
     return r;
   } catch (e) {
@@ -87,7 +90,7 @@ self.addEventListener('fetch', e => {
   const u = new URL(req.url);
   if (u.origin === location.origin) {
     if (u.pathname.includes('/api/') || u.pathname.endsWith('.zip')) return;           // accounts and downloads stay online-only
-    if (req.mode === 'navigate') { e.respondWith(networkFirst(req, new URL('index.html', self.registration.scope).href)); return; }
+    if (req.mode === 'navigate') { e.respondWith(networkFirst(req, new URL('index.html', self.registration.scope).href, 8000)); return; }
     if (u.pathname.endsWith('.glb') || u.pathname.endsWith('.woff2')) { e.respondWith(cacheFirst(req)); return; }
     e.respondWith(networkFirst(req, req)); return;
   }
