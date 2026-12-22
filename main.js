@@ -17495,6 +17495,10 @@ body.navDock #navDial{width:38px;height:38px}body.navDock #navDist{font-size:19p
 #navEdge .neA path{fill:var(--nc,#ffc020);stroke:#000;stroke-width:1.5}
 #navEdge .neD{position:absolute;left:-30px;top:24px;width:60px;text-align:center;font:700 12px 'Barlow Semi Condensed',sans-serif;color:#fff;text-shadow:0 1px 2px #000,0 0 4px #000;white-space:nowrap}
 body.cinemode #navPanel,body.cinemode #navMark,body.cinemode #navEdge{display:none!important}
+body.navSmall #navPanel{min-width:0;max-width:min(250px,calc(100vw - 24px));gap:6px;padding:2px 10px 2px 2px;border-width:2px}
+body.navSmall #navDial{width:34px;height:34px}body.navSmall #navDist{font-size:17px;letter-spacing:.5px}body.navSmall #navLbl,body.navSmall #navHint{font-size:11px}body.navSmall #navLbl{max-width:165px}body.navSmall #navHint{margin-top:1px}body.navSmall #navBadge{font-size:10px;padding:1px 5px}
+body.navSmall #navMark .nmG{width:22px;height:22px;border-width:2px}body.navSmall #navMark .nmG i{font-size:11px}body.navSmall #navMark .nmD{font-size:11px;padding:0 5px}body.navSmall #navMark .nmS{height:10px}
+body.navSmall #navEdge .neB{left:-16px;top:-16px;width:32px;height:32px;font-size:13px}body.navSmall #navEdge .neA{left:-9px;top:-9px;width:18px;height:18px}body.navSmall #navEdge .neA svg{top:-24px;width:18px;height:18px}body.navSmall #navEdge .neD{top:17px;font-size:10px}
 @media (max-width:520px){#navPanel{min-width:150px;padding:4px 12px 4px 4px;gap:8px}#navDial{width:46px;height:46px}#navDist{font-size:23px}#navLbl,#navHint{font-size:13px}#navLbl{max-width:190px}}
 </style>`);
   const hud = $('hud'), wrap = document.createElement('div');
@@ -17579,6 +17583,8 @@ function navLayout() {
   NAV.pw = NAV.el.panel.offsetWidth || 220; NAV.ph = NAV.el.panel.offsetHeight || 70;
   NAV.dock = innerWidth < 600 && innerHeight > innerWidth * 1.15;   // portrait phone: the top row is full (minimap + money), keep the screen centre clear
   if (document.body.classList.contains('navDock') !== NAV.dock) { document.body.classList.toggle('navDock', NAV.dock); NAV.txt.ty = null; }
+  const small = !NAV.dock && innerHeight < 520;   // landscape phones: compact panel, smaller marker and edge arrow (portrait keeps the docked size)
+  if (document.body.classList.contains('navSmall') !== small) document.body.classList.toggle('navSmall', small);
   if (NAV.dock) { const yL = Math.max(10 + NAV.inset.t, yl - 34); NAV.pw = NAV.el.panel.offsetWidth || 200; NAV.ph = NAV.el.panel.offsetHeight || 52; NAV.topT = Math.min(yL, innerHeight * 0.32); yl = NAV.topT + NAV.ph + 40; }
   else NAV.topT = Math.min(y, innerHeight * 0.45);
   NAV.yl = Math.min(yl, innerHeight * 0.55); NAV.yr = Math.min(yr, innerHeight * 0.55);
@@ -23828,6 +23834,7 @@ function loop(now) {
 
 initLobby();
 addEventListener('beforeunload', () => { if (MP.on) mpLeave(true); });
+
 
 
 
