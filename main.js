@@ -24524,6 +24524,755 @@ function rgSUpdate(dt) {
 PLUG.dots.push(dot => { if (!RGS.built) return; dot(RGS.town.x, RGS.town.z, '#8ad04a', 7, false); dot(RGS.farm.x, RGS.farm.z + 40, '#e0b040', 6, false); dot(RGS.moto.x + 70, RGS.moto.z - 140, '#ff8a30', 6, false); dot(RGS.station.x, RGS.station.z, '#c8a882', 6, false); dot(RGS.view.x, RGS.view.z, '#40c8ff', 6, false); });
 
 
+// ============================================================ 🏜 BATI ÇÖLÜ — west desert & canyon region (prefix rgw / RGW, save key life34)
+// Highway from the city's west edge (z = 90) → Kaktüs Kavşağı (gas, diner, motel) → S-curve → dry creek culvert → Kızıl Kanyon → roundabout.
+// Off the highway: Güneş Ovası solar farm, Gümüşkaya ghost mining town, Toz Pisti dirt loop with ramps, Rüzgâr Sırtı turbines, Çöl Gözlemevi radio telescope.
+const RGW = {
+  b: { x0: -2200, x1: -440, z0: -700, z1: 850 },
+  hf: null, S: 10, nx: 0, nz: 0,
+  RB: { x: -2040, z: 300, r: 20 }, rbY: 0,
+  HW: 8,                                  // asphalt half width (4 lanes, 2 each way; right-hand traffic → westbound on the −z side)
+  rocks: [], pads: [], dirt: [], cull: [], cars: [], paths: [], places: [], built: false,
+  mats: {}, t: 0, chk: 0, inside: false,
+  birds: null, weeds: null, rotors: null, dish: null, mill: null, weedS: [], birdS: [], rotorS: [],
+};
+// ---------- highway geometry (analytic, monotonic in x)
+function rgwRoadZ(x) { if (x >= -760) return 90; if (x <= -1060) return 300; const t = (-760 - x) / 300; return 90 + 210 * t * t * (3 - 2 * t); }
+function rgwRoadSlope(x) { if (x >= -760 || x <= -1060) return 0; const t = (-760 - x) / 300; return -210 * 6 * t * (1 - t) / 300; }   // dz/dx
+function rgwRoadY(x) {
+  return 0.2 * smooth(-440, -520, x) + 2.4 * smooth(-770, -1000, x) + 1.1 * Math.sin((x + 900) * 0.0055) * smooth(-900, -1100, x) * smooth(-1950, -1800, x);
+}
+function rgwHwyD(x, z) {   // perpendicular distance to the highway centreline (or 1e9 off its x-range)
+  if (x > -369 || x < -2016) return 1e9;
+  const s = rgwRoadSlope(x); return Math.abs(z - rgwRoadZ(x)) / Math.sqrt(1 + s * s);
+}
+// ---------- terrain components
+function rgwMacro(x, z) { return 0.35 + 1.6 * smooth(-520, -950, x) + 0.9 * (Math.sin(x * 0.0041 + 1.3) * Math.sin(z * 0.0047 + 0.4) + 1) * smooth(-600, -1000, x); }
+function rgwDune(x, z) { const d = Math.sin(x * 0.034 + 1.7 * Math.sin(z * 0.011)) * 0.5 + Math.sin(z * 0.027 + x * 0.009 + 2) * 0.5; return (d * 0.5 + 0.5) * (0.4 + 2.2 * smooth(-700, -1300, x)); }
+const rgwCrestZ = x => -378 + (x + 1800) * 0.02;
+function rgwRidge(x, z) { const m = smooth(-1470, -1580, x) * smooth(-2160, -2060, x); if (m <= 0) return 0; const dz = z - rgwCrestZ(x); return 26 * m * Math.exp(-dz * dz / 4900); }
+const rgwRiverX = z => -1085 + 30 * Math.sin(z * 0.008 + 0.6) + 12 * Math.sin(z * 0.021);
+function rgwRiver(x, z) { const d = Math.abs(x - rgwRiverX(z)); return d < 16 ? 1.5 * (Math.cos(Math.PI * d / 16) + 1) / 2 : 0; }
+function rgwEdge(x, z) { const b = RGW.b; return smooth(b.x1, b.x1 - 90, x) * smooth(b.z0, b.z0 + 60, z) * smooth(b.z1, b.z1 - 60, z); }
+const rgwRectD = (x, z, x0, x1, z0, z1) => Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1));
+function rgwSegD(px, pz, ax, az, bx, bz) { const dx = bx - ax, dz = bz - az, l = dx * dx + dz * dz; let t = l ? ((px - ax) * dx + (pz - az) * dz) / l : 0; t = clamp(t, 0, 1); return Math.hypot(px - ax - dx * t, pz - az - dz * t); }
+function rgwPolyD(p, x, z) { if (x < p.bx0 || x > p.bx1 || z < p.bz0 || z > p.bz1) return 1e9; let d = 1e9; const P = p.pts; for (let i = 1; i < P.length; i++) { const v = rgwSegD(x, z, P[i - 1][0], P[i - 1][1], P[i][0], P[i][1]); if (v < d) d = v; } return d; }
+
+// ---------- rocks: chamfered axis-aligned blocks (mesas, buttes, canyon walls). Solids = 3 boxes per block; tops are landable.
+// [cx, cz, hx, hz, H, chamfer]
+for (const [cx, cz, hx, hz, H, c] of [
+  [-1300, 172, 160, 112, 36, 9], [-1350, 25, 80, 40, 22, 8], [-1300, 438, 160, 122, 33, 9], [-1240, 590, 90, 40, 20, 8],   // Kızıl Kanyon walls (road at z 300, floor 284..316)
+  [-880, 560, 60, 42, 28, 9], [-850, 610, 30, 24, 16, 7], [-1010, 770, 38, 30, 20, 8], [-1300, -440, 70, 50, 34, 9], [-1350, -400, 40, 50, 22, 8],
+  [-1500, -130, 34, 28, 24, 8], [-1760, 720, 60, 45, 26, 9], [-1700, 745, 30, 30, 18, 7], [-2120, 740, 50, 40, 30, 9], [-2130, -60, 45, 40, 28, 9],
+  [-950, 390, 12, 10, 26, 4], [-1580, 440, 10, 12, 30, 4], [-1250, 770, 16, 12, 22, 5], [-680, 470, 14, 11, 18, 4], [-1900, -560, 14, 14, 22, 5],
+  [-640, -420, 22, 18, 16, 6], [-1880, 470, 9, 9, 20, 3],
+]) RGW.rocks.push({ cx, cz, hx, hz, H, c, x0: cx - hx, x1: cx + hx, z0: cz - hz, z1: cz + hz, T: Math.min(6, H * 0.18), top: 0 });
+for (const r of RGW.rocks) r.top = rgwMacro(r.cx, r.cz) + r.T + r.H;
+// pads: flat areas [x0, x1, z0, z1, y | null (→ macro at centre), blend]
+for (const [x0, x1, z0, z1, y, bl] of [
+  [-775, -480, -85, 80, 0.2, 25],          // Kaktüs Kavşağı
+  [-1010, -790, -265, -5, null, 22],       // Güneş Ovası GES
+  [-1800, -1640, 470, 630, null, 25],      // Gümüşkaya ghost town
+  [-2020, -1950, 585, 655, null, 20],      // Çöl Gözlemevi
+]) RGW.pads.push({ x0, x1, z0, z1, y: y ?? rgwMacro((x0 + x1) / 2, (z0 + z1) / 2), bl });
+// dirt roads (stadium loop generated)
+{
+  const L = [], cx = -1760, cz = 60, hl = 85, rr = 105;
+  for (let i = 0; i <= 16; i++) { const a = -Math.PI / 2 + Math.PI * i / 16; L.push([cx + hl + Math.cos(a) * rr, cz + Math.sin(a) * rr]); }
+  for (let i = 0; i <= 16; i++) { const a = Math.PI / 2 + Math.PI * i / 16; L.push([cx - hl + Math.cos(a) * rr, cz + Math.sin(a) * rr]); }
+  L.push(L[0]);
+  RGW.loop = { cx, cz, hl, rr };
+  for (const [name, w, pts] of [
+    ['Güneş Ovası yolu', 7, [[-900, 214], [-900, 120], [-904, 20], [-905, -2]]],
+    ['Gümüşkaya yolu', 7, [[-1700, 306], [-1702, 400], [-1712, 470], [-1715, 610], [-1740, 660]]],
+    ['Toz Pisti bağlantısı', 8, [[-1760, 292], [-1760, 165]]],
+    ['Toz Pisti', 10, L],
+    ['Rüzgâr Sırtı yolu', 7, [[-1760, -45], [-1765, -200], [-1780, -330], [-1780, rgwCrestZ(-1780)]]],
+    ['Sırt yolu', 7, [[-1580, rgwCrestZ(-1580)], [-1700, rgwCrestZ(-1700)], [-1800, rgwCrestZ(-1800)], [-1900, rgwCrestZ(-1900)], [-2010, rgwCrestZ(-2010)]]],
+    ['Gözlemevi yolu', 7, [[-2040, 326], [-2030, 420], [-1995, 520], [-1988, 590]]],
+  ]) {
+    const p = { name, w, pts, bx0: 1e9, bx1: -1e9, bz0: 1e9, bz1: -1e9 };
+    for (const [x, z] of pts) { p.bx0 = Math.min(p.bx0, x - w - 16); p.bx1 = Math.max(p.bx1, x + w + 16); p.bz0 = Math.min(p.bz0, z - w - 16); p.bz1 = Math.max(p.bz1, z + w + 16); }
+    RGW.dirt.push(p);
+  }
+}
+// raw terrain height (visual = physics), before region edge fade
+function rgwRaw(x, z) {
+  let tal = 0;
+  for (const r of RGW.rocks) { if (x < r.x0 - 30 || x > r.x1 + 30 || z < r.z0 - 30 || z > r.z1 + 30) continue; const d = rgwRectD(x, z, r.x0, r.x1, r.z0, r.z1); tal = Math.max(tal, r.T * (1 - smooth(0, 30, d))); }
+  const M = rgwMacro(x, z) + rgwRidge(x, z) + tal;
+  let wd = 0; for (const p of RGW.dirt) { const d = rgwPolyD(p, x, z); if (d < 1e8) wd = Math.max(wd, 1 - smooth(p.w / 2 + 1.5, p.w / 2 + 14, d)); }
+  let h = Math.max(0.25, M + (rgwDune(x, z) - rgwRiver(x, z)) * (1 - wd));
+  const dH = rgwHwyD(x, z); if (dH < 50) h = lerp(h, rgwRoadY(x) - 0.12, 1 - smooth(14, 50, dH));
+  { const R = RGW.RB, d = Math.hypot(x - R.x, z - R.z); if (d < 60) h = lerp(h, rgwRoadY(R.x) - 0.12, 1 - smooth(30, 60, d)); }
+  for (const p of RGW.pads) { const d = rgwRectD(x, z, p.x0, p.x1, p.z0, p.z1); if (d < p.bl) h = lerp(h, p.y, 1 - smooth(0, p.bl, d)); }
+  return h;
+}
+function rgwBuildHF() {
+  const b = RGW.b, S = RGW.S = QUALITY === 'low' ? 16 : QUALITY === 'high' ? 8 : 10;
+  const nx = RGW.nx = Math.ceil((b.x1 - b.x0) / S) + 1, nz = RGW.nz = Math.ceil((b.z1 - b.z0) / S) + 1;
+  const hf = new Float32Array(nx * nz);
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const x = Math.min(b.x1, b.x0 + i * S), z = Math.min(b.z1, b.z0 + j * S); hf[j * nx + i] = -0.3 + (rgwRaw(x, z) + 0.3) * rgwEdge(x, z); }
+  RGW.rbY = rgwRoadY(RGW.RB.x);
+  RGW.hf = hf;
+}
+// triangle interpolation matching the mesh triangulation (diagonal b–c)
+function rgwHF(x, z) {
+  const b = RGW.b, S = RGW.S, nx = RGW.nx, hf = RGW.hf;
+  const fx = (x - b.x0) / S, fz = (z - b.z0) / S; let i = Math.floor(fx), j = Math.floor(fz);
+  i = clamp(i, 0, nx - 2); j = clamp(j, 0, RGW.nz - 2);
+  const u = clamp(fx - i, 0, 1), v = clamp(fz - j, 0, 1), k = j * nx + i;
+  const a = hf[k], bb = hf[k + 1], c = hf[k + nx], d = hf[k + nx + 1];
+  return u + v <= 1 ? a + (bb - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (bb - d) * (1 - v);
+}
+function rgwInRock(r, x, z, m) {
+  const ax = Math.abs(x - r.cx), az = Math.abs(z - r.cz), c = r.c;
+  return (ax < r.hx - m && az < r.hz - c - m) || (ax < r.hx - c - m && az < r.hz - m) || (ax < r.hx - c / 2 - m && az < r.hz - c / 2 - m);
+}
+function rgwGround(x, z) {
+  if (!RGW.hf) rgwBuildHF();
+  for (const r of RGW.rocks) if (x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1 && rgwInRock(r, x, z, 1.5)) return r.top;
+  if (x > -2016) { const dz = Math.abs(z - rgwRoadZ(x)); if (dz < 12 && rgwHwyD(x, z) < RGW.HW + 0.4) return rgwRoadY(x) + 0.025; }
+  else { const dx = x - RGW.RB.x, dz = z - RGW.RB.z; if (dx * dx + dz * dz < 25 * 25) return RGW.rbY + 0.025; }
+  return rgwHF(x, z);
+}
+// highway centre points for the region road list / minimap
+function rgwHwyPts(step = 20) { const P = []; for (let x = -369; x > -2016; x -= step) P.push([x, rgwRoadZ(x)]); P.push([-2016, 300]); return P; }
+
+REGIONS.push({
+  id: 'rgw', name: 'Batı Çölü', b: RGW.b, mode: 'max', ground: rgwGround,
+  roads: [{ pts: rgwHwyPts(), w: 16, name: 'Batı Çölü Otoyolu' }, ...RGW.dirt.map(p => ({ pts: p.pts, w: p.w, name: p.name }))],
+  mapDraw: (g, X, Z, k, theme) => rgwMapDraw(g, X, Z, k, theme),
+  pois: [
+    { n: 'Kaktüs Kavşağı', sub: 'Lokanta · motel · benzinlik', cat: 'yemek', ic: '🌵', x: -631, z: 44 },
+    { n: 'Kızıl Kanyon', sub: 'Otoyol kanyonun içinden geçer', cat: 'eglence', ic: '🏜', x: -1300, z: 300 },
+    { n: 'Gümüşkaya Hayalet Kasabası', sub: 'Terk edilmiş maden kasabası', cat: 'eglence', ic: '⛏', x: -1715, z: 545 },
+    { n: 'Çöl Gözlemevi', sub: 'Radyo teleskobu · Rüzgâr Sırtı', cat: 'eglence', ic: '📡', x: -1987, z: 620 },
+  ],
+});
+PLUG.save.push('life34');
+
+// ---------- small geometry helpers (vertex coloured, merged per place)
+function rgwBox(L, w, h, d, x, y, z, col, ry = 0, rx = 0, rz = 0) { const g = new THREE.BoxGeometry(w, h, d); if (rx) g.rotateX(rx); if (rz) g.rotateZ(rz); if (ry) g.rotateY(ry); g.translate(x, y, z); L.push(colorize(g, col)); }
+function rgwCyl(L, rt, rb, h, seg, x, y, z, col, rx = 0, rz = 0, ry = 0) { const g = new THREE.CylinderGeometry(rt, rb, h, seg); if (rx) g.rotateX(rx); if (rz) g.rotateZ(rz); if (ry) g.rotateY(ry); g.translate(x, y, z); L.push(colorize(g, col)); }
+function rgwPlace(name, x, z, r) { const P = { name, x, z, r, props: [], chrome: [], glow: [], signs: [], neon: [], g: new THREE.Group() }; scene.add(P.g); RGW.cull.push({ o: P.g, x, z, r, k: 0.62 }); return P; }
+function rgwFlush(P, shadow = QUALITY !== 'low', bands = null) {   // bands: x split points → separate culled meshes for long strips
+  const M = RGW.mats;
+  for (const [list, mat, sh] of [[P.props, M.props, shadow], [P.chrome, M.chrome, shadow], [P.glow, M.glow, false], [P.signs, M.signs, false], [P.neon, M.neon, false]]) {
+    if (!list.length) continue;
+    const parts = bands ? bands.map(() => []).concat([[]]) : [list];
+    if (bands) for (const g of list) { g.computeBoundingBox(); const cx = (g.boundingBox.min.x + g.boundingBox.max.x) / 2; let k = 0; while (k < bands.length && cx < bands[k]) k++; parts[k].push(g); }
+    for (const part of parts) { if (!part.length) continue; const m = new THREE.Mesh(merge(part), mat); m.castShadow = sh; m.receiveShadow = true;
+      if (bands) { scene.add(m); RGW.cull.push({ o: m, x: 0, z: 0, r: 0, k: 0.62 }); } else P.g.add(m); }
+    list.length = 0;
+  }
+}
+// atlas sign: panel faces +z before rotation ry; cell = atlas index
+function rgwSign(P, cell, x, y, z, w, h, ry, post = 0, back = '#5a5f66') {
+  const A = RGW.atlas, cw = 1 / A.cols, ch = 1 / A.rows, c0 = (cell % A.cols) * cw, r0 = 1 - (Math.floor(cell / A.cols) + 1) * ch;
+  const g = new THREE.PlaneGeometry(w, h), uv = g.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, c0 + uv.getX(i) * cw * 0.996 + cw * 0.002, r0 + uv.getY(i) * ch * 0.99 + ch * 0.005);
+  g.translate(0, 0, 0.07); g.rotateY(ry); g.translate(x, y, z); P.signs.push(g);
+  rgwBox(P.props, w + 0.12, h + 0.12, 0.1, x, y, z, back, ry);
+  if (post) { const ox = Math.cos(ry) * w * 0.32, oz = -Math.sin(ry) * w * 0.32, gy = rgwGround(x, z); for (const s of [-1, 1]) { rgwCyl(P.props, 0.07, 0.08, y - gy, 6, x + ox * s - Math.sin(ry) * 0.12, gy + (y - gy) / 2, z + oz * s - Math.cos(ry) * 0.12, '#8a8e94'); } }
+}
+function rgwAtlas() {
+  const lo = QUALITY === 'low', W = lo ? 512 : 1024, cols = 4, rows = 8, cw = W / cols, chh = W / rows, s = W / 1024;
+  const cells = [
+    ['g', 'BATI ÇÖLÜ', '↑  2 km'], ['g', 'Kaktüs Kavşağı', 'ÇIKIŞ  300 m'], ['g', 'ÇIKIŞ  ↗', 'Kaktüs Kavşağı'], ['g', 'VISTA BAY', 'Şehir Merkezi  1 km'],
+    ['b', 'KIZIL KANYON', 'Doğal anıt'], ['b', '←  GÜMÜŞKAYA', 'Terk edilmiş maden'], ['b', 'TOZ PİSTİ  →', 'Arazi parkuru'], ['b', 'ÇÖL GÖZLEMEVİ', 'Rüzgâr Sırtı'],
+    ['lim', '90', ''], ['wel', "Batı Çölü'ne", 'HOŞ GELDİNİZ'], ['w', 'GÜNEŞ OVASI GES', 'Yetkisiz giriş yasaktır'], ['wood', 'GÜMÜŞKAYA', 'Nüfus: 0'],
+    ['wood', 'MADEN', 'Girmek tehlikelidir'], ['b', 'KAKTÜS KAVŞAĞI', 'Nüfus: 38'], ['g', 'VISTA BAY  →', '1,5 km'], ['fuel', 'ÇÖL PETROL', 'Benzin 1,5 · Dizel 1,4'],
+    ['chk', 'TOZ PİSTİ', ''], ['wood', 'MEYHANE', ''], ['wood', 'MADEN OFİSİ', ''], ['wood', 'OTEL', ''],
+    ['wood', 'BERBER', ''], ['wood', 'GENEL MAĞAZA', ''], ['y', 'DİKKAT', 'Kum fırtınası'], ['w', 'TEK YÖN  →', 'Pist yönü'],
+  ];
+  const tex = canvasTex(W, W, g => {
+    g.fillStyle = '#333'; g.fillRect(0, 0, W, W);
+    cells.forEach(([st, t1, t2], i) => {
+      const x = (i % cols) * cw, y = Math.floor(i / cols) * chh, cx = x + cw / 2;
+      const bg = { g: '#0d6b3c', b: '#6e3b1f', w: '#f2f2ee', y: '#f4c21a', wood: '#6a4a2c', wel: '#e0703a', lim: '#ffffff', fuel: '#1d2a3a', chk: '#ffffff' }[st];
+      const fg = { g: '#ffffff', b: '#f6e7c8', w: '#1e2328', y: '#14110a', wood: '#f0dcb0', wel: '#fff4dc', lim: '#14110a', fuel: '#ffcc22', chk: '#101010' }[st];
+      g.fillStyle = bg; g.fillRect(x + 2, y + 2, cw - 4, chh - 4);
+      if (st === 'wel') { const gr = g.createLinearGradient(0, y, 0, y + chh); gr.addColorStop(0, '#ffb25a'); gr.addColorStop(0.6, '#e0603a'); gr.addColorStop(1, '#7a2a40'); g.fillStyle = gr; g.fillRect(x + 2, y + 2, cw - 4, chh - 4); g.fillStyle = '#ffe08a'; g.beginPath(); g.arc(cx, y + chh * 0.78, 30 * s, Math.PI, 0); g.fill(); }
+      if (st === 'wood') { g.strokeStyle = 'rgba(0,0,0,0.35)'; g.lineWidth = 2 * s; for (let k = 1; k < 4; k++) { g.beginPath(); g.moveTo(x + 4, y + k * chh / 4); g.lineTo(x + cw - 4, y + k * chh / 4 + (k % 2 ? 3 : -3) * s); g.stroke(); } }
+      if (st === 'chk') { const q = 16 * s; for (let a = 0; a < cw / q; a++) for (let b = 0; b < 2; b++) if ((a + b) % 2) { g.fillStyle = '#111'; g.fillRect(x + a * q, y + b * q, q, q); g.fillRect(x + a * q, y + chh - (b + 1) * q, q, q); } }
+      if (st === 'lim') { g.fillStyle = '#fff'; g.fillRect(x + 2, y + 2, cw - 4, chh - 4); g.strokeStyle = '#d01818'; g.lineWidth = 12 * s; g.beginPath(); g.arc(cx, y + chh / 2, chh * 0.4, 0, 7); g.stroke(); }
+      g.strokeStyle = fg; g.lineWidth = 4 * s; if (st !== 'lim' && st !== 'chk') g.strokeRect(x + 8 * s, y + 8 * s, cw - 16 * s, chh - 16 * s);
+      g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle';
+      const f1 = st === 'lim' ? 52 : t2 ? 30 : 40; let fs = f1 * s;
+      g.font = `bold ${fs}px "Barlow Semi Condensed", Arial, sans-serif`; while (g.measureText(t1).width > cw - 24 * s && fs > 10) { fs -= 1; g.font = `bold ${fs}px "Barlow Semi Condensed", Arial, sans-serif`; }
+      g.fillText(t1, cx, y + (t2 ? chh * 0.4 : chh / 2));
+      if (t2) { let f2 = 21 * s; g.font = `600 ${f2}px "Barlow Semi Condensed", Arial, sans-serif`; while (g.measureText(t2).width > cw - 24 * s && f2 > 8) { f2 -= 1; g.font = `600 ${f2}px "Barlow Semi Condensed", Arial, sans-serif`; } g.fillText(t2, cx, y + chh * 0.74); }
+    });
+  });
+  RGW.atlas = { tex, cols, rows };
+  return tex;
+}
+function rgwNeonTex() {
+  const W = QUALITY === 'low' ? 256 : 512, s = W / 512;
+  return canvasTex(W, W, g => {
+    g.fillStyle = '#120a16'; g.fillRect(0, 0, W, W);
+    const neon = (t, x, y, f, col) => { g.font = `bold ${f * s}px "Big Shoulders Display", Impact, Arial`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.shadowColor = col; g.shadowBlur = 18 * s; g.fillStyle = col; g.fillText(t, x * s, y * s); g.shadowBlur = 0; g.fillStyle = '#ffffff'; g.globalAlpha = 0.55; g.fillText(t, x * s, y * s); g.globalAlpha = 1; };
+    g.strokeStyle = '#ff4fb0'; g.lineWidth = 6 * s; g.shadowColor = '#ff4fb0'; g.shadowBlur = 14 * s; g.strokeRect(14 * s, 14 * s, 484 * s, 228 * s); g.shadowBlur = 0;
+    neon('MOTEL', 256, 70, 78, '#ff4fb0'); neon('SERAP', 256, 150, 92, '#ffd23a'); neon('BOŞ ODA VAR', 256, 218, 40, '#38e8ff');
+    g.strokeStyle = '#38e8ff'; g.lineWidth = 6 * s; g.shadowColor = '#38e8ff'; g.shadowBlur = 14 * s; g.strokeRect(14 * s, 270 * s, 484 * s, 228 * s); g.shadowBlur = 0;
+    neon('AÇIK', 256, 340, 90, '#ff5a3a'); neon('24 SAAT', 256, 430, 70, '#7dff6a');
+  });
+}
+function rgwSandTex() {
+  const W = QUALITY === 'low' ? 128 : 256;
+  return canvasTex(W, W, g => {
+    g.fillStyle = '#ece4d8'; g.fillRect(0, 0, W, W);
+    const r = mulberry32(3401);
+    for (let i = 0; i < W * W / 6; i++) { const v = 200 + r() * 55 | 0; g.fillStyle = `rgba(${v},${v - 8},${v - 20},0.5)`; g.fillRect(r() * W, r() * W, 1 + r() * 1.5, 1 + r() * 1.5); }
+    g.strokeStyle = 'rgba(150,120,90,0.18)'; g.lineWidth = 1.2;
+    for (let k = 0; k < 9; k++) { g.beginPath(); const y0 = r() * W; for (let x = 0; x <= W; x += 4) g.lineTo(x, y0 + Math.sin(x * 0.09 + k) * 3); g.stroke(); }
+  });
+}
+function rgwAsphaltTex(tracks = true) {
+  const W = QUALITY === 'low' ? 128 : 256;
+  return canvasTex(W, W, g => {
+    g.fillStyle = '#56585c'; g.fillRect(0, 0, W, W);
+    const r = mulberry32(3402);
+    for (let i = 0; i < W * W / 4; i++) { const v = 60 + r() * 50 | 0; g.fillStyle = `rgba(${v},${v},${v + 3},0.6)`; g.fillRect(r() * W, r() * W, 1.3, 1.3); }
+    if (tracks) { g.fillStyle = 'rgba(30,30,32,0.25)'; g.fillRect(W * 0.22, 0, W * 0.12, W); g.fillRect(W * 0.66, 0, W * 0.12, W); }   // wheel tracks
+  });
+}
+
+// ---------- terrain (chunked heightfield mesh, vertex colours = sand / dunes / creek / scree)
+function rgwTerrain() {
+  if (!RGW.hf) rgwBuildHF();
+  const b = RGW.b, S = RGW.S, nx = RGW.nx, nz = RGW.nz, hf = RGW.hf, CX = 4, CZ = 3, c = new THREE.Color(), t2 = new THREE.Color();
+  const SAND = [new THREE.Color('#d9b07a'), new THREE.Color('#c8945e')], ROCK = new THREE.Color('#ad6a45'), CREEK = new THREE.Color('#e4d3ad'), GRASS = new THREE.Color('#7c8a48'), PAD = new THREE.Color('#c4a47c');
+  const mat = RGW.mats.terrain;
+  for (let cj = 0; cj < CZ; cj++) for (let ci = 0; ci < CX; ci++) {
+    const i0 = Math.floor(ci * (nx - 1) / CX), i1 = Math.floor((ci + 1) * (nx - 1) / CX), j0 = Math.floor(cj * (nz - 1) / CZ), j1 = Math.floor((cj + 1) * (nz - 1) / CZ);
+    const w = i1 - i0 + 1, d = j1 - j0 + 1, pos = new Float32Array(w * d * 3), col = new Float32Array(w * d * 3), uv = new Float32Array(w * d * 2), idx = [];
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const k = (j - j0) * w + (i - i0), x = Math.min(b.x1, b.x0 + i * S), z = Math.min(b.z1, b.z0 + j * S), h = hf[j * nx + i];
+      pos[k * 3] = x; pos[k * 3 + 1] = h; pos[k * 3 + 2] = z; uv[k * 2] = x / 6; uv[k * 2 + 1] = z / 6;
+      const hx = hf[j * nx + Math.min(nx - 1, i + 1)] - hf[j * nx + Math.max(0, i - 1)], hz = hf[Math.min(nz - 1, j + 1) * nx + i] - hf[Math.max(0, j - 1) * nx + i];
+      const slope = Math.hypot(hx, hz) / (2 * S);
+      const n1 = 0.5 + 0.5 * Math.sin(x * 0.013 + Math.cos(z * 0.017) * 2) * Math.sin(z * 0.011 + 1);
+      c.copy(SAND[0]).lerp(SAND[1], n1);
+      c.multiplyScalar(0.9 + 0.12 * clamp(rgwDune(x, z) / 2.6, 0, 1));
+      c.lerp(ROCK, clamp(slope * 2.6, 0, 0.85));
+      const rv = rgwRiver(x, z); if (rv > 0.15 && rgwHwyD(x, z) > 12) c.lerp(CREEK, clamp(rv / 1.2, 0, 0.8));
+      for (const p of RGW.pads) if (rgwRectD(x, z, p.x0, p.x1, p.z0, p.z1) < 4) { c.lerp(PAD, 0.45); break; }
+      const e = rgwEdge(x, z); if (e < 1) c.lerp(GRASS, 1 - e);
+      col[k * 3] = c.r; col[k * 3 + 1] = c.g; col[k * 3 + 2] = c.b;
+    }
+    for (let j = 0; j < d - 1; j++) for (let i = 0; i < w - 1; i++) { const a = j * w + i, bb = a + 1, cc = a + w, dd = cc + 1; idx.push(a, cc, bb, bb, cc, dd); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); g.computeBoundingSphere();
+    const m = new THREE.Mesh(g, mat); m.receiveShadow = true; scene.add(m);
+    const bs = g.boundingSphere; RGW.cull.push({ o: m, x: bs.center.x, z: bs.center.z, r: bs.radius });
+  }
+}
+// ---------- rock blocks: eroded vertical walls with colour strata, flat landable top
+function rgwRockGeo(r, rnd, step, L, out, baseFn) {
+  const { hx, hz, c, cx, cz } = r, top = r.top;
+  const cor = [[hx, -(hz - c)], [hx, hz - c], [hx - c, hz], [-(hx - c), hz], [-hx, hz - c], [-hx, -(hz - c)], [-(hx - c), -hz], [hx - c, -hz]];
+  const pts = [];
+  for (let e = 0; e < 8; e++) { const [ax, az] = cor[e], [bx, bz] = cor[(e + 1) % 8], len = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(len / step)), nxo = (bz - az) / len, nzo = -(bx - ax) / len;
+    for (let k = 0; k < n; k++) pts.push([ax + (bx - ax) * k / n, az + (bz - az) * k / n, nxo, nzo]); }
+  const N = pts.length, taper = Math.min(hx, hz) * 0.07, ring = [];
+  const BANDS = ['#b4552e', '#c9713f', '#dc9c64', '#a64a2a', '#e2b27c', '#bd683b', '#cf8550'].map(h => new THREE.Color(h));
+  for (let l = 0; l <= L; l++) { const t = l / L, R = [];
+    for (let i = 0; i < N; i++) { const [px, pz, ox, oz] = pts[i]; const inset = (l ? 0.3 + rnd() * 1.3 : 0.1) + taper * t * t + (l === L ? 0.4 : 0);
+      const x = cx + px - ox * inset, z = cz + pz - oz * inset, yb = baseFn(cx + px, cz + pz) - 1.3; R.push([x, l === L ? top : lerp(yb, top, Math.pow(t, 0.9)) + (l && l < L ? (rnd() - 0.5) * 1.2 : 0), z]); }
+    ring.push(R); }
+  const P = out.pos, C = out.col, U = out.uv, col = new THREE.Color();
+  const push = (p, tint) => { P.push(p[0], p[1], p[2]); const bi = Math.floor((p[1] + Math.sin(p[0] * 0.05 + p[2] * 0.03) * 1.2) / 3.1); col.copy(BANDS[((bi % 7) + 7) % 7]).multiplyScalar(tint); C.push(col.r, col.g, col.b); U.push((p[0] + p[2]) / 5, p[1] / 5); };
+  for (let l = 0; l < L; l++) for (let i = 0; i < N; i++) { const a = ring[l][i], b2 = ring[l][(i + 1) % N], c2 = ring[l + 1][i], d2 = ring[l + 1][(i + 1) % N], tn = 0.86 + ((i * 7 + l * 3) % 5) * 0.035; push(a, tn); push(c2, tn); push(b2, tn); push(b2, tn); push(c2, tn); push(d2, tn); }
+  const topR = ring[L], tri = THREE.ShapeUtils.triangulateShape(topR.map(p => new THREE.Vector2(p[0], p[2])), []), TOP = new THREE.Color('#c58a58');
+  for (const [a, b2, c2] of tri) { const A2 = topR[a], B2 = topR[b2], C2 = topR[c2], up = (B2[2] - A2[2]) * (C2[0] - A2[0]) - (B2[0] - A2[0]) * (C2[2] - A2[2]) > 0; for (const q of up ? [a, b2, c2] : [a, c2, b2]) { const p = topR[q]; P.push(p[0], p[1], p[2]); col.copy(TOP).multiplyScalar(0.92 + 0.08 * Math.sin(p[0] * 0.3)); C.push(col.r, col.g, col.b); U.push(p[0] / 5, p[2] / 5); } }
+}
+function rgwRocks() {
+  const rnd = mulberry32(3403), lo = QUALITY === 'low', step = lo ? 11 : 7, L = lo ? 4 : 6, groups = new Map();
+  const add = (r, key, baseFn) => { let o = groups.get(key); if (!o) groups.set(key, o = { pos: [], col: [], uv: [] }); rgwRockGeo(r, rnd, step, L, o, baseFn); };
+  for (const r of RGW.rocks) {
+    add(r, Math.floor((r.cx + 2200) / 600) + ',' + Math.floor((r.cz + 700) / 520), rgwHF);
+    const a = 1 - 0.0001, c = r.c; // solids: 3 boxes approximating the chamfered block
+    addSolid(r.x0, r.x1, r.z0 + c, r.z1 - c, r.top + 2, 'rock'); addSolid(r.x0 + c, r.x1 - c, r.z0, r.z1, r.top + 2, 'rock'); addSolid(r.x0 + c / 2, r.x1 - c / 2, r.z0 + c / 2, r.z1 - c / 2, r.top + 2 * a, 'rock');
+  }
+  // far backdrop range beyond the west world edge (visual only)
+  for (const [cz, hz, H] of [[-560, 160, 95], [-230, 150, 120], [90, 170, 85], [420, 160, 110], [740, 150, 90]]) {
+    const r = { cx: -2330 - (cz % 3) * 10, cz, hx: 110, hz, H, c: 30, top: H + 4 };
+    add(r, 'far', () => 0);
+  }
+  for (const o of groups.values()) {
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(o.pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(o.col, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(o.uv, 2));
+    g.computeVertexNormals(); g.computeBoundingSphere();
+    const m = new THREE.Mesh(g, RGW.mats.rock); m.castShadow = !lo; m.receiveShadow = true; scene.add(m);
+    RGW.cull.push({ o: m, x: g.boundingSphere.center.x, z: g.boundingSphere.center.z, r: g.boundingSphere.radius + 200 });
+  }
+}
+// ---------- highway: deck ribbon, shoulders, markings, rails, delineators, culvert, roundabout
+function rgwRibbon(arr, xa, xb, o0, o1, yOff, step = 3, dash = 0) {   // offsets along the highway normal; x from xa down to xb
+  const pos = arr.pos, col = arr.col, uv = arr.uv, cc = arr.c;
+  let prev = null, sAcc = 0;
+  for (let x = xa; ; x -= step) { if (x < xb) x = xb;
+    const s = rgwRoadSlope(x), l = Math.sqrt(1 + s * s), nX = -s / l, nZ = 1 / l, z = rgwRoadZ(x), y = rgwRoadY(x) + yOff;
+    const a0 = typeof o0 === 'function' ? o0(x) : o0, a1 = typeof o1 === 'function' ? o1(x) : o1;
+    const yA = y + (arr.dropA || 0), yB = y + (arr.dropB || 0);
+    const cur = [x + nX * a0, yA, z + nZ * a0, x + nX * a1, yB, z + nZ * a1];
+    if (prev) { sAcc += step * l; const on = !dash || (sAcc % dash[1]) < dash[0];
+      if (on) { const q = [prev[0], prev[1], prev[2], prev[3], prev[4], prev[5], cur[0], cur[1], cur[2], cur[3], cur[4], cur[5]], v0 = (sAcc - step * l) / 8, v1 = sAcc / 8;
+        const t = a0 > a1 ? [0, 1, 2, 1, 3, 2] : [0, 2, 1, 1, 2, 3], vv = [[0, v0], [1, v0], [0, v1], [1, v1]];
+        for (const k of t) { pos.push(q[k * 3], q[k * 3 + 1], q[k * 3 + 2]); uv.push(vv[k][0], vv[k][1]); if (col) col.push(cc.r, cc.g, cc.b); } } }
+    prev = cur; if (x === xb) break;
+  }
+}
+function rgwGeo(arr) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(arr.pos, 3)); if (arr.col) g.setAttribute('color', new THREE.Float32BufferAttribute(arr.col, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(arr.uv, 2)); g.computeVertexNormals(); g.computeBoundingSphere(); return g; }
+function rgwHighway() {
+  const M = RGW.mats, HW = RGW.HW, X0 = -369.5, X1 = -2016;
+  // the deck is split in three pieces so distance culling helps
+  for (const [xa, xb] of [[X0, -900], [-900, -1500], [-1500, X1]]) {
+    const deck = { pos: [], uv: [] }; rgwRibbon(deck, xa, xb, -HW, HW, 0.025);
+    if (xa === X0) { rgwRibbon(deck, -490, -545, x => -HW - 6 * smooth(-490, -545, x), -HW + 0.2, 0.025); rgwRibbon(deck, -760, -792, x => -HW - 6 * (1 - smooth(-760, -792, x)), -HW + 0.2, 0.025); }
+    const m = new THREE.Mesh(rgwGeo(deck), M.deck); m.receiveShadow = true; scene.add(m); const bs = m.geometry.boundingSphere; RGW.cull.push({ o: m, x: bs.center.x, z: bs.center.z, r: bs.radius });
+  }
+  // town apron
+  { const g = new THREE.PlaneGeometry(215, 36); g.rotateX(-Math.PI / 2); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 27, uv.getY(i) * 4.5); g.translate(-652.5, 0.222, 64); const m = new THREE.Mesh(g, M.apron); m.receiveShadow = true; scene.add(m); RGW.cull.push({ o: m, x: -652, z: 64, r: 120 }); }
+  // roundabout
+  { const R = RGW.RB, y = RGW.rbY; const g = new THREE.RingGeometry(15.5, 26, QUALITY === 'low' ? 40 : 72, 1); g.rotateX(-Math.PI / 2); const uv = g.attributes.uv, p = g.attributes.position; for (let i = 0; i < uv.count; i++) uv.setXY(i, p.getX(i) / 8, p.getZ(i) / 8); g.translate(R.x, y + 0.026, R.z); const m = new THREE.Mesh(g, M.deck); m.receiveShadow = true; scene.add(m); RGW.cull.push({ o: m, x: R.x, z: R.z, r: 40 }); }
+  // markings + shoulders (vertex colours)
+  const W = new THREE.Color('#e8e8e2'), Y = new THREE.Color('#f0b818'), SH = new THREE.Color('#a08a6a');
+  const out = [];
+  for (const [xa, xb] of [[X0, -900], [-900, -1500], [-1500, X1]]) {
+    const mk = { pos: [], col: [], uv: [], c: W }, sh = { pos: [], col: [], uv: [], c: SH, dropA: 0, dropB: -0.16 }, first = xa === X0;
+    rgwRibbon(sh, xa, xb, HW, HW + 1.8, 0.02); if (first) { rgwRibbon(sh, xa, -490, -HW, -HW - 1.8, 0.02); rgwRibbon(sh, -792, xb, -HW, -HW - 1.8, 0.02); } else rgwRibbon(sh, xa, xb, -HW, -HW - 1.8, 0.02);
+    mk.c = Y; rgwRibbon(mk, xa - (first ? 6 : 0), xb, -0.32, -0.17, 0.037, 3); rgwRibbon(mk, xa - (first ? 6 : 0), xb, 0.17, 0.32, 0.037, 3);
+    mk.c = W; for (const o of [-3.85, 3.7]) rgwRibbon(mk, xa - (first ? 10 : 0), xb, o, o + 0.15, 0.037, 1.5, [3, 9]);
+    rgwRibbon(mk, xa, xb, 7.45, 7.62, 0.037, 3); if (first) { rgwRibbon(mk, xa, -490, -7.62, -7.45, 0.037, 3); rgwRibbon(mk, -490, -792, -7.62, -7.45, 0.037, 1.5, [2, 4]); rgwRibbon(mk, -792, xb, -7.62, -7.45, 0.037, 3); } else rgwRibbon(mk, xa, xb, -7.62, -7.45, 0.037, 3);
+    out.push([mk, M.mark], [sh, M.dirt]);
+  }
+  const mk = out[out.length - 2][0];
+  // roundabout edge lines
+  { const R = RGW.RB, y = RGW.rbY + 0.04, n = 64; for (const [r0, r1] of [[15.7, 15.9], [25.6, 25.8]]) for (let i = 0; i < n; i++) { const a0 = i / n * Math.PI * 2, a1 = (i + 1) / n * Math.PI * 2; if (r0 > 20 && (Math.abs(Math.sin(a0)) < 0.36 && Math.cos(a0) > 0)) continue;
+    const q = [[R.x + Math.cos(a0) * r0, R.z + Math.sin(a0) * r0], [R.x + Math.cos(a0) * r1, R.z + Math.sin(a0) * r1], [R.x + Math.cos(a1) * r0, R.z + Math.sin(a1) * r0], [R.x + Math.cos(a1) * r1, R.z + Math.sin(a1) * r1]];
+    for (const k of [0, 2, 1, 1, 2, 3]) { mk.pos.push(q[k][0], y, q[k][1]); mk.uv.push(0, 0); mk.col.push(W.r, W.g, W.b); } } }
+  for (const [a, mat] of out) { const m = new THREE.Mesh(rgwGeo(a), mat); m.receiveShadow = true; scene.add(m); RGW.cull.push({ o: m, x: 0, z: 0, r: 0 }); }
+}
+
+// ---------- highway props: rails (solid on straights), gantry & roadside signs, delineators, culvert
+function rgwRoadProps() {
+  const P = rgwPlace('road', -1190, 200, 0), HW = RGW.HW;
+  const rail = (x0, x1, z, side) => {   // W-beam rail along x at z, solid
+    for (let x = x0; x < x1; x += 20) { const xe = Math.min(x1, x + 20), y = rgwRoadY((x + xe) / 2); rgwBox(P.props, xe - x, 0.34, 0.12, (x + xe) / 2, y + 0.78, z, '#b8bec4'); }
+    for (let x = x0; x <= x1; x += 4) rgwBox(P.props, 0.14, 0.9, 0.14, x, rgwRoadY(x) + 0.45, z + side * 0.12, '#8a9096');
+    addSolid(x0, x1, z - 0.25, z + 0.25, rgwRoadY((x0 + x1) / 2) + 1.0, 'rail');
+  };
+  rail(-760, -380, 90 + HW + 1.6, 1); rail(-488, -380, 90 - HW - 1.6, -1);
+  const xr = rgwRiverX(300); rail(xr - 20, xr + 20, 300 - HW - 1.6, -1); rail(xr - 20, xr + 20, 300 + HW + 1.6, 1);
+  // culvert headwalls with pipe mouths (the creek runs under the road)
+  for (const s of [-1, 1]) { const z = 300 + s * (HW + 2.4), y = rgwRoadY(xr); rgwBox(P.props, 26, 4.2, 0.8, xr, y - 2.0, z, '#b9b2a4'); for (const o of [-5, 0, 5]) rgwCyl(P.props, 1.3, 1.3, 0.2, 14, xr + o, y - 2.6, z + s * 0.42, '#1a1612', Math.PI / 2); }
+  // delineator posts along the S-curve and canyon
+  for (let x = -770; x > -1990; x -= 24) for (const s of [-1, 1]) { const sl = rgwRoadSlope(x), l = Math.sqrt(1 + sl * sl), o = s * (HW + 1.3), px = x - sl / l * o, pz = rgwRoadZ(x) + o / l, y = rgwRoadY(x); rgwBox(P.props, 0.14, 1.1, 0.14, px, y + 0.55, pz, '#f2f2f0'); rgwBox(P.props, 0.15, 0.18, 0.15, px, y + 0.95, pz, s > 0 ? '#ff7a1a' : '#e8e8e8'); }
+  // gantry (westbound) at x = -470 + eastbound sign
+  { const x = -470, y = rgwRoadY(x); for (const s of [-1, 1]) { rgwBox(P.props, 0.4, 7.6, 0.4, x, y + 3.8, 90 + s * (HW + 2.6), '#7d838a'); addSolidBox(x, 90 + s * (HW + 2.6), 0.6, 0.6, y + 8, 'pole'); }
+    rgwBox(P.props, 0.4, 0.5, 2 * HW + 5.6, x, y + 7.2, 90, '#7d838a');
+    rgwSign(P, 0, x - 0.3, y + 6.0, 90 - 5.6, 5.2, 2.6, Math.PI / 2); rgwSign(P, 1, x - 0.3, y + 6.0, 90 - 1.7, 5.2, 2.6, Math.PI / 2);
+    rgwSign(P, 3, x + 0.3, y + 6.0, 90 + 3.8, 5.2, 2.6, -Math.PI / 2); }
+  const road = (x, side, cell, w = 3.6, h = 1.8, face = 1, up = 3.2) => { const sl = rgwRoadSlope(x), o = side * (HW + (side < 0 && x < -485 && x > -800 ? 9.5 : 3.2)), z = rgwRoadZ(x) + o, y = rgwGround(x, z); rgwSign(P, cell, x, y + up, z, w, h, face > 0 ? Math.PI / 2 : -Math.PI / 2, 1); addSolidBox(x, z, 0.5, w * 0.8, y + up, 'pole'); };
+  road(-500, -1, 2); road(-530, -1, 8, 1.6, 1.6); road(-1105, -1, 4, 4.2, 2.1); road(-1500, 1, 4, 4.2, 2.1, -1); road(-1650, -1, 5); road(-1722, -1, 6); road(-1955, -1, 7);
+  road(-1000, 1, 8, 1.6, 1.6, -1); road(-1560, 1, 14, 3.6, 1.8, -1); road(-1350, -1, 22, 2.6, 1.6); road(-748, 1, 3, 3.6, 1.8, -1);
+  // welcome billboard (south side, angled to the westbound traffic)
+  { const x = -585, z = 118, y = rgwGround(x, z); rgwSign(P, 9, x, y + 4.6, z, 9, 4.5, Math.PI / 2 + 0.55); const ry = Math.PI / 2 + 0.55; for (const k of [-2.8, 2.8]) rgwBox(P.props, 0.3, 4.6, 0.3, x + Math.cos(ry) * k - Math.sin(ry) * 0.2, y + 2.3, z - Math.sin(ry) * k - Math.cos(ry) * 0.2, '#5a4a3a'); addSolidBox(x, z, 3.4, 5.4, y + 6, 'pole'); }
+  // roundabout island: low curb, sand, monument rock + sign
+  { const R = RGW.RB, y = RGW.rbY; rgwCyl(P.props, 15.4, 15.4, 0.34, 40, R.x, y + 0.17, R.z, '#cfc8b8'); rgwCyl(P.props, 14.8, 14.8, 0.36, 40, R.x, y + 0.2, R.z, '#cfa26c');
+    rgwCyl(P.props, 3.2, 4.4, 7, 7, R.x, y + 3.6, R.z, '#b8653a'); rgwCyl(P.props, 2.2, 3.1, 3, 7, R.x + 1, y + 8.2, R.z - 0.5, '#c97a46');
+    rgwSign(P, 7, R.x + 6, y + 2.4, R.z, 3.6, 1.8, Math.PI / 2, 1); addSolidBox(R.x, R.z, 21, 21, y + 12, 'island'); }
+  rgwFlush(P, QUALITY !== 'low', [-900, -1500]);
+}
+// ---------- Kaktüs Kavşağı: gas station, diner (shop), Motel Serap with neon sign, houses, water tower
+function rgwTown() {
+  const P = rgwPlace('town', -650, 20, 160), y = 0.2, T = P.props, C = P.chrome, G = P.glow;
+  // gas station canopy + pumps + kiosk
+  { const x = -575, z = 62; rgwBox(T, 22, 0.5, 14, x, y + 5.0, z, '#f2f2ee'); rgwBox(T, 22.3, 0.9, 14.3, x, y + 4.55, z, '#c8302a'); rgwBox(G, 20, 0.12, 12, x, y + 4.07, z, '#fff6e0');
+    for (const [a, b] of [[-8, -4.5], [8, -4.5], [-8, 4.5], [8, 4.5]]) { rgwBox(T, 0.5, 4.2, 0.5, x + a, y + 2.1, z + b, '#e8e8e4'); addSolidBox(x + a, z + b, 0.6, 0.6, y + 5.4, 'pole'); }
+    for (const zz of [z - 3.2, z + 3.2]) { rgwBox(T, 9, 0.25, 1.4, x, y + 0.12, zz, '#bdb7ab'); for (const o of [-2.5, 2.5]) { rgwBox(T, 0.9, 1.8, 0.6, x + o, y + 1.15, zz, '#d83a2e'); rgwBox(G, 0.6, 0.35, 0.62, x + o, y + 1.6, zz, '#8fe8ff'); } addSolidBox(x, zz, 9, 1.4, y + 1.6, 'pump'); }
+    rgwBox(T, 20, 4, 12, -576, y + 2, 36, '#e9e1d2'); rgwBox(T, 20.4, 0.5, 12.4, -576, y + 4.2, 36, '#c8302a'); rgwBox(G, 14, 2.2, 0.1, -578, y + 1.6, 42.05, '#ffe7b0'); rgwBox(T, 1.8, 2.4, 0.12, -569, y + 1.2, 42.06, '#3a4a5a'); addSolidBox(-576, 36, 20, 12, y + 4.4, 'bld');
+    { const px = -552, pz = 76; rgwBox(T, 0.35, 7, 0.35, px, y + 3.5, pz, '#6a6e74'); rgwSign(P, 15, px, y + 6.4, pz, 3.6, 1.8, Math.PI / 2); addSolidBox(px, pz, 0.5, 0.5, y + 7.5, 'pole'); }
+  }
+  // diner (chrome + red stripe + long window strip)
+  { const x = -631, z = 34; rgwBox(C, 22, 3.2, 9, x, y + 1.8, z, '#d8dde2'); rgwBox(T, 22.1, 0.5, 9.1, x, y + 1.05, z, '#c42a2a'); rgwBox(T, 22.2, 0.4, 9.2, x, y + 0.35, z, '#6a6e74');
+    const roof = new THREE.CylinderGeometry(4.6, 4.6, 22.4, 16, 1, false, -Math.PI / 2, Math.PI); roof.rotateZ(Math.PI / 2); roof.scale(1, 0.32, 1); roof.translate(x, y + 3.4, z); C.push(colorize(roof, '#c9ced4'));
+    rgwBox(G, 18, 1.3, 0.1, x, y + 2.3, z + 4.56, '#ffd98a'); rgwBox(T, 3.2, 3, 2, x, y + 1.6, z + 5.4, '#f3ead8'); rgwBox(G, 1.4, 2.2, 0.1, x, y + 1.3, z + 6.42, '#ffe2a0');
+    for (const o of [-9, -4.5, 4.5, 9]) rgwBox(T, 0.6, 0.6, 0.6, x + o, y + 0.5, z + 7, '#c42a2a');
+    addSolidBox(x, z, 22, 9, y + 4.4, 'bld'); addSolidBox(x, z + 5.4, 3.2, 2, y + 3, 'bld');
+    // giant cactus cut-out next to the diner
+    rgwCyl(T, 0.7, 0.8, 8, 8, x + 14, y + 4, z + 3, '#4f8a3a'); rgwCyl(T, 0.45, 0.45, 3, 8, x + 15.6, y + 4.6, z + 3, '#4f8a3a'); rgwCyl(T, 0.45, 0.45, 2.2, 8, x + 12.5, y + 3.6, z + 3, '#4f8a3a'); rgwBox(T, 2.0, 0.6, 0.6, x + 14.8, y + 3.4, z + 3, '#4f8a3a'); rgwBox(T, 1.6, 0.6, 0.6, x + 13.2, y + 2.6, z + 3, '#4f8a3a'); addSolidBox(x + 14, z + 3, 1.6, 1.6, y + 8, 'pole');
+  }
+  // Motel Serap: 10-room wing, office, walkway roof, neon pole sign
+  { const x0 = -735, x1 = -668, z0 = 24, z1 = 33, cx = (x0 + x1) / 2; rgwBox(T, x1 - x0, 3.6, z1 - z0, cx, y + 1.8, (z0 + z1) / 2, '#e8b48a'); rgwBox(T, x1 - x0 + 0.6, 0.35, z1 - z0 + 3, cx, y + 3.75, (z0 + z1) / 2 + 1.2, '#7a4a3a');
+    for (let i = 0; i < 10; i++) { const dx = x0 + 3.5 + i * 6.6; rgwBox(T, 1.05, 2.2, 0.1, dx, y + 1.1, z1 + 0.05, '#2f6f78'); rgwBox(G, 1.4, 1.0, 0.1, dx + 2.2, y + 1.7, z1 + 0.05, '#ffcf8a'); if (i % 2 === 0) rgwBox(T, 0.22, 3.4, 0.22, dx - 1.4, y + 1.7, z1 + 2.6, '#f4ecdc'); }
+    rgwBox(T, 14, 4.2, 16, -743, y + 2.1, 28, '#f0c89a'); rgwBox(T, 14.5, 0.4, 16.5, -743, y + 4.3, 28, '#7a4a3a'); rgwBox(G, 8, 2.2, 0.1, -743, y + 1.6, 36.05, '#ffe8b0');
+    addSolidBox(cx, (z0 + z1) / 2, x1 - x0, z1 - z0, y + 4, 'bld'); addSolidBox(-743, 28, 14, 16, y + 4.6, 'bld');
+    // parking stall lines
+    for (let i = 0; i < 9; i++) rgwBox(T, 0.15, 0.02, 5, x0 + 6 + i * 6.6, y + 0.04, 38.5, '#e8e8e2');
+    // neon sign on a pole by the road (both faces)
+    const nx = -705, nz = 74; rgwBox(T, 0.5, 11, 0.5, nx, y + 5.5, nz, '#6a6e74'); addSolidBox(nx, nz, 0.7, 0.7, y + 13, 'pole');
+    for (const [ry, off] of [[Math.PI / 2, 0.12], [-Math.PI / 2, -0.12]]) { const g = new THREE.PlaneGeometry(7, 3.5), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setY(i, 0.5 + uv.getY(i) * 0.5); g.rotateY(ry); g.translate(nx + off, y + 10.4, nz); P.neon.push(g); }
+    rgwBox(T, 0.2, 3.7, 7.2, nx, y + 10.4, nz, '#1a1a22');
+    // small "24 saat" neon over the diner door
+    { const g = new THREE.PlaneGeometry(3.4, 1.7), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setY(i, uv.getY(i) * 0.5); g.translate(-631 + 6.5, y + 3.0, 34 + 4.62); P.neon.push(g); }
+  }
+  // adobe houses on the back street + water tower + lamps
+  [[-575, -50, 10, 8, '#d8a676'], [-612, -56, 9, 9, '#cf9a6a'], [-650, -48, 11, 8, '#e0b48a'], [-690, -56, 9, 8, '#c98e60'], [-728, -50, 10, 9, '#dcae80']].forEach(([x, z, w, d, col], i) => {
+    const h = 3.4 + (i % 2) * 0.6; rgwBox(T, w, h, d, x, y + h / 2, z, col); rgwBox(T, w + 0.2, 0.5, d + 0.2, x, y + h + 0.2, z, col);
+    for (let k = -2; k <= 2; k++) rgwBox(T, 0.25, 0.25, 1.2, x + k * w / 5.5, y + h - 0.4, z + d / 2 + 0.4, '#6a4a2a');
+    rgwBox(T, 1.1, 2.1, 0.1, x - w / 4, y + 1.05, z + d / 2 + 0.05, '#5a3a24'); rgwBox(G, 1.2, 1.0, 0.1, x + w / 4, y + 1.8, z + d / 2 + 0.05, '#ffcf8a');
+    addSolidBox(x, z, w, d, y + h + 0.5, 'bld');
+  });
+  { const x = -560, z = -18; for (const [a, b] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) rgwBox(T, 0.3, 9, 0.3, x + a, y + 4.5, z + b, '#8a8e94'); rgwCyl(C, 3, 3, 4, 14, x, y + 11, z, '#c9ced4'); const cap = new THREE.ConeGeometry(3.2, 1.6, 14); cap.translate(x, y + 13.8, z); C.push(colorize(cap, '#b4b9be')); addSolidBox(x, z, 4.6, 4.6, y + 14, 'tower'); }
+  for (const x of [-550, -600, -650, -700, -750]) { rgwBox(T, 0.18, 6, 0.18, x, y + 3, 79, '#6a6e74'); rgwBox(T, 1.4, 0.14, 0.3, x, y + 6, 78.5, '#6a6e74'); rgwBox(G, 0.8, 0.12, 0.3, x, y + 5.9, 78.3, '#fff2c8'); addSolidBox(x, 79, 0.3, 0.3, y + 6, 'pole'); }
+  rgwSign(P, 13, -486, y + 2.6, 74, 3.6, 1.8, Math.PI / 2, 1);
+  rgwFlush(P);
+  // shop zones: diner (food / drinks / souvenirs) and a real fuel stop
+  makeZone('rgwDiner', -631, 38.9, 'KAKTÜS LOKANTASI', '🍔', '#3a0a0a', '#ffe9b0', 0xff7a30, { glow: true, canopy: true, signY: 5.3, ringOff: 5.3, ringR: 1.8, label: '🍔 LOKANTAYA GİR' });
+  makeZone('fuel', -575, 69.5, 'ÇÖL PETROL', '⛽', '#2a0604', '#ffcc22', 0xffb020, { glow: true, canopy: true, signY: 5.9, ringR: 3.6, ringOff: -7.5, needCar: true, label: '⛽ YAKIT AL' });
+  // a couple of parked cars at the motel (free cars the player can take)
+  try { const n = QUALITY === 'low' ? 1 : 2; [['pickup', '#b04a1a', -700], ['sedan', '#a8a090', -720]].slice(0, n).forEach(([k, col, x]) => { const c = createCar(k, col, x, 41, Math.PI, 'free'); c.driver = false; c.y = y; c.group.position.y = y; }); } catch (e) { console.error('rgw cars', e); }
+}
+
+// ---------- Güneş Ovası GES: fenced solar farm (instanced panels)
+function rgwSolar() {
+  const pad = RGW.pads[1], y = pad.y, P = rgwPlace('solar', -900, -135, 170), T = P.props, lo = QUALITY === 'low';
+  const fx0 = -1006, fx1 = -794, fz0 = -262, fz1 = -8;
+  for (const [x0, x1, z0, z1] of [[fx0, fx1, fz0, fz0], [fx0, fx1, fz1, fz1], [fx0, fx0, fz0, fz1], [fx1, fx1, fz0, fz1]]) {
+    const len = Math.max(x1 - x0, z1 - z0), alongX = x1 > x0;
+    rgwBox(T, alongX ? len : 0.08, 2.1, alongX ? 0.08 : len, (x0 + x1) / 2, y + 1.15, (z0 + z1) / 2, '#9aa0a4');
+    rgwBox(T, alongX ? len : 0.1, 0.1, alongX ? 0.1 : len, (x0 + x1) / 2, y + 2.25, (z0 + z1) / 2, '#6f757a');
+    for (let s = 0; s <= len; s += 6) rgwBox(T, 0.12, 2.4, 0.12, alongX ? x0 + s : x0, y + 1.2, alongX ? z0 : z0 + s, '#6f757a');
+    addSolid(Math.min(x0, x1) - 0.2, Math.max(x0, x1) + 0.2, Math.min(z0, z1) - 0.2, Math.max(z0, z1) + 0.2, y + 2.6, 'fence');
+  }
+  rgwBox(T, 7, 2.3, 0.2, -905, y + 1.2, fz1 + 0.15, '#c8ccd0'); rgwSign(P, 10, -912, y + 1.6, fz1 + 0.3, 3.2, 1.6, 0);
+  rgwBox(T, 10, 3.4, 6, -935, y + 1.7, -24, '#e4e4de'); rgwBox(P.glow, 3, 1, 0.1, -935, y + 2.2, -20.95, '#bfe8ff'); for (const x of [-830, -900, -970]) rgwBox(T, 3.2, 2.4, 2.2, x, y + 1.2, -136, '#d0d4d8');
+  rgwFlush(P);
+  const rowStep = lo ? 24 : 12, colStep = 6.4, pts = [];
+  for (let z = -248; z <= -30; z += rowStep) for (let x = fx0 + 9; x <= fx1 - 9; x += colStep) if (Math.abs(z + 136) > 5 || Math.abs(x + 900) > 74) pts.push([x, z]);
+  const pg = new THREE.BoxGeometry(6.1, 0.08, 3.2), sg = new THREE.BoxGeometry(0.14, 2.6, 0.14).translate(0, 1.3, 0);
+  const pI = new THREE.InstancedMesh(pg, RGW.mats.panel, pts.length), sI = new THREE.InstancedMesh(sg, RGW.mats.props, pts.length);
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.45, 0, 0)), q0 = new THREE.Quaternion(), ps = new THREE.Vector3(), sc = new THREE.Vector3(1, 1, 1), white = new THREE.Color('#8a9096');
+  pts.forEach(([x, z], i) => { pI.setMatrixAt(i, m4.compose(ps.set(x, y + 2.8, z), q, sc)); sI.setMatrixAt(i, m4.compose(ps.set(x, y, z), q0, sc)); sI.setColorAt(i, white); });
+  pI.receiveShadow = true; pI.castShadow = !lo; P.g.add(pI, sI);
+}
+// ---------- Gümüşkaya: abandoned mining town, mine portal, rails, water tower, windmill
+function rgwGhost() {
+  const pad = RGW.pads[2], y = pad.y, P = rgwPlace('ghost', -1720, 570, 150), T = P.props, rnd = mulberry32(3404);
+  const WOOD = ['#7a5a3a', '#5e4630', '#8a6a48', '#6e5a48', '#806652'];
+  const bld = (x, z, w, d, h, face, cell, broken) => {   // w along z, d along x; face +1 → front faces +x
+    const col = pick(WOOD, rnd), fxp = x + face * d / 2;
+    rgwBox(T, d, h, w, x, y + h / 2, z, col);
+    if (broken !== 'roofless') rgwBox(T, d + 0.6, 0.25, w + 0.6, x, y + h + 0.1, z, '#4a3a2a', 0, 0, broken ? 0.12 * face : 0);
+    rgwBox(T, 0.3, h + 2.2, w + 0.4, fxp, y + (h + 2.2) / 2, z, col);                     // false front
+    rgwBox(T, 2.6, 0.18, w, fxp + face * 1.3, y + 3.1, z, '#4a3a2a', 0, 0, broken ? -0.2 * face : 0.06 * face);   // porch roof
+    for (const o of [-w / 2 + 0.4, w / 2 - 0.4]) rgwBox(T, 0.2, 3.1, 0.2, fxp + face * 2.5, y + 1.55, z + o, '#5a4630');
+    rgwBox(T, 2.6, 0.2, w, fxp + face * 1.3, y + 0.25, z, '#5a4630');
+    rgwBox(T, 0.1, 2.2, 1.4, fxp + face * 0.17, y + 1.1, z, '#140f0a'); for (const o of [-w / 3.2, w / 3.2]) rgwBox(T, 0.1, 1.1, 1.2, fxp + face * 0.17, y + 1.8, z + o, '#1a140c');
+    if (cell != null) rgwSign(P, cell, fxp + face * 0.18, y + h + 1.1, z, Math.min(w - 0.6, 4.6), 1.3, face > 0 ? Math.PI / 2 : -Math.PI / 2, 0, '#3a2a1a');
+    if (broken === 'collapsed') for (let k = 0; k < 6; k++) rgwBox(T, 0.25, 0.12, w * 0.8, x + (rnd() - 0.5) * d, y + 0.3 + rnd() * 1.5, z + (rnd() - 0.5) * 2, '#5a4630', rnd() * 0.5, rnd() * 0.6, rnd() * 0.8);
+    addSolidBox(x + face * 0.15, z, d + 0.3, w, y + h + 2.2, 'bld');
+  };
+  bld(-1733, 490, 12, 10, 4.2, 1, 17); bld(-1733, 514, 11, 10, 6.4, 1, 19); bld(-1733, 545, 10, 9, 3.6, 1, null, 'roofless'); bld(-1733, 575, 9, 9, 3.8, 1, 20, 'tilt');
+  bld(-1692, 495, 12, 10, 4.4, -1, 21); bld(-1692, 528, 13, 12, 4.8, -1, null, 'collapsed'); bld(-1692, 560, 11, 9, 4.2, -1, 18); bld(-1693, 596, 8, 8, 3.2, -1, null, 'tilt');
+  // water tower + windmill
+  { const x = -1665, z = 612; for (const [a, b] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) rgwBox(T, 0.35, 7.5, 0.35, x + a, y + 3.75, z + b, '#5a4630', 0, b * 0.02, -a * 0.02);
+    rgwCyl(T, 2.7, 2.7, 3.6, 12, x, y + 9.3, z, '#6e5238'); const cap = new THREE.ConeGeometry(2.9, 1.4, 12); cap.translate(x, y + 11.8, z); T.push(colorize(cap, '#4a3a2a')); addSolidBox(x, z, 4.6, 4.6, y + 12, 'tower'); }
+  { const x = -1662, z = 482; for (const [a, b] of [[-1.3, -1.3], [1.3, -1.3], [-1.3, 1.3], [1.3, 1.3]]) rgwBox(T, 0.16, 10.2, 0.16, x + a * 0.6, y + 5, z + b * 0.6, '#7a7f84', 0, b * 0.07, -a * 0.07);
+    addSolidBox(x, z, 2.8, 2.8, y + 10, 'tower');
+    const fan = []; for (let k = 0; k < 12; k++) { const g = new THREE.BoxGeometry(0.06, 2.2, 0.5); g.translate(0, 1.4, 0); g.rotateX(k / 12 * Math.PI * 2); fan.push(colorize(g, '#a8aaa8')); }
+    rgwBox(fan, 0.3, 0.3, 0.3, 0, 0, 0, '#5a5f66'); const m = new THREE.Mesh(merge(fan), RGW.mats.props); m.position.set(x - 0.6, y + 10.4, z); P.g.add(m); RGW.mill = m;
+    rgwBox(T, 2.4, 0.9, 0.06, x + 1.4, y + 10.4, z, '#8a8e92'); }
+  // mine portal in the mesa face + headframe + rails + cart
+  { const px = -1740, pz = 674.6; rgwBox(T, 4.4, 4.6, 0.1, px, y + 2.3, pz + 0.2, '#060504'); for (const o of [-2.4, 2.4]) rgwBox(T, 0.5, 4.8, 0.5, px + o, y + 2.4, pz - 0.2, '#4a3624'); rgwBox(T, 5.8, 0.55, 0.6, px, y + 4.9, pz - 0.2, '#4a3624');
+    rgwSign(P, 12, px, y + 5.8, pz - 0.6, 3.4, 1.1, Math.PI, 0, '#2a1d12');
+    const hx = -1758, hz = 655; for (const s of [-1, 1]) { rgwBox(T, 0.4, 13, 0.4, hx + s * 2.6, y + 6.3, hz, '#4a3624', 0, 0, -s * 0.18); rgwBox(T, 0.3, 11, 0.3, hx, y + 5.4, hz + s * 2.4, '#4a3624', s * 0.2); } rgwCyl(T, 1.6, 1.6, 0.3, 14, hx, y + 12.4, hz, '#3a3a3a', 0, Math.PI / 2); addSolidBox(hx, hz, 6, 5.4, y + 13, 'tower');
+    const rail = [[-1740, 672], [-1736, 640], [-1728, 600]];
+    for (let i = 1; i < rail.length; i++) { const [ax, az] = rail[i - 1], [bx, bz] = rail[i], len = Math.hypot(bx - ax, bz - az), a = Math.atan2(bx - ax, bz - az);
+      for (const o of [-0.55, 0.55]) rgwBox(T, 0.1, 0.12, len, (ax + bx) / 2 + Math.cos(a) * o, y + 0.2, (az + bz) / 2 - Math.sin(a) * o, '#5a5550', a);
+      for (let s = 0; s < len; s += 1.2) rgwBox(T, 1.6, 0.1, 0.25, ax + (bx - ax) * s / len, y + 0.09, az + (bz - az) * s / len, '#4a3624', a); }
+    rgwBox(T, 1.3, 0.9, 1.9, -1736.5, y + 0.85, 648, '#5a4a3a', 0.08); addSolidBox(-1736.5, 648, 1.4, 2, y + 1.4, 'cart');
+    for (let k = 0; k < 14; k++) { const x = -1745 + rnd() * 60, z = 470 + rnd() * 150; if (Math.abs(x + 1712) < 6 || Math.abs(x + 1733) < 7 || Math.abs(x + 1692) < 7) continue; if (rnd() < 0.5) rgwCyl(T, 0.4, 0.4, 1, 8, x, y + 0.5, z, '#5a4026'); else rgwBox(T, 1, 1, 1, x, y + 0.5, z, '#7a5a38', rnd()); }
+  }
+  rgwSign(P, 11, -1704, y + 2.2, 466, 3.2, 1.4, Math.PI, 1, '#3a2a1a');
+  rgwFlush(P);
+}
+// ---------- Çöl Gözlemevi radio telescope (slowly slewing dish) + Rüzgâr Sırtı wind turbines
+function rgwTelescope() {
+  const pad = RGW.pads[3], y = pad.y, x = -1987, z = 622, P = rgwPlace('tele', x, z, 90), T = P.props;
+  rgwBox(T, 9, 1, 9, x, y + 0.5, z, '#c8c8c4'); rgwCyl(T, 2.2, 2.8, 8, 14, x, y + 5, z, '#e8e8e4'); addSolidBox(x, z, 9, 9, y + 9, 'tower');
+  rgwBox(T, 11, 4, 7, x + 22, y + 2, z - 22, '#e4e2dc'); rgwBox(P.glow, 7, 1.1, 0.1, x + 22, y + 2.4, z - 18.45, '#bfe0ff'); rgwBox(T, 0.15, 9, 0.15, x + 26, y + 6.5, z - 24, '#9a9ea2'); addSolidBox(x + 22, z - 22, 11, 7, y + 4.5, 'bld');
+  rgwFlush(P);
+  const D = [], prof = []; for (let i = 0; i <= 12; i++) { const r = 0.6 + i / 12 * 13; prof.push(new THREE.Vector2(r, r * r / 32)); }
+  const dish = new THREE.LatheGeometry(prof, QUALITY === 'low' ? 20 : 36); D.push(colorize(dish, '#f2f2ee'));
+  for (let k = 0; k < 4; k++) { const a = k / 4 * Math.PI * 2, rx = Math.cos(a) * 12, rz = Math.sin(a) * 12, h = 8.4, ry0 = 169 / 32 * 0.85; const len = Math.hypot(rx, h - ry0, rz); const q2 = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(-rx, h - ry0, -rz).normalize()); const gg = new THREE.CylinderGeometry(0.08, 0.08, len, 5).translate(0, len / 2, 0).applyQuaternion(q2).translate(rx, ry0, rz); D.push(colorize(gg, '#d8d8d4')); }
+  rgwBox(D, 1.2, 1.2, 1.2, 0, 8.6, 0, '#bdbdb8'); rgwBox(D, 1.6, 1.6, 4.5, 0, -1.0, 0, '#d0d0cc');
+  const dm = new THREE.Mesh(merge(D), RGW.mats.dish); dm.castShadow = QUALITY !== 'low'; dm.rotation.x = -0.75;
+  const yoke = new THREE.Group(); yoke.position.set(x, y + 10.2, z); yoke.add(dm); P.g.add(yoke); RGW.dish = yoke;
+}
+function rgwTurbines() {
+  const P = rgwPlace('wind', -1830, -390, 320), T = P.props, xs = [-1620, -1720, -1830, -1940, -2045], lo = QUALITY === 'low';
+  RGW.rotorS = [];
+  for (const x of xs) { const z = rgwCrestZ(x) - 18, y = rgwHF(x, z);
+    T.push(colorize(new THREE.CylinderGeometry(0.95, 1.75, 50, lo ? 8 : 12).translate(x, y + 25, z), '#eef0f0')); rgwCyl(T, 2.6, 2.8, 0.8, 10, x, y + 0.2, z, '#b8b8b2');
+    rgwBox(T, 6.4, 2.6, 2.6, x + 0.8, y + 51.2, z, '#e8eaea'); addSolidBox(x, z, 3.6, 3.6, y + 54, 'tower');
+    RGW.rotorS.push({ x: x - 2.8, y: y + 51.2, z, a: x * 0.37, w: 1.1 + (x % 3) * 0.08 }); }
+  rgwFlush(P);
+  const R = []; rgwBox(R, 1.4, 1.8, 1.8, 0, 0, 0, '#dfe2e2'); for (let k = 0; k < 3; k++) { const g = new THREE.BoxGeometry(0.25, 22, 1.3); g.translate(0, 11.5, 0); g.rotateX(k * Math.PI * 2 / 3); R.push(colorize(g, '#f4f6f6')); }
+  const rot = new THREE.InstancedMesh(merge(R), RGW.mats.props, xs.length); rot.castShadow = !lo; rot.frustumCulled = false; P.g.add(rot); RGW.rotors = rot;
+}
+// ---------- Toz Pisti dirt loop + ribbons for all dirt roads + jump ramps
+function rgwDirt() {
+  const P = rgwPlace('dirt', -1500, 150, 900), arr = { pos: [], col: [], uv: [] }, c = new THREE.Color('#a47a50'), c2 = new THREE.Color('#8e6a46');
+  for (const p of RGW.dirt) { const hw = p.w / 2, pts = p.pts;
+    for (let i = 1; i < pts.length; i++) { const [ax, az] = pts[i - 1], [bx, bz] = pts[i], len = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(len / 4)), nx = -(bz - az) / len, nz = (bx - ax) / len;
+      for (let k = 0; k < n; k++) { const t0 = k / n, t1 = (k + 1) / n, q = [];
+        for (const t of [t0, t1]) for (const s of [-1, 1]) { const x = ax + (bx - ax) * t + nx * hw * s, z = az + (bz - az) * t + nz * hw * s; q.push([x, rgwGround(x, z) + 0.06, z]); }
+        for (const kk of [0, 1, 2, 1, 3, 2]) { const v = q[kk]; arr.pos.push(v[0], v[1], v[2]); arr.uv.push(v[0] / 6, v[2] / 6); const cc = (kk & 1) ? c2 : c; arr.col.push(cc.r, cc.g, cc.b); } } } }
+  const m = new THREE.Mesh(rgwGeo(arr), RGW.mats.dirt); m.receiveShadow = true; P.g.add(m);
+  // ramps on the loop straights (one-way: north straight runs west, south straight runs east)
+  const L = RGW.loop, rampM = [];
+  for (const [x, z, fx] of [[L.cx + 45, L.cz - L.rr, -1], [L.cx - 35, L.cz - L.rr, -1], [L.cx + 30, L.cz + L.rr, 1]]) {
+    const len = 11, h = 1.9, w = 7, y0 = rgwHF(x, z);
+    const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.lineTo(len, h); sh.lineTo(len, 0); sh.closePath();
+    const g = new THREE.ExtrudeGeometry(sh, { depth: w, bevelEnabled: false }); g.translate(0, 0, -w / 2); if (fx < 0) g.rotateY(Math.PI); g.translate(x, y0, z); rampM.push(colorize(g, '#9a7448'));
+    rgwBox(rampM, 0.3, 0.12, w + 0.02, x + fx * (len - 0.2), y0 + h, z, '#ff2a8a');
+    ramps.push({ x, z, fx, fz: 0, len, h, w, y0 });
+    const xe = x + fx * len; addSolid(Math.min(xe, xe + fx * 0.6), Math.max(xe, xe + fx * 0.6), z - w / 2, z + w / 2, y0 + h * 0.55, 'ramp');
+  }
+  // tyre walls at the bends + start banner + one-way sign
+  for (let i = 0; i < 18; i++) { const a = i / 18 * Math.PI * 2, side = Math.cos(a) > 0 ? 1 : -1, x = L.cx + side * L.hl + Math.cos(a) * (L.rr + 7.5), z = L.cz + Math.sin(a) * (L.rr + 7.5); if (Math.abs(Math.sin(a)) > 0.8) continue; const y = rgwHF(x, z); for (let k = 0; k < 3; k++) rgwCyl(rampM, 0.42, 0.42, 0.3, 10, x, y + 0.15 + k * 0.3, z, k % 2 ? '#e8e8e8' : '#1a1a1a'); }
+  { const x = L.cx, z = L.cz - L.rr, y = rgwHF(x, z); for (const s of [-1, 1]) { rgwBox(rampM, 0.3, 5.4, 0.3, x, y + 2.7, z + s * 6.4, '#d8d8d8'); addSolidBox(x, z + s * 6.4, 0.5, 0.5, y + 6, 'pole'); }
+    rgwSign(P, 16, x + 0.1, y + 5, z, 12, 1.4, Math.PI / 2); rgwSign(P, 16, x - 0.1, y + 5, z, 12, 1.4, -Math.PI / 2); }
+  rgwSign(P, 23, -1768, rgwHF(-1768, 176) + 1.8, 176, 2.4, 1.2, 0, 1);
+  P.props.push(...rampM); rgwFlush(P);
+}
+
+// ---------- vegetation & rocks (instanced), tumbleweeds, vultures
+function rgwFreeSpot(x, z, m) {
+  if (rgwEdge(x, z) < 0.95 || rgwHwyD(x, z) < 18 + m || Math.hypot(x - RGW.RB.x, z - RGW.RB.z) < 45) return false;
+  for (const p of RGW.dirt) if (rgwPolyD(p, x, z) < p.w / 2 + 4 + m) return false;
+  for (const p of RGW.pads) if (rgwRectD(x, z, p.x0, p.x1, p.z0, p.z1) < 5 + m) return false;
+  for (const r of RGW.rocks) if (rgwRectD(x, z, r.x0, r.x1, r.z0, r.z1) < 3 + m) return false;
+  return true;
+}
+function rgwFlora() {
+  const q = QUALITY, nS = q === 'low' ? 110 : q === 'high' ? 320 : 220, nB = q === 'low' ? 160 : q === 'high' ? 500 : 340, nR = q === 'low' ? 90 : q === 'high' ? 260 : 180, rnd = mulberry32(3405), b = RGW.b;
+  const sag = []; rgwCyl(sag, 0.34, 0.4, 5, 8, 0, 2.5, 0, '#4f7a3a'); rgwCyl(sag, 0.08, 0.34, 0.4, 8, 0, 5.15, 0, '#5d8a44');
+  for (const [s, hy, l] of [[1, 2.2, 1.6], [-1, 2.9, 1.2]]) { rgwBox(sag, 1.1, 0.42, 0.42, s * 0.75, hy, 0, '#4a7436'); rgwCyl(sag, 0.24, 0.26, l, 8, s * 1.2, hy + l / 2, 0, '#4f7a3a'); rgwCyl(sag, 0.05, 0.24, 0.3, 8, s * 1.2, hy + l + 0.12, 0, '#5d8a44'); }
+  const bush = [colorize(new THREE.IcosahedronGeometry(0.9, 0).scale(1, 0.55, 1).translate(0, 0.35, 0), '#8a8448')], bush2 = colorize(new THREE.IcosahedronGeometry(0.5, 0).scale(1, 0.8, 1).translate(0.7, 0.3, 0.2), '#7a7a3c'); bush.push(bush2);
+  const rock = colorize(new THREE.DodecahedronGeometry(0.8, 0).scale(1, 0.62, 1).translate(0, 0.2, 0), '#a8714c');
+  const m4 = new THREE.Matrix4(), qq = new THREE.Quaternion(), ps = new THREE.Vector3(), sc = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), col = new THREE.Color();
+  for (const [geo, n, mat, smin, smax, m, sh, tint] of [[merge(sag), nS, RGW.mats.props, 0.65, 1.35, 1, q === 'high', 0.12], [merge(bush), nB, RGW.mats.props, 0.6, 1.5, 0, false, 0.2], [rock, nR, RGW.mats.rock, 0.5, 2.6, 1, q === 'high', 0.15]]) {
+    const I = new THREE.InstancedMesh(geo, mat, n); let k = 0, tries = 0;
+    while (k < n && tries++ < n * 30) { const x = b.x0 + 20 + rnd() * (b.x1 - b.x0 - 40), z = b.z0 + 40 + rnd() * (b.z1 - b.z0 - 80); if (!rgwFreeSpot(x, z, m)) continue;
+      const s = smin + rnd() * (smax - smin); I.setMatrixAt(k, m4.compose(ps.set(x, rgwHF(x, z) - 0.1, z), qq.setFromAxisAngle(up, rnd() * 6.3), sc.set(s, s * (0.85 + rnd() * 0.3), s))); I.setColorAt(k, col.setScalar(1 - tint + rnd() * tint * 2)); k++; }
+    I.count = k; I.castShadow = sh; I.receiveShadow = true; I.computeBoundingSphere(); scene.add(I); RGW.cull.push({ o: I, x: 0, z: 0, r: 0, far: 320 });
+  }
+  // tumbleweeds (wire balls that roll with the wind near the player)
+  const nW = q === 'low' ? 4 : q === 'high' ? 10 : 7;
+  RGW.weeds = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.7, 1), RGW.mats.weed, nW); RGW.weeds.frustumCulled = false; RGW.weeds.visible = false; scene.add(RGW.weeds);
+  for (let i = 0; i < nW; i++) RGW.weedS.push({ x: 0, z: 0, y: 0, vy: 0, sp: 3 + Math.random() * 3, a: 0, live: false, s: 0.7 + Math.random() * 0.6 });
+  // vultures circling over the ghost town and the canyon
+  const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.5, -1.6, 0.3, -0.1, 0, 0, -0.4, 0, 0, 0.5, 0, 0, -0.4, 1.6, 0.3, -0.1, 0, 0.05, 0.7, -0.2, 0, -0.5, 0.2, 0, -0.5], 3)); bg.computeVertexNormals();
+  const nB2 = q === 'low' ? 3 : 5; RGW.birds = new THREE.InstancedMesh(bg, RGW.mats.bird, nB2); RGW.birds.frustumCulled = false; scene.add(RGW.birds);
+  for (let i = 0; i < nB2; i++) { const c = i % 2 ? [-1720, 560] : [-1300, 300]; RGW.birdS.push({ cx: c[0] + (Math.random() - 0.5) * 40, cz: c[1] + (Math.random() - 0.5) * 40, r: 35 + Math.random() * 40, h: 55 + Math.random() * 25, a: Math.random() * 6.3, w: (0.18 + Math.random() * 0.12) * (i % 3 ? 1 : -1) }); }
+}
+// ---------- ambient highway traffic: own path followers in both directions (cars stay "real": they can be jacked)
+function rgwBuildPaths() {
+  const HW = RGW.HW, R = RGW.RB;
+  for (const off of [2.0, 5.6]) {
+    const pts = [], v = [];
+    const lane = (x, o) => { const s = rgwRoadSlope(x), l = Math.sqrt(1 + s * s); return [x - s / l * o, rgwRoadZ(x) + o / l]; };
+    const vAt = x => x > -470 ? 13 : (x < -760 && x > -1060) ? 19 : x < -1990 ? 13 : 25;
+    for (let x = -376; x >= -2014; x -= 6) { pts.push(lane(x, -off)); v.push(vAt(x)); }
+    const rr = 20 + (off - 3.8) * 0.8, a0 = Math.atan2(-off, 24), a1 = Math.atan2(off, 24) - Math.PI * 2;
+    for (let k = 1; k < 24; k++) { const a = a0 + (a1 - a0) * k / 24; pts.push([R.x + Math.cos(a) * rr, R.z + Math.sin(a) * rr]); v.push(9); }
+    for (let x = -2014; x <= -376; x += 6) { pts.push(lane(x, off)); v.push(vAt(x)); }
+    const s = [0]; for (let i = 1; i < pts.length; i++) s.push(s[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+    RGW.paths.push({ pts, v, s, L: s[s.length - 1] });
+  }
+}
+function rgwSpawnCars() {
+  rgwBuildPaths();
+  const n = QUALITY === 'low' ? 4 : QUALITY === 'high' ? 8 : 6, kinds = ['pickup', 'suv', 'sedan', 'van', 'pickup', 'sedan', 'sport', 'suv'], cols = ['#b04a1a', '#e8e8ea', '#a8a090', '#3a5a7a', '#d8b040', '#6a6a70', '#8a1018', '#f0f0f0'];
+  for (let k = 0; k < n; k++) {
+    const P = RGW.paths[k % 2], c = createCar(kinds[k], cols[k], -2000, 300, 0, 'rgw'); c.driver = true;
+    const o = { c, p: k % 2, s: (k / n) * P.L * 0.98 + 30, i: 0, v: 0, vmax: 0.88 + Math.random() * 0.2, wait: 0 };
+    RGW.cars.push(o); rgwCarPlace(o, 0);
+  }
+}
+function rgwCarPlace(o, dt) {
+  const P = RGW.paths[o.p], c = o.c, S = P.s; let i = o.i;
+  if (S[i] > o.s) i = 0; while (i < S.length - 2 && S[i + 1] < o.s) i++; o.i = i;
+  const t = clamp((o.s - S[i]) / Math.max(1e-3, S[i + 1] - S[i]), 0, 1), a = P.pts[i], b = P.pts[i + 1];
+  const x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t, h = Math.atan2(b[0] - a[0], b[1] - a[1]);
+  c.h = dt ? c.h + wrapA(h - c.h) * Math.min(1, dt * 6) : h;
+  const y = groundY(x, z); c.vx = Math.sin(c.h) * o.v; c.vz = Math.cos(c.h) * o.v;
+  c.group.position.set(x, y, z); c.y = y; c.group.rotation.set(0, c.h, 0);
+  c.spin = (c.spin || 0) + o.v * dt / (c.spec.wr || 0.36); for (const sp of c.spinners) { if (c.spec.bike) sp.rotation.x = c.spin; else sp.rotation.z = -c.spin; }
+  return P.v[i];
+}
+function rgwCars(dt) {
+  const pl = state.inCar ? state.inCar.group.position : player.pos;
+  for (let k = RGW.cars.length - 1; k >= 0; k--) {
+    const o = RGW.cars[k], c = o.c;
+    if (c.mode !== 'rgw' || c.dead) { RGW.cars.splice(k, 1); continue; }    // jacked / wrecked → it is a normal world car now
+    const P = RGW.paths[o.p];
+    if (o.wait > 0) { o.wait -= dt; if (o.wait <= 0) { if (Math.hypot(pl.x - P.pts[0][0], pl.z - P.pts[0][1]) < 110 || RGW.cars.some(q => q !== o && q.p === o.p && q.s < 25 && q.wait <= 0)) o.wait = 2; else { o.s = 0; o.i = 0; o.v = 12; c.active = true; c.group.visible = true; } } continue; }
+    let vt = P.v[o.i] * o.vmax;
+    for (const q of RGW.cars) if (q !== o && q.p === o.p && q.wait <= 0) { const d = q.s - o.s; if (d > 0 && d < 22) vt = Math.min(vt, Math.max(0, (d - 9) * 1.2)); }
+    { const fx = Math.sin(c.h), fz = Math.cos(c.h), dx = pl.x - c.group.position.x, dz = pl.z - c.group.position.z, f = dx * fx + dz * fz, l = Math.abs(dx * fz - dz * fx); if (f > 0 && f < 26 && l < 2.6) vt = Math.min(vt, Math.max(0, (f - 7) * 0.9)); }
+    o.v = damp(o.v, vt, vt < o.v ? 3 : 0.8, dt); o.s += o.v * dt;
+    if (o.s >= P.L - 1) { c.active = false; c.group.visible = false; c.vx = c.vz = 0; o.wait = 3 + Math.random() * 6; continue; }
+    rgwCarPlace(o, dt);
+  }
+}
+
+// ---------- diner shop (uses the hunger / thirst system) + souvenirs
+function rgwDinerItems() {
+  const L = state.life34 || (state.life34 = { seen: {}, souv: 0 }), f = v => { state.food = Math.min(100, (state.food ?? 100) + v); }, w = v => { state.water = Math.min(100, (state.water ?? 100) + v); };
+  return [
+    { sec: `🍳 Yol üstü menü · 🍔 ${Math.round(state.food ?? 100)} · 💧 ${Math.round(state.water ?? 100)}` },
+    { name: '🍔 Çöl Burgeri', desc: 'Çift köfte, közlenmiş biber · açlık +45', price: 14, buy: () => { f(45); floatText('🍔 Afiyet olsun'); } },
+    { name: '🫘 Acılı Fasulye Tabağı', desc: 'Kovboy usulü, mısır ekmeğiyle · açlık +35', price: 10, buy: () => { f(35); floatText('🫘 Ateş gibi!'); } },
+    { name: '🌵 Kaktüs Kızartması', desc: 'Lokantanın meşhur atıştırmalığı · açlık +20', price: 7, buy: () => { f(20); floatText('🌵 Çıtır çıtır'); } },
+    { name: '🥧 Elmalı Turta', desc: 'Günün tatlısı · açlık +15 · can +5', price: 6, buy: () => { f(15); state.health = Math.min(100, state.health + 5); } },
+    { name: '🍋 Buzlu Limonata', desc: 'Sıcağa birebir · susuzluk +40', price: 5, buy: () => { w(40); floatText('🍋 Oh be!'); } },
+    { name: '☕ Sınırsız Filtre Kahve', desc: 'Uzun yol için · susuzluk +15 · can +3', price: 3, buy: () => { w(15); state.health = Math.min(100, state.health + 3); } },
+    { sec: `🎁 Hatıra köşesi · koleksiyonun: ${L.souv || 0}` },
+    { name: '🧲 Kaktüs magneti', desc: '"Kaktüs Kavşağı\'ndan sevgilerle"', price: 15, buy: () => { L.souv = (L.souv || 0) + 1; floatText('🧲 Buzdolabına yakışır'); } },
+    { name: '💌 Kızıl Kanyon kartpostalı', desc: 'Gün batımında kanyon', price: 5, buy: () => { L.souv = (L.souv || 0) + 1; floatText('💌 Kartpostal alındı'); } },
+    { name: '🤠 Hasır kovboy şapkası', desc: 'Çöl güneşine karşı (hatıra)', price: 40, buy: () => { L.souv = (L.souv || 0) + 1; floatText('🤠 Yakıştı!'); } },
+  ];
+}
+PLUG.shops.rgwDiner = { title: '🌵 KAKTÜS LOKANTASI', items: rgwDinerItems };
+PLUG.dots.push(dot => {
+  if (state.interior || !RGW.built) return;
+  for (const p of [[-1300, 300], [-1715, 545], [-1987, 620]]) dot(p[0], p[1], '#e0a050', 6, false);
+});
+
+// ---------- minimap / big map drawing. theme 'gmap' = light map palette, default = dark minimap palette
+function rgwMapDraw(g, X, Z, k, theme) {
+  const L = theme === 'gmap', b = RGW.b, C = L
+    ? { sand: '#f3e7cc', sand2: '#eedcb6', rock: '#e2c09a', rockE: '#cfa47a', creek: '#e9dcc0', hwy: '#fde293', hwyE: '#f2c94c', dirt: '#e0c9a2', pad: '#ece4d4', bld: '#dcd8cf', solar: '#b7c7d8', ring: '#ffffff' }
+    : { sand: '#6b5838', sand2: '#5f4e32', rock: '#87553a', rockE: '#9c6644', creek: '#7d6a4a', hwy: '#6a6f78', hwyE: '#8a8f98', dirt: '#8a7250', pad: '#4a4236', bld: '#2e2c2a', solar: '#2f4a6a', ring: '#4a4236' };
+  const W = w => Math.max(1, w * k);
+  // ground
+  g.fillStyle = C.sand; g.fillRect(X(b.x0), Z(b.z0), (b.x1 - b.x0) * k, (b.z1 - b.z0) * k);
+  g.fillStyle = C.sand2; g.beginPath(); for (let z = b.z0; z <= b.z1; z += 25) { const x = rgwRiverX(z); g.lineTo(X(x + 40), Z(z)); } g.lineTo(X(b.x0), Z(b.z1)); g.lineTo(X(b.x0), Z(b.z0)); g.closePath(); g.globalAlpha = 0.5; g.fill(); g.globalAlpha = 1;
+  // turbine ridge
+  g.strokeStyle = C.rock; g.globalAlpha = 0.45; g.lineWidth = W(90); g.lineCap = 'round'; g.beginPath(); g.moveTo(X(-1560), Z(rgwCrestZ(-1560))); g.lineTo(X(-2090), Z(rgwCrestZ(-2090))); g.stroke(); g.globalAlpha = 1;
+  // dry creek
+  g.strokeStyle = C.creek; g.lineWidth = W(14); g.beginPath(); for (let z = b.z0 + 30; z <= b.z1 - 30; z += 15) g.lineTo(X(rgwRiverX(z)), Z(z)); g.stroke();
+  // pads
+  g.fillStyle = C.pad; for (const p of RGW.pads) g.fillRect(X(p.x0), Z(p.z0), (p.x1 - p.x0) * k, (p.z1 - p.z0) * k);
+  // solar rows
+  g.fillStyle = C.solar; for (let z = -248; z <= -30; z += 12) g.fillRect(X(-997), Z(z - 1.6), 194 * k, Math.max(1, 3.2 * k));
+  // rocks
+  for (const r of RGW.rocks) { const c = r.c; g.fillStyle = C.rock; g.strokeStyle = C.rockE; g.lineWidth = W(3); g.beginPath();
+    for (const [px, pz] of [[r.x1, r.z0 + c], [r.x1, r.z1 - c], [r.x1 - c, r.z1], [r.x0 + c, r.z1], [r.x0, r.z1 - c], [r.x0, r.z0 + c], [r.x0 + c, r.z0], [r.x1 - c, r.z0]]) g.lineTo(X(px), Z(pz)); g.closePath(); g.fill(); g.stroke(); }
+  // dirt roads
+  g.strokeStyle = C.dirt; g.lineCap = 'round'; g.lineJoin = 'round'; for (const p of RGW.dirt) { g.lineWidth = W(p.w); g.beginPath(); for (const [x, z] of p.pts) g.lineTo(X(x), Z(z)); g.stroke(); }
+  // buildings (town, ghost town, telescope)
+  g.fillStyle = C.bld; for (const [x, z, w, d] of [[-576, 36, 20, 12], [-631, 34, 22, 9], [-701.5, 28.5, 67, 9], [-743, 28, 14, 16], [-575, -50, 10, 8], [-612, -56, 9, 9], [-650, -48, 11, 8], [-690, -56, 9, 8], [-728, -50, 10, 9],
+    [-1733, 490, 10, 12], [-1733, 514, 10, 11], [-1733, 545, 9, 10], [-1733, 575, 9, 9], [-1692, 495, 10, 12], [-1692, 528, 12, 13], [-1692, 560, 9, 11], [-1693, 596, 8, 8], [-1965, 600, 11, 7], [-575, 62, 22, 14]])
+    g.fillRect(X(x - w / 2), Z(z - d / 2), w * k, d * k);
+  g.fillStyle = L ? '#ffffff' : '#c8c8c8'; g.beginPath(); g.arc(X(-1987), Z(622), W(13), 0, 7); g.fill();
+  for (const x of [-1620, -1720, -1830, -1940, -2045]) { g.fillStyle = L ? '#9aa0a6' : '#d0d0d0'; g.beginPath(); g.arc(X(x), Z(rgwCrestZ(x) - 18), W(5), 0, 7); g.fill(); }
+  // highway (connects to the city's west edge) + roundabout
+  const hp = rgwHwyPts(10);
+  for (const [w, col] of [[19, C.hwyE], [15, C.hwy]]) { g.strokeStyle = col; g.lineWidth = W(w); g.lineCap = 'butt'; g.beginPath(); for (const [x, z] of hp) g.lineTo(X(x), Z(z)); g.stroke(); g.lineWidth = W(w - 6); g.beginPath(); g.arc(X(RGW.RB.x), Z(RGW.RB.z), 20.5 * k, 0, 7); g.stroke(); }
+  g.strokeStyle = C.hwy; g.lineWidth = W(8); g.beginPath(); g.moveTo(X(-490), Z(80)); g.lineTo(X(-545), Z(74)); g.lineTo(X(-760), Z(74)); g.lineTo(X(-792), Z(80)); g.stroke();
+  if (L) {
+    g.font = `600 ${Math.round(20)}px "Barlow Semi Condensed", Arial`; g.textAlign = 'center'; g.strokeStyle = '#ffffffcc'; g.lineWidth = 5;
+    const lbl = (t, x, z, col = '#3c4043', size = 20) => { g.font = `600 ${size}px "Barlow Semi Condensed", Arial`; g.fillStyle = col; g.strokeText(t, X(x), Z(z)); g.fillText(t, X(x), Z(z)); };
+    lbl('BATI ÇÖLÜ', -1450, -620, '#a0602a', 40); lbl('Kaktüs Kavşağı', -650, -100, '#5f4630', 22); lbl('Kızıl Kanyon', -1300, 255, '#8a3a1a', 24); lbl('Gümüşkaya', -1712, 455, '#5f4630', 22);
+    lbl('Güneş Ovası GES', -900, -275, '#3a5a8a', 20); lbl('Toz Pisti', -1760, 65, '#7a5a30', 20); lbl('Rüzgâr Sırtı', -1830, -440, '#5f6368', 20); lbl('Çöl Gözlemevi', -1987, 668, '#5f6368', 20); lbl('Kuru Dere', -1060, 780, '#a08a60', 18);
+    lbl('Batı Çölü Otoyolu', -600, 128, '#b07a10', 17);
+  }
+}
+
+// ---------- discovery banners (saved in state.life34.seen)
+RGW.places = [
+  ['bati', 'BATI ÇÖLÜ', 'Çöl ve kanyon bölgesine hoş geldin', -600, 90, 140], ['town', 'KAKTÜS KAVŞAĞI', 'Lokanta · Motel Serap · Çöl Petrol', -640, 30, 75],
+  ['canyon', 'KIZIL KANYON', 'Otoyol 35 metrelik duvarların arasından geçiyor', -1300, 300, 110], ['ghost', 'GÜMÜŞKAYA', 'Terk edilmiş maden kasabası · nüfus: 0', -1715, 550, 80],
+  ['solar', 'GÜNEŞ OVASI GES', 'Bölgenin elektriği buradan', -900, -10, 60], ['tele', 'ÇÖL GÖZLEMEVİ', 'Radyo teleskobu gökyüzünü dinliyor', -1987, 615, 60],
+  ['wind', 'RÜZGÂR SIRTI', 'Rüzgâr türbinleri ve manzara', -1830, -380, 120], ['loop', 'TOZ PİSTİ', 'Tek yönlü arazi parkuru · rampalara dikkat', -1760, 60, 120],
+];
+function rgwDiscover() {
+  const L = state.life34 || (state.life34 = { seen: {}, souv: 0 }); if (!L.seen) L.seen = {};
+  if (state.interior || state.dead) return;
+  const x = player.pos.x, z = player.pos.z; if (x > -440) return;
+  for (const [k, n, sub, px, pz, r] of RGW.places) if (!L.seen[k] && Math.hypot(x - px, z - pz) < r) { L.seen[k] = 1; showBig(n, '#ffc46a', 3, sub); try { AudioSys.success(); } catch (e) { } break; }
+}
+
+// ---------- per-frame
+function rgwUpdate(dt) {
+  if (!RGW.built) return;
+  RGW.t += dt; const t = RGW.t, M = RGW.mats, cam = camera.position;
+  rgwCars(dt);
+  if (Math.abs(cam.x - (RGW.lcx ?? 1e9)) + Math.abs(cam.z - (RGW.lcz ?? 1e9)) > 60) RGW.chk = 0;
+  if ((RGW.chk -= dt) <= 0) {
+    RGW.chk = 0.3; RGW.lcx = cam.x; RGW.lcz = cam.z; const far = scene.fog ? scene.fog.far : 900, inter = !!state.interior;
+    for (const e of RGW.cull) e.o.visible = !inter && (e.b ? rgwRectD(cam.x, cam.z, e.b[0], e.b[1], e.b[2], e.b[3]) : Math.hypot(cam.x - e.x, cam.z - e.z) - e.r) < (e.far || far * (e.k || 0.85));
+    rgwDiscover();
+  }
+  const nf = typeof nightF === 'number' ? nightF : 0;
+  M.glow.color.setScalar(0.3 + 1.5 * nf); M.neon.color.setScalar((0.75 + 1.4 * nf) * (nf > 0.3 && Math.sin(t * 23) > 0.97 ? 0.35 : 1)); M.signs.emissiveIntensity = 0.1 + 0.35 * nf;
+  if (cam.x > -380 && player.pos.x > -380) { RGW.weeds.visible = false; return; }
+  const m4 = RGW.m4, q = RGW.q, ps = RGW.ps, sc = RGW.sc, e = RGW.eu;
+  // turbines, dish, windmill
+  if (RGW.rotors) { RGW.rotorS.forEach((r, i) => { r.a += r.w * dt; e.set(r.a, 0, 0); RGW.rotors.setMatrixAt(i, m4.compose(ps.set(r.x, r.y, r.z), q.setFromEuler(e), sc.set(1, 1, 1))); }); RGW.rotors.instanceMatrix.needsUpdate = true; }
+  if (RGW.dish) RGW.dish.rotation.y = Math.sin(t * 0.04) * 1.6;
+  if (RGW.mill) RGW.mill.rotation.x = t * 2.2;
+  // vultures
+  RGW.birdS.forEach((B, i) => { B.a += B.w * dt; const x = B.cx + Math.cos(B.a) * B.r, z = B.cz + Math.sin(B.a) * B.r, hd = Math.atan2(-Math.sin(B.a) * Math.sign(B.w), Math.cos(B.a) * Math.sign(B.w)); e.set(0, hd, Math.sign(B.w) * 0.35 + Math.sin(t * 1.3 + i) * 0.08, 'YXZ'); RGW.birds.setMatrixAt(i, m4.compose(ps.set(x, B.h + Math.sin(t * 0.5 + i) * 3, z), q.setFromEuler(e), sc.set(1.4, 1.4, 1.4))); });
+  RGW.birds.instanceMatrix.needsUpdate = true;
+  // tumbleweeds: blown east, bounce, respawn upwind of the player
+  const px = player.pos.x, pz = player.pos.z, inR = px < -450 && px > RGW.b.x0 && pz > RGW.b.z0 && pz < RGW.b.z1 && !state.interior;
+  RGW.weeds.visible = inR;
+  if (inR) RGW.weedS.forEach((W, i) => {
+    if (!W.live || Math.hypot(W.x - px, W.z - pz) > 140 || W.x > RGW.b.x1 - 20) { const a = (Math.random() - 0.5) * 2.4, d = 50 + Math.random() * 80; W.x = Math.max(RGW.b.x0 + 10, px - Math.cos(a) * d); W.z = clamp(pz + Math.sin(a) * d, RGW.b.z0 + 20, RGW.b.z1 - 20); W.y = rgwGround(W.x, W.z) + 3; W.vy = 0; W.live = true; }
+    W.x += W.sp * dt * (0.8 + 0.4 * Math.sin(t * 0.7 + i)); W.z += Math.sin(t * 0.3 + i * 2) * dt * 0.8; W.a += W.sp * dt / 0.7;
+    const g = rgwGround(W.x, W.z) + 0.7 * W.s; W.vy -= 14 * dt; W.y += W.vy * dt; if (W.y < g) { W.y = g; W.vy = Math.random() < 0.02 ? 3.5 : Math.abs(W.vy) * 0.35; }
+    e.set(0, W.a * 0.3, -W.a, 'XYZ'); RGW.weeds.setMatrixAt(i, m4.compose(ps.set(W.x, W.y, W.z), q.setFromEuler(e), sc.setScalar(W.s)));
+  });
+  RGW.weeds.instanceMatrix.needsUpdate = true;
+}
+PLUG.update.push(rgwUpdate);
+
+// ---------- build
+PLUG.build.push(() => {
+  const lo = QUALITY === 'low', M = RGW.mats, sand = rgwSandTex();
+  if (!state.life34) state.life34 = { seen: {}, souv: 0 };
+  M.terrain = new THREE.MeshStandardMaterial({ vertexColors: true, map: sand, roughness: 0.96, metalness: 0 });
+  M.rock = new THREE.MeshStandardMaterial({ vertexColors: true, map: sand, roughness: 0.92, flatShading: true, side: THREE.DoubleSide });
+  M.props = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
+  M.chrome = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.75 });
+  M.glow = new THREE.MeshBasicMaterial({ vertexColors: true });
+  M.neon = new THREE.MeshBasicMaterial({ map: rgwNeonTex(), side: THREE.FrontSide });
+  M.signs = new THREE.MeshStandardMaterial({ map: rgwAtlas(), roughness: 0.6, emissive: 0xffffff, emissiveIntensity: 0.1 });
+  M.signs.emissiveMap = M.signs.map;
+  M.apron = new THREE.MeshStandardMaterial({ map: rgwAsphaltTex(false), roughness: 0.92, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+  M.deck = new THREE.MeshStandardMaterial({ map: rgwAsphaltTex(), roughness: 0.92, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+  M.mark = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, side: THREE.DoubleSide });
+  M.dirt = new THREE.MeshStandardMaterial({ vertexColors: true, map: sand, roughness: 0.97, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2, side: THREE.DoubleSide });
+  M.panel = new THREE.MeshStandardMaterial({ roughness: 0.3, metalness: 0.55, map: canvasTex(lo ? 64 : 128, lo ? 32 : 64, (g, w, h) => { g.fillStyle = '#1c3a6a'; g.fillRect(0, 0, w, h); g.strokeStyle = '#9ab4d8'; g.lineWidth = 1; for (let x = 0; x <= w; x += w / 8) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); } for (let y = 0; y <= h; y += h / 4) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); } }) });
+  M.dish = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, side: THREE.DoubleSide });
+  M.weed = new THREE.MeshBasicMaterial({ color: 0x8a6a3a, wireframe: true });
+  M.bird = new THREE.MeshBasicMaterial({ color: 0x17120f, side: THREE.DoubleSide });
+  RGW.m4 = new THREE.Matrix4(); RGW.q = new THREE.Quaternion(); RGW.ps = new THREE.Vector3(); RGW.sc = new THREE.Vector3(); RGW.eu = new THREE.Euler();
+  for (const f of [rgwTerrain, rgwRocks, rgwHighway, rgwRoadProps, rgwTown, rgwSolar, rgwGhost, rgwTelescope, rgwTurbines, rgwDirt, rgwFlora, rgwSpawnCars]) { try { f(); } catch (e) { console.error('rgw build', f.name, e); } }
+  // tight cull boxes from the real geometry
+  const bb = new THREE.Box3();
+  for (const e of RGW.cull) { const o = e.o; if (o.isInstancedMesh) { o.computeBoundingBox(); bb.copy(o.boundingBox); } else bb.setFromObject(o); if (!bb.isEmpty()) e.b = [bb.min.x, bb.max.x, bb.min.z, bb.max.z]; }
+  RGW.built = true;
+});
+
+
 function polMapDots(dot) { const E = PCR.call; if (!E || state.interior) return; const w = state.waypoint; if (w && w.pol) dot(w.x, w.z, Math.sin(state.now * 8) > 0 ? '#3a7aff' : '#ff3040', 10, true); }
 // ---------------- station: rank, vehicles by rank, dispatch toggle
 { const _si = stationItems;
@@ -28682,6 +29431,7 @@ function loop(now) {
 
 initLobby();
 addEventListener('beforeunload', () => { if (MP.on) mpLeave(true); });
+
 
 
 

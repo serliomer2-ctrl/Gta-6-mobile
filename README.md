@@ -475,6 +475,16 @@ Yeni aşama türleri: görev içi telefon araması, fark edilmeden takip, sürel
 - **Canlılık:** Yollarda gidip gelen traktörler ve köy arabaları (oyuncunun önünde durur), otlayan inek/koyunlar, daire çizen kuş sürüleri, dönen değirmen kanatları, fıskiye.
 - **Keşif:** Her mekânı ilk ziyarette +$40 “Keşif” ödülü (kayıt anahtarı `life36`). Mini harita ve büyük haritada (M) tarlalar, nehir, yollar, kasaba ve 5 mekân noktası görünür.
 
+## 🏜 Batı Çölü (batı bölgesi: çöl & kanyon)
+- **Nasıl gidilir:** Şehrin batı kenarından (z = 90 caddesi, x = −360) çıkan 4 şeritli **Batı Çölü Otoyolu** ~1,7 km batıya gider: köprü tabelası, bariyerler, şerit çizgileri, hız levhaları, reflektör direkleri. Yol Kaktüs Kavşağı'nı geçip S virajıyla kuru dereyi (menfez + korkuluk) aşar, **Kızıl Kanyon**'un 35 m'lik duvarları arasından geçer ve bir göbekli kavşakta biter.
+- **Kaktüs Kavşağı:** yol üstü mola kasabası — *Çöl Petrol* (gerçek ⛽ yakıt halkası, araçla gir), **Kaktüs Lokantası** (🍔 halka: Çöl Burgeri, fasulye, kaktüs kızartması, limonata, kahve → açlık/susuzluk; hatıra magneti, kartpostal, kovboy şapkası), neon tabelalı **Motel Serap**, kerpiç evler, su kulesi, lambalar, motelde park edilmiş 2 araç.
+- **Gümüşkaya:** terk edilmiş maden kasabası — meyhane, otel, berber, genel mağaza, çökmüş ahşap binalar, su kulesi, dönen yel değirmeni, mesada maden girişi, kuyu kulesi, ray ve maden arabası.
+- **Diğer yerler:** **Güneş Ovası GES** (çitli güneş tarlası), **Rüzgâr Sırtı** (5 dönen türbin, sırt yolu), **Çöl Gözlemevi** (yavaşça dönen radyo teleskobu), **Toz Pisti** (tek yönlü arazi parkuru, 3 atlama rampası, lastik bariyerler), mesalar, kuru dere, kaktüsler, çalılar, kayalar, yuvarlanan çalı topları, kanyonda ve kasabada süzülen akbabalar.
+- **Yaşam:** otoyolda iki yönde giden kendi yol takipçisi araçlar (yayaya / araca yaklaşınca yavaşlar; araç çalınabilir — çalınınca normal şehir aracı olur).
+- **Keşif:** her yeri ilk ziyarette büyük başlık çıkar (kayıt: `life34.seen`); lokantadan alınan hatıralar `life34.souv`.
+- **Harita:** küçük haritada ve Google tarzı büyük haritada çöl, mesalar, kanyon, dere, otoyol + kavşak, toprak yollar, binalar ve etiketler; 4 yer (Kaktüs Kavşağı, Kızıl Kanyon, Gümüşkaya, Çöl Gözlemevi) arama listesinde.
+- **Teknik:** önek `rgw`/`RGW`, kayıt anahtarı `life34`, mağaza tipi `rgwDiner`, multiplayer paketi yok. Bölge `REGIONS` ile (x −2200…−440, z −700…850, `mode: 'max'`); zemin yüksekliği görünen ağ ile birebir aynı (üçgen enterpolasyonu), otoyol yüzeyi analitik ve pürüzsüz (araç zıplamaz). Kanyon duvarları/mesalar/binalar `addSolid` katı kutuları; mesa tepelerine helikopterle inilebilir.
+
 ## 🎨 Görsel iyileştirmeler (3D modeller)
 - 🔫 Silahlar artık sınıfına göre farklı görünüyor: tabanca, UZI tipi hafif makineli, dürbünlü taramalı tüfek, ahşap kundaklı pompalı, omuz roketatarı ve parlayan bobinli lazer — elindeki silah seçtiğin silaha göre anında değişiyor (kaplamalar/altın skin aynen çalışıyor).
 - 🧍 Silah artık eldeki avuca oturuyor ve nişan alırken namlu ileri bakıyor (eskiden hazır karakterlerde kolun içinde kayboluyordu); NPC'ler, polisler ve çeteciler de tabanca/UZI/pompalı taşıyor.
