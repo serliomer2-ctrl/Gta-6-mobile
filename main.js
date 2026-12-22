@@ -1314,6 +1314,7 @@ function init() {
   scene.add(stars);
 
   buildMaterials();
+  regionsApply();
   buildGround();
   buildCity();
   prepCourt(); prepM28(); prepM29(); prepM30(); prepM32();
@@ -1327,6 +1328,7 @@ function init() {
   buildTreesAndStreet();
   buildClouds();
   buildWeather();
+  regionsApply();
   buildMinimapBase();
   initFX();
   const save = loadGame(); if (!save) state.money = state.shownMoney = 1500;
@@ -2129,7 +2131,23 @@ function groundY(x, z) {
   if (z < -365) { const hh = hillHeight(x, z); if (hh > g) g = hh; }
   { const r = rampHeight(x, z); if (r > g) g = r; }
   if (x > BEACH_X0 && onDock(x, z)) g = Math.max(g, DOCK.y);
+  return REGIONS.length ? regionGround(x, z, g) : g;
+}
+// ============================================================ 🗺 REGION REGISTRY: new map areas outside the original city hook in here (see agents brief).
+//   REGIONS.push({ id, name, b: { x0, x1, z0, z1 }, ground(x, z) → y | null, mode: 'max' | 'set', roads: [{ pts: [[x, z], …], w, name }],
+//                  mapDraw(g, X, Z, k) for the minimap / big-map bases, pois: [{ n, sub, cat, ic, x, z }] })
+//   Registration must happen at module load (top level), before init() builds the world. World bounds, the minimap extent and groundY follow automatically.
+const REGIONS = [];
+function regionGround(x, z, g) {
+  for (const R of REGIONS) { const b = R.b; if (x < b.x0 || x > b.x1 || z < b.z0 || z > b.z1 || !R.ground) continue; const y = R.ground(x, z); if (y == null) continue; g = R.mode === 'set' ? y : Math.max(g, y); }
   return g;
+}
+function regionsApply() {   // called once at init, before the minimap / ground are built
+  for (const R of REGIONS) { const b = R.b;
+    BOUNDS.x0 = Math.min(BOUNDS.x0, b.x0); BOUNDS.z0 = Math.min(BOUNDS.z0, b.z0); BOUNDS.z1 = Math.max(BOUNDS.z1, b.z1);
+    if (b.x1 > BOUNDS.x1 && b.x0 < WATERLINE) BOUNDS.x1 = Math.max(BOUNDS.x1, Math.min(b.x1, WATERLINE + 2));
+    MAP.x0 = Math.min(MAP.x0, b.x0 - 60); MAP.z0 = Math.min(MAP.z0, b.z0 - 60); MAP.x1 = Math.max(MAP.x1, b.x1 + 60); MAP.z1 = Math.max(MAP.z1, b.z1 + 60); }
+  MAP.size = Math.max(MAP.x1 - MAP.x0, MAP.z1 - MAP.z0);
 }
 const hitRes = { x: 0, z: 0, nx: 0, nz: 0, hit: false };
 let _cx = 0, _cz = 0;
@@ -5087,7 +5105,7 @@ function floatText(t) {
 let mapBase, mapCtx, lastStars = -1;
 const MAP = { x0: -HALF - 150, x1: 1720, z0: -860, z1: 1360 }; MAP.size = Math.max(MAP.x1 - MAP.x0, MAP.z1 - MAP.z0);
 function buildMinimapBase() {
-  const S = Math.round(MAP.size * 0.887), k = S / MAP.size, X = x => (x - MAP.x0) * k, Z = z => (z - MAP.z0) * k;
+  const S = Math.round(Math.min(MAP.size * 0.887, isTouch ? 2048 : 2600)), k = S / MAP.size, X = x => (x - MAP.x0) * k, Z = z => (z - MAP.z0) * k;
   mapBase = document.createElement('canvas'); mapBase.width = mapBase.height = S;
   const g = mapBase.getContext('2d');
   g.fillStyle = '#2c4a2a'; g.fillRect(0, 0, S, S);
@@ -5100,6 +5118,7 @@ function buildMinimapBase() {
   }
   drawIslandsMap(g, X, Z, k);
   drawAirportMap(g, X, Z, k);
+  for (const R of REGIONS) if (R.mapDraw) { try { g.save(); R.mapDraw(g, X, Z, k); g.restore(); } catch (e) { console.error('region map', e); } }
   MAP.k = k; MAP.S = S; MAP.X = X; MAP.Z = Z;
   mapCtx = $('minimap').getContext('2d');
 }
