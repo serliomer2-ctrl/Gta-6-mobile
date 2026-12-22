@@ -440,11 +440,6 @@ Yeni aşama türleri: görev içi telefon araması, fark edilmeden takip, sürel
 - **Online**: odadayken rekor kırarsan herkes "X Neon Yılan'da yeni rekor: 1234" bildirimini görür; salon menüsündeki **🌐 Oda Rekorları** tablosu odadaki oyuncuların rekorlarını gösterir.
 
 ## 🎨 Görsel iyileştirmeler (3D modeller)
-- 🔫 Silahlar artık sınıfına göre farklı görünüyor: tabanca, UZI tipi hafif makineli, dürbünlü taramalı tüfek, ahşap kundaklı pompalı, omuz roketatarı ve parlayan bobinli lazer — elindeki silah seçtiğin silaha göre anında değişiyor (kaplamalar/altın skin aynen çalışıyor).
-- 🧍 Silah artık eldeki avuca oturuyor ve nişan alırken namlu ileri bakıyor (eskiden hazır karakterlerde kolun içinde kayboluyordu); NPC'ler, polisler ve çeteciler de tabanca/UZI/pompalı taşıyor.
-- 💥 Yeni namlu alevi: her atışta rastgele dönen yıldız şeklinde parlak alev (lazerde yeşil), NPC ve online oyuncuların atışlarında da görünüyor.
-- 🧰 Silah/can/zırh kutuları renkli sert çantalara dönüştü; üstlerinde yavaşça dönüp süzülen silah, ilk yardım çantası veya zırh yeleği modeli var.
-- 🏪 Silah mağazasının önüne duvar rafı (askıda silahlar) ve camlı tezgâh vitrini eklendi.
 - ✈ Uçaklar yeniden modellendi: torna (lathe) profilli gövdeler, kuyruğa doğru kalkan arka gövde, sivrilen/eğimli kanatlar (flap-aileron çizgileri, jette winglet), gerçek kokpit camları ve oval kabin pencereleri, yeni pervaneler (uç boyalı palalar), jette arka gövdeye monteli turbofan motorlar, kargo uçağında turboprop nasel; lastik+jant tekerlekler, tekerlek kaportaları, deniz uçağına şekilli şamandıralar; her uçakta özgün gövde şeridi (livery).
 - 🚦 Tüm hava araçlarında seyir ışıkları: sol kanat kırmızı, sağ kanat yeşil, kuyruk beyaz; yanıp sönen strobe ve kırmızı beacon (ek ışık kaynağı yok, tek paylaşılan materyal).
 - 🚁 Helikopter: damla biçimli kabin, sarmal ön cam + çene camları, motor kaputu, egzozlar, eğimli kuyruk dikmesi, kavisli kızak boruları, uçları sarı rotor palaları; polis helikopterinde arama ışığı, mavi-kırmızı tepe lambası ve "POLİS" yazısı, ışık hüzmesi artık kaynağında parlak, yere doğru sönümlü.
