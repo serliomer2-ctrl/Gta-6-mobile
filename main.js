@@ -17004,6 +17004,444 @@ PLUG.packets.push(d => {
 });
 
 
+// ============================================================ ⏱ TIME TRIALS (Zaman Denemeleri) with ghost cars
+// 6 fixed courses on the road grid, the hill trail and the bay. Start ring → countdown → glowing gates (current + next) → finish with medal times.
+// Your best run is stored as a compact ghost (life29) and replayed as a translucent car; online you can ask a friend for their record ghost.
+const TT_L = () => { const L = state.life29 || (state.life29 = {}); L.b = L.b || {}; L.g = L.g || {}; L.m = L.m || {}; L.runs = L.runs || 0; if (L.gh === undefined) L.gh = 1; L.fb = L.fb || 0; L.done = L.done || {}; return L; };
+const TT_CLS = { land: ['🚗', 'Her araç'], bike: ['🏍', 'Motosiklet'], boat: ['🚤', 'Tekne'] };
+const TT_MED = [['—', '#8a8f98'], ['🥉 Bronz', '#d0884a'], ['🥈 Gümüş', '#c8d0da'], ['🥇 Altın', '#ffd23a'], ['💎 Efsane', '#6ae8ff']];
+const TT_PAY = [0, 400, 800, 1500, 3000];
+const TT_P = i => -360 + 90 * i;
+const TT_COURSES = [
+  { id: 'merkez', n: 'Merkez Turu', ic: '🏙', cls: 'land', laps: 2, loop: true, col: '#20e0ff', pts: [[TT_P(4), TT_P(3)], [TT_P(5), TT_P(3)], [TT_P(5), TT_P(5)], [TT_P(3), TT_P(5)], [TT_P(3), TT_P(3)]] },
+  { id: 'sahil', n: 'Sahil Şeridi', ic: '🌴', cls: 'land', laps: 1, loop: true, col: '#ffb020', pts: [[TT_P(8), TT_P(1)], [TT_P(8), TT_P(8)], [TT_P(7), TT_P(8)], [TT_P(7), TT_P(0)], [TT_P(8), TT_P(0)]] },
+  { id: 'sanayi', n: 'Sanayi Drifti', ic: '🏭', cls: 'land', laps: 1, loop: false, col: '#ff5a3a', pts: [[TT_P(1), TT_P(7)], [TT_P(2), TT_P(7)], [TT_P(2), TT_P(8)], [TT_P(3), TT_P(8)], [TT_P(3), TT_P(7)], [TT_P(4), TT_P(7)], [TT_P(4), TT_P(8)], [TT_P(5), TT_P(8)], [TT_P(5), TT_P(7)], [TT_P(6), TT_P(7)], [TT_P(6), TT_P(8)], [TT_P(7), TT_P(8)], [TT_P(7), TT_P(7)]] },
+  { id: 'tepe', n: 'Tepe Tırmanışı', ic: '⛰', cls: 'land', laps: 1, loop: false, col: '#7dff9a', slow: 0.8, pts: [[TT_P(2), TT_P(1)], [TT_P(2), TT_P(0)], [-150, -386], [-170, -440], [-135, -480], [-160, -520], [-138, -552]] },
+  { id: 'moto', n: 'Motor Slalomu', ic: '🏍', cls: 'bike', laps: 1, loop: false, col: '#ff40c0', pts: [[TT_P(0), TT_P(1)], [TT_P(1), TT_P(1)], [TT_P(1), TT_P(2)], [TT_P(0), TT_P(2)], [TT_P(0), TT_P(3)], [TT_P(1), TT_P(3)], [TT_P(1), TT_P(4)], [TT_P(0), TT_P(4)], [TT_P(0), TT_P(5)], [TT_P(1), TT_P(5)], [TT_P(1), TT_P(6)], [TT_P(2), TT_P(6)]] },
+  { id: 'korfez', n: 'Körfez Regatası', ic: '⛵', cls: 'boat', laps: 1, loop: true, col: '#40a0ff', pts: [[545, -60], [620, -200], [760, -260], [860, -120], [820, 40], [880, 230], [740, 330], [600, 250], [565, 110]] },
+];
+const TT = { run: null, starts: [], gates: [], ghosts: [], fg: {}, inb: new Map(), hud: null, hudKey: '', res: null, resT: 0, reqT: {}, frame: 0, deltaT: 0, delta: '', warnT: 0 };
+const ttFmt = t => { if (!(t >= 0) || !isFinite(t)) return '—'; const m = Math.floor(t / 60), s = t - m * 60; return m + ':' + (s < 10 ? '0' : '') + s.toFixed(2); };
+const ttCourse = id => TT_COURSES.find(c => c.id === id);
+const ttMedalOf = (C, t) => t <= C.med[3] ? 4 : t <= C.med[2] ? 3 : t <= C.med[1] ? 2 : t <= C.med[0] ? 1 : 0;
+function ttClsOk(c, cls) {
+  if (!c || c.dead) return false;
+  const s = c.spec;
+  if (cls === 'boat') return !!s.boat;
+  if (cls === 'bike') return !!s.bike && !s.pedal && !s.scooter;
+  return !s.boat && !s.heli && !s.plane && !s.rover && !s.pedal && !s.scooter && c.kind !== 'airliner';
+}
+// course geometry: gates (long straights get extra gates), start pose, length and medal times
+function ttPrepare(C) {
+  const P = C.pts, seq = C.loop ? [...P.slice(1), P[0]] : P.slice(1), gates = [];
+  let prev = P[0], len = 0, corners = 0;
+  for (let lap = 0; lap < C.laps; lap++) for (let k = 0; k < seq.length; k++) {
+    const [x, z] = seq[k], d = Math.hypot(x - prev[0], z - prev[1]), n = Math.max(1, Math.round(d / 130));
+    for (let s = 1; s <= n; s++) gates.push({ x: prev[0] + (x - prev[0]) * s / n, z: prev[1] + (z - prev[1]) * s / n, lap, corner: s === n });
+    len += d; prev = [x, z];
+  }
+  for (let i = 0; i < gates.length; i++) {
+    const a = i ? gates[i - 1] : { x: P[0][0], z: P[0][1] }, g = gates[i];
+    g.h = Math.atan2(g.x - a.x, g.z - a.z);
+    if (i) { const tw = Math.abs(wrapA(g.h - gates[i - 1].h)); if (tw > 0.6) corners++; }
+    g.last = i === gates.length - 1; g.lapEnd = g.last || (gates[i + 1] && gates[i + 1].lap !== g.lap);
+  }
+  C.gates = gates; C.len = len; C.corners = corners;
+  C.sx = P[0][0]; C.sz = P[0][1]; C.sh = Math.atan2(P[1][0] - P[0][0], P[1][1] - P[0][1]);
+  C.R = C.cls === 'boat' ? 12 : 9;
+  const V = C.cls === 'boat' ? [[16, 3], [21, 2.2], [26, 1.6], [30, 1.1]] : [[19, 3], [26, 2.2], [33, 1.6], [39, 1.1]], f = C.slow || 1;
+  C.med = V.map(([v, pen]) => Math.round((len / (v * f) + corners * pen) * 2) / 2);   // [bronze, silver, gold, efsane]
+}
+// ---------------- compact ghost encoding: per sample dx, dz (decimetres) and heading (centi-rad), 2 base64 chars each
+const TT_B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+const ttE2 = v => { v = clamp(Math.round(v), -2047, 2047) + 2048; return TT_B64[v >> 6] + TT_B64[v & 63]; };
+const ttD2 = (s, i) => (TT_B64.indexOf(s[i]) << 6 | TT_B64.indexOf(s[i + 1])) - 2048;
+function ttEncode(rec) {
+  let s = '', px = Math.round(rec[0] * 10), pz = Math.round(rec[1] * 10);
+  for (let i = 0; i < rec.length; i += 3) {
+    const x = Math.round(rec[i] * 10), z = Math.round(rec[i + 1] * 10), dx = clamp(x - px, -2047, 2047), dz = clamp(z - pz, -2047, 2047);
+    px += dx; pz += dz; s += ttE2(dx) + ttE2(dz) + ttE2(Math.round(((rec[i + 2] % 6.2832) + 6.2832) % 6.2832 * 100));
+  }
+  return { x0: Math.round(rec[0] * 10) / 10, z0: Math.round(rec[1] * 10) / 10, s };
+}
+function ttDecode(g) {
+  if (!g || typeof g.s !== 'string' || g.s.length % 6 || !/^[A-Za-z0-9_-]*$/.test(g.s)) return null;
+  const n = g.s.length / 6, X = new Float32Array(n), Z = new Float32Array(n), H = new Float32Array(n);
+  let x = Math.round(g.x0 * 10), z = Math.round(g.z0 * 10);
+  for (let i = 0; i < n; i++) { x += ttD2(g.s, i * 6); z += ttD2(g.s, i * 6 + 2); X[i] = x / 10; Z[i] = z / 10; H[i] = ttD2(g.s, i * 6 + 4) / 100; }
+  return { X, Z, H, n, dt: +g.dt || 0.1 };
+}
+// ---------------- 3D: start markers, gates, ghosts
+function ttTagTex(lines, col) {
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 96; const g = cv.getContext('2d');
+  g.fillStyle = 'rgba(10,14,20,0.78)'; g.beginPath(); g.roundRect(4, 8, 248, 80, 18); g.fill(); g.strokeStyle = col; g.lineWidth = 4; g.stroke();
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff'; g.font = 'bold 30px "Barlow Semi Condensed",Arial'; g.fillText(lines[0], 128, lines[1] ? 34 : 48);
+  if (lines[1]) { g.font = '22px "Barlow Semi Condensed",Arial'; g.fillStyle = col; g.fillText(lines[1], 128, 66); }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function ttSprite(lines, col, w = 7) {
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: ttTagTex(lines, col), transparent: true, depthWrite: false })); s.scale.set(w, w * 96 / 256, 1); s.renderOrder = 5; return s;
+}
+function ttSetSprite(s, lines, col) { const old = s.material.map; s.material.map = ttTagTex(lines, col); s.material.needsUpdate = true; old.dispose(); }
+function ttBuildStarts() {
+  for (const C of TT_COURSES) {
+    ttPrepare(C);
+    const g = new THREE.Group(), col = new THREE.Color(C.col), water = C.cls === 'boat', y = water ? 0.25 : groundY(C.sx, C.sz) + 0.06;
+    const ring = new THREE.Mesh(new THREE.RingGeometry(C.R - 1.2, C.R, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide }));
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(C.R - 0.6, C.R - 0.6, 14, 32, 1, true).translate(0, 7, 0), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide }));
+    const arrow = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape([new THREE.Vector2(0, 3.2), new THREE.Vector2(2.2, 0), new THREE.Vector2(0.8, 0), new THREE.Vector2(0.8, -2.6), new THREE.Vector2(-0.8, -2.6), new THREE.Vector2(-0.8, 0), new THREE.Vector2(-2.2, 0)])).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide }));
+    arrow.rotation.y = C.sh + Math.PI; arrow.position.y = 0.04;
+    const tag = ttSprite([`⏱ ${C.n}`, `${TT_CLS[C.cls][0]} ${TT_CLS[C.cls][1]} · ${C.laps > 1 ? C.laps + ' tur' : (C.len / 1000).toFixed(1) + ' km'}`], C.col, 9); tag.position.y = 8.5;
+    g.add(ring, beam, arrow, tag); g.position.set(C.sx, y, C.sz); scene.add(g);
+    TT.starts.push({ C, g, ring, beam, tag, key: '' });
+  }
+}
+function ttGate(R) {
+  const g = new THREE.Group(), mk = (o, c = 0x20e0ff) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, side: THREE.DoubleSide });
+  const arcM = mk(0.95), glowM = mk(0.28), veilM = mk(0.07), lineM = mk(0.7);
+  g.add(new THREE.Mesh(new THREE.TorusGeometry(R, 0.38, 8, 44, Math.PI), arcM), new THREE.Mesh(new THREE.TorusGeometry(R, 1.15, 8, 44, Math.PI), glowM),
+    new THREE.Mesh(new THREE.CircleGeometry(R, 36, 0, Math.PI), veilM), new THREE.Mesh(new THREE.PlaneGeometry(R * 2, 1.1).rotateX(-Math.PI / 2).translate(0, 0.08, 0), lineM));
+  for (const s of [-1, 1]) g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.7, 1.4, 10).translate(s * R, 0.7, 0), arcM));
+  const num = ttSprite(['1'], '#20e0ff', 6); num.position.y = R + 2.6; g.add(num);
+  g.userData = { mats: [arcM, glowM, veilM, lineM], num, label: '' };
+  g.visible = false; scene.add(g); return g;
+}
+function ttPaintGate(G, gate, i, n, bright) {
+  const col = gate.last ? 0xffd23a : bright ? 0x20e0ff : 0x9a7aff, u = G.userData;
+  for (const m of u.mats) m.color.setHex(col);
+  const base = bright ? 1 : 0.45; u.mats[0].opacity = 0.95 * base; u.mats[1].opacity = 0.3 * base; u.mats[2].opacity = 0.08 * base; u.mats[3].opacity = 0.7 * base;
+  const lbl = gate.last ? '🏁 FİNİŞ' : gate.lapEnd ? '🔁 TUR' : `${i + 1}/${n}`;
+  if (u.label !== lbl + bright) { u.label = lbl + bright; ttSetSprite(u.num, [lbl], gate.last ? '#ffd23a' : bright ? '#20e0ff' : '#b8a0ff'); }
+  u.num.material.opacity = bright ? 1 : 0.6;
+}
+function ttGhostMake(kind, color, label, col) {
+  let v; try { v = vehVisual(CAR_SPECS[kind] ? kind : 'sport', color || '#ffffff'); } catch (e) { v = vehVisual('sport', '#ffffff'); }
+  const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(col), transparent: true, opacity: 0.33, depthWrite: false });
+  const G = { v, mat, cnt: -1, tag: ttSprite([label], col, 6), boat: !!(v.spec && v.spec.boat), data: null, shown: false };
+  G.tag.position.y = 3.6; v.group.add(G.tag); ttGhostSkin(G); v.group.visible = false; return G;
+}
+function ttGhostSkin(G) {
+  let n = 0; G.v.group.traverse(o => { n++; if (o.isMesh) { o.material = G.mat; o.castShadow = o.receiveShadow = false; } if (o.isLight) o.visible = false; });
+  G.cnt = n;
+}
+function ttGhostFree(G) { scene.remove(G.v.group); G.mat.dispose(); G.tag.material.map.dispose(); G.tag.material.dispose(); }
+function ttGhostPose(D, t) {
+  const f = clamp(t / D.dt, 0, D.n - 1), i = Math.floor(f), j = Math.min(i + 1, D.n - 1), k = f - i;
+  return [lerp(D.X[i], D.X[j], k), lerp(D.Z[i], D.Z[j], k), D.H[i] + wrapA(D.H[j] - D.H[i]) * k];
+}
+// ---------------- run control
+function ttPlace(c, x, z, h) {
+  const y = c.spec.boat ? waveH(x, z) + 0.05 : groundY(x, z);
+  c.group.position.set(x, y, z); c.y = y; c.h = h; c.group.rotation.set(0, h, 0); c.vx = c.vz = 0; c.vy = 0; c.air = false; c.steer = 0;
+  player.pos.set(x, y, z); camYaw = h + Math.PI;
+}
+function ttClearRun() {
+  const R = TT.run; if (!R) return;
+  for (const G of TT.ghosts) ttGhostFree(G); TT.ghosts.length = 0;
+  for (const g of TT.gates) g.visible = false;
+  TT.run = null; TT.hudKey = '';
+}
+function ttStart(id) {
+  const C = ttCourse(id), c = state.inCar;
+  if (!C || !c) { floatText('⏱ Önce bir araca bin'); return false; }
+  if (!ttClsOk(c, C.cls)) { floatText(`⏱ Bu parkur için ${TT_CLS[C.cls][0]} ${TT_CLS[C.cls][1].toLowerCase()} gerekli`); return false; }
+  if (state.mission || state.dead || state.interior) { floatText('⏱ Şu an zaman denemesi başlatılamaz'); return false; }
+  ttClearRun(); TT.res = null; ttResult(null);
+  if (!TT.gates.length) TT.gates = [ttGate(9), ttGate(9)];
+  for (const G of TT.gates) { G.scale.setScalar(C.R / 9); }
+  const bx = C.sx - Math.sin(C.sh) * 8, bz = C.sz - Math.cos(C.sh) * 8; ttPlace(c, bx, bz, C.sh);
+  const L = TT_L(), R = TT.run = { C, car: c, i: 0, t: 0, phase: 'count', ct: 3, lastCt: 4, splits: [], laps: [], lapT0: 0, rec: [], recDt: 0.1, recAcc: 0, off: 0, lx: bx, lz: bz, best: L.b[C.id] || null };
+  // ghosts: your own record and (online) a friend's record ghost
+  if (L.gh) {
+    const mine = L.g[C.id], D = mine && ttDecode(mine);
+    if (D) { const G = ttGhostMake(mine.k, mine.col, `👻 Rekorun ${ttFmt(mine.t)}`, '#7dd8ff'); G.data = D; TT.ghosts.push(G); }
+    const fr = TT.fg[C.id], FD = fr && ttDecode(fr);
+    if (FD) { const G = ttGhostMake(fr.k, fr.col, `👻 ${fr.n} ${ttFmt(fr.t)}`, '#ff9a40'); G.data = FD; G.friend = fr; TT.ghosts.push(G); }
+  }
+  for (const G of TT.ghosts) { const [x, z, h] = ttGhostPose(G.data, 0); G.v.group.position.set(x, G.boat ? 0 : groundY(x, z), z); G.v.group.rotation.set(0, h, 0); G.v.group.visible = true; }
+  showBig(`${C.ic} ${C.n.toUpperCase()}`, C.col, 1.2, `${TT_CLS[C.cls][0]} · 🥇 ${ttFmt(C.med[2])}${R.best ? ' · rekor ' + ttFmt(R.best.t) : ''}`);
+  AudioSys.tone(520, 0.12, 0.2, 'square'); haptic(30);
+  return true;
+}
+function ttCancel(msg) {
+  if (!TT.run) return; ttClearRun(); ttResult(null);
+  if (msg) floatText('⏱ ' + msg); AudioSys.fail();
+}
+function ttRecord(R, c, dt) {
+  R.recAcc += dt;
+  while (R.recAcc >= R.recDt) {
+    R.recAcc -= R.recDt; const p = c.group.position; R.rec.push(p.x, p.z, c.h);
+    if (R.rec.length / 3 > 2000) { const o = []; for (let i = 0; i < R.rec.length; i += 6) o.push(R.rec[i], R.rec[i + 1], R.rec[i + 2]); R.rec = o; R.recDt *= 2; }
+  }
+}
+function ttFinish(R) {
+  const C = R.C, L = TT_L(), T = R.t, best = L.b[C.id], med = ttMedalOf(C, T), prevMed = L.m[C.id] || 0;
+  const p = R.car.group.position; R.rec.push(p.x, p.z, R.car.h);
+  L.runs++; L.done[C.id] = (L.done[C.id] || 0) + 1;
+  const rec = !best || T < best.t;
+  if (rec) {
+    L.b[C.id] = { t: Math.round(T * 1000) / 1000, s: R.splits.map(v => Math.round(v * 100) / 100), at: Date.now() };
+    const enc = ttEncode(R.rec); L.g[C.id] = { k: R.car.kind, col: R.car.paintM ? '#' + R.car.paintM.color.getHexString(THREE.SRGBColorSpace) : '#ffffff', dt: R.recDt, t: Math.round(T * 100) / 100, n: MP.on ? MP.name : 'Sen', ...enc };
+    if (MP.on) mpSend({ t: 'tt_rec', c: C.id, tm: Math.round(T * 100) / 100, md: med });
+  }
+  let pay = 0; for (let m = prevMed + 1; m <= med; m++) pay += TT_PAY[m];
+  if (med > prevMed) L.m[C.id] = med;
+  if (pay) earn(pay, `⏱ ${C.n} · ${TT_MED[med][0]}`);
+  const fr = TT.fg[C.id]; let beatFr = false;
+  if (fr && T < fr.t && !fr.beaten) { fr.beaten = true; beatFr = true; L.fb++; }
+  R.phase = 'done'; R.doneT = 0;
+  for (const g of TT.gates) g.visible = false;
+  TT.res = { C, T, med, pay, rec, prev: best ? best.t : null, beatFr, fr, laps: R.laps.slice() };
+  ttResult(TT.res);
+  showBig(rec ? '🏁 YENİ REKOR!' : '🏁 FİNİŞ', rec ? '#7dff9a' : '#ffffff', 2.6, `${ttFmt(T)} · ${TT_MED[med][0]}${pay ? ' · +$' + pay.toLocaleString('tr-TR') : ''}`);
+  AudioSys.success(); if (pay) AudioSys.cash(); haptic([40, 60, 40]);
+  saveGame();
+}
+function ttUpdateRun(dt) {
+  const R = TT.run, C = R.C, c = state.inCar;
+  if (R.phase === 'done') { R.doneT += dt; for (const G of TT.ghosts) ttGhostStep(G, R.t + R.doneT); if (R.doneT > 2.5 && TT.ghosts.length) { for (const G of TT.ghosts) ttGhostFree(G); TT.ghosts.length = 0; } return; }
+  if (state.dead) return ttCancel('Deneme iptal');
+  if (c !== R.car) return ttCancel('Araçtan indin · deneme iptal');
+  if (state.interior || state.mission) return ttCancel('Deneme iptal');
+  if (R.phase === 'count') {
+    const bx = C.sx - Math.sin(C.sh) * 8, bz = C.sz - Math.cos(C.sh) * 8; ttPlace(c, bx, bz, C.sh);
+    R.ct -= dt; const n = Math.ceil(R.ct);
+    if (n !== R.lastCt && n > 0) { R.lastCt = n; showBig(String(n), '#ffe040', 0.8); AudioSys.tone(440, 0.15, 0.25, 'square'); haptic(20); }
+    if (R.ct <= 0) { R.phase = 'go'; R.t = 0; R.lx = bx; R.lz = bz; showBig('BAŞLA!', '#7dff9a', 0.9); AudioSys.tone(880, 0.3, 0.3, 'square'); haptic(60); ttRecord(R, c, R.recDt); }
+    ttPaintGates(R); return;
+  }
+  R.t += dt; ttRecord(R, c, dt);
+  const p = c.group.position, G = C.gates[R.i];
+  // passed the gate? (segment test so fast cars at low fps cannot skip it)
+  const sx = p.x - R.lx, sz = p.z - R.lz, sl = sx * sx + sz * sz, u = sl > 1e-6 ? clamp(((G.x - R.lx) * sx + (G.z - R.lz) * sz) / sl, 0, 1) : 1;
+  const dg = Math.hypot(R.lx + sx * u - G.x, R.lz + sz * u - G.z);
+  R.lx = p.x; R.lz = p.z;
+  if (dg < C.R + 1.5) ttHitGate(R, G);
+  if (!TT.run || R.phase !== 'go') return;
+  // too far off the course → cancel
+  const A = R.i ? C.gates[R.i - 1] : { x: C.sx, z: C.sz }, B = C.gates[R.i], ax = B.x - A.x, az = B.z - A.z, al = ax * ax + az * az;
+  const w = al > 0 ? clamp(((p.x - A.x) * ax + (p.z - A.z) * az) / al, 0, 1) : 0, off = Math.hypot(p.x - A.x - ax * w, p.z - A.z - az * w);
+  if (off > (C.cls === 'boat' ? 150 : 95)) { R.off += dt; if (R.off > 5) return ttCancel('Parkurdan çok uzaklaştın · deneme iptal'); }
+  else R.off = 0;
+  if (R.t > C.med[0] * 3 + 60) return ttCancel('Süre doldu · deneme iptal');
+  for (const Gh of TT.ghosts) ttGhostStep(Gh, R.t);
+  ttPaintGates(R);
+}
+function ttHitGate(R, G) {
+  const C = R.C, i = R.i; R.splits[i] = R.t; AudioSys.pickup(); haptic(25);
+  if (R.best && R.best.s && R.best.s[i] != null) { const d = R.t - R.best.s[i]; TT.delta = (d < 0 ? '−' : '+') + Math.abs(d).toFixed(2); TT.deltaNeg = d < 0; TT.deltaT = 2.6; }
+  else { TT.delta = ''; TT.deltaT = 0; }
+  if (G.lapEnd && !G.last) { const lt = R.t - R.lapT0; R.laps.push(lt); R.lapT0 = R.t; floatText(`🔁 Tur ${R.laps.length}: ${ttFmt(lt)}`); }
+  R.i++;
+  if (G.last) { R.laps.push(R.t - R.lapT0); ttFinish(R); }
+}
+function ttGhostStep(G, t) {
+  if (G.cnt >= 0 && (TT.frame % 60) === 0) { let n = 0; G.v.group.traverse(() => n++); if (n !== G.cnt) ttGhostSkin(G); }
+  const D = G.data, end = (D.n - 1) * D.dt;
+  if (t > end + 2) { G.v.group.visible = false; return; }
+  const [x, z, h] = ttGhostPose(D, t); G.v.group.visible = true;
+  G.v.group.position.set(x, G.boat ? waveH(x, z) + 0.05 : groundY(x, z), z); G.v.group.rotation.set(0, h, 0);
+  G.mat.opacity = 0.26 + Math.sin(state.now * 5) * 0.06;
+}
+function ttPaintGates(R) {
+  const C = R.C, n = C.gates.length, pulse = 1 + Math.sin(state.now * 6) * 0.04;
+  for (let k = 0; k < 2; k++) {
+    const Gm = TT.gates[k], g = C.gates[R.i + k];
+    if (!g) { Gm.visible = false; continue; }
+    Gm.visible = true; Gm.position.set(g.x, C.cls === 'boat' ? 0 : groundY(g.x, g.z), g.z); Gm.rotation.set(0, g.h, 0);
+    Gm.scale.setScalar(C.R / 9 * (k ? 0.92 : pulse)); ttPaintGate(Gm, g, R.i + k, n, k === 0);
+  }
+}
+// ---------------- HUD
+const TT_CSS = `
+#ttHud{position:fixed;left:50%;top:calc(10px + env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:23;display:none;pointer-events:none;
+  background:linear-gradient(180deg,#0c1118f4,#0c1118e6);border:1px solid #ffffff22;border-top:3px solid var(--ttc,#20e0ff);border-radius:12px;padding:6px 12px 8px;min-width:236px;
+  color:#fff;font-family:'Barlow Semi Condensed','Noto Emoji',sans-serif;text-align:center;box-shadow:0 6px 22px #0008}
+#ttHud .ttN{display:flex;justify-content:space-between;gap:10px;font-weight:700;font-size:14px;color:#ffffffcc;white-space:nowrap}
+#ttHud .ttN span:last-child{color:var(--ttc,#20e0ff)}
+#ttHud .ttT{font:400 44px/1 'Big Shoulders Display','Noto Emoji',sans-serif;letter-spacing:2px;margin:2px 0;font-variant-numeric:tabular-nums;text-shadow:0 0 12px #000}
+#ttHud .ttR{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px;font-weight:600;color:#ffffffb0;white-space:nowrap}
+#ttHud .ttD{font:700 18px 'Barlow Semi Condensed',sans-serif;padding:1px 8px;border-radius:6px;min-width:58px}
+#ttHud .ttD.g{background:#1f9a4a;color:#eaffef}#ttHud .ttD.r{background:#c8283a;color:#ffecec}#ttHud .ttD.n{background:#ffffff14;color:#ffffff60}
+#ttHud .ttB{display:flex;gap:6px;justify-content:center;margin-top:6px}
+#ttHud button{pointer-events:auto;min-width:44px;min-height:34px;border:0;border-radius:9px;background:#ffffff1c;color:#fff;font:700 15px 'Barlow Semi Condensed','Noto Emoji',sans-serif;cursor:pointer;padding:0 10px}
+#ttHud button{white-space:nowrap}
+#ttHud button:active{background:#ffffff40}#ttHud button.off{opacity:.45}
+#ttHud .ttM{font-size:13px;margin-top:2px;color:#ffffff99}
+#ttHud .ttRes{border-top:1px solid #ffffff22;margin-top:6px;padding-top:6px;font-size:15px}
+#ttHud .ttRes b{display:block;font:400 30px 'Big Shoulders Display','Noto Emoji',sans-serif;letter-spacing:1px}
+#ttHud .ttRes small{display:block;color:#ffffffa0;font-size:13px}
+.ttSm{min-width:0!important;padding:0 10px!important;min-height:32px!important;font-size:13px!important;margin:4px 4px 0 0}
+.ttMeds{display:flex;gap:8px;flex-wrap:wrap;font-size:12px;color:#ffffffa8;margin-top:2px}.ttMeds i{font-style:normal}.ttMeds .on{color:#fff;font-weight:700}
+@media (max-width:640px){#ttHud{top:calc(190px + env(safe-area-inset-top,0px));min-width:200px;padding:4px 10px 6px}#ttHud .ttT{font-size:36px}#ttHud .ttN,#ttHud .ttR{font-size:13px}}
+@media (max-height:460px){#ttHud{top:calc(4px + env(safe-area-inset-top,0px));padding:3px 10px 5px;min-width:210px}#ttHud .ttT{font-size:28px;margin:0}#ttHud .ttM{display:none}#ttHud .ttN,#ttHud .ttR{font-size:12px}#ttHud .ttD{font-size:15px}#ttHud .ttB{margin-top:3px}#ttHud button{min-height:26px;font-size:13px}#ttHud .ttRes b{font-size:22px}#ttHud .ttRes small{font-size:11px}}
+`;
+function ttHudBuild() {
+  document.head.insertAdjacentHTML('beforeend', '<style>' + TT_CSS + '</style>');
+  const el = document.createElement('div'); el.id = 'ttHud'; document.body.appendChild(el); TT.hud = el;
+  const act = e => {
+    const b = e.target.closest('button[data-tt]'); if (!b) return; e.preventDefault(); e.stopPropagation();
+    const k = b.dataset.tt, R = TT.run;
+    if (k === 'r') ttRestart();
+    else if (k === 'g') { const L = TT_L(); L.gh = L.gh ? 0 : 1; floatText(L.gh ? '👻 Hayalet açık' : '👻 Hayalet kapalı'); if (!L.gh) { for (const G of TT.ghosts) ttGhostFree(G); TT.ghosts.length = 0; } else if (R && R.phase === 'count') ttStart(R.C.id); TT.hudKey = ''; }
+    else if (k === 'x') { if (R && R.phase !== 'done') ttCancel('Deneme iptal edildi'); else { ttClearRun(); ttResult(null); } }
+  };
+  el.addEventListener('click', act);
+  el.addEventListener('touchstart', e => { if (e.target.closest('button[data-tt]')) { act(e); } }, { passive: false });
+}
+function ttRestart() { const R = TT.run || (TT.res && { C: TT.res.C }); if (!R) return false; if (TT.run && TT.run.phase !== 'done' && TT.run.phase !== 'count') AudioSys.tone(300, 0.1, 0.15); return ttStart(R.C.id); }
+function ttResult(r) { TT.resT = r ? 9 : 0; TT.hudKey = ''; }
+function ttHudUpdate(dt) {
+  const el = TT.hud; if (!el) return;
+  TT.deltaT = Math.max(0, TT.deltaT - dt); if (TT.resT > 0) { TT.resT -= dt; if (TT.resT <= 0) { TT.res = null; if (TT.run && TT.run.phase === 'done') ttClearRun(); } }
+  const R = TT.run, res = TT.resT > 0 ? TT.res : null;
+  if (!R && !res) { if (el.style.display !== 'none') el.style.display = 'none'; TT.hudKey = ''; return; }
+  const C = R ? R.C : res.C, L = TT_L(), best = L.b[C.id];
+  const t = !R ? res.T : R.phase === 'count' ? 0 : R.t;
+  const n = C.gates.length, cp = R ? Math.min(R.i, n) : n, lap = R ? Math.min((C.gates[Math.min(R.i, n - 1)] || { lap: 0 }).lap + 1, C.laps) : C.laps;
+  const nextMed = (L.m[C.id] || 0) < 3 ? [C.med[(L.m[C.id] || 0)], TT_MED[(L.m[C.id] || 0) + 1][0]] : (L.m[C.id] || 0) < 4 ? [C.med[3], '💎 Efsane'] : null;
+  const dl = TT.deltaT > 0 && TT.delta ? `<span class="ttD ${TT.deltaNeg ? 'g' : 'r'}">${TT.delta}</span>` : `<span class="ttD n">±0.00</span>`;
+  let h = `<div class="ttN"><span>${C.ic} ${esc(C.n)}</span><span>${R && R.phase === 'count' ? 'HAZIR' : `CP ${cp}/${n}${C.laps > 1 ? ` · Tur ${lap}/${C.laps}` : ''}`}</span></div>`
+    + `<div class="ttT">${ttFmt(t)}</div>`
+    + `<div class="ttR"><span>🏆 ${best ? ttFmt(best.t) : '—'}</span>${dl}</div>`
+    + `<div class="ttM">${nextMed ? `Hedef ${nextMed[1]} ${ttFmt(nextMed[0])}` : '💎 Tüm madalyalar senin'}${TT.ghosts.length ? ' · 👻 ' + TT.ghosts.map(G => G.friend ? esc(G.friend.n) : 'rekor').join(', ') : ''}</div>`;
+  if (res) {
+    const md = TT_MED[res.med], diff = res.prev != null ? res.T - res.prev : null;
+    h += `<div class="ttRes"><b style="color:${md[1]}">${res.rec ? '🏁 YENİ REKOR' : '🏁 FİNİŞ'} · ${md[0]}</b>`
+      + (diff != null ? `<small>Önceki rekor ${ttFmt(res.prev)} · <span style="color:${diff < 0 ? '#7dff9a' : '#ff7a7a'}">${diff < 0 ? '−' : '+'}${Math.abs(diff).toFixed(2)} sn</span></small>` : '<small>İlk derecen kaydedildi · hayaletin hazır</small>')
+      + (res.laps.length > 1 ? `<small>Turlar: ${res.laps.map(ttFmt).join(' · ')}</small>` : '')
+      + (res.pay ? `<small style="color:#7dff9a">Madalya ödülü +$${res.pay.toLocaleString('tr-TR')}</small>` : '')
+      + (res.fr ? `<small>👻 ${esc(res.fr.n)}: ${ttFmt(res.fr.t)} · ${res.T < res.fr.t ? '<span style="color:#7dff9a">geçtin!</span>' : '<span style="color:#ff7a7a">geride kaldın</span>'}</small>` : '')
+      + `<small>🥉 ${ttFmt(C.med[0])} · 🥈 ${ttFmt(C.med[1])} · 🥇 ${ttFmt(C.med[2])}${(L.m[C.id] || 0) >= 3 ? ' · 💎 ' + ttFmt(C.med[3]) : ''}</small></div>`;
+  }
+  h += `<div class="ttB"><button data-tt="r">↻ ${res ? 'Tekrar' : 'Yeniden'}${isTouch ? '' : ' (R)'}</button><button data-tt="g" class="${L.gh ? '' : 'off'}">👻</button><button data-tt="x">✕</button></div>`;
+  if (h !== TT.hudKey) { TT.hudKey = h; el.innerHTML = h; el.style.setProperty('--ttc', C.col); }
+  if (el.style.display !== 'block') el.style.display = 'block';
+}
+// ---------------- start markers & interaction
+function ttUpdateStarts(dt) {
+  const p = player.pos, c = state.inCar, busy = TT.run && TT.run.phase !== 'done';
+  for (const S of TT.starts) {
+    const C = S.C, d = Math.hypot(p.x - C.sx, p.z - C.sz);
+    S.g.visible = !busy && d < 420 && !state.interior;
+    if (!S.g.visible) continue;
+    S.ring.material.opacity = 0.55 + Math.sin(state.now * 4) * 0.25; S.beam.material.opacity = 0.08 + Math.sin(state.now * 3) * 0.04;
+    if (C.cls === 'boat') S.g.position.y = waveH(C.sx, C.sz) + 0.15;
+    const L = TT_L(), best = L.b[C.id], key = best ? best.t + '|' + (L.m[C.id] || 0) : '';
+    if (key !== S.key) { S.key = key; ttSetSprite(S.tag, [`⏱ ${C.n}`, best ? `🏆 ${ttFmt(best.t)} · ${TT_MED[L.m[C.id] || 0][0]}` : `${TT_CLS[C.cls][0]} ${TT_CLS[C.cls][1]} · 🥇 ${ttFmt(C.med[2])}`], C.col); }
+    if (d < C.R + 2 && !state.interact && !busy && !state.mission && !(SEV.me && !SEV.me.done)) {
+      if (!c) state.interact = { label: `⏱ ${C.n} · ${TT_CLS[C.cls][0]} ${TT_CLS[C.cls][1].toLowerCase()} ile gel`, fn: null };
+      else if (!ttClsOk(c, C.cls)) state.interact = { label: `⏱ ${C.n} · ${TT_CLS[C.cls][0]} ${TT_CLS[C.cls][1].toLowerCase()} gerekli`, fn: null };
+      else state.interact = { label: `⏱ ${C.n.toUpperCase()} · BAŞLAT`, fn: () => ttStart(C.id) };
+    }
+  }
+}
+function ttUpdate(dt) {
+  TT.frame++;
+  if (TT.run) ttUpdateRun(dt);
+  ttUpdateStarts(dt);
+  ttHudUpdate(dt);
+}
+// ---------------- multiplayer: friend record ghosts
+function ttSendGhost(to, cid) {
+  const g = TT_L().g[cid];
+  if (!g) { mpSend({ t: 'tt_ghost', to, c: cid, none: 1 }); return; }
+  const k = (Date.now() % 1e8).toString(36) + Math.floor(Math.random() * 1e4).toString(36), CH = 3000, n = Math.max(1, Math.ceil(g.s.length / CH));
+  for (let i = 0; i < n; i++) {
+    const m = { t: 'tt_ghost', to, c: cid, k, i, n, s: g.s.slice(i * CH, (i + 1) * CH) };
+    if (i === 0) m.m = { nm: MP.name || 'Oyuncu', tm: g.t, kd: g.k, col: g.col, dt: g.dt, x0: g.x0, z0: g.z0 };
+    mpSend(m);
+  }
+}
+function ttPacket(d) {
+  if (d.t === 'tt_req') {
+    if (!ttCourse(d.c)) return true;
+    const from = d.id, now = performance.now(); if (TT.reqT[from] && now - TT.reqT[from] < 2500) return true; TT.reqT[from] = now;
+    ttSendGhost(from, d.c); if (TT_L().g[d.c]) floatText(`👻 ${nameOf(from)} ${ttCourse(d.c).n} hayaletini aldı`);
+    return true;
+  }
+  if (d.t === 'tt_ghost') {
+    const C = ttCourse(d.c); if (!C) return true;
+    if (d.none) { floatText(`👻 ${nameOf(d.id)}: ${C.n} için rekoru yok`); return true; }
+    if (typeof d.s !== 'string' || !(d.n >= 1 && d.n <= 40) || !(d.i >= 0 && d.i < d.n)) return true;
+    const key = d.id + '|' + d.k; let b = TT.inb.get(key);
+    if (!b) { b = { n: d.n, parts: [], got: 0, m: null, at: performance.now() }; TT.inb.set(key, b); }
+    if (b.parts[d.i] == null) { b.parts[d.i] = d.s; b.got++; }
+    if (d.m) b.m = d.m;
+    for (const [k2, o] of TT.inb) if (performance.now() - o.at > 30000) TT.inb.delete(k2);
+    if (b.got < b.n || !b.m) return true;
+    TT.inb.delete(key);
+    const m = b.m, g = { s: b.parts.join(''), x0: +m.x0, z0: +m.z0, dt: clamp(+m.dt || 0.1, 0.05, 2), t: +m.tm, k: CAR_SPECS[m.kd] ? m.kd : 'sport', col: /^#[0-9a-f]{6}$/i.test(m.col) ? m.col : '#ffffff', n: String(m.nm || nameOf(d.id)).slice(0, 20), from: d.id };
+    if (!isFinite(g.x0) || !isFinite(g.z0) || !isFinite(g.t) || !ttDecode(g)) return true;
+    TT.fg[C.id] = g;
+    showBig('👻 REKOR HAYALETİ', '#ff9a40', 2.6, `${esc(g.n)} · ${C.n} · ${ttFmt(g.t)}`); AudioSys.pickup();
+    floatText('📍 Parkura git ve hayaletle yarış');
+    if (state.phoneOpen && state.phoneApp === 'ttapp') renderPhone('ttapp');
+    return true;
+  }
+  if (d.t === 'tt_rec') { const C = ttCourse(d.c); if (C && isFinite(d.tm)) floatText(`⏱ ${nameOf(d.id)} · ${C.n} · ${ttFmt(+d.tm)}`); return true; }
+  return false;
+}
+// ---------------- phone app
+function ttPhoneHtml(head) {
+  const L = TT_L(), c = state.inCar, meds = [0, 0, 0, 0, 0]; for (const C of TT_COURSES) meds[L.m[C.id] || 0]++;
+  let h = head('⏱ Zaman Denemeleri', '#b8322a') + '<div class="phBody">';
+  h += `<div class="phRow"><div><b>${meds[4]} 💎 · ${meds[3]} 🥇 · ${meds[2]} 🥈 · ${meds[1]} 🥉</b><small>${L.runs} deneme · hayaletini yen, madalya topla (ilk madalyada ödül)</small></div><button class="phBtn ${L.gh ? '' : 'off'}" data-ttgh="1">👻 ${L.gh ? 'Açık' : 'Kapalı'}</button></div>`;
+  const rem = MP.on ? [...MP.remotes.entries()].slice(0, 4) : [];
+  for (const C of TT_COURSES) {
+    const best = L.b[C.id], m = L.m[C.id] || 0, near = Math.hypot(player.pos.x - C.sx, player.pos.z - C.sz) < 60, ok = ttClsOk(c, C.cls), fr = TT.fg[C.id];
+    h += `<div class="phCard"><div><b>${C.ic} ${esc(C.n)}</b><small>${TT_CLS[C.cls][0]} ${TT_CLS[C.cls][1]} · ${(C.len / 1000).toFixed(1)} km${C.laps > 1 ? ' · ' + C.laps + ' tur' : ''} · ${C.gates.length} kapı</small>`
+      + `<div class="ttMeds"><i class="${m >= 1 ? 'on' : ''}">🥉 ${ttFmt(C.med[0])}</i><i class="${m >= 2 ? 'on' : ''}">🥈 ${ttFmt(C.med[1])}</i><i class="${m >= 3 ? 'on' : ''}">🥇 ${ttFmt(C.med[2])}</i><i class="${m >= 4 ? 'on' : ''}">💎 ${m >= 3 ? ttFmt(C.med[3]) : '???'}</i></div>`
+      + `<small>${best ? `🏆 ${ttFmt(best.t)} · ${TT_MED[m][0]}${L.g[C.id] ? ' · 👻 hayalet kayıtlı' : ''}` : 'Henüz derece yok'}</small>`
+      + (fr ? `<small style="color:#ffb070">👻 ${esc(fr.n)} hayaleti: ${ttFmt(fr.t)}${fr.beaten ? ' · geçildi ✓' : ''}</small>` : '')
+      + (rem.length ? `<div>${rem.map(([pid, r]) => `<button class="phBtn ttSm" data-ttreq="${C.id}|${esc(String(pid))}">👻 ${esc((r.info && r.info.name) || 'Oyuncu')}</button>`).join('')}</div>` : '')
+      + `</div><div class="phCardR"><button class="phBtn" data-ttgo="${C.id}">📍 Git</button>${near && ok ? `<button class="phBtn" data-ttstart="${C.id}" style="background:#1a9a50">▶ Başla</button>` : ''}</div></div>`;
+  }
+  h += `<div class="phRow"><div><small>Başlangıç halkasına uygun araçla gir, E / eylem tuşu ile başlat. ${isTouch ? '↻ düğmesi' : 'R'} hızlı yeniden başlatır. ${MP.on ? 'Odadaki birinin adına dokun: rekor hayaletini ister.' : 'Online odada arkadaşlarının rekor hayaletini isteyebilirsin.'}</small></div></div>`;
+  return h + '</div>';
+}
+function ttPhoneClick(d) {
+  if (d.ttgo) { const C = ttCourse(d.ttgo); if (C) { state.waypoint = { x: C.sx, z: C.sz, label: '⏱ ' + C.n }; floatText(`📍 ${C.n} başlangıcı işaretlendi`); } closePhone(); return true; }
+  if (d.ttstart) { closePhone(); ttStart(d.ttstart); return true; }
+  if (d.ttgh) { const L = TT_L(); L.gh = L.gh ? 0 : 1; renderPhone('ttapp'); return true; }
+  if (d.ttreq) {
+    const [cid, pid] = d.ttreq.split('|'), C = ttCourse(cid); if (!C || !MP.on) return true;
+    mpSend({ t: 'tt_req', to: pid, c: cid }); floatText(`👻 ${nameOf(pid)} kişisinden ${C.n} hayaleti istendi`); return true;
+  }
+  return false;
+}
+PLUG.save.push('life29');
+PLUG.build.push(() => {
+  ttHudBuild(); ttBuildStarts();
+  APPS.splice(APPS.findIndex(a => a[0] === 'settings'), 0, ['ttapp', '⏱', 'Zaman', '#b8322a']);
+  PLUG.apps.ttapp = { html: ttPhoneHtml, click: ttPhoneClick };
+  const L = () => TT_L();
+  ACHIEVEMENTS.push(
+    { id: 'tt_first', name: 'Kronometre', desc: 'Bir zaman denemesini bitir', reward: 300, test: () => L().runs >= 1 },
+    { id: 'tt_gold3', name: 'Altın Direksiyon', desc: '3 parkurda altın madalya al', reward: 2500, test: () => TT_COURSES.filter(C => (L().m[C.id] || 0) >= 3).length >= 3 },
+    { id: 'tt_goldall', name: 'Pist Kralı', desc: 'Tüm zaman denemelerinde altın madalya al', reward: 7500, test: () => TT_COURSES.every(C => (L().m[C.id] || 0) >= 3) },
+    { id: 'tt_legend', name: 'Efsane Tur', desc: 'Gizli efsane süresini geç', reward: 5000, test: () => TT_COURSES.some(C => (L().m[C.id] || 0) >= 4) },
+    { id: 'tt_ghost', name: 'Hayalet Avcısı', desc: 'Bir arkadaşının rekor hayaletini geç', reward: 1500, test: () => L().fb >= 1 },
+  );
+});
+PLUG.update.push(ttUpdate);
+PLUG.packets.push(ttPacket);
+PLUG.keys.push(e => {
+  if (e.code === 'KeyR' && (TT.run || TT.resT > 0) && !state.phoneOpen && !state.shopOpen && !e.repeat) { ttRestart(); return true; }
+  return false;
+});
+PLUG.dots.push(dot => {
+  const R = TT.run;
+  if (R && R.phase !== 'done') {
+    const g = R.C.gates[R.i], g2 = R.C.gates[R.i + 1];
+    if (g2) dot(g2.x, g2.z, '#9a7aff', 6, false);
+    if (g) dot(g.x, g.z, g.last ? '#ffd23a' : '#20e0ff', 9, true);
+    return;
+  }
+  for (const C of TT_COURSES) dot(C.sx, C.sz, C.col, 6, false);
+});
+
+
 function polMapDots(dot) { const E = PCR.call; if (!E || state.interior) return; const w = state.waypoint; if (w && w.pol) dot(w.x, w.z, Math.sin(state.now * 8) > 0 ? '#3a7aff' : '#ff3040', 10, true); }
 // ---------------- station: rank, vehicles by rank, dispatch toggle
 { const _si = stationItems;

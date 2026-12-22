@@ -383,6 +383,17 @@ Yeni aşama türleri: görev içi telefon araması, fark edilmeden takip, sürel
 - Alınmamış ödül sayısı telefon ana ekranında 🏅 simgesinin üstünde kırmızı rozetle gösterilir; süresi biten görev ödülleri ve sezon sonu ödülleri kaybolmaz, otomatik yatırılır. Sezon bitince özet gösterilir.
 - Online oyunda seviye atladığında diğer oyunculara duyurulur.
 
+## ⏱ Zaman Denemeleri (hayalet arabalı)
+- Şehirde 6 parkur var: **🏙 Merkez Turu** (2 tur), **🌴 Sahil Şeridi**, **🏭 Sanayi Drifti**, **⛰ Tepe Tırmanışı** (Doğa Parkı patikası), **🏍 Motor Slalomu** (sadece motosiklet) ve **⛵ Körfez Regatası** (sadece tekne/jet ski).
+- Başlangıçlar haritada renkli noktalarla ve dünyada parlayan halka + tabelayla gösterilir. Uygun araçla halkaya gir, **E / eylem düğmesi** ile başlat.
+- 3-2-1 geri sayımından sonra parlayan kemerlerden geç: mavi kemer şimdiki kapı, mor olan bir sonraki, altın kemer finiş.
+- Üstteki panel: süre, geçilen kapı/tur, rekorun ve her kapıda rekoruna göre fark (**yeşil = öndesin, kırmızı = geridesin**).
+- Finişte 🥉 Bronz / 🥈 Gümüş / 🥇 Altın madalya; altını alınca gizli **💎 Efsane** süresi açılır. Her madalyanın ödülü ilk kez kazanıldığında ödenir.
+- Rekor kırınca sürüşün **👻 hayalet** olarak kaydedilir; sonraki denemede yarı saydam araç olarak yanında yarışır (👻 düğmesiyle aç/kapat).
+- **R** (PC) veya **↻** düğmesi anında yeniden başlatır, **✕** iptal eder. Araçtan inersen ya da parkurdan çok uzaklaşırsan deneme iptal olur.
+- Telefonda **⏱ Zaman** uygulaması: parkurlar, madalya süreleri, rekorların ve **📍 Git** ile yol tarifi.
+- Online odada uygulamadaki oyuncu adına dokun: o oyuncunun **rekor hayaletini** ister, onunla yarışırsın (hayaletin üstünde adı yazar). Rekor kırınca odaya duyurulur.
+
 ## 🛡 Admin 2 — oyundaki her şeyi yönet
 Admin hesabıyla giriş yapınca admin panelinde (🛡 düğmesi) yeni yetkiler:
 - **Oyuncu detay paneli (⚙):** odadaki her oyuncunun durumu (hesap, bebek mi, hapiste mi, polis mi, aranma, eş, ekip, evcil hayvan, şirket) ve canlı işlemler: 🧑 **bebeklikten çıkar**, 🔓 hapisten çıkar / ⛓ hapse at, ⭐ aranmayı sil, 👮 rozetini al, 💔 evliliği bitir, 💚 dirilt / 💤 bayılt, 🧊 dondur, 🔇 sustur, 🚫 görevini iptal et, ☠ başındaki ödülü sil, 🎭 kostümü çıkar, 💸 para al / 🏦 parayı ayarla; ayrıca git, yanına çek, iyileştir, para/silah/araç ver, at, yasakla.
