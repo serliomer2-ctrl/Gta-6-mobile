@@ -447,6 +447,11 @@ Yeni aşama türleri: görev içi telefon araması, fark edilmeden takip, sürel
 - Konum izni yoksa (ör. bilgisayar) **simülasyon modu**: WASD / ok tuşları / ekrandaki yön tuşlarıyla sanal olarak yürürsün. ⚠ Yürürken etrafına bak, trafiğe dikkat et.
 
 ## 🎨 Görsel iyileştirmeler (3D modeller)
+- **Binalar (cepheler):** Cam kulelerde ince kayıt/kasa çizgileri, spandrel bantları, gökyüzü yansıması, köşe kolonları, 8 m'de bir dikey kanatlar ve kat kat çıkıntı bantları; ofis/tuğla/art-deco binalarda pencere kasaları, denizlik gölgeleri, pilastrlar, korniş, parapet taşı, zemin kaidesi ve pencere altı klima üniteleri.
+- **Kule tepeleri:** Gece beyaz parlayan taç bantları, panjurlu makine perdeleri, sivri kuleler/antenler ve setback çatılarında helikopter pisti — silüet artık daha çeşitli.
+- **Dükkânlar:** Zemin katta içi raflı, gece ışıl ışıl yanan vitrinler, dikmeler, süpürgelik, kanopi; kapı tarafında çizgili tente sıraları ve 5 yeni özgün tabela (Lale Çiçekçi, Kuzey Berber, Mavi Fırın, Dalga Kitabevi, Volt Elektronik).
+- **Müstakil evler:** Ön verandalı giriş (direkler + saçak), saçak/mahya pervazları, temel bandı, baca şapkası, yan duvarda klima, sokak tarafında beyaz çit, kapıya giden yürüme yolu ve posta kutuları; kiremitlerde yosun/yağmur izi.
+- **Gece:** Pencereler artık 16 katta bir tekrar ediyor; ofislerde kat kat yanan floresan ışıklar ve masa siluetleri, evlerde perde, jaluzi, TV mavisi ve abajur ışığı — ek ışık kaynağı yok, sadece emissive doku.
 - 🚗 Araçlar: farlar, ızgara, plakalar ve stoplar artık yuvarlak gövdenin içine gömülmüyor; projektörlü farlar, gündüz LED şeridi, sinyaller, sis farları, krom ızgara, egzoz, difüzör ve plaka çerçeveleri görünür.
 - 🪟 Kabin artık tek parça cam değil: gövde renginde A/B/C direkleri, tavan rayları, ayna kapakları; panel van, pikap kasası (roll bar), SUV tavan barı, süper arabada kanat, zırhlıda cam ızgaraları ve tampon demiri.
 - 🛞 Jantlar araca göre farklı (çift kollu, ince spor, arazi tipi, çelik jant) + fren diski, bijon ve göbek kapağı; stop lambaları fren yaparken ve trafikte beklerken parlıyor (gece kırmızı kalır).

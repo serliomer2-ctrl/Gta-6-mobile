@@ -145,10 +145,126 @@ function dressFacade(g, style, WR, has) {
   if (style === 'warehouse') { g.globalAlpha = 0.25; for (let i = 0; i < 14; i++) { const x = FR(0, 512), gr = g.createLinearGradient(0, 0, 0, 512); gr.addColorStop(0, 'rgba(110,70,40,0)'); gr.addColorStop(1, 'rgba(110,70,40,0.6)'); g.fillStyle = gr; g.fillRect(x, FR(0, 300), FR(2, 5), 512); } g.globalAlpha = 1; }
 }
 
+// ---- mdBld: city building exteriors. Everything here uses its own seeded streams so the shared rnd() world layout is untouched.
+const mdBldSeed = { office: 3, glass: 5, brick: 7, deco: 9, house: 11, warehouse: 13 };
+// daytime detail painted over the albedo window grid: frames, mullions, sills' shadows, pilasters, siding, spandrels
+function mdBldOver(g, style, WR, has) {
+  const fr = mulberry32(mdBldSeed[style] * 104729 + 1), FR = (a, b) => a + fr() * (b - a), T = 64, [wx, wy, ww, wh] = WR;
+  const shade = (x, y, w, h, a0, vertical = true) => { const gr = vertical ? g.createLinearGradient(0, y, 0, y + h) : g.createLinearGradient(x, 0, x + w, 0); gr.addColorStop(0, `rgba(0,0,0,${a0})`); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(x, y, w, h); };
+  if (style === 'warehouse') {
+    for (let y = 0; y < 512; y += 128) { g.fillStyle = 'rgba(0,0,0,0.16)'; g.fillRect(0, y + 126, 512, 2); g.fillStyle = 'rgba(255,255,255,0.12)'; g.fillRect(0, y, 512, 1); }
+    for (const x of [126, 382]) { g.fillStyle = '#7d8288'; g.fillRect(x, 0, 5, 446); g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(x + 5, 0, 2, 446); }   // downpipes
+    return;
+  }
+  if (style === 'glass') {
+    for (let ty = 0; ty < 8; ty++) for (let tx = 0; tx < 8; tx++) {
+      const x = tx * T, y = ty * T, sh = (tx * 0.55 + ty * 0.3 + 0.2) % 1.6;
+      if (sh < 0.55) { const gr = g.createLinearGradient(x, y, x + 60, y + 52), a = 0.16 * (1 - sh / 0.55); gr.addColorStop(0, `rgba(215,232,248,${a.toFixed(3)})`); gr.addColorStop(1, 'rgba(215,232,248,0)'); g.fillStyle = gr; g.fillRect(x + 2, y + 2, 60, 52); }
+      g.fillStyle = '#8f98a2'; g.fillRect(x, y, 64, 2); g.fillRect(x, y, 2, 64);                        // panel frames
+      g.fillStyle = '#5f6872'; g.fillRect(x + 31, y + 2, 2, 52); g.fillStyle = 'rgba(255,255,255,0.18)'; g.fillRect(x + 31, y + 2, 0.8, 52);   // mullion
+      g.fillStyle = 'rgba(40,48,56,0.7)'; g.fillRect(x + 2, y + 41, 60, 1.4);                            // transom
+      const sg = g.createLinearGradient(0, y + 54, 0, y + 64); sg.addColorStop(0, '#76808c'); sg.addColorStop(0.2, '#505862'); sg.addColorStop(1, '#3a4048'); g.fillStyle = sg; g.fillRect(x + 2, y + 54, 62, 10);   // spandrel panel
+      g.fillStyle = 'rgba(255,255,255,0.1)'; g.fillRect(x + 2, y + 2, 60, 1);
+    }
+    return;
+  }
+  for (let ty = 0; ty < 8; ty++) for (let tx = 0; tx < 8; tx++) {
+    const x = tx * T, y = ty * T;
+    if (style === 'office') {   // pilasters between bays and a stone band at each floor line
+      g.fillStyle = 'rgba(240,237,230,0.55)'; g.fillRect(x, y, 4, 64); shade(x + 4, y, 3, 64, 0.14, false);
+      g.fillStyle = 'rgba(0,0,0,0.07)'; g.fillRect(x, y + 60, 64, 4); g.fillStyle = 'rgba(255,255,255,0.25)'; g.fillRect(x, y + 59, 64, 1);
+    } else if (style === 'brick' && ty % 2 === 0) { g.fillStyle = '#d2c8b6'; g.fillRect(x, y + 61, 64, 3); shade(x, y + 64 - 0.01, 64, 4, 0.2); }
+    else if (style === 'deco') { g.fillStyle = 'rgba(0,0,0,0.06)'; g.fillRect(x, y + 61, 64, 1.5); }
+    if (!has(tx, ty)) continue;
+    // recessed frame: a dark outline, a thin highlight on the lower edge and a soft shadow below the sill
+    g.strokeStyle = style === 'house' ? '#c9c4b8' : 'rgba(60,58,54,0.75)'; g.lineWidth = 1.4; g.strokeRect(x + wx - 0.7, y + wy - 0.7, ww + 1.4, wh + 1.4);
+    shade(x + wx, y + wy, ww, 5, 0.32);                                                       // head shadow inside the reveal
+    shade(x + wx - 3, y + wy + wh + (style === 'office' ? 7 : 5), ww + 6, 6, 0.2);             // sill drip shadow
+    if (style !== 'house') { g.fillStyle = 'rgba(255,255,255,0.1)'; g.fillRect(x + wx + 2, y + wy + 2, ww * 0.18, wh - 4); }   // glass sheen
+  }
+  if (style === 'house') {   // lap siding between the windows (clipped around frames and shutters)
+    g.save(); g.beginPath(); g.rect(0, 0, 512, 512);
+    for (let ty = 0; ty < 8; ty++) for (let tx = 0; tx < 8; tx++) if (has(tx, ty)) g.rect(tx * T + 10, ty * T + wy - 3, 44, wh + 9);
+    g.clip('evenodd');
+    for (let y = 0; y < 512; y += 5) { g.fillStyle = 'rgba(0,0,0,0.12)'; g.fillRect(0, y + 4, 512, 1); g.fillStyle = 'rgba(255,255,255,0.14)'; g.fillRect(0, y, 512, 1); }
+    for (let i = 0; i < 40; i++) { g.fillStyle = 'rgba(0,0,0,0.05)'; g.fillRect(FR(0, 512), FR(0, 512) | 0, 1, 4); }   // board butt joints
+    g.restore();
+  }
+}
+// height-field normal map that matches the albedo above (frames, mullions, pilasters, siding)
+function mdBldNormal(style, WR, has) {
+  const S = 512, T = 64, c = document.createElement('canvas'); c.width = c.height = S;
+  const g = c.getContext('2d'), [wx, wy, ww, wh] = WR;
+  g.fillStyle = 'rgb(128,128,128)'; g.fillRect(0, 0, S, S);
+  if (style === 'brick') { g.fillStyle = 'rgb(150,150,150)'; for (let y = 0; y < S; y += 4) for (let x = -8; x < S; x += 9) g.fillRect(x + ((y / 4) % 2) * 4, y, 8, 3); g.fillStyle = 'rgb(190,190,190)'; for (let ty = 0; ty < 8; ty += 2) g.fillRect(0, ty * T + 61, S, 3); }
+  if (style === 'warehouse') { for (let x = 0; x < S; x += 6) { g.fillStyle = (x / 6) % 2 ? 'rgb(160,160,160)' : 'rgb(100,100,100)'; g.fillRect(x, 0, 3, S); } g.fillStyle = 'rgb(200,200,200)'; for (const x of [126, 382]) g.fillRect(x, 0, 5, 446); }
+  if (style === 'house') for (let y = 0; y < S; y += 5) for (let k = 0; k < 5; k++) { const v = 150 - k * 9; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(0, y + k, S, 1); }
+  if (style === 'office') { g.fillStyle = 'rgb(175,175,175)'; for (let tx = 0; tx < 8; tx++) g.fillRect(tx * T, 0, 4, S); for (let ty = 0; ty < 8; ty++) g.fillRect(0, ty * T + 59, S, 5); }
+  if (style === 'glass') {
+    g.fillStyle = 'rgb(205,205,205)';
+    for (let ty = 0; ty < 8; ty++) for (let tx = 0; tx < 8; tx++) { const x = tx * T, y = ty * T; g.fillRect(x, y, 64, 2); g.fillRect(x, y, 2, 64); g.fillRect(x + 31, y + 2, 2, 52); g.fillRect(x, y + 54, 64, 2); }
+    g.fillStyle = 'rgb(160,160,160)'; for (let ty = 0; ty < 8; ty++) g.fillRect(0, ty * T + 56, S, 8);
+  } else for (let ty = 0; ty < 8; ty++) for (let tx = 0; tx < 8; tx++) {
+    if (!has(tx, ty)) continue;
+    const x = tx * T, y = ty * T;
+    g.fillStyle = 'rgb(210,210,210)'; g.fillRect(x + wx - 3, y + wy - 3, ww + 6, wh + 6);
+    g.fillStyle = 'rgb(36,36,36)'; g.fillRect(x + wx, y + wy, ww, wh);
+    if (style !== 'warehouse') { g.fillStyle = 'rgb(120,120,120)'; g.fillRect(x + 31, y + wy, 2, wh); }
+    g.fillStyle = 'rgb(235,235,235)'; g.fillRect(x + wx - 4, y + wy + wh + 1, ww + 8, 4);
+  }
+  const src = g.getImageData(0, 0, S, S).data, out = g.createImageData(S, S), o = out.data, H = (x, y) => src[(((y + S) % S) * S + ((x + S) % S)) * 4] / 255, k = 3.2;
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const nx = -(H(x + 1, y) - H(x - 1, y)) * k, ny = (H(x, y + 1) - H(x, y - 1)) * k, l = Math.hypot(nx, ny, 1), i = (y * S + x) * 4;
+    o[i] = (nx / l * 0.5 + 0.5) * 255; o[i + 1] = (ny / l * 0.5 + 0.5) * 255; o[i + 2] = (1 / l * 0.5 + 0.5) * 255; o[i + 3] = 255;
+  }
+  g.putImageData(out, 0, 0);
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.NoColorSpace; t.anisotropy = maxAniso;
+  return t;
+}
+// night windows: a 16x16-window pattern (twice the albedo tile, so it repeats every 16 floors / 64 m instead of 8),
+// offices lit floor by floor in cool white with ceiling tubes and desk silhouettes, homes in warm tones with curtains, blinds, TV glow and table lamps.
+function mdBldEmis(style, WR, has, S) {
+  const er = mulberry32(mdBldSeed[style] * 7717 + 5), E = (a, b) => a + er() * (b - a), T = 64;
+  const office = style === 'office' || style === 'glass', resid = style === 'brick' || style === 'deco' || style === 'house';
+  const warm = ['#ffd49a', '#ffe2b8', '#ffefd6', '#ffc98a', '#ffdcaa', '#fff0dc', '#ffb870'], cool = ['#fff1d6', '#ffe8c4', '#f4f6ff', '#fff6e6', '#ffe2b4'];
+  const t = canvasTex(S, S, g => {
+    g.scale(S / 1024, S / 1024);
+    g.fillStyle = '#000'; g.fillRect(0, 0, 1024, 1024);
+    const [wx, wy, ww, wh] = style === 'glass' ? [2, 2, 60, 52] : WR;
+    for (let ty = 0; ty < 16; ty++) {
+      const r = er(), mode = office ? (r < 0.2 ? 0 : r < 0.42 ? 2 : 1) : 1, fc = pick(cool, er), p = office ? E(0.25, 0.6) : style === 'warehouse' ? 0.3 : E(0.22, 0.48);
+      for (let tx = 0; tx < 16; tx++) {
+        if (!has(tx % 8, ty % 8)) continue;
+        const on = mode === 2 ? er() < 0.93 : mode === 1 ? er() < p : false; if (!on) continue;
+        const x = tx * T + wx, y = ty * T + wy, a = E(0.85, 1);
+        g.globalAlpha = a; g.fillStyle = office ? fc : pick(warm, er); g.fillRect(x, y, ww, wh); g.globalAlpha = 1;
+        const gr = g.createLinearGradient(0, y, 0, y + wh); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(0.45, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,0.25)'); g.fillStyle = gr; g.fillRect(x, y, ww, wh);   // light falls off away from the ceiling
+        if (office) {
+          g.fillStyle = 'rgba(255,255,255,0.9)'; for (let k = 0; k < 2; k++) g.fillRect(x + 3 + k * (ww / 2), y + 3, ww / 2 - 6, 2.5);   // ceiling tubes
+          if (er() < 0.55) { g.fillStyle = 'rgba(0,0,0,0.6)'; const dx = E(2, ww - 26); g.fillRect(x + dx, y + wh - E(10, 15), E(16, 24), 16); }                     // desk / partition
+          if (er() < 0.25) { g.fillStyle = 'rgba(0,0,0,0.7)'; const px = x + E(6, ww - 10), py = y + wh - E(20, 24); g.fillRect(px, py + 5, 7, 20); g.beginPath(); g.arc(px + 3.5, py + 2, 3.6, 0, 7); g.fill(); }   // someone working late
+          if (er() < 0.2) { g.fillStyle = 'rgba(0,0,0,0.5)'; g.fillRect(x, y, ww, wh * E(0.3, 0.7)); g.fillStyle = 'rgba(0,0,0,0.25)'; for (let yy = y; yy < y + wh * 0.6; yy += 3) g.fillRect(x, yy, ww, 1); }   // blinds half down
+        } else if (resid) {
+          const k = er();
+          if (k < 0.12) { g.fillStyle = 'rgba(70,110,255,0.6)'; g.fillRect(x, y, ww, wh); g.fillStyle = 'rgba(160,200,255,0.5)'; g.fillRect(x + E(0, ww - 10), y + wh * 0.4, 10, 8); }   // TV glow
+          else if (k < 0.4) { g.fillStyle = 'rgba(0,0,0,0.62)'; const o = ww * E(0.18, 0.34); g.fillRect(x, y, o, wh); g.fillRect(x + ww - o * E(0.7, 1.1), y, ww, wh); }   // curtains drawn
+          else if (k < 0.55) { g.fillStyle = 'rgba(0,0,0,0.42)'; for (let yy = y + 1; yy < y + wh; yy += 3.5) g.fillRect(x, yy, ww, 1.6); }   // blinds
+          else if (k < 0.72) { g.fillStyle = 'rgba(0,0,0,0.5)'; g.fillRect(x, y, ww, wh); const lx = x + E(5, ww - 5), ly = y + wh * 0.7, rg = g.createRadialGradient(lx, ly, 1, lx, ly, ww * 0.6); rg.addColorStop(0, 'rgba(255,190,110,0.9)'); rg.addColorStop(1, 'rgba(255,190,110,0)'); g.fillStyle = rg; g.fillRect(x, y, ww, wh); }   // only a table lamp on
+          if (er() < 0.18) { g.fillStyle = 'rgba(0,0,0,0.75)'; const px = x + E(4, ww - 9); g.fillRect(px, y + wh - 13, 6, 13); g.beginPath(); g.arc(px + 3, y + wh - 15, 3.2, 0, 7); g.fill(); }   // figure at the window
+        }
+        // frames stay dark at night
+        g.fillStyle = '#000';
+        if (style === 'glass') { g.fillRect(tx * T + 30, y, 4, wh); g.fillRect(x, y + 39, ww, 2); }
+        else if (style !== 'warehouse') { g.fillRect(tx * T + 31, y, 2, wh); if (style === 'house' || style === 'brick') g.fillRect(x, y + wh / 2 - 1, ww, 2); }
+      }
+    }
+  });
+  t.repeat.set(0.5, 0.5);
+  return t;
+}
 function makeFacade(style) {
   const S = QUALITY === 'low' ? 256 : 512, k = S / 512, T = 64;
   const lit = Array.from({ length: 64 }, () => rnd() < (style === 'warehouse' ? 0.2 : 0.42)), floorDark = Array.from({ length: 8 }, () => rnd() < 0.2);
-  const warm = ['#ffd9a0', '#ffe9c4', '#fff2dc', '#ffcf8a', '#eef2ff', '#ffe0b0'];
   const WR = { office: [10, 14, 44, 36], brick: [17, 15, 30, 34], deco: [8, 16, 48, 30], house: [20, 18, 24, 28], glass: [2, 2, 60, 52], warehouse: [4, 22, 56, 10] }[style];
   const has = (tx, ty) => style === 'house' ? tx % 2 === 0 : style === 'warehouse' ? ty === 6 : true;
   const tex = (fn, srgb = true) => canvasTex(S, S, g => { g.scale(k, k); fn(g); }, srgb);
@@ -157,7 +273,7 @@ function makeFacade(style) {
     if (style === 'glass') {
       g.fillStyle = '#c9ced4'; g.fillRect(0, 0, 512, 512);
       for (let ty = 0; ty < 8; ty++) for (let tx = 0; tx < 8; tx++) { const x = tx * T, y = ty * T; glassFill(g, x + 2, y + 2, 60, 52); g.fillStyle = '#3a4048'; g.fillRect(x, y + 54, 64, 10); }
-      dressFacade(g, style, WR, has); return;
+      dressFacade(g, style, WR, has); mdBldOver(g, style, WR, has); return;
     }
     if (style === 'brick') {
       g.fillStyle = '#b5a898'; g.fillRect(0, 0, 512, 512);
@@ -181,32 +297,20 @@ function makeFacade(style) {
       else if (style === 'house') { g.fillStyle = '#4c5e52'; g.fillRect(x + 11, y + wy, 8, wh); g.fillRect(x + 45, y + wy, 8, wh); g.fillStyle = '#fbfaf6'; g.fillRect(x + wx - 2, y + wy - 2, ww + 4, wh + 4); glassFill(g, x + wx, y + wy, ww, wh); g.fillStyle = '#fbfaf6'; g.fillRect(x + 31, y + wy, 2, wh); g.fillRect(x + wx, y + wy + wh / 2 - 1, ww, 2); g.fillStyle = '#d8d0c4'; g.fillRect(x + wx - 3, y + wy + wh + 2, ww + 6, 3); }
       else if (style === 'warehouse') { glassFill(g, x + wx, y + wy, ww, wh); }
     }
-    dressFacade(g, style, WR, has);
+    dressFacade(g, style, WR, has); mdBldOver(g, style, WR, has);
   });
   const orm = tex(g => {
     const base = { glass: 'rgb(0,120,60)', warehouse: 'rgb(0,140,150)', brick: 'rgb(0,240,0)' }[style] || 'rgb(0,225,0)';
     g.fillStyle = base; g.fillRect(0, 0, 512, 512);
     for (let ty = 0; ty < 8; ty++) for (let tx = 0; tx < 8; tx++) { if (!has(tx, ty)) continue; const [wx, wy, ww, wh] = WR; g.fillStyle = 'rgb(0,16,200)'; g.fillRect(tx * T + wx, ty * T + wy, ww, wh); }
+    if (style === 'glass') for (let ty = 0; ty < 8; ty++) for (let tx = 0; tx < 8; tx++) { const x = tx * T, y = ty * T; g.fillStyle = 'rgb(0,90,220)'; g.fillRect(x + 31, y + 2, 2, 52); g.fillRect(x, y, 64, 2); g.fillRect(x, y, 2, 64); g.fillStyle = 'rgb(0,70,200)'; g.fillRect(x + 2, y + 54, 62, 10); }
+    else if (style !== 'warehouse') for (let ty = 0; ty < 8; ty++) for (let tx = 0; tx < 8; tx++) { if (!has(tx, ty)) continue; const [, wy, , wh] = WR; g.fillStyle = 'rgb(0,150,40)'; g.fillRect(tx * T + 31, ty * T + wy, 2, wh); }
   }, false);
-  const em = tex(g => {
-    g.fillStyle = '#000'; g.fillRect(0, 0, 512, 512);
-    for (let ty = 0; ty < 8; ty++) for (let tx = 0; tx < 8; tx++) {
-      if (!has(tx, ty) || !lit[ty * 8 + tx] || floorDark[ty]) continue;
-      const x = tx * T, y = ty * T, [wx, wy, ww, wh] = WR;
-      g.fillStyle = pick(warm, rnd); g.fillRect(x + wx, y + wy, ww, wh);
-      g.fillStyle = 'rgba(0,0,0,0.4)'; g.fillRect(x + wx + R(0, ww * 0.6), y + wy, R(3, ww * 0.35), wh);
-    }
-    // a few flats watching TV (cool blue), a few with only a lamp on (dim): own random stream, layout untouched
-    const nr = mulberry32(style.length * 977 + 13);
-    for (let ty = 0; ty < 8; ty++) for (let tx = 0; tx < 8; tx++) {
-      if (!has(tx, ty) || !lit[ty * 8 + tx] || floorDark[ty]) continue;
-      const x = tx * T, y = ty * T, [wx, wy, ww, wh] = WR, r = nr();
-      if (r < 0.1) { g.fillStyle = 'rgba(70,110,255,0.55)'; g.fillRect(x + wx, y + wy, ww, wh); }
-      else if (r < 0.28) { g.fillStyle = 'rgba(0,0,0,0.5)'; g.fillRect(x + wx, y + wy, ww, wh); }
-    }
-  });
+  // the old night pattern's random draws are still taken, so the shared rnd() stream (world layout) stays exactly the same
+  for (let ty = 0; ty < 8; ty++) for (let tx = 0; tx < 8; tx++) { if (!has(tx, ty) || !lit[ty * 8 + tx] || floorDark[ty]) continue; rnd(); rnd(); rnd(); }
+  const em = mdBldEmis(style, WR, has, S);
   const fm = new THREE.MeshStandardMaterial({ map: albedo, roughnessMap: orm, metalnessMap: orm, emissiveMap: em, emissive: 0xffffff, emissiveIntensity: 0, vertexColors: true, roughness: 1, metalness: 1 });
-  if (QUALITY !== 'low') { fm.normalMap = facadeNormal(style, WR, has); fm.normalScale.set(1, 1); }
+  if (QUALITY !== 'low') { fm.normalMap = mdBldNormal(style, WR, has); fm.normalScale.set(1, 1); }
   return fm;
 }
 function makeTileTex() {
@@ -219,6 +323,16 @@ function makeTileTex() {
       g.fillStyle = base; g.fillRect(x + ox, y, 16, 15); g.fillStyle = gr; g.fillRect(x + ox, y, 16, 15);
       g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(x + ox, y + 13, 16, 3);
     }
+    // mdBld: rounded tile noses, a highlight on each course, sun-bleached and sooty tiles, lichen; own stream (world layout untouched)
+    const tr = mulberry32(31337), P = (a, b) => a + tr() * (b - a);
+    for (let y = 0; y < 256; y += 16) for (let x = -8; x < 256; x += 16) {
+      const ox = (y / 16) % 2 ? 8 : 0, X = x + ox;
+      const ng = g.createRadialGradient(X + 8, y + 11, 1, X + 8, y + 11, 9); ng.addColorStop(0, 'rgba(255,220,190,0.22)'); ng.addColorStop(1, 'rgba(255,220,190,0)'); g.fillStyle = ng; g.fillRect(X, y, 16, 13);
+      g.fillStyle = 'rgba(255,235,210,0.18)'; g.fillRect(X + 1, y + 1, 14, 1);
+      const v = tr(); if (v < 0.12) { g.fillStyle = 'rgba(240,210,170,0.22)'; g.fillRect(X, y, 16, 13); } else if (v < 0.2) { g.fillStyle = 'rgba(30,20,15,0.22)'; g.fillRect(X, y, 16, 13); }
+    }
+    for (let i = 0; i < 26; i++) { const x = P(0, 256), y = P(0, 256), r = P(1.5, 4); g.fillStyle = `rgba(${tr() < 0.5 ? '150,150,90' : '200,190,150'},0.35)`; g.beginPath(); g.ellipse(x, y, r, r * 0.6, 0, 0, 7); g.fill(); }
+    g.globalAlpha = 0.08; for (let i = 0; i < 18; i++) { g.fillStyle = '#2a1a10'; g.fillRect(P(0, 256), 0, P(1, 3), 256); } g.globalAlpha = 1;   // rain streaks down the slope
   });
 }
 // ---- Sign painting: shared helpers so every sign in town is lettered by hand, not stamped from one template.
@@ -257,7 +371,6 @@ function paintSign(g, w, h, bg, fg, t1, t2) {
   } else { fitFont(g, t1, 800, SIGN_HEAD, Math.round(h * 0.56), maxW); g.fillText(t1, cx, h / 2 + h * 0.03); }
 }
 
-// Street-front shop signs: one 512x64 strip per shop in a single texture, each lettered in its own style.
 function makeSignTex() {
   const row = (i, fn) => { const y = i * 64; return g => { g.save(); g.translate(0, y); g.beginPath(); g.rect(0, 0, 512, 64); g.clip(); fn(g); g.restore(); }; };
   const C = (g, t, x, y) => { g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, x, y); };
@@ -311,8 +424,76 @@ function makeSignTex() {
       g.fillStyle = '#e0553a'; g.font = '400 46px Yellowtail, cursive'; C(g, 'Mercan', 290, 30);
       g.fillStyle = '#2a3a4a'; g.font = '700 16px "Barlow Semi Condensed", sans-serif'; C(g, 'O T E L', 170, 34);
     },
+    // ---- mdBld: more original street-front shops (rows 8-12)
+    g => { // Lale Çiçekçi: sage board, rose script, little tulips
+      g.fillStyle = '#cfe0c6'; g.fillRect(0, 0, 512, 64); signGrain(g, 512, 64, 0.05);
+      g.fillStyle = '#b8325a'; g.font = '400 42px Yellowtail, cursive'; C(g, 'Lale', 200, 30);
+      g.fillStyle = '#2f5a34'; g.font = '700 18px "Barlow Semi Condensed", sans-serif'; C(g, 'Ç İ Ç E K Ç İ', 340, 36);
+      for (const x of [56, 456]) { g.fillStyle = '#3f7a3a'; g.fillRect(x - 1, 30, 2, 22); g.fillStyle = '#d83a6a'; g.beginPath(); g.moveTo(x - 9, 20); g.lineTo(x - 9, 32); g.quadraticCurveTo(x, 40, x + 9, 32); g.lineTo(x + 9, 20); g.lineTo(x + 4, 26); g.lineTo(x, 18); g.lineTo(x - 4, 26); g.closePath(); g.fill(); }
+    },
+    g => { // Kuzey Berber: white enamel, navy slab, barber-pole stripes at both ends
+      g.fillStyle = '#f6f6f2'; g.fillRect(0, 0, 512, 64); signGrain(g, 512, 64, 0.03);
+      for (const x0 of [14, 470]) { g.save(); g.beginPath(); g.rect(x0, 6, 28, 52); g.clip(); for (let k = -4; k < 12; k++) { g.fillStyle = k % 3 === 0 ? '#c8202a' : k % 3 === 1 ? '#fff' : '#1f3a8a'; g.beginPath(); g.moveTo(x0, 6 + k * 9); g.lineTo(x0 + 28, k * 9 - 8); g.lineTo(x0 + 28, k * 9 + 1); g.lineTo(x0, 15 + k * 9); g.fill(); } g.restore(); }
+      g.fillStyle = '#16264a'; g.font = '400 30px "Alfa Slab One", serif'; C(g, 'KUZEY BERBER', 256, 35);
+    },
+    g => { // Mavi Fırın: cobalt board, cream letters, wheat ears
+      g.fillStyle = '#1d4f9a'; g.fillRect(0, 0, 512, 64); signGrain(g, 512, 64, 0.06);
+      g.strokeStyle = '#f3e3bd'; g.lineWidth = 2; g.strokeRect(6, 6, 500, 52);
+      g.fillStyle = '#f3e3bd'; g.font = '900 36px "Big Shoulders Display", sans-serif'; C(g, 'MAVİ FIRIN', 256, 30);
+      g.font = '600 13px "Barlow Semi Condensed", sans-serif'; C(g, 'taş fırın · ekmek · simit', 256, 50);
+      for (const x of [70, 442]) for (let k = 0; k < 5; k++) { g.beginPath(); g.ellipse(x + (k % 2 ? 5 : -5), 18 + k * 7, 5, 3, k % 2 ? 0.6 : -0.6, 0, 7); g.fill(); }
+    },
+    g => { // Dalga Kitabevi: bottle green, gold serif between rules
+      g.fillStyle = '#173f2e'; g.fillRect(0, 0, 512, 64); signGrain(g, 512, 64, 0.05);
+      g.strokeStyle = '#cfae5a'; g.lineWidth = 1.5; g.strokeRect(10, 8, 492, 48); g.strokeRect(14, 12, 484, 40);
+      g.fillStyle = '#e2c06a'; g.font = 'italic 700 30px Georgia, serif'; C(g, 'Dalga Kitabevi', 256, 33);
+    },
+    g => { // Volt Elektronik: black glass, cyan tube lettering (glows at night)
+      g.fillStyle = '#0c0f14'; g.fillRect(0, 0, 512, 64);
+      g.lineJoin = 'round'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.shadowColor = '#2ad8ff'; g.shadowBlur = 12; g.strokeStyle = '#b8f4ff'; g.lineWidth = 2.6; g.font = '900 40px "Big Shoulders Display", sans-serif'; g.strokeText('VOLT', 170, 33);
+      g.shadowColor = '#ff3ad0'; g.strokeStyle = '#ffc4f2'; g.lineWidth = 1.8; g.font = '700 22px "Barlow Semi Condensed", sans-serif'; g.strokeText('ELEKTRONİK', 330, 34); g.shadowBlur = 0;
+    },
+    g => { // row 13: shop-window interior strip (lit at night): back wall, shelves with goods, counter, reflections
+      const sr = mulberry32(4711), P = (a, b) => a + sr() * (b - a);
+      const bg = g.createLinearGradient(0, 0, 0, 64); bg.addColorStop(0, '#f2e2c6'); bg.addColorStop(1, '#a89478'); g.fillStyle = bg; g.fillRect(0, 0, 512, 64);
+      for (let x = 0; x < 512; x += 128) {
+        const kind = (x / 128) % 4;
+        if (kind === 3) { g.fillStyle = '#6a4a34'; g.fillRect(x + 20, 38, 88, 26); g.fillStyle = '#8a6a4a'; g.fillRect(x + 20, 38, 88, 3); g.fillStyle = '#2a2a2a'; g.fillRect(x + 70, 30, 14, 9); continue; }   // counter + till
+        for (const sy of [16, 32, 48]) {
+          g.fillStyle = '#7a6a58'; g.fillRect(x + 4, sy, 120, 2);
+          for (let px = x + 6; px < x + 120;) { const w = P(4, 11), h = P(6, 12); g.fillStyle = pick(['#d8342a', '#2a6ad8', '#f2c22a', '#3aa85a', '#f2f2ee', '#e86a2a', '#8a3ad8', '#2ab8b8'], sr); g.fillRect(px, sy - h, w, h); px += w + P(1, 3); }
+        }
+      }
+      for (let i = 0; i < 3; i++) { const x = P(0, 512); g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(x, 30, 9, 34); g.beginPath(); g.arc(x + 4.5, 26, 5, 0, 7); g.fill(); }   // shoppers
+      g.fillStyle = 'rgba(255,255,255,0.18)'; for (let i = 0; i < 10; i++) { const x = P(0, 512); g.beginPath(); g.moveTo(x, 0); g.lineTo(x + 18, 0); g.lineTo(x - 6, 64); g.lineTo(x - 24, 64); g.fill(); }   // glass reflections
+      g.fillStyle = '#20242a'; g.fillRect(0, 0, 512, 4); for (let x = 0; x < 512; x += 64) { g.fillRect(x, 0, 4, 64); g.fillStyle = 'rgba(255,255,255,0.25)'; g.fillRect(x + 4, 0, 1, 64); g.fillStyle = '#20242a'; } g.fillRect(0, 22, 512, 2);   // mullions + transom bar
+    },
+    g => { // row 14: awning fabrics, four colourways of 128 px (stripes run down the slope)
+      const cw = [['#c8302a', '#f4efe4'], ['#1f7a45', '#efe6cc'], ['#1d3f7a', '#f4f4f0'], ['#e07a1a', '#f6ecd4']];
+      cw.forEach(([a, b], k) => { for (let s = 0; s < 8; s++) { g.fillStyle = s % 2 ? b : a; g.fillRect(k * 128 + s * 16, 0, 16, 64); } });
+      signGrain(g, 512, 64, 0.05);
+      const sh = g.createLinearGradient(0, 0, 0, 64); sh.addColorStop(0, 'rgba(0,0,0,0.18)'); sh.addColorStop(0.15, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(255,255,255,0.08)'); g.fillStyle = sh; g.fillRect(0, 0, 512, 64);
+    },
+    g => { // row 15: crown light strip | helipad | louvre screen | dark metal
+      const lg = g.createLinearGradient(0, 0, 0, 64); lg.addColorStop(0, '#cfe6ff'); lg.addColorStop(0.5, '#ffffff'); lg.addColorStop(1, '#cfe6ff'); g.fillStyle = lg; g.fillRect(0, 0, 256, 64);
+      g.fillStyle = 'rgba(80,110,150,0.35)'; for (let x = 0; x < 256; x += 16) g.fillRect(x, 0, 2, 64);
+      g.fillStyle = '#3c4046'; g.fillRect(256, 0, 64, 64); g.strokeStyle = '#e8c228'; g.lineWidth = 3; g.beginPath(); g.arc(288, 32, 24, 0, 7); g.stroke();
+      g.fillStyle = '#f2f2f2'; g.fillRect(278, 18, 5, 28); g.fillRect(293, 18, 5, 28); g.fillRect(278, 30, 20, 4);
+      for (let y = 0; y < 64; y += 6) { g.fillStyle = '#8e949a'; g.fillRect(320, y, 64, 4); g.fillStyle = '#4a4e54'; g.fillRect(320, y + 4, 64, 2); }
+      g.fillStyle = '#2c3036'; g.fillRect(384, 0, 128, 64); g.fillStyle = 'rgba(255,255,255,0.08)'; g.fillRect(384, 0, 128, 3);
+    },
   ];
-  return canvasTex(512, 512, g => rows.forEach((fn, i) => row(i, fn)(g)));
+  const tex = canvasTex(512, 1024, g => rows.forEach((fn, i) => row(i, fn)(g)));
+  // emissive copy: signs and shop windows glow at night, awning fabric and metalwork stay dark, the helipad only shows its edge lights
+  tex.userData.mdEm = canvasTex(512, 1024, g => {
+    g.drawImage(tex.image, 0, 0);
+    g.fillStyle = 'rgba(0,0,0,0.88)'; g.fillRect(0, 14 * 64, 512, 64);
+    g.fillStyle = '#000'; g.fillRect(256, 15 * 64, 256, 64);
+    g.fillStyle = '#ffe070'; for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2; g.fillRect(288 + Math.cos(a) * 27 - 1.5, 15 * 64 + 32 + Math.sin(a) * 27 - 1.5, 3, 3); }
+    g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(0, 13 * 64, 512, 64);
+  });
+  return tex;
 }
 
 // ============================================================ mdStr: street detail helpers (roads, curbs, lamps, signals, furniture)
@@ -844,10 +1025,10 @@ function onResize() {
 // ============================================================ MATERIALS
 function buildMaterials() {
   M.fac = {}; for (const st of ['office', 'glass', 'brick', 'deco', 'house', 'warehouse']) M.fac[st] = makeFacade(st);
-  const concrete = noiseTex('#8a8a88', ['#7a7a78', '#999996', '#6e6e6c'], 256, 6000);
+  const concrete = noiseTex('#dcdcd8', ['#c8c8c4', '#ececea', '#bebeba'], 256, 6000);   // mdBld: light concrete; buildCity scales the old roof colours (same rnd() use)
   M.roof = new THREE.MeshStandardMaterial({ map: concrete, vertexColors: true, roughness: 0.92 });
   M.tiles = new THREE.MeshStandardMaterial({ map: makeTileTex(), vertexColors: true, roughness: 0.85, side: THREE.DoubleSide });
-  const st = makeSignTex(); M.sign = new THREE.MeshStandardMaterial({ map: st, emissiveMap: st, emissive: 0xffffff, emissiveIntensity: 0, roughness: 0.6 });
+  const st = makeSignTex(); M.sign = new THREE.MeshStandardMaterial({ map: st, emissiveMap: st.userData.mdEm || st, emissive: 0xffffff, emissiveIntensity: 0, roughness: 0.6 });
   M.rail = new THREE.MeshStandardMaterial({ color: 0xa8c0cc, transparent: true, opacity: 0.4, roughness: 0.05, metalness: 0.4, depthWrite: false });
   M.hedge = new THREE.MeshStandardMaterial({ map: noiseTex('#3f6a2a', ['#335a22', '#4a7a32', '#2a4a1c'], 128, 4000, 1, 4), roughness: 1 });
   M.pool = new THREE.MeshStandardMaterial({ color: 0x38c0d8, roughness: 0.04, metalness: 0.1, emissive: 0x0a3a48, emissiveIntensity: 0.4 });
@@ -954,47 +1135,128 @@ function buildCity() {
     for (const [ox, oz, dx, dz, len] of [[0, d / 2, 0, 1, w], [0, -d / 2, 0, -1, w], [w / 2, 0, 1, 0, d], [-w / 2, 0, -1, 0, d]])
       aoGB.face(x + ox + dx * W / 2, yy, z + oz + dz * W / 2, -dz, 0, dx, dx, 0, dz, len / 2 + W * 0.5, W / 2, 0, 0, 1, W, k);
   };
+  // ---- mdBld: building exterior detail. Extra pieces only on medium / high, from their own seeded stream (the shared rnd() layout is untouched).
+  // They go into the materials each chunk already has (roof / sign / rail / facade), so no new draw calls are added.
+  const XQ = QUALITY !== 'low', bR = mulberry32(0x6d42), bP = (a, b) => a + bR() * (b - a);
+  const KR = 0.355, kc = (h, f = KR) => col(h).multiplyScalar(f);   // M.roof's concrete map is light now: old roof-material colours are scaled to keep their look
+  const SV = 1 / 16, SIDES = [[0, 1, 1, 0], [0, -1, -1, 0], [1, 0, 0, -1], [-1, 0, 0, 1]];   // sign atlas row height; per side: outward n (x,z), across r (x,z)
+  const bx = (g, x, y, z, w, h, d, c, top = true) => g.box(top ? g : null, x, y, z, w, h, d, c, { us: 4, vs: 4, ts: 4 });
+  // quad textured from the sign atlas: u0..u1 across, atlas row `row` (0 = top)
+  const sq = (g, cx, cy, cz, r, u, a, hb, u0, u1, row) => { const va = 1 - (row + 1) * SV + 0.003, vb = 1 - row * SV - 0.003; g.face(cx, cy, cz, r[0], r[1], r[2], u[0], u[1], u[2], a, hb, u0, va, 2 * a / (u1 - u0), 2 * hb / (vb - va), white); };
+  // a band of atlas quads around a w x d footprint (y..y+h), `out` metres proud of the wall
+  const ring = (g, x, y, z, w, d, h, u0, u1, row, out = 0, perM = 0) => {
+    for (let s = 0; s < 4; s++) { const [nx, nz, rx, rz] = SIDES[s], L = (s < 2 ? w : d) + out * 2, off = (s < 2 ? d : w) / 2 + out; sq(g, x + nx * off, y + h / 2, z + nz * off, [rx, 0, rz], [0, 1, 0], L / 2, h / 2, u0, perM ? u0 + L / perM : u1, row); }
+  };
+  const sideOf = dr => dr.nz > 0 ? 0 : dr.nz < 0 ? 1 : dr.nx > 0 ? 2 : 3;
   // shop sign on a facade side: 0:+z 1:-z 2:+x 3:-x
   const sign = (C, x, y, z, w, d, side, len, idx, hgt = 1.2) => {
     const g = C.get('sign'), off = 0.28;
     const P = [[x, y, z + d / 2 + off, 1, 0, 0], [x, y, z - d / 2 - off, -1, 0, 0], [x + w / 2 + off, y, z, 0, 0, -1], [x - w / 2 - off, y, z, 0, 0, 1]][side];
-    g.face(P[0], P[1], P[2], P[3], P[4], P[5], 0, 1, 0, len / 2, hgt / 2, 0, 1 - (idx + 1) / 8, len, hgt * 8, white);
+    g.face(P[0], P[1], P[2], P[3], P[4], P[5], 0, 1, 0, len / 2, hgt / 2, 0, 1 - (idx + 1) * SV + 0.002, len, hgt / (SV - 0.004), white);
+  };
+  // striped fabric awning (sloped top + valance, both faces) along side s, centred `along` from the middle, `seg` long
+  const awning = (C, x, z, w, d, y, s, along, seg, cw) => {
+    const g = C.get('sign'), [nx, nz, rx, rz] = SIDES[s], off = (s < 2 ? d : w) / 2, P = 1.5, D = 0.75, l = Math.hypot(P, D), u0 = cw * 0.25 + 0.004, u1 = (cw + 1) * 0.25 - 0.004;
+    const ax = x + rx * along, az = z + rz * along, u = [-nx * P / l, D / l, -nz * P / l];
+    for (const f of [1, -1]) {
+      sq(g, ax + nx * (off + P / 2), y - D / 2, az + nz * (off + P / 2), [rx * f, 0, rz * f], u, seg / 2, l / 2, u0, u1, 14);
+      sq(g, ax + nx * (off + P), y - D - 0.15, az + nz * (off + P), [rx * f, 0, rz * f], [0, 1, 0], seg / 2, 0.15, u0, u1, 14);
+    }
+  };
+  // ground-floor shop front: lit display windows with goods (glow at night), mullions, kick plate, transom, canopy, awnings over the door side
+  const shopFront = (b, C, x, z, w, d, y0, c, idx) => {
+    const R_ = C.get('roof'), g = C.get('sign'), dark = col('#2a2e34'), W = w + 0.4, D = d + 0.4, ds = sideOf(b.doors[b.doors.length - 1]);
+    ring(g, x, y0 + 0.45, z, W, D, 2.85, bP(0, 1), 0, 13, 0, 13);
+    bx(R_, x, y0, z, W + 0.1, 0.45, D + 0.1, col('#4a4a4e'));                    // kick plate
+    bx(R_, x, y0 + 3.3, z, W + 0.06, 0.3, D + 0.06, dark, false);                // transom band
+    for (const [ex, ez] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) bx(R_, x + ex * W / 2, y0 + 0.45, z + ez * D / 2, 0.2, 2.85, 0.2, dark, false);   // corner posts (mullions are in the texture)
+    bx(R_, x, y0 + 3.6, z, w + 0.9, 0.3, d + 0.9, c.clone().multiplyScalar(0.55));   // canopy slab
+    const cw = Math.floor(bR() * 4);
+    for (const s of [0, 1, 2, 3].filter(s => s === ds || bR() < 0.45)) {
+      const L = (s < 2 ? W : D) * 0.92, seg = 3.2, gap = 0.45, n = Math.max(1, Math.floor((L + gap) / (seg + gap))), sl = Math.min(seg, L / n - gap);
+      for (let k = 0; k < n; k++) awning(C, x, z, W, D, y0 + 3.5, s, -((n - 1) / 2) * (sl + gap) + k * (sl + gap), sl, cw);
+    }
+    const len = Math.min((ds < 2 ? w : d) * 0.6, 7);
+    sign(C, x, y0 + 4.5, z, w, d, ds, len, bR() < 0.4 ? idx : 8 + Math.floor(bR() * 5));
+  };
+  // crown on a tower top: lit band, louvred plant screen, spire or helipad (only on the unreachable setback tops)
+  const crown = (C, x, z, cw, cd, top, setback, style) => {
+    const R_ = C.get('roof'), g = C.get('sign'), metal = col(style === 'glass' ? '#4c5560' : '#8a8680'), v = setback ? Math.floor(bR() * 4) : bR() < 0.6 ? 0 : 2;
+    if (setback || style === 'glass') ring(g, x, top - 1.5, z, cw, cd, 0.9, 0.01, 0.49, 15, 0.08);   // lit crown band (glows white at night)
+    if (setback) bx(R_, x, top, z, cw + 0.4, 0.7, cd + 0.4, metal);                // cap
+    const yt = top + (setback ? 0.7 : 0);
+    if (v === 1) { const sw = cw * 0.66, sd = cd * 0.66, sh = bP(3, 5); ring(g, x, yt, z, sw, sd, sh, 0.627, 0.748, 15); R_.face(x, yt + sh, z, 1, 0, 0, 0, 0, -1, sw / 2, sd / 2, 0, 0, 4, 4, metal); ring(g, x, yt + sh, z, sw, sd, 0.5, 0.01, 0.49, 15, 0.02); }
+    else if (v === 2) {   // spire (on the main roof only a slim mast)
+      const hs = setback ? Math.min(cw, cd) * bP(0.9, 1.5) : 0, bw = Math.min(cw, cd) * 0.28, ap = [x, yt + hs, z];
+      if (setback) for (let s = 0; s < 4; s++) { const [nx, nz, rx, rz] = SIDES[s], p0 = [x + nx * bw + rx * -bw, yt, z + nz * bw + rz * -bw], p1 = [x + nx * bw + rx * bw, yt, z + nz * bw + rz * bw], nl = Math.hypot(hs, bw); R_.tri([p0, p1, ap], [nx * hs / nl, bw / nl, nz * hs / nl], [[0, 0], [1, 0], [0.5, 2]], metal); }
+      const mh = bP(6, 12); bx(R_, x, yt + hs, z, 0.25, mh, 0.25, col('#9a9a9a'), false); ring(g, x, yt + hs + mh, z, 0.45, 0.45, 0.45, 0.01, 0.49, 15);
+    } else if (v === 3) { const s2 = Math.min(cw, cd) * 0.85; bx(R_, x, yt, z, s2 + 0.3, 0.25, s2 + 0.3, col('#5a5e64'), false); sq(g, x, yt + 0.26, z, [1, 0, 0], [0, 0, -1], s2 / 2, s2 / 2, 0.502, 0.623, 15); }
+    else if (setback) { const sw = cw * 0.8, sd = cd * 0.8; bx(R_, x, yt, z, sw, 1.2, sd, metal); ring(g, x, yt + 0.2, z, sw, sd, 0.6, 0.01, 0.49, 15, 0.02); }
   };
   const addBuilding = (b, C, x, z, w, d, h, style, tint, o = {}) => {
-    const y0 = o.y0 ?? 0.25, uo = RI(0, 7) / 8, rc = col(pick(roofC, rnd)), c = col(tint);
+    const y0 = o.y0 ?? 0.25, uo = RI(0, 7) / 8, rc = col(pick(roofC, rnd)).multiplyScalar(KR), c = col(tint);
     C.get(style).box(C.get('roof'), x, y0, z, w, h, d, c, { uo, topCol: rc });
     b.bld.push({ x0: x - w / 2 - 0.3, x1: x + w / 2 + 0.3, z0: z - d / 2 - 0.3, z1: z + d / 2 + 0.3, h: y0 + h });
     aoRect(x, z, w, d, y0); registerDoor(b, x, z, w, d, y0, o.store ? 'shop' : style, undefined, 0, h);
     let top = y0 + h; ROOFS.push([x, top, z, w, d, style]);
-    const floors = Math.floor(h / 4);
+    const floors = Math.floor(h / 4), R_ = C.get('roof'), glassy = style === 'glass', stone = c.clone().lerp(white, 0.35).multiplyScalar(0.62);
     if (o.store) {
-      C.get('glass').box(null, x, y0, z, w + 0.4, 3.6, d + 0.4, col('#9aa6b4'), { us: 32, vs: 32 });
-      C.get('roof').box(null, x, y0 + 3.6, z, w + 0.9, 0.3, d + 0.9, c);
-      const side = RI(0, 3), len = Math.min((side < 2 ? w : d) * 0.6, 7);
-      sign(C, x, y0 + 4.5, z, w, d, side, len, RI(0, 6));
+      if (!XQ) {
+        C.get('glass').box(null, x, y0, z, w + 0.4, 3.6, d + 0.4, col('#9aa6b4'), { us: 32, vs: 32 });
+        C.get('roof').box(null, x, y0 + 3.6, z, w + 0.9, 0.3, d + 0.9, c.clone().multiplyScalar(0.55));
+      }
+      const side = RI(0, 3), len = Math.min((side < 2 ? w : d) * 0.6, 7), si = RI(0, 6);
+      if (XQ) shopFront(b, C, x, z, w, d, y0, c, si); else sign(C, x, y0 + 4.5, z, w, d, side, len, si);
     }
-    if (o.eyebrow) for (let f = 0; f < floors; f++) C.get('roof').box(null, x, y0 + f * 4 + 3.35, z, w + 1.0, 0.16, d + 1.0, col('#f8f6f2'));
+    if (o.eyebrow) for (let f = 0; f < floors; f++) bx(C.get('roof'), x, y0 + f * 4 + 3.35, z, w + 1.0, 0.16, d + 1.0, col('#f8f6f2').multiplyScalar(0.82), XQ);
     if (o.balcony && floors > 2) for (let f = 1; f < floors; f++) for (const s of [1, -1]) {
-      C.get('roof').box(null, x, y0 + f * 4 - 0.1, z + s * (d / 2 + 0.6), w * 0.86, 0.18, 1.2, col('#e8e4dc'));
+      bx(C.get('roof'), x, y0 + f * 4 - 0.1, z + s * (d / 2 + 0.6), w * 0.86, 0.18, 1.2, col('#e8e4dc').multiplyScalar(0.8), XQ);
       C.get('rail').box(null, x, y0 + f * 4 + 0.08, z + s * (d / 2 + 1.17), w * 0.86, 0.95, 0.05, white);
+      if (XQ) {   // steel handrail
+        bx(R_, x, y0 + f * 4 + 1.0, z + s * (d / 2 + 1.17), w * 0.86 + 0.06, 0.07, 0.09, col('#3a3c40'), false);
+      }
     }
     if (!o.noParapet) {
-      const p = C.get('roof'), t = 0.3, ph = 0.9;
-      p.box(null, x, top, z + d / 2 - t / 2, w, ph, t, c); p.box(null, x, top, z - d / 2 + t / 2, w, ph, t, c);
-      p.box(null, x + w / 2 - t / 2, top, z, t, ph, d, c); p.box(null, x - w / 2 + t / 2, top, z, t, ph, d, c);
-      p.box(null, x, top - 0.45, z, w + 0.6, 0.4, d + 0.6, c);
+      const p = C.get('roof'), t = 0.3, ph = 0.9, pc = c.clone().multiplyScalar(0.5);
+      p.box(null, x, top, z + d / 2 - t / 2, w, ph, t, pc); p.box(null, x, top, z - d / 2 + t / 2, w, ph, t, pc);
+      p.box(null, x + w / 2 - t / 2, top, z, t, ph, d, pc); p.box(null, x - w / 2 + t / 2, top, z, t, ph, d, pc);
+      p.box(null, x, top - 0.45, z, w + 0.6, 0.4, d + 0.6, pc);
+      if (XQ) {   // coping stones on the parapet; cornice and plinth on the masonry styles
+        for (const [cx2, cz2, cw2, cd2] of [[x, z + d / 2 - t / 2, w + 0.1, t + 0.1], [x, z - d / 2 + t / 2, w + 0.1, t + 0.1], [x + w / 2 - t / 2, z, t + 0.1, d - 0.5], [x - w / 2 + t / 2, z, t + 0.1, d - 0.5]]) bx(p, cx2, top + ph, cz2, cw2, 0.08, cd2, stone);
+        if (!glassy && style !== 'warehouse') {
+          bx(p, x, top - 1.25, z, w + 0.9, 0.3, d + 0.9, stone); bx(p, x, top - 1.55, z, w + 0.5, 0.3, d + 0.5, stone.clone().multiplyScalar(0.85));
+          if (!o.store) bx(p, x, y0, z, w + 0.12, 0.85, d + 0.12, stone.clone().multiplyScalar(0.7), false);
+        }
+      }
+    }
+    if (XQ && (glassy || style === 'office') && h >= 16) {   // floor ledges / spandrel bands
+      for (let f = 1; f < floors; f++) bx(R_, x, f * 4 + (glassy ? 0.18 : 0.24), z, w + (glassy ? 0.28 : 0.22), glassy ? 0.14 : 0.12, d + (glassy ? 0.28 : 0.22), glassy ? col('#58616c') : stone);
+      if (glassy && h > 28) {   // corner columns + vertical fins every 8 m (on the window grid)
+        for (const [ex, ez] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) bx(R_, x + ex * w / 2, y0, z + ez * d / 2, 0.55, h, 0.55, col('#3c434c'), false);
+        for (let s = 0; s < 4; s++) { const [nx, nz, rx, rz] = SIDES[s], L = s < 2 ? w : d, off = (s < 2 ? d : w) / 2 + 0.15; for (let a = -L / 2 + 8; a < L / 2 - 1; a += 8) bx(R_, x + nx * off + rx * a, y0 + (o.store ? 3.9 : 0), z + nz * off + rz * a, 0.2 + Math.abs(nx) * 0.1, h - (o.store ? 3.9 : 0), 0.2 + Math.abs(nz) * 0.1, col('#4a525c'), false); }
+      }
+    }
+    if (XQ && (style === 'brick' || style === 'deco' || (style === 'office' && bR() < 0.3)) && floors > 1) {   // window AC units under the sills
+      const n = Math.min(12, Math.round(floors * bP(0.5, 1.3)));
+      for (let k = 0; k < n; k++) {
+        const s = Math.floor(bR() * 4), [nx, nz, rx, rz] = SIDES[s], L = s < 2 ? w : d, cols = Math.floor(L / 4); if (cols < 1) continue;
+        const a = -L / 2 + 2 + 4 * Math.floor(bR() * cols) + (bR() < 0.5 ? -0.75 : 0.75), f = 1 + Math.floor(bR() * (floors - 1)), off = (s < 2 ? d : w) / 2 + 0.22;
+        if (o.balcony && s < 2) continue;
+        bx(R_, x + nx * off + rx * a, f * 4 + 0.08, z + nz * off + rz * a, s < 2 ? 0.8 : 0.44, 0.5, s < 2 ? 0.44 : 0.8, col('#e2e2dc'));
+      }
     }
     if (h > 50 && rnd() < 0.7) {
       const w2 = Math.max(8, Math.round(w * R(0.55, 0.8) / 4) * 4), d2 = Math.max(8, Math.round(d * R(0.55, 0.8) / 4) * 4), h2 = Math.round(h * R(0.15, 0.35) / 4) * 4;
       C.get(style).box(C.get('roof'), x, top, z, w2, h2, d2, c, { uo, topCol: rc });
       b.bld.push({ x0: x - w2 / 2, x1: x + w2 / 2, z0: z - d2 / 2, z1: z + d2 / 2, h: top + h2 });
       top += h2;
-      if (rnd() < 0.6) C.get('roof').box(null, x, top, z, 0.6, R(8, 20), 0.6, col('#888'));
-    }
-    for (let k = 0; k < RI(1, 4); k++) C.get('roof').box(C.get('roof'), x + R(-w / 3, w / 3), y0 + h, z + R(-d / 3, d / 3), R(1.5, 4), R(1, 2.5), R(1.5, 4), col(pick(['#a0a0a0', '#8c8f94', '#b8b4ac'], rnd)), { us: 4, vs: 4 });
+      if (rnd() < 0.6) C.get('roof').box(null, x, top, z, 0.6, R(8, 20), 0.6, col('#888').multiplyScalar(KR));
+      if (XQ) crown(C, x, z, w2, d2, top, true, style);
+    } else if (XQ && (glassy || style === 'office') && h > 40) crown(C, x, z, w, d, top, false, style);
+    for (let k = 0; k < RI(1, 4); k++) C.get('roof').box(C.get('roof'), x + R(-w / 3, w / 3), y0 + h, z + R(-d / 3, d / 3), R(1.5, 4), R(1, 2.5), R(1.5, 4), col(pick(['#a0a0a0', '#8c8f94', '#b8b4ac'], rnd)).multiplyScalar(KR), { us: 4, vs: 4 });
     return top;
   };
-  const addHouse = (b, C, x, z, w, d, floors, tint, roofTint) => {
+  const addHouse = (b, C, x, z, w, d, floors, tint, roofTint, gates) => {
     const y0 = 0.31, h = floors * 4, c = col(tint), rc = col(roofTint);
     C.get('house').box(null, x, y0, z, w, h, d, c, { uo: RI(0, 7) / 8 });
     b.bld.push({ x0: x - w / 2 - 0.2, x1: x + w / 2 + 0.2, z0: z - d / 2 - 0.2, z1: z + d / 2 + 0.2, h: y0 + h + d * 0.4, pitch: { y: y0 + h, rh: d * 0.36, cz: z, half: d / 2 + 0.6 } });
@@ -1009,9 +1271,24 @@ function buildCity() {
       const P = sx > 0 ? [[X, yE, z + d / 2], [X, yE, z - d / 2], [X, yE + rh, z]] : [[X, yE, z - d / 2], [X, yE, z + d / 2], [X, yE + rh, z]];
       hg.tri(P, [sx, 0, 0], P.map(p => [-sx * p[2] / 32, p[1] / 32]), c);
     }
-    C.get('roof').box(null, x + w * 0.22, y0, z + d / 2 + 0.03, 1.1, 2.3, 0.12, col('#6a4a30'));
-    if (rnd() < 0.5) C.get('roof').box(C.get('roof'), x - w * 0.3, yE, z - d * 0.15, 0.8, rh + 1.2, 0.8, col('#a08070'));
-    if (rnd() < 0.5) C.get('roof').box(null, x, y0, z + d / 2 + 1.6, 2.6, 0.04, 3.2, col('#c8c4bc'));
+    const R_ = C.get('roof'), px = x + w * 0.22, trimC = col('#f6f4ee').multiplyScalar(0.9);
+    C.get('roof').box(null, px, y0, z + d / 2 + 0.03, 1.1, 2.3, 0.12, kc('#6a4a30'));
+    if (rnd() < 0.5) {
+      C.get('roof').box(C.get('roof'), x - w * 0.3, yE, z - d * 0.15, 0.8, rh + 1.2, 0.8, kc('#a08070'));
+      if (XQ) { bx(R_, x - w * 0.3, yE + rh + 1.2, z - d * 0.15, 1.0, 0.16, 1.0, kc('#8a7060')); bx(R_, x - w * 0.3, yE + rh + 1.36, z - d * 0.15, 0.3, 0.35, 0.3, col('#3a3634')); }
+    }
+    if (rnd() < 0.5) C.get('roof').box(null, x, y0, z + d / 2 + 1.6, 2.6, 0.04, 3.2, kc('#c8c4bc'));
+    if (!XQ) return;
+    for (const s of [1, -1]) bx(R_, x, yE - 0.24, z + s * half, w + o * 2, 0.26, 0.12, trimC);              // fascia boards along the eaves
+    bx(R_, x, yE + rh - 0.08, z, w + o * 2 + 0.1, 0.18, 0.34, rc.clone().lerp(col('#5a2a1c'), 0.6).multiplyScalar(0.7));   // ridge cap
+    bx(R_, x, y0 - 0.06, z, w + 0.1, 0.38, d + 0.1, col('#b4aea4').multiplyScalar(0.8), false);              // foundation
+    // porch: slab, step, two posts, a little roof
+    const pz = z + d / 2;
+    bx(R_, px, y0 - 0.06, pz + 0.95, 2.8, 0.18, 1.8, col('#cfcac0').multiplyScalar(0.8)); bx(R_, px, y0 - 0.08, pz + 2.05, 1.6, 0.1, 0.45, col('#cfcac0').multiplyScalar(0.75));
+    for (const ex of [-1.25, 1.25]) bx(R_, px + ex, y0 + 0.12, pz + 1.7, 0.14, 2.74, 0.14, trimC, false);
+    bx(R_, px, y0 + 2.86, pz + 0.95, 3.1, 0.14, 2.05, trimC); bx(R_, px, y0 + 3.0, pz + 0.9, 2.9, 0.08, 1.85, rc.clone().lerp(col('#7a3a28'), 0.5).multiplyScalar(0.7));
+    if (bR() < 0.6) { const sx = bR() < 0.5 ? 1 : -1; bx(R_, x + sx * (w / 2 + 0.35), y0, z + bP(-d / 4, d / 4), 0.6, 0.75, 0.9, col('#c4c6c8')); }   // AC condenser by the side wall
+    if (gates) { gates.push(px); bx(R_, px, y0 - 0.02, (pz + 2.3 + gates.front) / 2, 1.3, 0.05, Math.max(0.1, gates.front - pz - 2.3), col('#d4cfc4').multiplyScalar(0.8), true); }   // walk to the gate
   };
 
   for (let i = 0; i < N; i++) {
@@ -1039,10 +1316,26 @@ function buildCity() {
             continue;
           }
           const w = RI(10, 13), d = RI(8, 10);
-          addHouse(b, C, lx + R(-1, 1), lz - 1.5, w, d, rnd() < 0.35 ? 2 : 1, pick(C_HOUSE, rnd), pick(C_ROOFT, rnd));
+          addHouse(b, C, lx + R(-1, 1), lz - 1.5, w, d, rnd() < 0.35 ? 2 : 1, pick(C_HOUSE, rnd), pick(C_ROOFT, rnd), c === 2 ? (b.mdGates || (b.mdGates = Object.assign([], { front: cz + 31.6 }))) : null);
           (rnd() < 0.55 ? TREES : PALMS).push([lx + R(-8, 8), 0.31, lz + R(5, 8)]);
         }
         for (let k = 1; k < 3; k++) { hedgeGB.box(hedgeGB, cx - 32 + L * k, 0.31, cz, 0.8, 1.1, 62, white, { us: 2, vs: 2, ts: 2 }); hedgeGB.box(hedgeGB, cx, 0.31, cz - 32 + L * k, 62, 1.1, 0.8, white, { us: 2, vs: 2, ts: 2 }); }
+        if (XQ) {   // mdBld: white picket fence on the street front (gaps at the walks, a mailbox by each gate), post-and-rail on the other sides
+          const F = C.get('roof'), fc = col('#f4f2ec').multiplyScalar(0.92), E = 31.6, gates = (b.mdGates || []).slice().sort((p, q) => p - q);
+          for (let s = 0; s < 4; s++) {
+            const [nx, nz, rx, rz] = SIDES[s], ox = cx + nx * E, oz = cz + nz * E, gs = s === 0 ? gates.map(g => g - cx) : [], segs = []; let a0 = -E;
+            for (const g of gs) { segs.push([a0, g - 0.75]); a0 = g + 0.75; } segs.push([a0, E]);
+            for (const [p0, p1] of segs) {
+              if (p1 - p0 < 0.2) continue;
+              const m = (p0 + p1) / 2, L = p1 - p0, X = ox + rx * m, Z = oz + rz * m;
+              for (const y of s === 0 ? [0.5, 0.92] : [0.45, 0.85]) bx(F, X, y, Z, s < 2 ? L : 0.05, 0.07, s < 2 ? 0.05 : L, fc);
+              for (let a = p0 + 0.06; a <= p1; a += 3.2) bx(F, ox + rx * a, 0.31, oz + rz * a, 0.1, 1.0, 0.1, fc, false);   // posts
+              if (s === 0) for (let a = p0 + 0.26; a < p1 - 0.1; a += 0.4) for (const f of [1, -1])   // pickets: two quads each
+                F.face(ox + rx * a + nx * 0.04 * f, 0.31 + 0.48, oz + rz * a + nz * 0.04 * f, rx * f, 0, rz * f, 0, 1, 0, 0.045, 0.48, 0, 0, 4, 4, fc);
+            }
+            for (const g of gs) { bx(F, ox + g + 1.05, 0.31, oz + 0.35, 0.08, 0.95, 0.08, col('#3a3634'), false); bx(F, ox + g + 1.05, 1.26, oz + 0.35, 0.26, 0.24, 0.44, col(pick(['#2a4a8a', '#c8302a', '#2c2c2c', '#3a7a4a', '#e8e4da'], bR))); }
+          }
+        }
         continue;
       }
       if (dist === 'dealer') {
@@ -1095,7 +1388,7 @@ function buildCity() {
   const add = (gb, mat, cast = true, recv = true) => { if (!gb.p.length) return; const m = new THREE.Mesh(gb.geometry(), mat); m.castShadow = sh && cast; m.receiveShadow = sh && recv; scene.add(m); return m; };
   add(sideGB, M.sidewalk, false); add(grassGB, M.grass, false); add(hedgeGB, M.hedge); add(poolGB, M.pool, false);
   const ao = add(aoGB, M.ao, false, false); if (ao) ao.renderOrder = 1;
-  for (const k in chunks) for (const m in chunks[k].o) CHUNK_MESHES.push(add(chunks[k].o[m], M.fac[m] || M[m], m !== 'sign' && m !== 'rail', m !== 'rail'));
+  for (const k in chunks) for (const m in chunks[k].o) CHUNK_MESHES.push(add(chunks[k].o[m], M.fac[m] || M[m], m !== 'rail' && (m !== 'sign' || QUALITY !== 'low'), m !== 'rail'));
 }
 
 // ============================================================ OCEAN
