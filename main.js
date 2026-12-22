@@ -3602,6 +3602,7 @@ function spawnPlayer() {
   createCar('bike', '#00c8e0', nodeP(4) + 10, nodeP(4) + 4, Math.PI * 0.5, 'free');
 }
 function enterCar() {
+  if (typeof hrsEnter === 'function' && hrsEnter()) return;   // 🐴 mount / dismount a horse
   if (state.drone) { landDrone('🛸 Drone indi'); return; }
   if (CABLE.ride || state.towerView) return;
   if (state.cabin || state.sky || state.metro || state.ferris || state.coaster) return;
@@ -3657,6 +3658,7 @@ function exitCar(forced) {
   AudioSys.door();
 }
 function updatePlayerFoot(dt) {
+  if (typeof HRS !== 'undefined' && HRS.ride) { hrsRideUpdate(dt); return; }   // 🐴 riding (horse module)
   if (!state.hover && (state.swim || shouldSwim())) { if (!state.swim) startSwim(); updateSwim(dt); return; }
   if (!state.hover && baseJumpCheck()) return;
   const ix = input.mx, iy = input.my, mag = Math.min(1, Math.hypot(ix, iy));
@@ -4963,7 +4965,7 @@ function updateCamera(dt) {
   camYaw -= input.lookDX * settings.sens; camPitch = clamp(camPitch + input.lookDY * settings.sens, -0.35, 1.25);
   if (input.lookDX || input.lookDY) state.lastLookInput = state.now;
   input.lookDX = input.lookDY = 0;
-  let dist = state.interior ? 3 : (state.passenger || (state.metro && state.metro.phase === 'ride')) ? 9 : (state.ferris && state.ferris.phase === 'ride') ? 11 : (state.coaster && state.coaster.phase !== 'wait') ? 7 : CABLE.ride ? 8 : SPACE.flight ? 34 : 4.6;
+  let dist = (typeof HRS !== 'undefined' && HRS.ride) ? 6 + Math.min(HRS.ride.spd, 18) * 0.08 : state.interior ? 3 : (state.passenger || (state.metro && state.metro.phase === 'ride')) ? 9 : (state.ferris && state.ferris.phase === 'ride') ? 11 : (state.coaster && state.coaster.phase !== 'wait') ? 7 : CABLE.ride ? 8 : SPACE.flight ? 34 : 4.6;
   if (c) {
     const sp = carSpeed(c);
     dist = (c.spec.plane ? (c.spec.len > 10 ? 24 : 17) : c.spec.heli ? 15 : c.spec.bus ? 15 : c.spec.boat ? (c.spec.big ? 22 : c.spec.jet ? 6 : 10) : c.spec.bike ? 5.6 : 8.2) + Math.min(sp, 50) * 0.06;
@@ -26530,6 +26532,767 @@ PLUG.dots.push(dot => {
 });
 
 
+// ============================================================ 🐴 ATLAR & BİNİCİLİK — Rüzgâr Ahırı (Güney Kırsalı), Kızıl Toz Rançosu (Batı Çölü), yaban at sürüsü
+//   prefix hrs / HRS · save key life38 · MP packet 'hrs' (riding horse visual) · hooks: updatePlayerFoot / enterCar / updateCamera (patch.py)
+//   One horse = ONE SkinnedMesh (rigid skinning, 13 bones) → 1 draw call (+1 shadow). Geometry cached per breed/saddle.
+var HRS = { ride: null, cur: null, rentH: null, wild: [], shop: [], ai: [], race: null, rodeo: null, built: false, t: 0, mat: null, geo: {}, remote: new Map(),
+  sendT: 0, wasRide: false, lastP: null, saveT: 0, hoofT: 0, tired: false, msgT: 0, stb: [], rings: null, wildT: 0, keyH: false };
+const HRS_SEAT = 0.5;                                   // player.pos.y above the horse root while riding (st packet y)
+const HRS_RIDER = [0, -0.43, 0.6];                      // rider group offset inside the body bone
+const HRS_STB = { x: -1415, z: 1135 };                  // Rüzgâr Ahırı (south, next to Altınbaşak Çiftliği)
+const HRS_PAD = { x0: -1462, x1: -1436, z0: 1112, z1: 1150 };   // sale paddock beside the stable
+const HRS_RCH = { x: -640, z: 152, R: 13 };             // Kızıl Toz Rançosu corral (west, south of Kaktüs Kavşağı)
+const HRS_WILD = { x: -1160, z: -250, R: 70 };          // wild herd range in the desert
+const HRS_MAXH = 6;
+const HRS_BREEDS = [
+  { id: 'kizil', n: 'Kızıl Doru', coat: '#7a3d1c', mane: '#1d1410', sock: '#2a1d16', legs: [1, 1, 1, 1], spd: 16, sta: 22, price: 4500, d: 'Sakin ve dengeli, ilk at için ideal' },
+  { id: 'kir', n: 'Gümüş Kır', coat: '#b8b6af', mane: '#ebe8e1', sock: '#8e8c86', legs: [1, 1, 1, 1], pat: 'dapple', spd: 16.8, sta: 27, price: 7500, d: 'Benekli kır · uzun yola dayanıklı' },
+  { id: 'yagiz', n: 'Gece Yağızı', coat: '#1f1b1a', mane: '#0d0b0a', sock: '#efe9df', legs: [0, 0, 1, 1], blaze: 1, spd: 18.6, sta: 18, price: 12000, d: 'En hızlısı ama çabuk yorulur' },
+  { id: 'alaca', n: 'Bozkır Alacası', coat: '#f0ebe1', mane: '#3a2416', patch: '#6b391b', pat: 'pinto', spd: 15.2, sta: 34, price: 6000, d: 'Alaca desenli · çok dayanıklı' },
+  { id: 'altin', n: 'Altın Kumral', coat: '#d0a255', mane: '#f3ead5', sock: '#f3ead5', legs: [1, 0, 1, 0], blaze: 1, spd: 17.6, sta: 28, price: 15000, d: 'Yarış kanı · hızlı ve dayanıklı' },
+  { id: 'yaban', n: 'Yaban Boz', coat: '#a7835a', mane: '#33251a', sock: '#33251a', legs: [1, 1, 1, 1], stripe: 1, spd: 16.6, sta: 31, price: 0, d: 'Çölde evcilleştirildi' },
+];
+const HRS_NAMES = ['Rüzgâr', 'Poyraz', 'Yıldız', 'Karamel', 'Duman', 'Sultan', 'Fırtına', 'Bulut', 'Şimşek', 'Kömür', 'Tarçın', 'Efe', 'Gülbahar', 'Ceylan', 'Kısmet', 'Akıncı', 'Sarıkız', 'Bozok', 'Doruk', 'Lodos', 'Meltem', 'Kınalı'];
+const HRS_LVL = [0, 1, 2.5, 4.5, 7, 10, 14, 19, 25, 32];          // km ridden for level 1..10
+// bones: [x, y, z, parent] (bind pose, horse space: +z forward, +x = horse's left, y up, ground 0)
+const HRS_BONES = [[0, 0, 0, -1], [0, 1.15, -0.62, 0], [0, 1.5, 0.72, 1], [0, 2.06, 1.12, 2], [0, 1.5, -0.98, 1],
+  [0.19, 1.08, 0.6, 1], [0.19, 0.58, 0.62, 5], [-0.19, 1.08, 0.6, 1], [-0.19, 0.58, 0.62, 7],
+  [0.2, 1.12, -0.64, 1], [0.2, 0.56, -0.8, 9], [-0.2, 1.12, -0.64, 1], [-0.2, 0.56, -0.8, 11]];
+const HRS_GAIT = [[0.25, 0.75, 0, 0.5], [0, 0.5, 0.5, 0], [0.42, 0.55, 0, 0.1]];   // leg phase offsets FL FR HL HR: walk, trot, gallop
+const HRS_L = () => { const L = state.life38 || (state.life38 = {}); if (!Array.isArray(L.h)) L.h = []; L.uid = L.uid || 1; L.hay = L.hay || 0; L.wins = L.wins || 0; L.races = L.races || 0; L.tamed = L.tamed || 0; if (L.best === undefined) L.best = 0; return L; };
+const hrsLvl = km => { let l = 1; for (let i = 1; i < HRS_LVL.length; i++) if (km >= HRS_LVL[i]) l = i + 1; return l; };
+const hrsRec = H => H && H.u ? HRS_L().h.find(r => r.u === H.u) : null;
+function hrsStats(H) {
+  const br = HRS_BREEDS[H.b], r = hrsRec(H), lv = r ? hrsLvl(r.km) : 1;
+  let v = br.spd * (1 + 0.012 * (lv - 1));
+  if (r && r.hu < 25) v *= 0.85; if (r && r.cl < 15) v *= 0.96;
+  return { v, sta: br.sta * (1 + 0.1 * (lv - 1)), lv };
+}
+const hrsBar = (v, n = 10) => '▮'.repeat(Math.round(clamp(v, 0, 100) / 100 * n)) + '▯'.repeat(n - Math.round(clamp(v, 0, 100) / 100 * n));
+
+// ---------------- geometry (cached per breed × saddle), material
+function hrsMat() {
+  if (!HRS.mat) HRS.mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.02 });
+  return HRS.mat;
+}
+function hrsGeo(bi, saddle) {
+  const key = bi + (saddle ? 's' : 'w'); if (HRS.geo[key]) return HRS.geo[key];
+  const br = HRS_BREEDS[bi], LO = QUALITY === 'low', sg = LO ? 8 : 12, rg = LO ? 6 : 9, parts = [];
+  const coat = new THREE.Color(br.coat), tc = new THREE.Color(), pc = new THREE.Color(br.patch || br.coat);
+  // add a part: geo, colour (hex | 'coat'), bone index
+  const P = (geo, col, bone, sh = true) => {
+    const g = geo.index ? geo.toNonIndexed() : geo; g.deleteAttribute('uv');
+    const pos = g.attributes.position, n = pos.count, ca = new Float32Array(n * 3), si = new Uint16Array(n * 4), sw = new Float32Array(n * 4);
+    const fixed = col === 'coat' ? null : new THREE.Color(col);
+    for (let i = 0; i < n; i++) {
+      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+      if (fixed) tc.copy(fixed); else {
+        tc.copy(coat);
+        if (br.pat === 'pinto') { const q = Math.sin(x * 4.1 + z * 2.3 + 0.5) * Math.sin(z * 3.3 - y * 4.6 + 1.2) + 0.45 * Math.sin(y * 6.1 + x * 2.2 - z * 1.3); if (q > 0.18) tc.copy(pc); }
+        if (br.pat === 'dapple') { const q = Math.sin(x * 21) * Math.sin(y * 17 + 0.4) * Math.sin(z * 19 + 1.1); tc.multiplyScalar(q > 0.15 ? 1.12 : 0.94); if (y < 0.95) tc.multiplyScalar(0.82); }
+        if (br.stripe && Math.abs(x) < 0.05 && y > 1.45) tc.set(br.mane);
+      }
+      if (sh) tc.multiplyScalar(0.8 + 0.2 * clamp((y - 0.7) / 0.9, 0, 1) + 0.02 * Math.sin(x * 13 + z * 7 + y * 5));
+      ca[i * 3] = tc.r; ca[i * 3 + 1] = tc.g; ca[i * 3 + 2] = tc.b; si[i * 4] = bone; sw[i * 4] = 1;
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(ca, 3)); g.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4));
+    parts.push(g);
+  };
+  const SPH = (sx, sy, sz, x, y, z, ws = sg, hs = rg) => new THREE.SphereGeometry(1, ws, hs).scale(sx, sy, sz).translate(x, y, z);
+  // tapered limb between two points (radius a at p0, b at p1), squashed sideways by k
+  const LIMB = (x0, y0, z0, x1, y1, z1, a, b, k = 1, seg = LO ? 6 : 8) => {
+    const dx = x1 - x0, dy = y1 - y0, dz = z1 - z0, L = Math.hypot(dx, dy, dz);
+    const g = new THREE.CylinderGeometry(b, a, L, seg).translate(0, L / 2, 0).scale(k, 1, 1);
+    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(dx / L, dy / L, dz / L)));
+    return g.translate(x0, y0, z0);
+  };
+  const dark = '#241d19', hoof = '#2e2621', muz = new THREE.Color(br.coat).multiplyScalar(br.id === 'alaca' || br.id === 'kir' ? 0.55 : 0.6).getHexString();
+  // body (bone 1)
+  P(SPH(0.36, 0.4, 0.95, 0, 1.22, 0), 'coat', 1); P(SPH(0.34, 0.42, 0.36, 0, 1.24, 0.6), 'coat', 1); P(SPH(0.37, 0.41, 0.46, 0, 1.3, -0.6), 'coat', 1);
+  P(SPH(0.19, 0.18, 0.32, 0, 1.52, 0.42, sg, 6), 'coat', 1); P(SPH(0.25, 0.22, 0.3, 0, 0.98, 0.05, sg, 6), 'coat', 1);
+  // neck (bone 2) + mane
+  P(LIMB(0, 1.4, 0.68, 0, 2.06, 1.1, 0.25, 0.15, 0.78), 'coat', 2);
+  for (let k = 0; k <= 7; k++) { const t = k / 7, y = lerp(1.62, 2.2, t), z = lerp(0.6, 1.04, t), g = new THREE.BoxGeometry(0.07, 0.16 - t * 0.04, 0.13).rotateX(0.58).translate(0, y, z - 0.02); P(g, br.mane, 2, false); }
+  // head (bone 3)
+  P(LIMB(0, 2.1, 1.1, 0, 1.74, 1.5, 0.135, 0.085, 0.72), 'coat', 3);
+  P(SPH(0.11, 0.13, 0.15, 0, 2.0, 1.17, sg, 7), 'coat', 3); P(SPH(0.085, 0.08, 0.1, 0, 1.73, 1.51, sg, 7), '#' + muz, 3, false);
+  for (const s of [1, -1]) {
+    P(SPH(0.03, 0.03, 0.03, s * 0.098, 2.03, 1.22, 6, 4), '#0b0908', 3, false);
+    P(SPH(0.016, 0.016, 0.016, s * 0.04, 1.73, 1.6, 5, 3), '#120c0a', 3, false);
+    P(new THREE.ConeGeometry(0.045, 0.16, 5).rotateX(0.25).rotateZ(-s * 0.25).translate(s * 0.065, 2.22, 1.07), 'coat', 3);
+  }
+  P(new THREE.BoxGeometry(0.09, 0.12, 0.06).rotateX(0.4).translate(0, 2.16, 1.15), br.mane, 3, false);   // forelock
+  if (br.blaze) P(LIMB(0, 2.08, 1.235, 0, 1.78, 1.585, 0.032, 0.03, 1, 5), '#f4efe6', 3, false);
+  // tail (bone 4)
+  P(LIMB(0, 1.5, -0.98, 0, 1.36, -1.12, 0.07, 0.06, 1, 6), 'coat', 4);
+  P(LIMB(0, 1.4, -1.1, 0, 0.62, -1.2, 0.08, 0.15, 0.7, 7), br.mane, 4, false);
+  // legs (5..12): upper + lower with joints and hooves
+  const sockC = (li) => br.sock && br.legs && br.legs[li] ? br.sock : 'coat';
+  [[0.19, 1, 5, 0], [-0.19, 1, 7, 1], [0.2, 0, 9, 2], [-0.2, 0, 11, 3]].forEach(([x, front, bu, li]) => {
+    const hz = front ? 0.6 : -0.64, kz = front ? 0.62 : -0.8, ky = front ? 0.58 : 0.56, fz = front ? 0.64 : -0.74;
+    if (front) { P(SPH(0.12, 0.24, 0.16, x, 1.05, hz), 'coat', bu); P(LIMB(x, 1.0, hz, x, ky, kz, 0.1, 0.075), 'coat', bu); }
+    else { P(SPH(0.15, 0.3, 0.25, x, 1.1, hz + 0.02), 'coat', bu); P(LIMB(x, 1.0, hz - 0.02, x, ky, kz, 0.13, 0.07), 'coat', bu); }
+    P(SPH(0.068, 0.075, 0.07, x, ky, kz, 7, 5), sockC(li), bu + 1);
+    P(LIMB(x, ky, kz, x, 0.17, fz, 0.055, 0.05), sockC(li), bu + 1);
+    P(SPH(0.06, 0.06, 0.065, x, 0.16, fz, 7, 5), sockC(li), bu + 1);
+    P(LIMB(x, 0.16, fz, x, 0.08, fz + 0.02, 0.05, 0.055, 1, 7), sockC(li), bu + 1);
+    P(new THREE.CylinderGeometry(0.066, 0.08, 0.09, 8).translate(x, 0.045, fz + 0.03), hoof, bu + 1, false);
+  });
+  if (saddle) {
+    const blanket = ['#a8262a', '#1f4f8a', '#2a6a3a', '#7a2a7a', '#c8891a', '#3a3a3a'][bi];
+    P(new THREE.CylinderGeometry(0.42, 0.42, 0.62, 12, 1, true, Math.PI - 1.1, 2.2).rotateX(Math.PI / 2).scale(0.93, 1.02, 1).translate(0, 1.225, 0.02), blanket, 1, false);
+    P(SPH(0.3, 0.085, 0.36, 0, 1.64, 0.0, 10, 6), '#5a3418', 1, false);
+    P(SPH(0.2, 0.07, 0.07, 0, 1.69, -0.27, 8, 5), '#4a2a12', 1, false); P(SPH(0.1, 0.09, 0.07, 0, 1.7, 0.3, 8, 5), '#4a2a12', 1, false);
+    P(new THREE.TorusGeometry(0.4, 0.024, 4, 18).scale(0.95, 1.03, 1).translate(0, 1.22, 0.14), dark, 1, false);
+    for (const s of [1, -1]) { P(new THREE.BoxGeometry(0.025, 0.46, 0.05).translate(s * 0.39, 1.33, 0.04), dark, 1, false); P(new THREE.TorusGeometry(0.055, 0.012, 4, 10).translate(s * 0.4, 1.06, 0.04), '#9a9a9e', 1, false); }
+    P(new THREE.TorusGeometry(0.105, 0.014, 4, 12).applyQuaternion(new THREE.Quaternion().setFromEuler(new THREE.Euler(0.74, 0, 0))).scale(0.8, 1, 1).translate(0, 1.82, 1.42), dark, 3, false);
+    P(new THREE.TorusGeometry(0.135, 0.014, 4, 12).applyQuaternion(new THREE.Quaternion().setFromEuler(new THREE.Euler(0.2, 0, 0))).scale(0.75, 1, 1).translate(0, 2.08, 1.13), dark, 3, false);
+    for (const s of [1, -1]) P(LIMB(s * 0.075, 1.77, 1.44, s * 0.15, 1.68, 0.38, 0.011, 0.011, 1, 4), dark, 2, false);
+  }
+  const geo = mergeGeometries(parts); for (const g of parts) g.dispose();
+  return (HRS.geo[key] = geo);
+}
+// ---------------- horse instance
+function hrsMake(bi, saddle, o = {}) {
+  const bones = HRS_BONES.map(() => new THREE.Bone());
+  HRS_BONES.forEach(([x, y, z, p], i) => { const b = bones[i]; if (p >= 0) { const q = HRS_BONES[p]; b.position.set(x - q[0], y - q[1], z - q[2]); bones[p].add(b); } else b.position.set(x, y, z); });
+  const mesh = new THREE.SkinnedMesh(hrsGeo(bi, saddle), hrsMat());
+  mesh.add(bones[0]); mesh.updateMatrixWorld(true); mesh.bind(new THREE.Skeleton(bones));
+  mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.2, 0), 3.4);
+  mesh.castShadow = QUALITY !== 'low'; mesh.receiveShadow = false;
+  const g = new THREE.Group(); g.rotation.order = 'YXZ'; g.add(mesh); scene.add(g);
+  const H = { g, mesh, B: bones, b: bi, saddle, x: o.x || 0, z: o.z || 0, y: 0, yaw: o.yaw || 0, spd: 0, vy: 0, air: false, airK: 0, ph: Math.random(), rear: 0, rearT: 0, buck: 0, graze: 0, grazeT: MR(3, 9), tail: Math.random() * 9,
+    mode: 'idle', tx: 0, tz: 0, sta: 1, u: o.u || 0, rider: null, pitch: 0, stuck: 0, lastLift: [0, 0, 0, 0], t: Math.random() * 9 };
+  H.y = hrsGround(H.x, H.z, 50); hrsPlace(H); return H;
+}
+function hrsFree(H) { if (!H) return; if (H.rider && H.rider !== player.human) { disposeHuman(H.rider); H.rider = null; } scene.remove(H.g); H.mesh.skeleton.dispose(); H.dead = true; }
+function hrsGround(x, z, yRef) { return surfaceY(x, z, yRef + 0.4); }
+function hrsDeep(x, z) {
+  const g = groundY(x, z);
+  if ((x > WATERLINE - 4 || (typeof RGN_inLake === 'function' && RGN_inLake(x, z))) && waterY(x, z) - g > 0.62) return true;
+  if (typeof rgSRiverE === 'function' && z > 860 && x < 470 && x > -2200) { const e = rgSRiverE(x, z); if (e < 0 && RGS_Q.lv - g > 0.62) return true; }
+  return false;
+}
+function hrsPlace(H) {
+  const sx = Math.sin(H.yaw), sz = Math.cos(H.yaw);
+  if (!H.air) { const f = groundY(H.x + sx * 0.9, H.z + sz * 0.9), b = groundY(H.x - sx * 0.9, H.z - sz * 0.9); H.pitch = damp(H.pitch, clamp(Math.atan2(b - f, 1.8), -0.45, 0.45), 8, 0.016); }
+  H.g.position.set(H.x, H.y, H.z); H.g.rotation.set(H.pitch, H.yaw, 0);
+}
+// ---------------- gait animation (speed driven: walk / trot / canter-gallop, idle grazing, rear up, jump tuck, rodeo bucking)
+function hrsAnim(H, dt) {
+  const B = H.B, v = H.spd, m = smooth(0.06, 0.6, v);
+  H.t += dt; H.ph = (H.ph + dt * (0.55 + v * 0.105) * (m > 0.01 ? 1 : 0)) % 1;
+  const w0 = 1 - smooth(1.9, 3.3, v), w2 = smooth(6.2, 9.5, v), w1 = Math.max(0, 1 - w0 - w2), W = [w0, w1, w2];
+  const AU = [0.3, 0.42, 0.62], BF = [0.75, 1.15, 1.45], BH = [0.5, 0.75, 0.95], TAU = Math.PI * 2;
+  const up = [0, 0, 0, 0], lo = [0, 0, 0, 0];
+  for (let gi = 0; gi < 3; gi++) { const w = W[gi]; if (w < 0.001) continue;
+    for (let li = 0; li < 4; li++) { const ph = (H.ph + HRS_GAIT[gi][li]) * TAU, c = Math.cos(ph), lift = Math.max(0, -Math.sin(ph)), fr = li < 2;
+      up[li] += w * (-AU[gi] * (fr ? 1 : 0.85) * c); lo[li] += w * (fr ? BF[gi] * lift : -BH[gi] * lift * 0.7 + 0.12 * lift); } }
+  // footfalls (clip-clop for the ridden horse / horses near the camera)
+  if (m > 0.3 && H.snd) for (let li = 0; li < 4; li++) { const l = lo[li] !== 0; if (H.lastLift[li] && !l) hrsHoof(H); H.lastLift[li] = l; }
+  const ph = H.ph * TAU;
+  let bob = m * (w0 * 0.02 * Math.sin(ph * 2) + w1 * 0.045 * Math.abs(Math.cos(ph)) + w2 * 0.075 * Math.sin(ph + 0.6));
+  let pitch = m * w2 * 0.07 * Math.sin(ph + 1.4), neck = -0.05 + m * (w0 * 0.07 * Math.sin(ph * 2 + 0.5) + w2 * (0.22 - 0.13 * Math.sin(ph + 1.4)) + w1 * 0.06), head = 0;
+  // idle: grazing + tail swish
+  if (v < 0.1 && H.mode !== 'ride' && H.mode !== 'rodeo' && !H.noGraze) { H.grazeT -= dt; if (H.grazeT <= 0) { H.grazing = !H.grazing; H.grazeT = H.grazing ? MR(4, 9) : MR(3, 7); } } else H.grazing = false;
+  H.graze = damp(H.graze, H.grazing ? 1 : 0, 2.2, dt);
+  neck += H.graze * 1.05; head += H.graze * 0.35 + Math.sin(H.t * 1.3) * 0.03 * (1 - m);
+  // jump tuck
+  H.airK = damp(H.airK, H.air ? 1 : 0, 12, dt); const a = H.airK;
+  if (a > 0.01) { up[0] = lerp(up[0], -0.95, a); up[1] = lerp(up[1], -0.85, a); lo[0] = lerp(lo[0], 1.6, a); lo[1] = lerp(lo[1], 1.5, a); up[2] = lerp(up[2], 0.55, a); up[3] = lerp(up[3], 0.6, a); lo[2] = lerp(lo[2], -0.35, a); lo[3] = lerp(lo[3], -0.3, a); pitch += a * clamp(-H.vy * 0.05, -0.25, 0.25); }
+  // rear up (timeline 0 → 1 → 0)
+  if (H.rearT > 0) { H.rearT -= dt; const t = 1 - H.rearT / 1.6; H.rear = t < 0.3 ? smooth(0, 0.3, t) : t > 0.75 ? 1 - smooth(0.75, 1, t) : 1; if (H.rearT <= 0) H.rear = 0; }
+  const r = H.rear;
+  if (r > 0.001) { pitch -= 0.85 * r; neck -= 0.35 * r; up[2] += 0.8 * r; up[3] += 0.8 * r; lo[2] -= 0.25 * r; lo[3] -= 0.2 * r;
+    up[0] = lerp(up[0], -1.0 + Math.sin(H.t * 9) * 0.35, r); up[1] = lerp(up[1], -0.9 - Math.sin(H.t * 9) * 0.35, r); lo[0] = lerp(lo[0], 1.6, r); lo[1] = lerp(lo[1], 1.5, r); }
+  // rodeo bucking: rocking pitch + hind kicks
+  if (H.buck > 0.001) { const k = H.buck, s = Math.sin(H.t * 6.5); pitch += k * 0.38 * s; bob += k * Math.max(0, Math.sin(H.t * 13)) * 0.18;
+    if (s > 0) { up[2] += -0.2 * k; up[3] += -0.2 * k; up[0] += 0.3 * k * s; up[1] += 0.3 * k * s; lo[0] += 0.9 * k * s; lo[1] += 0.9 * k * s; } else { up[2] += 0.7 * k * -s; up[3] += 0.75 * k * -s; lo[2] -= 0.4 * k * -s; lo[3] -= 0.4 * k * -s; }
+    neck -= 0.25 * k * s; }
+  B[1].position.y = 1.15 + bob; B[1].rotation.x = pitch;
+  B[2].rotation.x = neck; B[3].rotation.x = head - 0.1 * w2 * m;
+  B[4].rotation.x = -0.25 - 0.45 * w2 * m - 0.2 * a; B[4].rotation.z = Math.sin(H.t * 1.9 + (H.tail || 0)) * 0.22 * (1 - m) + Math.sin(H.t * 7) * 0.06 * m; B[4].rotation.y = Math.sin(H.t * 0.9) * 0.08;
+  for (let li = 0; li < 4; li++) { B[5 + li * 2].rotation.x = up[li]; B[6 + li * 2].rotation.x = lo[li]; }
+  // rider pose (child of the body bone)
+  if (H.rider) {
+    const h = H.rider, g = h.g, post = m * (w1 * 0.06 * Math.abs(Math.sin(ph)) + w2 * 0.03 * Math.abs(Math.sin(ph + 0.6)));
+    g.position.set(HRS_RIDER[0], HRS_RIDER[1] + post, HRS_RIDER[2]); g.rotation.set(-pitch * 0.4 + 0.08 + 0.22 * w2 * m + 0.25 * r - 0.25 * k0(H), 0, 0);
+    h.legL.rotation.x = h.legR.rotation.x = -1.05; h.legL.rotation.z = 0.5; h.legR.rotation.z = -0.5; h.kneeL.rotation.x = h.kneeR.rotation.x = 1.25;
+    const arm = H.rodeoArm || 0;
+    h.armL.rotation.x = -0.75 - 0.15 * w2 * m; h.armR.rotation.x = arm ? -2.6 + Math.sin(H.t * 9) * 0.3 : -0.75 - 0.15 * w2 * m; h.elbowL.rotation.x = -0.85; h.elbowR.rotation.x = arm ? -0.3 : -0.85;
+    h.armL.rotation.z = 0.12; h.armR.rotation.z = arm ? -0.5 : -0.12;
+    if (h.g.children[4]) h.g.children[4].position.y = 0;
+  }
+}
+const k0 = H => H.buck * Math.sin(H.t * 6.5);
+function hrsHoof(H) {
+  const d = Math.hypot(H.x - camera.position.x, H.z - camera.position.z); if (d > 40) return;
+  try { AudioSys.tone(150 + Math.random() * 70, 0.04, 0.05 * (1 - d / 40) * (H.spd > 9 ? 1.2 : 1), 'triangle', -40); } catch (e) { }
+}
+function hrsNeigh(vol = 0.05) { try { AudioSys.tone(640, 0.32, vol, 'sawtooth', -200); AudioSys.tone(900, 0.22, vol * 0.7, 'sawtooth', -420, 0.2); AudioSys.tone(520, 0.4, vol * 0.6, 'sawtooth', -150, 0.36); } catch (e) { } }
+function hrsRearUp(H) { if (H.rearT > 0 || H.air) return; H.rearT = 1.6; H.spd = Math.min(H.spd, 0.5); hrsNeigh(0.06); }
+// ---------------- shared movement (ridden / come-to-player / wild): turning, accel, water, solids, ground, gravity
+function hrsStep(H, dt, wantYaw, wantSpd, jump = false) {
+  if (H.rearT > 0) wantSpd = 0;
+  const dy = wrapA(wantYaw - H.yaw), tr = lerp(3.0, 1.5, clamp(H.spd / 17, 0, 1)) * (H.air ? 0.25 : 1);
+  H.yaw = wrapA(H.yaw + clamp(dy, -tr * dt, tr * dt));
+  H.spd = H.spd < wantSpd ? Math.min(wantSpd, H.spd + (H.air ? 0 : 6.5) * dt) : Math.max(wantSpd, H.spd - (H.air ? 0.4 : 10) * dt);
+  const sx = Math.sin(H.yaw), sz = Math.cos(H.yaw);
+  let nx = H.x + sx * H.spd * dt, nz = H.z + sz * H.spd * dt, hit = false;
+  if (H.spd > 0.05 && !H.air && hrsDeep(nx + sx * 1.2, nz + sz * 1.2) && !hrsDeep(H.x, H.z)) { nx = H.x; nz = H.z; H.spd = 0; H.deep = true; } else H.deep = false;
+  // cliffs / mesa walls: refuse steps steeper than ~55°
+  if (!H.air && H.spd > 0.05) { const ga = groundY(nx + sx * 1.1, nz + sz * 1.1); if (ga - H.y > 1.6 * Math.max(0.35, H.spd * dt + 0.3) + 0.6) { nx = H.x; nz = H.z; H.spd *= 0.3; hit = true; } }
+  const yc = H.y + 0.55;
+  let r = collide(nx, nz, 0.62, yc, true); if (r.hit) hit = true; nx = r.x; nz = r.z;
+  const fx = nx + sx * 1.0, fz = nz + sz * 1.0; r = collide(fx, fz, 0.42, yc, true); if (r.hit) { hit = true; nx += r.x - fx; nz += r.z - fz; }
+  const bx = nx - sx * 0.9, bz = nz - sz * 0.9; r = collide(bx, bz, 0.42, yc, true); if (r.hit) { hit = true; nx += r.x - bx; nz += r.z - bz; }
+  if (hit) { if (H.spd > 10 && !H.air && H.mode === 'ride') { hrsRearUp(H); state.shake = Math.max(state.shake || 0, 0.35); } H.spd *= 0.55; }
+  H.hit = hit; H.x = nx; H.z = nz;
+  const g = hrsGround(nx, nz, H.y);
+  if (jump && !H.air && H.spd > 1.2 && H.rearT <= 0) { H.vy = 6.4; H.air = true; H.jumps = (H.jumps || 0) + 1; try { AudioSys.tone(260, 0.12, 0.05, 'triangle', -80); } catch (e) { } }
+  if (H.air) { H.vy -= 18 * dt; H.y += H.vy * dt; if (H.y <= g) { const vl = H.vy; H.y = g; H.vy = 0; H.air = false; if (vl < -6) { hrsHoof(H); hrsHoof(H); } if (vl < -14 && H.mode === 'ride') { state.health -= (-vl - 14) * 4; state.shake = 0.5; } } }
+  else if (g < H.y - 0.75) { H.air = true; H.vy = 0; } else H.y = g > H.y ? Math.min(g, H.y + Math.max(3, H.spd * 1.2) * dt + 0.08) : g;
+}
+// ---------------- spawning owned / rented horses
+function hrsStableSpot(st = 0) { return st === 1 ? { x: HRS_RCH.x + 2, z: HRS_RCH.z - HRS_RCH.R - 9, yaw: Math.PI } : { x: HRS_STB.x + 7, z: HRS_STB.z + 12, yaw: Math.PI / 2 }; }
+function hrsSpawnCur(at) {
+  const L = HRS_L(), rec = L.h.find(r => r.u === L.cur);
+  if (HRS.cur && (!rec || HRS.cur.u !== rec.u)) { if (HRS.ride === HRS.cur) hrsDismount(); hrsFree(HRS.cur); HRS.cur = null; }
+  if (!rec || HRS.cur) return HRS.cur;
+  const p = at || (L.pos ? { x: L.pos[0], z: L.pos[1], yaw: L.pos[2] } : hrsStableSpot(rec.st || 0));
+  HRS.cur = hrsMake(rec.b, true, { x: p.x, z: p.z, yaw: p.yaw, u: rec.u }); HRS.cur.own = true; HRS.cur.snd = true;
+  L.pos = [p.x, p.z, p.yaw]; return HRS.cur;
+}
+function hrsSpawnRent() {
+  const L = HRS_L(); if (!L.rent || HRS.rentH) return;
+  const p = L.rent.x != null ? { x: L.rent.x, z: L.rent.z, yaw: L.rent.yaw || 0 } : hrsStableSpot(L.rent.st || 0);
+  HRS.rentH = hrsMake(L.rent.b, true, { x: p.x + 2.5, z: p.z + 1.5, yaw: p.yaw }); HRS.rentH.rent = true; HRS.rentH.snd = true;
+}
+function hrsNewRec(b, st, wild) {
+  const L = HRS_L(), used = new Set(L.h.map(r => r.nm)), pool = HRS_NAMES.filter(n => !used.has(n));
+  const rec = { u: L.uid++, b, nm: pick(pool.length ? pool : HRS_NAMES), km: 0, hu: wild ? 55 : 85, cl: wild ? 30 : 90, af: wild ? 25 : 55, st: st || 0 };
+  L.h.push(rec); return rec;
+}
+function hrsMakeCur(rec, at) { const L = HRS_L(); if (HRS.cur) { if (HRS.ride === HRS.cur) hrsDismount(); hrsFree(HRS.cur); HRS.cur = null; } L.cur = rec.u; L.pos = null; hrsSpawnCur(at); }
+// ---------------- mount / dismount (F · Enter · 🐴 button; enterCar() hook)
+function hrsMountable(H) { return H && !H.dead && H.g.visible !== false && H.rearT <= 0 && (H.own || H.rent); }
+function hrsNearMount(R = 3.4) {
+  let best = null, bd = R;
+  for (const H of [HRS.cur, HRS.rentH]) { if (!hrsMountable(H)) continue; const d = Math.hypot(H.x - player.pos.x, H.z - player.pos.z); if (d < bd && Math.abs(H.y - player.pos.y) < 2.5) { bd = d; best = H; } }
+  return best ? { H: best, d: bd } : null;
+}
+function hrsEnter() {
+  if (HRS.rodeo) return true;
+  if (HRS.ride) { hrsDismount(); return true; }
+  if (state.inCar || state.interior || state.dead || state.swim || state.sky || state.cabin || state.drone || state.passenger) return false;
+  const n = hrsNearMount(); if (!n) return false;
+  for (const c of cars) { if (!c.active || c.dead || c.display) continue; if (Math.hypot(c.group.position.x - player.pos.x, c.group.position.z - player.pos.z) < n.d - 0.3) return false; }
+  hrsMount(n.H); return true;
+}
+function hrsMount(H, rodeo = false) {
+  if (state.hover) { state.hover = false; }
+  state.emote = null; if (state.swim) endSwim();
+  HRS.ride = H; H.mode = rodeo ? 'rodeo' : 'ride'; H.snd = true; H.grazing = false; H.graze = 0;
+  const h = player.human; H.B[1].add(h.g); H.rider = h; h.g.position.set(...HRS_RIDER); h.g.rotation.set(0, 0, 0);
+  player.yaw = H.yaw; camYaw = H.yaw + Math.PI; HRS.lastP = null; HRS.tired = false;
+  document.body.classList.add('hrsRiding');
+  if (!rodeo) { hrsNeigh(0.04); if (!HRS_L().tip) { HRS_L().tip = 1; showBig('🐴 ATA BİNDİN', '#ffd08a', 4, isTouch ? 'Joystick: yön · 🏇 dörtnala · ZIPLA: engel atla · 🐴: in' : 'WASD: yön · Shift: dörtnala · Space: atla · F: in · H: ıslık'); } }
+  hrsSend(true);
+}
+function hrsDismount(silent) {
+  const H = HRS.ride; if (!H) return;
+  HRS.ride = null; H.mode = 'idle'; H.rider = null; H.buck = 0; H.rodeoArm = 0;
+  const h = player.human; scene.add(h.g); h.g.rotation.set(0, H.yaw, 0); h.legL.rotation.z = h.legR.rotation.z = 0; h.armL.rotation.z = 0.06; h.armR.rotation.z = -0.06;
+  if (!silent) {
+    const lx = Math.cos(H.yaw), lz = -Math.sin(H.yaw);
+    let x = H.x + lx * 1.3, z = H.z + lz * 1.3; if (hrsDeep(x, z)) { x = H.x - lx * 1.3; z = H.z - lz * 1.3; }
+    const r = collide(x, z, 0.38, H.y + 0.3, true); x = r.x; z = r.z;
+    player.pos.set(x, surfaceY(x, z, H.y + 0.5), z);
+  }
+  player.yaw = H.yaw; player.vy = 0; player.onGround = true; player.speed = 0;
+  document.body.classList.remove('hrsRiding');
+  if (HRS.race && HRS.race.phase !== 'done') hrsRaceEnd(false, '🐴 Attan indin · yarış iptal');
+  hrsSend(false);
+}
+// ---------------- riding (called from updatePlayerFoot via patch)
+function hrsRideUpdate(dt) {
+  const H = HRS.ride; if (!H || H.dead) { HRS.ride = null; document.body.classList.remove('hrsRiding'); return; }
+  // someone teleported the player (respawn, interior, fast travel) → leave the horse where it is
+  if (HRS.lastP && Math.hypot(player.pos.x - HRS.lastP.x, player.pos.z - HRS.lastP.z) > 4) { hrsDismount(true); return; }
+  if (HRS.rodeo) { hrsRodeoUpdate(dt); return; }
+  const S = hrsStats(H), ix = input.mx, iy = input.my, mag = Math.min(1, Math.hypot(ix, iy));
+  const race = HRS.race, frozen = race && race.phase === 'count';
+  let wantYaw = H.yaw, want = 0;
+  if (mag > 0.1 && !frozen) {
+    const fx = -Math.sin(camYaw), fz = -Math.cos(camYaw), rx = Math.cos(camYaw), rz = -Math.sin(camYaw);
+    const mx = fx * iy + rx * ix, mz = fz * iy + rz * ix; wantYaw = Math.atan2(mx, mz);
+    const sprint = (input.sprint || keys.HrsSpr) && !HRS.tired;
+    want = sprint ? S.v : mag < 0.45 ? 1.8 : mag < 0.88 ? 4.6 : S.v * 0.66;
+    const turn = Math.abs(wrapA(wantYaw - H.yaw)); want *= 1 - 0.55 * smooth(0.6, 2.4, turn);
+    if (turn > 2.5 && H.spd < 3) want = 1.2;
+    const rec = hrsRec(H); if (sprint && rec && rec.af < 20 && Math.random() < dt * 0.08) { hrsRearUp(H); floatText('🐴 Atın huysuzlandı · biraz sevgi ister'); }
+  }
+  // stamina: gallop drains, rest regenerates (slower when hungry)
+  const rec = hrsRec(H), galloping = H.spd > S.v * 0.8 && want > S.v * 0.8;
+  if (galloping) H.sta = Math.max(0, H.sta - dt / S.sta); else H.sta = Math.min(1, H.sta + dt * (H.spd < 0.5 ? 0.14 : 0.07) * (rec && rec.hu < 25 ? 0.5 : 1));
+  if (H.sta <= 0 && !HRS.tired) { HRS.tired = true; floatText('😮‍💨 Atın yoruldu · biraz yavaşla'); try { AudioSys.burst(0.5, 500, 0.05); } catch (e) { } }
+  if (HRS.tired && H.sta > 0.3) HRS.tired = false;
+  const jump = input.jump && !H.jumpHeld; H.jumpHeld = input.jump;
+  if (jump && H.spd < 1 && !frozen) hrsRearUp(H);
+  const ox = H.x, oz = H.z;
+  hrsStep(H, dt, wantYaw, want, jump && !frozen);
+  const moved = Math.hypot(H.x - ox, H.z - oz);
+  if (rec) { const km = moved / 1000; const lv0 = hrsLvl(rec.km); rec.km += km; rec.hu = Math.max(0, rec.hu - km * 6); rec.cl = Math.max(0, rec.cl - km * 5); rec.af = Math.min(100, rec.af + km * 2);
+    if (hrsLvl(rec.km) > lv0) { showBig(`🐴 ${rec.nm} SEVİYE ${hrsLvl(rec.km)}`, '#ffd08a', 3, 'Dayanıklılık ve hız arttı'); try { AudioSys.success(); } catch (e) { } } }
+  state.stats.dist += moved;
+  if (H.deep && !HRS.msgT) { HRS.msgT = 3; floatText('🌊 Su çok derin · at giremez'); }
+  if (H.deep && Math.random() < 0.3) { try { FX.norm.spawn(H.x + MR(-1, 1), H.y + 0.1, H.z + MR(-1, 1), MR(-1, 1), MR(1, 2.5), MR(-1, 1), 0.5, 0.4, 0.8, 0.85, 0.9, 1, 0.6, 8); } catch (e) { } }
+  hrsPlace(H); hrsAnim(H, dt);
+  // the player follows the saddle; camera swings behind the horse
+  player.pos.set(H.x, H.y + HRS_SEAT, H.z); player.yaw = H.yaw; player.speed = H.spd; player.vy = 0; player.onGround = true;
+  HRS.lastP = { x: player.pos.x, z: player.pos.z };
+  if (state.now - (state.lastLookInput || 0) > 1.3 && H.spd > 2) camYaw += wrapA(H.yaw + Math.PI - camYaw) * (1 - Math.exp(-2.6 * dt));
+}
+// ---------------- non-ridden owned / rented horse: idle, come when whistled
+function hrsIdleUpdate(H, dt) {
+  const d = Math.hypot(H.x - player.pos.x, H.z - player.pos.z);
+  if (H.mode === 'come') {
+    const tx = HRS.ride ? H.tx : player.pos.x, tz = HRS.ride ? H.tz : player.pos.z, dd = Math.hypot(tx - H.x, tz - H.z);
+    const want = dd > 30 ? hrsStats(H).v * 0.8 : dd > 9 ? 5 : dd > 3 ? 1.8 : 0;
+    hrsStep(H, dt, Math.atan2(tx - H.x, tz - H.z), want);
+    H.stuck = H.hit || (want > 1 && H.spd < 0.4) ? H.stuck + dt : 0;
+    if (dd < 3) { H.mode = 'idle'; hrsNeigh(0.03); }
+    if (H.stuck > 4 && dd > 6) { const a = Math.atan2(H.x - tx, H.z - tz), nx = tx + Math.sin(a) * 4, nz = tz + Math.cos(a) * 4; H.x = nx; H.z = nz; H.y = hrsGround(nx, nz, player.pos.y); H.stuck = 0; }
+  } else hrsStep(H, dt, H.yaw, 0);
+  hrsPlace(H);
+  const vis = d < (QUALITY === 'low' ? 170 : 260) && !state.interior; H.g.visible = vis;
+  if (vis && (d < 90 || frame % 2 === 0)) hrsAnim(H, d < 90 ? dt : dt * 2);
+}
+function hrsWhistle() {
+  const L = HRS_L();
+  if (HRS.ride) { floatText('🐴 Zaten attasın'); return; }
+  if (!L.cur && !HRS.rentH) { floatText('🐴 Atın yok · Rüzgâr Ahırı\'ndan al ya da kirala'); return; }
+  const H = HRS.cur || hrsSpawnCur() || HRS.rentH; if (!H) return;
+  try { AudioSys.tone(1500, 0.16, 0.07, 'sine', 500); AudioSys.tone(1900, 0.26, 0.07, 'sine', -500, 0.2); } catch (e) { }
+  if (state.interior) { floatText('🐴 Önce dışarı çık'); return; }
+  const d = Math.hypot(H.x - player.pos.x, H.z - player.pos.z);
+  if (d > 110) {   // too far to hear: it arrives from a spot nearby
+    for (let k = 0; k < 10; k++) { const a = camYaw + MR(-1, 1), r = MR(28, 40), x = player.pos.x + Math.sin(a) * r, z = player.pos.z + Math.cos(a) * r;
+      if (hrsDeep(x, z) || collide(x, z, 1.2, groundY(x, z) + 0.5, true).hit || Math.abs(groundY(x, z) - player.pos.y) > 8) continue;
+      H.x = x; H.z = z; H.y = hrsGround(x, z, player.pos.y); H.yaw = Math.atan2(player.pos.x - x, player.pos.z - z); break; }
+  }
+  H.mode = 'come'; H.stuck = 0; floatText(`📣 Islık çaldın · ${hrsRec(H) ? hrsRec(H).nm : 'kiralık at'} geliyor`);
+}
+// ---------------- stable / ranch world (merged vertex-coloured meshes) + sale paddock horses
+function hrsBuild() {
+  const LO = QUALITY === 'low', parts = [], bx = (x, y, z, w, h, d, c, ry = 0) => parts.push(colorize(new THREE.BoxGeometry(w, h, d).rotateY(ry).translate(x, y + h / 2, z), c));
+  const cy = (x, y, z, r, h, c, s = 10, r2 = r) => parts.push(colorize(new THREE.CylinderGeometry(r2, r, h, s).translate(x, y + h / 2, z), c));
+  const G = (x, z) => groundY(x, z);
+  const fenceLine = (ax, az, bx2, bz2, hgt, gap) => {   // posts + 2 rails following the ground, solid unless in the gap
+    const l = Math.hypot(bx2 - ax, bz2 - az), n = Math.max(1, Math.ceil(l / 3)), ry = Math.atan2(bz2 - az, bx2 - ax);
+    for (let k = 0; k <= n; k++) { const x = ax + (bx2 - ax) * k / n, z = az + (bz2 - az) * k / n; bx(x, G(x, z) - 0.2, z, 0.16, hgt + 0.25, 0.16, '#6b4a2c'); }
+    for (let k = 0; k < n; k++) { const t = (k + 0.5) / n, x = ax + (bx2 - ax) * t, z = az + (bz2 - az) * t; if (gap && gap(x, z)) continue; const y = G(x, z);
+      for (const hh of [0.5, hgt - 0.1]) parts.push(colorize(new THREE.BoxGeometry(l / n + 0.1, 0.1, 0.07).rotateY(-ry).translate(x, y + hh, z), '#8a6440'));
+      addSolidBox(x, z, Math.abs(Math.cos(ry)) * l / n + 0.3, Math.abs(Math.sin(ry)) * l / n + 0.3, y + hgt, 'hrs'); }
+  };
+  const hay = (x, z, n = 3) => { for (let k = 0; k < n; k++) parts.push(colorize(new THREE.CylinderGeometry(0.62, 0.62, 1.1, 10).rotateZ(Math.PI / 2).translate(x + (k % 2) * 1.2, G(x, z) + 0.62 + Math.floor(k / 2) * 1.15, z), '#d6bc66')); };
+  // --- Rüzgâr Ahırı: 6-stall wooden stable, gable roof, hay loft, trough, jump line, sale paddock
+  { const S = HRS_STB, y = G(S.x, S.z), W = 26, D = 11;
+    bx(S.x, y - 0.4, S.z, W + 1.4, 0.55, D + 1.2, '#8a7a62');
+    bx(S.x, y, S.z - D / 2, W, 3.6, 0.3, '#9a5a32'); for (const s of [-1, 1]) bx(S.x + s * W / 2, y, S.z, 0.3, 3.6, D, '#9a5a32');
+    for (let i = 0; i <= 6; i++) { const x = S.x - W / 2 + i * W / 6; bx(x, y, S.z + D / 2, 0.3, 3.6, 0.3, '#6b3e22'); if (i > 0 && i < 6) bx(x, y, S.z - 1, 0.14, 1.7, 8.6, '#7a4628'); }
+    for (let i = 0; i < 6; i++) { const x = S.x - W / 2 + (i + 0.5) * W / 6; bx(x, y + 0.15, S.z + D / 2 - 0.1, W / 6 - 0.6, 1.25, 0.1, i % 2 ? '#a8653a' : '#b8743f'); bx(x, y + 0.7, S.z + D / 2 - 0.05, W / 6 - 0.8, 0.09, 0.12, '#f0e6d2'); bx(x, y + 2.7, S.z + D / 2 + 0.06, 1.5, 0.5, 0.05, '#efe6d0'); }
+    bx(S.x, y + 3.6, S.z + D / 2 + 0.05, W + 0.4, 0.35, 0.4, '#5a341c');
+    { const sh = new THREE.Shape(); sh.moveTo(-D / 2 - 0.9, 0); sh.lineTo(D / 2 + 0.9, 0); sh.lineTo(0, 3.1); sh.closePath();
+      const rg = new THREE.ExtrudeGeometry(sh, { depth: W + 1.2, bevelEnabled: false }).rotateY(Math.PI / 2).translate(S.x - W / 2 - 0.6, y + 3.6, S.z); parts.push(colorize(rg, '#7a3424')); }
+    bx(S.x, y + 3.6, S.z + 0.0, 2.2, 2.6, D * 0.5, '#9a5a32'); bx(S.x, y + 4.2, S.z + D / 4 + 0.05, 1.4, 1.4, 0.1, '#3a2614');
+    hay(S.x - 6, S.z + D / 2 + 1.0, 2); hay(S.x + 12, S.z + 8, 3);
+    bx(S.x - 13.5, y, S.z + 8, 0.6, 0.7, 3.2, '#6a6a6e'); bx(S.x - 13.5, y + 0.6, S.z + 8, 0.45, 0.06, 3.0, '#4d8fae');
+    addSolidBox(S.x, S.z - 0.6, W + 0.4, D - 0.4, y + 5, 'hrs'); addSolidBox(S.x - 13.5, S.z + 8, 0.7, 3.3, y + 0.75, 'hrs');
+    // jump line (cross rails) in front of the stable — practice jumps
+    for (const jx of [-26, -12, 2]) { const x = S.x + jx, z = S.z + 22, gy = G(x, z); for (const s of [-1, 1]) bx(x, gy - 0.1, z + s * 1.7, 0.18, 1.2, 0.18, '#f2f2ee'); bx(x, gy + 0.85, z, 0.12, 0.12, 3.5, '#d8402a'); bx(x, gy + 0.45, z, 0.12, 0.12, 3.5, '#f2f2ee'); addSolidBox(x, z, 0.3, 3.4, gy + 0.95, 'hrs'); }
+    // sale paddock
+    const A = HRS_PAD; fenceLine(A.x0, A.z0, A.x1, A.z0, 1.3); fenceLine(A.x1, A.z0, A.x1, A.z1, 1.3, (x, z) => z > 1126 && z < 1134); fenceLine(A.x1, A.z1, A.x0, A.z1, 1.3); fenceLine(A.x0, A.z1, A.x0, A.z0, 1.3);
+    HRS.stbY = y;
+  }
+  // --- Kızıl Toz Rançosu: round corral, shed, trough, hay, cactus
+  { const R = HRS_RCH, y = G(R.x, R.z), n = 16;
+    for (let i = 0; i < n; i++) { const a0 = i / n * Math.PI * 2, a1 = (i + 1) / n * Math.PI * 2; const gate = i === 11 || i === 12;
+      fenceLine(R.x + Math.cos(a0) * R.R, R.z + Math.sin(a0) * R.R, R.x + Math.cos(a1) * R.R, R.z + Math.sin(a1) * R.R, 1.35, gate ? () => true : null); }
+    const sx = R.x - 24, sz = R.z - 4, sy = G(sx, sz); bx(sx, sy - 0.3, sz, 8, 3.4, 5.5, '#b07a4a'); parts.push(colorize(new THREE.BoxGeometry(9, 0.25, 7).rotateX(0.12).translate(sx, sy + 3.3, sz), '#6a5a4a'));
+    bx(sx, sy, sz + 2.8, 1.6, 2.2, 0.08, '#4a2e1a'); addSolidBox(sx, sz, 8.2, 5.7, sy + 3.5, 'hrs');
+    bx(R.x + 15, G(R.x + 15, R.z - 8) - 0.1, R.z - 8, 3.2, 0.7, 0.7, '#6a6a6e'); addSolidBox(R.x + 15, R.z - 8, 3.3, 0.8, G(R.x + 15, R.z - 8) + 0.7, 'hrs');
+    hay(R.x - 18, R.z + 10, 3);
+    for (const [cx, cz] of [[R.x + 22, R.z + 12], [R.x - 30, R.z + 16]]) { const g = G(cx, cz); cy(cx, g, cz, 0.35, 3.4, '#4f8a3a', 8); cy(cx + 0.7, g + 1.6, cz, 0.2, 1.2, '#4f8a3a', 6); }
+    HRS.rchY = y;
+  }
+  const mesh = new THREE.Mesh(merge(parts), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88 })); mesh.castShadow = !LO; mesh.receiveShadow = true; scene.add(mesh); HRS.world = mesh;
+  // signs (one shared canvas texture each)
+  const sign = (x, y, z, ry, t1, t2, bg, fg) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 1.6), new THREE.MeshStandardMaterial({ map: signTexM(512, 128, bg, fg, t1, t2), roughness: 0.7, side: THREE.DoubleSide })); m.position.set(x, y, z); m.rotation.y = ry; scene.add(m); return m; };
+  sign(HRS_STB.x, HRS.stbY + 4.75, HRS_STB.z + 5.75, 0, 'RÜZGÂR AHIRI', 'AT SATIŞ · KİRALAMA · BAKIM', '#5a2e14', '#ffe2a8');
+  { const R = HRS_RCH, sx = R.x + 6, sz = R.z - R.R - 6, gy = groundY(sx, sz); sign(sx, gy + 3.2, sz, 0, 'KIZIL TOZ RANÇOSU', 'AT KİRALAMA · YABAN ATLARI', '#7a2e14', '#ffd890');
+    const post = new THREE.Mesh(merge([new THREE.BoxGeometry(0.2, 2.6, 0.2).translate(-2.8, 1.3, 0), new THREE.BoxGeometry(0.2, 2.6, 0.2).translate(2.8, 1.3, 0)]), new THREE.MeshStandardMaterial({ color: 0x5a3a22 })); post.position.set(sx, gy, sz - 0.12); scene.add(post); }
+  // shop zones (lifted onto the local ground level)
+  const zone = (type, x, z, t, sub, lbl) => { const before = scene.children.length; makeZone(type, x, z, t, '🐴', '#3a1e0c', '#ffd890', 0xe0a050, { label: lbl, sub, signY: -50 });
+    const lift = new THREE.Group(); lift.position.y = groundY(x, z) - 0.24; scene.add(lift); for (const o of scene.children.slice(before)) if (o !== lift) lift.add(o); };
+  zone('hrsStable', HRS_STB.x - 4, HRS_STB.z + 8.2, 'RÜZGÂR AHIRI', '', '🐴 AHIRI AÇ');
+  zone('hrsRanch', HRS_RCH.x + 6, HRS_RCH.z - HRS_RCH.R - 5, 'KIZIL TOZ', '', '🐴 RANÇOYU AÇ');
+  // sale horses grazing in the paddock / corral
+  const show = LO ? [0, 3] : [0, 1, 2, 3, 4];
+  show.forEach((b, i) => { const A = HRS_PAD, H = hrsMake(b, false, { x: lerp(A.x0 + 4, A.x1 - 4, (i + 0.5) / show.length), z: lerp(A.z0 + 6, A.z1 - 6, (i * 0.37) % 1), yaw: MR(-3, 3) }); H.area = A; H.mode = 'wander'; HRS.shop.push(H); });
+  for (const b of LO ? [0] : [0, 3]) { const R = HRS_RCH, H = hrsMake(b, true, { x: R.x + MR(-5, 5), z: R.z + MR(-5, 5), yaw: MR(-3, 3) }); H.area = { x0: R.x - 8, x1: R.x + 8, z0: R.z - 8, z1: R.z + 8 }; H.mode = 'wander'; HRS.shop.push(H); }
+  // wild herd
+  for (let i = 0; i < (LO ? 3 : 4); i++) hrsSpawnWild(i);
+  // race rings
+  const rM = new THREE.MeshBasicMaterial({ color: 0xffb030, transparent: true, opacity: 0.85, depthWrite: false }), rM2 = new THREE.MeshBasicMaterial({ color: 0xffe0a0, transparent: true, opacity: 0.35, depthWrite: false });
+  HRS.rings = [new THREE.Mesh(new THREE.TorusGeometry(5.6, 0.32, 6, 32), rM), new THREE.Mesh(new THREE.TorusGeometry(4.2, 0.2, 6, 28), rM2)];
+  for (const r of HRS.rings) { r.visible = false; scene.add(r); }
+  HRS.startRing = new THREE.Mesh(new THREE.RingGeometry(3.2, 3.8, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffb030, transparent: true, opacity: 0.7, depthWrite: false })); scene.add(HRS.startRing);
+  hrsTrackInit();
+  // owned + rented horses
+  const L = HRS_L(); if (L.cur && !L.h.some(r => r.u === L.cur)) L.cur = null;
+  hrsSpawnCur(); hrsSpawnRent();
+  HRS.built = true;
+}
+function hrsWander(H, dt) {
+  const d = Math.hypot(H.x - player.pos.x, H.z - player.pos.z), vis = d < (QUALITY === 'low' ? 140 : 220) && !state.interior; H.g.visible = vis; if (!vis) return;
+  if (d > 160 && frame % 3) return;
+  H.wt = (H.wt || 0) - dt;
+  if (H.wt <= 0) { H.walk = Math.random() < 0.45; H.wt = H.walk ? MR(3, 6) : MR(5, 12); if (H.walk) { const A = H.area; H.tx = MR(A.x0 + 2.5, A.x1 - 2.5); H.tz = MR(A.z0 + 2.5, A.z1 - 2.5); } }
+  let want = 0, yaw = H.yaw;
+  if (H.walk) { const dx = H.tx - H.x, dz = H.tz - H.z, dd = Math.hypot(dx, dz); if (dd > 1) { yaw = Math.atan2(dx, dz); want = 1.5; } else H.walk = false; }
+  const dy = wrapA(yaw - H.yaw); H.yaw += clamp(dy, -1.5 * dt, 1.5 * dt); H.spd = damp(H.spd, want * (Math.abs(dy) > 1 ? 0.4 : 1), 3, dt);
+  H.x += Math.sin(H.yaw) * H.spd * dt; H.z += Math.cos(H.yaw) * H.spd * dt; H.y = groundY(H.x, H.z);
+  hrsPlace(H); hrsAnim(H, d > 160 ? dt * 3 : dt);
+}
+// ---------------- wild horses (desert): roam, flee, rodeo taming
+function hrsSpawnWild(i) {
+  const W = HRS_WILD, b = [5, 5, 0, 3][i % 4], a = Math.random() * 6.28, r = Math.random() * W.R;
+  const H = hrsMake(b, false, { x: W.x + Math.cos(a) * r, z: W.z + Math.sin(a) * r, yaw: MR(-3, 3) }); H.wild = true; H.mode = 'roam'; H.calm = 0; HRS.wild.push(H); return H;
+}
+function hrsWildUpdate(dt) {
+  const W = HRS_WILD, dp = Math.hypot(player.pos.x - W.x, player.pos.z - W.z);
+  HRS.wildT -= dt; if (HRS.wildT <= 0 && HRS.wild.length < (QUALITY === 'low' ? 3 : 4) && dp > 260) { HRS.wildT = 90; hrsSpawnWild(HRS.wild.length); }
+  for (const H of HRS.wild) {
+    if (H.mode === 'rodeo') continue;
+    const d = Math.hypot(H.x - player.pos.x, H.z - player.pos.z), vis = d < (QUALITY === 'low' ? 170 : 260) && !state.interior; H.g.visible = vis;
+    if (dp > 420) continue;
+    H.calm = Math.max(0, H.calm - dt);
+    const scary = d < 11 && (player.speed > 4.2 || state.inCar || (HRS.ride && HRS.ride !== H)) || (d < 24 && state.inCar && carSpeed(state.inCar) > 6);
+    if (scary && H.mode !== 'flee') { H.mode = 'flee'; H.fleeT = MR(4, 6); if (d < 40) hrsNeigh(0.04); }
+    let want = 0, yaw = H.yaw;
+    if (H.mode === 'flee') { H.fleeT -= dt; yaw = Math.atan2(H.x - player.pos.x, H.z - player.pos.z); const out = Math.hypot(H.x - W.x, H.z - W.z) > W.R + 40; if (out) yaw = Math.atan2(W.x - H.x, W.z - H.z) + 0.7; want = 11.5; if (H.fleeT <= 0) { H.mode = 'roam'; H.walkT = 0; } }
+    else { H.walkT = (H.walkT || 0) - dt; if (H.walkT <= 0) { H.walk = Math.random() < 0.5; H.walkT = H.walk ? MR(4, 8) : MR(5, 11); if (H.walk) { const a = Math.random() * 6.28, r = Math.random() * W.R; H.tx = W.x + Math.cos(a) * r; H.tz = W.z + Math.sin(a) * r; } }
+      if (H.walk) { const dx = H.tx - H.x, dz = H.tz - H.z; if (Math.hypot(dx, dz) > 2) { yaw = Math.atan2(dx, dz); want = 1.6; } else H.walk = false; } }
+    hrsStep(H, dt, yaw, want); hrsPlace(H); if (vis) hrsAnim(H, dt);
+    // tame prompt: walk up slowly on foot
+    if (!HRS.ride && !state.inCar && !state.interact && !state.dead && d < 3.4 && H.mode !== 'flee' && H.calm <= 0)
+      state.interact = { label: '🤠 YABANİ ATI EVCİLLEŞTİR', fn: () => hrsRodeoStart(H) };
+  }
+}
+function hrsRodeoStart(H) {
+  if (HRS_L().h.length >= HRS_MAXH) { floatText(`🐴 Ahırın dolu (${HRS_MAXH} at) · önce birini sat`); return; }
+  H.mode = 'rodeo'; H.noGraze = true; HRS.rodeo = { H, t: 0, need: 11, b: 0, bv: 0, kickT: 0.4 };
+  hrsMount(H, true); H.rodeoArm = 1;
+  showBig('🤠 RODEO!', '#ffb050', 2.5, isTouch ? 'Joystick sağ/sol ile dengede kal' : 'A / D ile dengede kal · 11 saniye dayan');
+  hrsNeigh(0.07); hrsHud();
+}
+function hrsRodeoUpdate(dt) {
+  const R = HRS.rodeo, H = R.H; R.t += dt;
+  H.buck = damp(H.buck, 1, 3, dt);
+  R.kickT -= dt; if (R.kickT <= 0) { R.kickT = MR(0.45, 1.0) * (1 - R.t / R.need * 0.35); R.bv += (Math.random() < 0.5 ? -1 : 1) * MR(0.9, 1.7) * (1 + R.t / R.need * 0.6); if (Math.random() < 0.3) { H.yaw += MR(-1.2, 1.2); } }
+  R.bv *= Math.exp(-1.6 * dt); R.b += (R.bv + Math.sin(R.t * 2.3) * 0.25) * dt - input.mx * 1.9 * dt;
+  // the horse spins and hops around in place
+  hrsStep(H, dt, H.yaw + Math.sin(R.t * 1.7) * 1.5, 2.2 + Math.sin(R.t * 3) * 1.5);
+  hrsPlace(H); hrsAnim(H, dt);
+  player.pos.set(H.x, H.y + HRS_SEAT, H.z); player.yaw = H.yaw; player.speed = H.spd; player.vy = 0; HRS.lastP = { x: player.pos.x, z: player.pos.z };
+  camYaw += wrapA(H.yaw + Math.PI * 0.75 - camYaw) * (1 - Math.exp(-1.2 * dt));
+  if (Math.abs(R.b) >= 1) {   // thrown off
+    HRS.rodeo = null; H.buck = 0; H.rodeoArm = 0; hrsDismount(); const s = Math.sign(R.b) || 1;
+    player.pos.x += Math.cos(H.yaw) * s * 0.8; player.vy = 4; player.onGround = false; state.health -= 7; state.shake = 0.6;
+    H.mode = 'flee'; H.fleeT = 6; H.calm = 25; H.noGraze = false; showBig('🤕 ATTAN DÜŞTÜN', '#ff6a50', 2.5, 'Yaban at kaçtı · biraz sonra tekrar dene'); try { AudioSys.fail(); } catch (e) { } hrsHud(); return;
+  }
+  if (R.t >= R.need) {   // tamed!
+    HRS.rodeo = null; H.buck = 0; H.rodeoArm = 0; HRS.wild.splice(HRS.wild.indexOf(H), 1); HRS.wildT = 120;
+    const L = HRS_L(), rec = hrsNewRec(H.b, 1, true); L.tamed++;
+    if (HRS.cur) { hrsFree(HRS.cur); HRS.cur = null; }
+    H.wild = false; H.own = true; H.u = rec.u; H.mode = 'ride'; H.noGraze = false; H.saddle = true; H.mesh.geometry = hrsGeo(H.b, true); HRS.cur = H; L.cur = rec.u; L.pos = [H.x, H.z, H.yaw];
+    showBig(`🎉 EVCİLLEŞTİRDİN: ${rec.nm}`, '#7dff9a', 4, `${HRS_BREEDS[H.b].n} artık senin · eyer takıldı`); earn(300, '🤠 Rodeo ödülü'); try { AudioSys.success(); } catch (e) { } saveGame(); hrsHud();
+  }
+}
+// ---------------- race at the Toz Pist motocross track: checkpoints, 3 AI horses with riders
+function hrsTrackInit() {
+  if (typeof RGS === 'undefined' || !RGS.trackPts) return;
+  const P = RGS.trackPts, cum = [0]; for (let i = 1; i < P.length; i++) cum.push(cum[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
+  HRS.trk = { P, cum, L: cum[cum.length - 1], cps: [8, 16, 24, 32, 40, 48, 56, 64] };
+  const a = hrsTrackAt(HRS.trk.L - 14); HRS.trk.start = { x: a.x - a.uz * 9, z: a.z + a.ux * 9 };
+  HRS.startRing.position.set(HRS.trk.start.x, groundY(HRS.trk.start.x, HRS.trk.start.z) + 0.15, HRS.trk.start.z);
+}
+const HRS_TQ = { x: 0, z: 0, ux: 0, uz: 1 };
+function hrsTrackAt(s) {
+  const T = HRS.trk, L = T.L; s = ((s % L) + L) % L; let lo = 0, hi = T.cum.length - 1;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (T.cum[m] <= s) lo = m; else hi = m; }
+  const A = T.P[lo], B = T.P[hi], f = (s - T.cum[lo]) / ((T.cum[hi] - T.cum[lo]) || 1), dx = B[0] - A[0], dz = B[1] - A[1], l = Math.hypot(dx, dz) || 1;
+  HRS_TQ.x = A[0] + dx * f; HRS_TQ.z = A[1] + dz * f; HRS_TQ.ux = dx / l; HRS_TQ.uz = dz / l; return HRS_TQ;
+}
+function hrsRaceStart() {
+  const H = HRS.ride, L = HRS_L(); if (!H || !HRS.trk) return;
+  if (state.money < 150) { floatText('💸 Giriş ücreti $150'); try { AudioSys.fail(); } catch (e) { } return; }
+  state.money -= 150; ledger('🏇 At yarışı girişi', -150);
+  const T = HRS.trk, s0 = T.L - 10, lanes = [-4.5, -1.5, 1.5, 4.5];
+  if (!HRS.ai.length) for (let i = 0; i < 3; i++) { const A = hrsMake([2, 4, 1][i], true, {}); const look = randLook(); look.shirt = ['#d8402a', '#2a6ad8', '#e0c020'][i]; look.cap = look.shirt; const h = makeHuman(look); A.B[1].add(h.g); A.rider = h; A.snd = true; A.ai = true; HRS.ai.push(A); }
+  HRS.ai.forEach((A, i) => { A.s = s0 - (i % 2) * 3; A.lane = lanes[i + 1]; A.v = 0; A.vmax = [17.2, 16.6, 16.1][i] * MR(0.97, 1.03); A.fin = 0; A.g.visible = true; A.ph = Math.random(); const q = hrsTrackAt(A.s); A.x = q.x - q.uz * A.lane; A.z = q.z + q.ux * A.lane; A.yaw = Math.atan2(q.ux, q.uz); A.y = groundY(A.x, A.z); hrsPlace(A); });
+  const q = hrsTrackAt(s0 - 1.5); H.x = q.x - q.uz * lanes[0]; H.z = q.z + q.ux * lanes[0]; H.yaw = Math.atan2(q.ux, q.uz); H.spd = 0; H.y = groundY(H.x, H.z); H.sta = 1; camYaw = H.yaw + Math.PI; HRS.lastP = null;
+  HRS.race = { phase: 'count', t: 3.2, cp: 0, n: T.cps.length * 2, time: 0, place: 0, finished: [] };
+  showBig('🏇 AT YARIŞI', '#ffd08a', 2.5, '2 tur · halkalardan geç · ilk 3\'e ödül'); hrsRaceRings(); L.races++;
+}
+function hrsRaceRings() {
+  const R = HRS.race, T = HRS.trk, [r1, r2] = HRS.rings;
+  const put = (m, k) => { if (k >= R.n) { m.visible = false; return; } const i = T.cps[k % T.cps.length] % (T.P.length - 1), q = hrsTrackAt(T.cum[i]), y = groundY(q.x, q.z); m.position.set(q.x, y + 3.2, q.z); m.rotation.set(0, Math.atan2(q.ux, q.uz), 0); m.visible = true; };
+  put(r1, R.cp); put(r2, R.cp + 1);
+}
+function hrsRaceUpdate(dt) {
+  const R = HRS.race, T = HRS.trk, H = HRS.ride; if (!R) return;
+  if (R.phase === 'count') { const n0 = Math.ceil(R.t); R.t -= dt; const n1 = Math.ceil(R.t); if (n1 !== n0 && n1 > 0) { showBig(String(n1), '#ffd08a', 0.8); try { AudioSys.tone(660, 0.15, 0.1); } catch (e) { } } if (R.t <= 0) { R.phase = 'run'; showBig('BAŞLA!', '#7dff9a', 1); try { AudioSys.tone(990, 0.3, 0.12); } catch (e) { } } }
+  else if (R.phase === 'run') {
+    R.time += dt;
+    // player checkpoints
+    const i = T.cps[R.cp % T.cps.length] % (T.P.length - 1), q = hrsTrackAt(T.cum[i]);
+    if (H && Math.hypot(H.x - q.x, H.z - q.z) < 8.5) { R.cp++; try { AudioSys.tone(880 + R.cp * 20, 0.1, 0.08); } catch (e) { } if (R.cp >= R.n) { R.place = 1 + R.finished.length; hrsRaceEnd(true); return; } hrsRaceRings(); }
+    if (H && rgSNear(RGS.trackL, H.x, H.z) > 70) { hrsRaceEnd(false, '🐴 Pistten çok uzaklaştın · yarış iptal'); return; }
+  }
+  // AI horses (also during the result lap-out)
+  const lapLen = T.L, pProg = R.cp / T.cps.length * lapLen;
+  HRS.ai.forEach((A, k) => {
+    if (R.phase === 'count') { A.spd = 0; hrsAnim(A, dt); return; }
+    const prog = A.s - (T.L - 10), gap = prog - pProg;
+    let vt = A.fin ? 3 : A.vmax * (0.93 + 0.07 * Math.sin(R.time * 0.35 + k * 2)) * clamp(1 - gap * 0.0022, 0.9, 1.08);
+    A.spd = damp(A.spd, vt, 1.2, dt); A.s += A.spd * dt;
+    if (!A.fin && prog >= T.L * 2) { A.fin = 1; R.finished.push(k); }
+    const q2 = hrsTrackAt(A.s); A.x = q2.x - q2.uz * A.lane; A.z = q2.z + q2.ux * A.lane; A.yaw = Math.atan2(q2.ux, q2.uz); A.y = groundY(A.x, A.z);
+    hrsPlace(A); hrsAnim(A, dt);
+  });
+  if (R.phase === 'done') { R.t -= dt; if (R.t <= 0) { HRS.race = null; for (const A of HRS.ai) A.g.visible = false; } }
+}
+function hrsRaceEnd(ok, msg) {
+  const R = HRS.race, L = HRS_L(); if (!R) return;
+  for (const r of HRS.rings) r.visible = false;
+  if (ok) {
+    const prize = [0, 1500, 600, 250, 0][R.place], t = R.time.toFixed(1);
+    if (prize) earn(prize, `🏇 At yarışı ${R.place}.`); if (R.place === 1) L.wins++;
+    const best = !L.best || R.time < L.best; if (best) L.best = R.time;
+    showBig(R.place === 1 ? '🏆 KAZANDIN!' : `🏇 ${R.place}. OLDUN`, R.place === 1 ? '#ffd23a' : '#ffffff', 4, `${t} sn${best ? ' · yeni rekor!' : ''}${prize ? ` · +$${prize}` : ''}`);
+    try { R.place === 1 ? AudioSys.success() : AudioSys.pickup(); } catch (e) { }
+    const rec = hrsRec(HRS.ride); if (rec) rec.af = Math.min(100, rec.af + 6);
+    saveGame();
+  } else if (msg) floatText(msg);
+  R.phase = 'done'; R.t = ok ? 6 : 0.01;
+}
+// ---------------- shops (stable + ranch)
+function hrsShopItems(st) {
+  const L = HRS_L(), it = [], H = HRS.cur, rec = hrsRec(H), here = H && Math.hypot(H.x - (st ? HRS_RCH.x : HRS_STB.x), H.z - (st ? HRS_RCH.z : HRS_STB.z)) < 45;
+  if (L.h.length) {
+    it.push({ sec: `🐴 Atların · ${L.h.length}/${HRS_MAXH} · 🌾 saman ${L.hay}` });
+    for (const r of L.h) { const br = HRS_BREEDS[r.b], cur = r.u === L.cur;
+      it.push({ name: `${cur ? '⭐ ' : ''}${esc(r.nm)} <small>· ${br.n} · Sv.${hrsLvl(r.km)}</small>`, desc: `🍎 Tokluk ${Math.round(r.hu)} · 🪮 Temizlik ${Math.round(r.cl)} · 💚 Sevgi ${Math.round(r.af)} · ${r.km.toFixed(1)} km`, price: 0, btn: 'Ahırdan çıkar', dis: cur ? 'AKTİF' : null,
+        buy: () => { const p = hrsStableSpot(st); hrsMakeCur(r, p); r.st = st; floatText(`🐴 ${r.nm} ahırın önünde seni bekliyor`); } }); }
+    if (rec) {
+      it.push({ sec: `🧺 Bakım · ${rec.nm}${here ? '' : ' (at burada değil · ıslıkla çağır)'}` });
+      const care = (name, desc, price, fn, full) => it.push({ name, desc, price, btn: price ? null : 'Fırçala', dis: !here ? 'AT YOK' : full ? 'DOLU' : null, buy: () => { fn(); try { hrsNeigh(0.03); } catch (e) { } } });
+      care('🌾 Saman ver', 'Tokluk +45', 20, () => { rec.hu = Math.min(100, rec.hu + 45); rec.af = Math.min(100, rec.af + 3); }, rec.hu > 97);
+      care('🍎 Elma & havuç', 'Tokluk +12 · Sevgi +10', 10, () => { rec.hu = Math.min(100, rec.hu + 12); rec.af = Math.min(100, rec.af + 10); }, rec.hu > 97 && rec.af > 97);
+      care('🪮 Tımar et (fırçala)', 'Temizlik +60 · Sevgi +6', 0, () => { rec.cl = Math.min(100, rec.cl + 60); rec.af = Math.min(100, rec.af + 6); }, rec.cl > 97);
+      care('🚿 Yıka & nalları kontrol et', 'Temizlik 100 · Sevgi +4', 25, () => { rec.cl = 100; rec.af = Math.min(100, rec.af + 4); }, rec.cl > 99);
+    }
+    it.push({ name: '🌾 Saman demeti (heybeye)', desc: `Telefondan "🐴 Atlarım" ile her yerde yedir · ${L.hay}/5`, price: 25, dis: L.hay >= 5 ? 'DOLU' : null, buy: () => { L.hay++; } });
+  }
+  it.push({ sec: '🏷 Satılık atlar' });
+  HRS_BREEDS.forEach((br, b) => { if (!br.price) return;
+    it.push({ name: `🐴 ${br.n}`, desc: `${br.d} · Hız ${Math.round(br.spd * 3.6)} km/s · Dayanıklılık ${br.sta} sn`, price: br.price, dis: L.h.length >= HRS_MAXH ? 'AHIR DOLU' : null,
+      buy: () => { const r = hrsNewRec(b, st); hrsMakeCur(r, hrsStableSpot(st)); showBig(`🐴 ${r.nm}`, '#ffd08a', 3.5, `${br.n} artık senin · F / 🐴 ile bin`); } }); });
+  it.push({ sec: `⏱ Kiralık at${L.rent ? ` · kalan ${Math.max(0, L.rent.left).toFixed(1)} saat` : ''}` });
+  for (const [b, hrs, p] of [[0, 1, 30], [0, 4, 100], [3, 4, 110]]) it.push({ name: `⏱ ${HRS_BREEDS[b].n} · ${hrs} saat`, desc: 'Oyun saati · süre bitince at ahırına döner', price: p, dis: L.rent ? 'KİRADA' : null,
+    buy: () => { L.rent = { b, left: hrs, st }; hrsSpawnRent(); floatText(`🐴 Kiralık at hazır · ${hrs} saat`); } });
+  if (L.rent) it.push({ name: '↩ Kiralık atı teslim et', desc: 'Kira hemen biter', price: 0, btn: 'Teslim et', buy: () => hrsRentEnd(true) });
+  if (L.h.length > 1 && rec) it.push({ name: `💰 ${esc(rec.nm)} adlı atı sat`, desc: `Aktif at satılır · ${HRS_BREEDS[rec.b].price ? '$' + Math.round(HRS_BREEDS[rec.b].price * 0.5) : '$1500'} geri al`, price: 0, btn: 'Sat', close: true,
+    buy: () => { const v = HRS_BREEDS[rec.b].price ? Math.round(HRS_BREEDS[rec.b].price * 0.5) : 1500; L.h.splice(L.h.indexOf(rec), 1); if (HRS.cur) { if (HRS.ride === HRS.cur) hrsDismount(); hrsFree(HRS.cur); HRS.cur = null; } L.cur = null; L.pos = null; earn(v, '🐴 At satışı'); } });
+  it.push({ sec: `🏇 Yarış: Toz Pist (Yeşilköy batısı) · ${L.wins} galibiyet${L.best ? ` · rekor ${L.best.toFixed(1)} sn` : ''} · 🤠 ${L.tamed} yaban at` });
+  return it;
+}
+PLUG.shops.hrsStable = { title: '🐴 RÜZGÂR AHIRI', items: () => hrsShopItems(0) };
+PLUG.shops.hrsRanch = { title: '🐴 KIZIL TOZ RANÇOSU', items: () => hrsShopItems(1) };
+function hrsRentEnd(manual) {
+  const L = HRS_L(), H = HRS.rentH; L.rent = null;
+  if (H) { if (HRS.ride === H) hrsDismount(); hrsFree(H); HRS.rentH = null; }
+  floatText(manual ? '↩ Kiralık at teslim edildi' : '⏱ Kira süresi doldu · at ahırına döndü');
+}
+// ---------------- HUD: stamina bar, race / rodeo info, touch buttons
+function hrsDom() {
+  if (HRS.hud) return;
+  const st = document.createElement('style');
+  st.textContent = `#hrsHud{position:absolute;left:50%;top:calc(84px + var(--st,0px));transform:translateX(-50%);display:none;min-width:220px;padding:6px 12px;border-radius:12px;background:#0009;color:#fff;font:600 14px 'Barlow Semi Condensed','Noto Emoji',sans-serif;text-align:center;text-shadow:0 1px 2px #000;pointer-events:none;z-index:5}
+#hrsHud .hb{height:7px;border-radius:4px;background:#ffffff22;margin-top:4px;overflow:hidden}#hrsHud .hb i{display:block;height:100%;background:linear-gradient(90deg,#ffb030,#7dff9a);border-radius:4px}
+#hrsHud .rd{position:relative;height:14px;margin-top:5px;border-radius:7px;background:linear-gradient(90deg,#ff4040 0,#ffb030 22%,#2ee66b 40%,#2ee66b 60%,#ffb030 78%,#ff4040 100%)}#hrsHud .rd b{position:absolute;top:-3px;width:4px;height:20px;margin-left:-2px;background:#fff;box-shadow:0 0 4px #000}
+#hrsBtn{right:calc(206px + var(--sr,0px));bottom:110px;font-size:24px;background:#8a5a2a66;border-color:#ffd08a;display:none}
+#hrsSpr{right:calc(26px + var(--sr,0px));bottom:138px;width:74px;height:74px;font-size:13px;background:#c8781a66;border-color:#ffd08a;display:none}
+body.hrsRiding #hrsSpr{display:flex}body.hrsRiding #bEnter{display:none}
+@media (max-height:500px){#hrsBtn{bottom:96px}#hrsSpr{bottom:128px}}
+@media (orientation:portrait){#hrsHud{top:calc(200px + var(--st,0px))}}`;
+  document.head.appendChild(st);
+  const hud = document.createElement('div'); hud.id = 'hrsHud'; ($('hud') || document.body).appendChild(hud); HRS.hud = hud;
+  const T = $('touch');
+  if (T) {
+    const b = document.createElement('div'); b.className = 'btn'; b.id = 'hrsBtn'; b.innerHTML = '🐴'; T.appendChild(b); HRS.btn = b;
+    const s = document.createElement('div'); s.className = 'btn'; s.id = 'hrsSpr'; s.innerHTML = '🏇<br>DÖRTNALA'; T.appendChild(s); HRS.spr = s;
+    const o = { passive: false };
+    b.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); b.classList.add('down'); if (HRS.ride || hrsNearMount()) enterCar(); else hrsWhistle(); }, o);
+    b.addEventListener('touchend', e => { e.preventDefault(); b.classList.remove('down'); }, o);
+    s.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); s.classList.add('down'); keys.HrsSpr = true; }, o);
+    const up = e => { e.preventDefault(); s.classList.remove('down'); keys.HrsSpr = false; }; s.addEventListener('touchend', up, o); s.addEventListener('touchcancel', up, o);
+  }
+}
+function hrsHud() {
+  const el = HRS.hud; if (!el) return;
+  let h = '';
+  if (HRS.rodeo) { const R = HRS.rodeo; h = `🤠 Rodeo · ${Math.max(0, R.need - R.t).toFixed(1)} sn dayan<div class="rd"><b style="left:${(50 + clamp(R.b, -1, 1) * 50).toFixed(1)}%"></b></div>`; }
+  else if (HRS.ride) {
+    const H = HRS.ride, rec = hrsRec(H), S = hrsStats(H), R = HRS.race;
+    h = `🐴 ${rec ? esc(rec.nm) + ' · Sv.' + S.lv : 'Kiralık at'} · ${Math.round(H.spd * 3.6)} km/s${HRS.tired ? ' · 😮‍💨' : ''}<div class="hb"><i style="width:${(H.sta * 100).toFixed(0)}%"></i></div>`;
+    if (R && R.phase !== 'done') h += `<div>🏇 Halka ${Math.min(R.cp + 1, R.n)}/${R.n} · Tur ${Math.min(2, Math.floor(R.cp / HRS.trk.cps.length) + 1)}/2 · ${R.time.toFixed(1)} sn</div>`;
+    else if (rec && (rec.hu < 25 || rec.cl < 15)) h += `<div style="color:#ffb030">${rec.hu < 25 ? '🍎 Atın aç' : ''}${rec.hu < 25 && rec.cl < 15 ? ' · ' : ''}${rec.cl < 15 ? '🪮 Atın kirli' : ''}</div>`;
+  }
+  if (h !== HRS.hudH) { HRS.hudH = h; el.innerHTML = h; }
+  el.style.display = h ? 'block' : 'none';
+  if (HRS.btn) {
+    const L = HRS_L(), near = !HRS.ride && hrsNearMount(), far = !HRS.ride && !near && (L.cur || HRS.rentH) && !state.inCar;
+    const k = HRS.rodeo ? '' : HRS.ride ? 'in' : near ? 'bin' : far ? 'call' : '';
+    if (k !== HRS.btnK) { HRS.btnK = k; HRS.btn.style.display = k ? 'flex' : 'none'; HRS.btn.innerHTML = k === 'in' ? '🐴<br><small>İN</small>' : k === 'bin' ? '🐴<br><small>BİN</small>' : '📣<br><small>ÇAĞIR</small>'; HRS.btn.style.fontSize = '20px'; }
+  }
+}
+// hudx: new touch buttons + HUD panel (appended at the end of the registry)
+try { HUDX_REG.push(hudxR('hrsBtn', '🐴 At bin / in / çağır', 'touch', 'bmfx', 'w'), hudxR('hrsSpr', '🏇 Dörtnala', 'touch', 'bmfx', 'w'), hudxR('hrsHud', '🐴 At göstergesi', 'hud', 't'));
+  for (const r of HUDX_REG.slice(-3)) HUDX_BY[r.id] = r; } catch (e) { console.error('hrs hudx', e); }
+try { hrsDom(); } catch (e) { console.error('hrs dom', e); }
+// ---------------- multiplayer: riding visual for other players (low-rate packet)
+function hrsSend(on) {
+  if (typeof MP === 'undefined' || !MP.on) return;
+  const H = HRS.ride; try { mpSend(on && H ? { t: 'hrs', on: 1, b: H.b, a: H.air ? 1 : 0, r: H.rear > 0.2 ? 1 : 0, k: HRS.rodeo ? 1 : 0 } : { t: 'hrs', on: 0 }); } catch (e) { }
+}
+PLUG.packets.push(d => {
+  if (d.t !== 'hrs') return false;
+  const id = d.id; if (!id || !MP.remotes.has(id)) return true;
+  let E = HRS.remote.get(id);
+  if (!d.on) { if (E) { hrsFree(E.H); HRS.remote.delete(id); const r = MP.remotes.get(id); if (r && r.human) { r.human.legL.rotation.z = r.human.legR.rotation.z = 0; } } return true; }
+  const b = clamp(d.b | 0, 0, HRS_BREEDS.length - 1);
+  if (E && E.H.b !== b) { hrsFree(E.H); E = null; }
+  if (!E) { E = { H: hrsMake(b, true, {}), t: 0, ox: 0, oz: 0 }; E.H.mode = 'ride'; HRS.remote.set(id, E); }
+  E.t = state.now; E.a = d.a; E.k = d.k; if (d.r && E.H.rearT <= 0) E.H.rearT = 1.6;
+  return true;
+});
+function hrsRemoteUpdate(dt) {
+  for (const [id, E] of HRS.remote) {
+    const r = MP.remotes.get(id), H = E.H;
+    if (!r || state.now - E.t > 3.5) { hrsFree(H); HRS.remote.delete(id); continue; }
+    const far = Math.hypot(r.x - player.pos.x, r.z - player.pos.z) > 320; H.g.visible = !far; if (far) continue;
+    const sp = Math.hypot(r.x - H.x, r.z - H.z) / Math.max(dt, 1e-3);
+    H.spd = damp(H.spd, sp > 40 ? H.spd : sp, 4, dt); H.x = r.x; H.z = r.z; H.y = r.y - HRS_SEAT; H.yaw = r.r; H.air = !!E.a; H.buck = E.k ? 1 : 0;
+    hrsPlace(H); hrsAnim(H, dt); H.g.updateMatrixWorld(true);
+    const h = r.human; if (!h || h.g.parent !== scene) continue;
+    const v = HRS._v || (HRS._v = new THREE.Vector3()); v.set(...HRS_RIDER); H.B[1].localToWorld(v);
+    h.g.position.copy(v); h.g.rotation.set(H.pitch + H.B[1].rotation.x * 0.6 + 0.1, r.r, 0); h.g.visible = true;
+    h.legL.rotation.x = h.legR.rotation.x = -1.05; h.legL.rotation.z = 0.5; h.legR.rotation.z = -0.5; h.kneeL.rotation.x = h.kneeR.rotation.x = 1.25; h.armL.rotation.x = h.armR.rotation.x = -0.75; h.elbowL.rotation.x = h.elbowR.rotation.x = -0.85;
+    if (r.tag) r.tag.position.y = H.y + 3.1;
+  }
+}
+// ---------------- per frame
+PLUG.update.push(dt => hrsUpdate(dt));
+function hrsUpdate(dt) {
+  if (!HRS.built) return;
+  HRS.t += dt; if (HRS.msgT > 0) HRS.msgT = Math.max(0, HRS.msgT - dt); else HRS.msgT = 0;
+  const L = HRS_L();
+  if (HRS.ride && (state.dead || state.interior || state.inCar)) hrsDismount(true);
+  // owned / rented horses
+  if (HRS.cur && HRS.cur !== HRS.ride) hrsIdleUpdate(HRS.cur, dt);
+  if (HRS.rentH && HRS.rentH !== HRS.ride) hrsIdleUpdate(HRS.rentH, dt);
+  if (HRS.cur) { const P = Array.isArray(L.pos) ? L.pos : (L.pos = [0, 0, 0]); P[0] = Math.round(HRS.cur.x * 10) / 10; P[1] = Math.round(HRS.cur.z * 10) / 10; P[2] = Math.round(HRS.cur.yaw * 100) / 100; }
+  if (L.rent) { L.rent.left -= dt * TIME_SPEED; if (HRS.rentH) { L.rent.x = HRS.rentH.x; L.rent.z = HRS.rentH.z; L.rent.yaw = HRS.rentH.yaw; }
+    if (L.rent.left <= 0) { if (HRS.ride === HRS.rentH && HRS.rentH) { if (state.money >= 30) { state.money -= 30; L.rent.left = 1; floatText('⏱ Kira uzatıldı · +1 saat · -$30'); } else hrsRentEnd(false); } else hrsRentEnd(false); } }
+  // slow care decay over time + petting your horse on foot
+  for (const r of L.h) { r.hu = Math.max(0, r.hu - dt * 0.004); if (r.hu < 30) r.af = Math.max(0, r.af - dt * 0.004); }
+  if (!HRS.ride && HRS.cur && !state.interact && !state.inCar && !state.dead) { const H = HRS.cur, d = Math.hypot(H.x - player.pos.x, H.z - player.pos.z), rec = hrsRec(H);
+    if (d < 2.6 && rec) state.interact = L.hay > 0 && rec.hu < 70 ? { label: `🌾 ${rec.nm} · saman yedir (${L.hay})`, fn: () => { L.hay--; rec.hu = Math.min(100, rec.hu + 45); rec.af = Math.min(100, rec.af + 4); hrsNeigh(0.03); floatText('🌾 Afiyet olsun'); } }
+      : { label: `🤚 ${rec.nm} · okşa`, fn: () => { rec.af = Math.min(100, rec.af + 2); H.grazing = false; hrsNeigh(0.025); floatText(`💚 ${rec.nm} mutlu · sevgi ${Math.round(rec.af)}`); } }; }
+  // display horses, wild herd, race
+  for (const H of HRS.shop) hrsWander(H, dt);
+  hrsWildUpdate(dt);
+  if (HRS.race) hrsRaceUpdate(dt);
+  else if (HRS.ai.length && HRS.ai[0].g.visible) for (const A of HRS.ai) A.g.visible = false;
+  // race start ring at the motocross track
+  if (HRS.trk) { const S = HRS.trk.start, d = Math.hypot(player.pos.x - S.x, player.pos.z - S.z); HRS.startRing.visible = !HRS.race && d < 250; HRS.startRing.material.opacity = 0.45 + Math.sin(HRS.t * 4) * 0.25;
+    if (!HRS.race && d < 4 && !state.interact && !state.dead) state.interact = HRS.ride && !HRS.rodeo ? { label: '🏁 AT YARIŞI · 2 tur · $150', fn: hrsRaceStart } : { label: '🏇 At yarışı için ata bin', fn: null }; }
+  for (const r of HRS.rings) if (r.visible) r.rotation.z += dt * 0.6;
+  // remote riders + low-rate packet
+  if (typeof MP !== 'undefined' && MP.on) { hrsRemoteUpdate(dt); if (HRS.ride && (HRS.sendT -= dt) <= 0) { HRS.sendT = 0.5; hrsSend(true); } }
+  else if (HRS.remote.size) { for (const E of HRS.remote.values()) hrsFree(E.H); HRS.remote.clear(); }
+  hrsHud();
+}
+PLUG.build.push(() => { try { hrsBuild(); } catch (e) { console.error('hrs build', e); } });
+PLUG.save.push('life38');
+// map dots
+PLUG.dots.push(dot => {
+  if (!HRS.built) return;
+  dot(HRS_STB.x, HRS_STB.z, '#e0a050', 7, false); dot(HRS_RCH.x, HRS_RCH.z, '#e0a050', 6, false);
+  if (Math.hypot(player.pos.x - HRS_WILD.x, player.pos.z - HRS_WILD.z) < 900) dot(HRS_WILD.x, HRS_WILD.z, '#d8b070', 5, false);
+  if (HRS.cur && HRS.cur !== HRS.ride) dot(HRS.cur.x, HRS.cur.z, '#ffd23a', 5, HRS.cur.mode === 'come');
+  if (HRS.rentH && HRS.rentH !== HRS.ride) dot(HRS.rentH.x, HRS.rentH.z, '#ffd23a', 4, false);
+  if (HRS.trk && (HRS.ride || HRS.race)) { const S = HRS.trk.start; dot(S.x, S.z, '#ff8a30', 6, !HRS.race); }
+  if (HRS.race && HRS.rings[0].visible) dot(HRS.rings[0].position.x, HRS.rings[0].position.z, '#ffb030', 6, true);
+});
+// big-map points of interest (search + categories)
+try { const S = REGIONS.find(r => r.id === 'rgS'), W = REGIONS.find(r => r.id === 'rgw');
+  if (S) S.pois.push({ n: 'Rüzgâr Ahırı', sub: 'At satış · kiralama · bakım · yarış', cat: 'eglence', ic: '🐴', x: HRS_STB.x, z: HRS_STB.z });
+  if (W) W.pois.push({ n: 'Kızıl Toz Rançosu', sub: 'At kiralama · yaban atları', cat: 'eglence', ic: '🐴', x: HRS_RCH.x, z: HRS_RCH.z }, { n: 'Yaban At Sürüsü', sub: 'Rodeo ile evcilleştir', cat: 'eglence', ic: '🤠', x: HRS_WILD.x, z: HRS_WILD.z });
+} catch (e) { }
+// keys: H whistle (Shift+H when you also own a hoverboard)
+PLUG.keys.push(e => {
+  if (e.code !== 'KeyH' || state.phoneOpen || state.shopOpen) return false;
+  if (HRS.ride) return true;
+  const L = HRS_L(); if (!L.cur && !HRS.rentH) return false;
+  if (state.hover || (state.hoverOwned && !e.shiftKey)) return false;
+  hrsWhistle(); return true;
+});
+// phone app 🐴 Atlarım
+APPS.splice(APPS.findIndex(a => a[0] === 'settings'), 0, ['hrsApp', '🐴', 'Atlarım', '#8a5a2a']);
+PLUG.apps.hrsApp = {
+  html: head => {
+    const L = HRS_L(), mb = v => `<span style="display:inline-block;width:54px;height:6px;border-radius:3px;background:#ffffff22;vertical-align:middle;overflow:hidden"><i style="display:block;height:100%;width:${Math.round(clamp(v, 0, 100))}%;background:${v < 25 ? '#ff6050' : '#7dff9a'}"></i></span>`;
+    let h = head('🐴 Atlarım', '#8a5a2a') + '<div class="phBody">';
+    if (!L.h.length && !L.rent) h += `<div class="phEmpty">Henüz atın yok.<br>Rüzgâr Ahırı'ndan (Güney Kırsalı) satın al, Kızıl Toz Rançosu'ndan kirala ya da çöldeki yaban atlarından birini rodeo ile evcilleştir.</div>`;
+    else {
+      const H = HRS.cur, rec = hrsRec(H);
+      if (rec) { const d = Math.round(Math.hypot(H.x - player.pos.x, H.z - player.pos.z));
+        h += `<div class="phBal"><small>⭐ ${esc(rec.nm)} · ${HRS_BREEDS[rec.b].n} · Sv.${hrsLvl(rec.km)} · ${rec.km.toFixed(1)} km · ${HRS.ride === H ? 'üstündesin' : d + ' m'}</small><div style="font-size:13px;margin-top:4px">🍎 ${mb(rec.hu)} &nbsp;🪮 ${mb(rec.cl)} &nbsp;💚 ${mb(rec.af)}</div></div>`;
+        h += `<button class="phBig" data-hrsc="1" ${HRS.ride ? 'disabled' : ''}>📣 Islık çal · atını çağır</button>`;
+        h += `<div class="phRow"><div><b>🌾 Saman yedir</b><small>Heybede ${L.hay} demet · tokluk +45</small></div><button class="phBtn" data-hrsf="1" ${L.hay > 0 && rec.hu < 98 ? '' : 'disabled'}>Yedir</button></div>`; }
+      if (L.rent) h += `<div class="phRow"><div><b>⏱ Kiralık ${HRS_BREEDS[L.rent.b].n}</b><small>Kalan ${Math.max(0, L.rent.left).toFixed(1)} saat</small></div><button class="phBtn" data-hrsc="2" ${HRS.ride ? 'disabled' : ''}>Çağır</button></div>`;
+      if (L.h.length) h += `<div class="phSec">Ahırdaki atlar</div>`;
+      for (const r of L.h) h += `<div class="phRow"><div><b>${r.u === L.cur ? '⭐ ' : ''}${esc(r.nm)} · Sv.${hrsLvl(r.km)}</b><small>${HRS_BREEDS[r.b].n} · ${Math.round(HRS_BREEDS[r.b].spd * 3.6 * (1 + 0.012 * (hrsLvl(r.km) - 1)))} km/s · 🍎${Math.round(r.hu)} 🪮${Math.round(r.cl)} 💚${Math.round(r.af)}</small></div><button class="phBtn" data-hrss="${r.u}" ${r.u === L.cur ? 'disabled' : ''}>${r.u === L.cur ? 'Aktif' : 'Seç'}</button></div>`;
+    }
+    h += `<div class="phSec">Yol tarifi</div><div class="phRow phQ"><button class="phBtn" data-hrsg="0">🐴 Ahır</button><button class="phBtn" data-hrsg="1">🌵 Ranço</button><button class="phBtn" data-hrsg="2">🤠 Yaban atlar</button><button class="phBtn" data-hrsg="3">🏇 Yarış</button></div>`;
+    h += `<p class="phNote">${isTouch ? '🐴 düğmesi: bin / in / çağır · 🏇 dörtnala · ZIPLA: engel atla' : 'F: bin / in · Shift: dörtnala · Space: atla (dururken şahlanır) · H: ıslık'} · ${L.wins} yarış galibiyeti · 🤠 ${L.tamed} yaban at</p></div>`;
+    return h;
+  },
+  click: d => {
+    if (d.hrsc) { closePhone(); if (d.hrsc === '2' && HRS.rentH) { const H = HRS.rentH; H.mode = 'come'; if (Math.hypot(H.x - player.pos.x, H.z - player.pos.z) > 110) { const s = HRS.cur; HRS.cur = H; hrsWhistle(); HRS.cur = s; } else floatText('📣 Kiralık at geliyor'); } else hrsWhistle(); return true; }
+    if (d.hrsf) { const L = HRS_L(), rec = hrsRec(HRS.cur); if (rec && L.hay > 0) { L.hay--; rec.hu = Math.min(100, rec.hu + 45); rec.af = Math.min(100, rec.af + 4); floatText('🌾 Atın doydu'); saveGame(); } renderPhone('hrsApp'); return true; }
+    if (d.hrss) { const L = HRS_L(), r = L.h.find(q => q.u === +d.hrss); if (r) { hrsMakeCur(r, hrsStableSpot(r.st || 0)); floatText(`🐴 ${r.nm} ahırda hazır · 📣 ile çağırabilirsin`); saveGame(); } renderPhone('hrsApp'); return true; }
+    if (d.hrsg) { const P = [[HRS_STB.x, HRS_STB.z + 10, 'Rüzgâr Ahırı'], [HRS_RCH.x, HRS_RCH.z - 20, 'Kızıl Toz Rançosu'], [HRS_WILD.x, HRS_WILD.z, 'Yaban At Sürüsü'], [HRS.trk ? HRS.trk.start.x : -1713, HRS.trk ? HRS.trk.start.z : 1760, 'At Yarışı · Toz Pist']][+d.hrsg];
+      state.waypoint = { x: P[0], z: P[1], label: '🐴 ' + P[2] }; floatText('📍 ' + P[2] + ' işaretlendi'); closePhone(); return true; }
+    return false;
+  },
+};
+
+
 function polMapDots(dot) { const E = PCR.call; if (!E || state.interior) return; const w = state.waypoint; if (w && w.pol) dot(w.x, w.z, Math.sin(state.now * 8) > 0 ? '#3a7aff' : '#ff3040', 10, true); }
 // ---------------- station: rank, vehicles by rank, dispatch toggle
 { const _si = stationItems;
@@ -30688,6 +31451,7 @@ function loop(now) {
 
 initLobby();
 addEventListener('beforeunload', () => { if (MP.on) mpLeave(true); });
+
 
 
 

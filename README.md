@@ -518,6 +518,21 @@ Yeni aşama türleri: görev içi telefon araması, fark edilmeden takip, sürel
 - **Çok oyunculu:** oda sahibi bölge havasını ve olayları seçer (seed ile aynı yerleşim), `{ t: 'rwx' }` paketleri; söndürme/onarım/kum torbası herkese yayılır, geç katılanlara 8 sn'de bir durum gönderilir.
 - Kayıt anahtarı `life40` (söndürülen yangın, onarılan direk, geyik, kum torbası, fırtına avcısı sayaçları). Önek `rwx`/`RWX`. Test/admin: `rwxForceWeather('w'|'n'|'s', 'sand'|'thunder'|'shower'|'clear')`, `rwxStartEv('fire'|'tornado'|'outage'|'deer'|'flood')`.
 
+## 🐴 Atlar & Binicilik
+- **Rüzgâr Ahırı** (Güney Kırsalı, Altınbaşak Çiftliği'nin batısı): 6 bölmeli ahşap ahır, satılık atların otladığı padok, ahır önünde 3 engelli atlama hattı. Ring'e gir → **🐴 AHIRI AÇ**: at satın al, ahırdan başka atını çıkar, bakım (saman, elma & havuç, tımar, yıkama), saman demeti al, at kirala / teslim et, aktif atı sat.
+- **Kızıl Toz Rançosu** (Batı Çölü, Kaktüs Kavşağı'nın güneyi): yuvarlak çit, baraka, yalak; aynı dükkân (kiralık atlar burada da).
+- **5 cins + yaban at:** Kızıl Doru, Gümüş Kır (benekli), Gece Yağızı (en hızlı, çabuk yorulur), Bozkır Alacası (en dayanıklı), Altın Kumral (yarış atı) · çölde Yaban Boz. Her atın kendi adı, seviyesi (sürülen km ile Sv.1–10 → daha çok dayanıklılık ve biraz hız), tokluk / temizlik / sevgi değerleri var. Aç at yavaşlar, sevgisi düşük at dörtnalada şahlanabilir. En fazla 6 at.
+- **Kiralama:** 1 saat $30, 4 saat $100 (oyun saati). Süre bitince at ahırına döner; üstündeyken biterse 1 saat otomatik uzar.
+- **Binme:** atın yanında **F / E / Enter** ya da dokunmatik **🐴 BİN** (aynı düğme binince **İN**, at uzaktaysa **📣 ÇAĞIR**). Joystick / WASD kameraya göre yön, tam itiş = rahvan/eşkin, **Shift / 🏇 DÖRTNALA** = dörtnala (dayanıklılık barını harcar), **Space / ZIPLA** = engel atlama (dururken şahlanır). Atlar tüm bölgelerde zemini izler, yokuş çıkar, binalara/çitlere çarpar (hızlıyken şahlanır), diz boyundan derin suya (deniz, göl, dere) girmez. Kamera atın arkasına döner.
+- **Islık:** **H** (hoverboard'un da varsa **Shift+H**) ya da telefon → **🐴 Atlarım** → "📣 Islık çal": at koşarak gelir, çok uzaktaysa yakından çıkar.
+- **At yarışı:** Toz Pist motokros pistindeki turuncu halkaya atla gir → **🏁 AT YARIŞI · 2 tur · $150**. Geri sayım, 16 kontrol halkası, 3 rakip atlı (jokeyli). Ödüller 1./2./3.: $1500 / $600 / $250, en iyi süre kaydedilir.
+- **Rodeo:** Batı Çölü'ndeki yaban at sürüsüne yürüyerek yavaşça yaklaş (koşarsan / araçla gelirsen kaçarlar) → **🤠 YABANİ ATI EVCİLLEŞTİR**. At sıçrar ve döner; A/D veya joystick sağ-sol ile denge iğnesini yeşilde tut, 11 saniye dayan → at senin (eyer takılır, +$300). Düşersen hafif hasar alırsın, at kaçar.
+- **Atına bakım yaya iken:** atının yanında E → okşa (sevgi), heybede saman varsa yedir.
+- **Telefon 🐴 Atlarım:** aktif atın durumu, ıslık, saman yedir, atlar arası seçim, ahır / ranço / yaban atlar / yarış için yol tarifi.
+- **Harita:** ahır, ranço, yaban sürü (yakındayken), atın (çağrılınca yanıp söner), yarış başlangıcı ve sıradaki halka. Büyük haritada arama/kategori: Rüzgâr Ahırı, Kızıl Toz Rançosu, Yaban At Sürüsü.
+- **Online:** at üstündeki oyuncular diğerlerine atlarıyla görünür (cins, zıplama, şahlanma, rodeo).
+- **Arayüz düzenleyici:** 🐴 düğmesi, 🏇 DÖRTNALA ve at göstergesi taşınabilir / gizlenebilir.
+
 ## 🎨 Görsel iyileştirmeler (3D modeller)
 - 🔫 Silahlar artık sınıfına göre farklı görünüyor: tabanca, UZI tipi hafif makineli, dürbünlü taramalı tüfek, ahşap kundaklı pompalı, omuz roketatarı ve parlayan bobinli lazer — elindeki silah seçtiğin silaha göre anında değişiyor (kaplamalar/altın skin aynen çalışıyor).
 - 🧍 Silah artık eldeki avuca oturuyor ve nişan alırken namlu ileri bakıyor (eskiden hazır karakterlerde kolun içinde kayboluyordu); NPC'ler, polisler ve çeteciler de tabanca/UZI/pompalı taşıyor.
