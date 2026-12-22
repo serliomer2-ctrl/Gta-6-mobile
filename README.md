@@ -439,6 +439,13 @@ Yeni aşama türleri: görev içi telefon araması, fark edilmeden takip, sürel
 - Her oyunun kişisel rekoru kaydedilir; rekor kırınca konfeti ve kutlama. 6 yeni başarım var (ilk oyun, 4 oyunun hepsi, 1000 bilet, ana gemi, full kombo, altın kupa).
 - **Online**: odadayken rekor kırarsan herkes "X Neon Yılan'da yeni rekor: 1234" bildirimini görür; salon menüsündeki **🌐 Oda Rekorları** tablosu odadaki oyuncuların rekorlarını gösterir.
 
+## 🎨 Görsel iyileştirmeler (3D modeller)
+- ✈ Uçaklar yeniden modellendi: torna (lathe) profilli gövdeler, kuyruğa doğru kalkan arka gövde, sivrilen/eğimli kanatlar (flap-aileron çizgileri, jette winglet), gerçek kokpit camları ve oval kabin pencereleri, yeni pervaneler (uç boyalı palalar), jette arka gövdeye monteli turbofan motorlar, kargo uçağında turboprop nasel; lastik+jant tekerlekler, tekerlek kaportaları, deniz uçağına şekilli şamandıralar; her uçakta özgün gövde şeridi (livery).
+- 🚦 Tüm hava araçlarında seyir ışıkları: sol kanat kırmızı, sağ kanat yeşil, kuyruk beyaz; yanıp sönen strobe ve kırmızı beacon (ek ışık kaynağı yok, tek paylaşılan materyal).
+- 🚁 Helikopter: damla biçimli kabin, sarmal ön cam + çene camları, motor kaputu, egzozlar, eğimli kuyruk dikmesi, kavisli kızak boruları, uçları sarı rotor palaları; polis helikopterinde arama ışığı, mavi-kırmızı tepe lambası ve "POLİS" yazısı, ışık hüzmesi artık kaynağında parlak, yere doğru sönümlü.
+- 🛫 Yolcu uçağı: tek parça gövde (yukarı kalkık kuyruk, inik burun), 4 parçalı kokpit camı, yuvarlak pencereler, kapı çizgileri, ok kanatlar + winglet, pilonlu turbofan motorlar, flap kızağı kaportaları, 4 tekerlekli ana iniş takımı, mavi-altın kuyruk ve "VISTA AIR" yazısı. Paraşüt artık hücreli ram-air kanopi.
+- 🏢 Havalimanı: piste bakan cam cephe, giriş kapıları + GİDİŞ/GELİŞ panoları, çatı ışıklıkları ve klima üniteleri, körüklü/camlı yolcu köprüleri, hangarlarda kemer kirişleri, sarı-siyah kapı çerçevesi ve projektörler, kulede cam kayıtları, balkon korkuluğu ve dönen radar; yaklaşma ışıkları, PAPI, taksi yolu tabelaları (09-27, A1-A3), çizgili rüzgâr tulumu, kapılarda bagaj treni, yakıt tankeri ve bant yükleyici.
+
 ## 🛡 Admin 2 — oyundaki her şeyi yönet
 Admin hesabıyla giriş yapınca admin panelinde (🛡 düğmesi) yeni yetkiler:
 - **Oyuncu detay paneli (⚙):** odadaki her oyuncunun durumu (hesap, bebek mi, hapiste mi, polis mi, aranma, eş, ekip, evcil hayvan, şirket) ve canlı işlemler: 🧑 **bebeklikten çıkar**, 🔓 hapisten çıkar / ⛓ hapse at, ⭐ aranmayı sil, 👮 rozetini al, 💔 evliliği bitir, 💚 dirilt / 💤 bayılt, 🧊 dondur, 🔇 sustur, 🚫 görevini iptal et, ☠ başındaki ödülü sil, 🎭 kostümü çıkar, 💸 para al / 🏦 parayı ayarla; ayrıca git, yanına çek, iyileştir, para/silah/araç ver, at, yasakla.
