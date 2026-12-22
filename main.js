@@ -26000,6 +26000,536 @@ langStartRender(); if (window.I18N) window.I18N.onChange(() => langStartRender()
   sc.addEventListener('click', e => { const b = e.target.closest('[data-langrow] [data-lang]'); if (b) { e.stopPropagation(); langPick(b.dataset.lang); } }, true);
 })();
 
+// ============================================================ 🌦 RWX · BÖLGE HAVA OLAYLARI & DOĞA OLAYLARI (regional weather + nature events)
+//   Extends the global weather (WEATHERS / state.rain / scene.fog / lightning / SEASON rainbow) — never replaces it. Runs after updateSky (PLUG.update),
+//   so it layers on top of the fog/sky the global cycle computed this frame and pushes state.rain up locally (the existing rain lines, wet roads,
+//   darker light and the seasonal rainbow all follow). Per region weight blends over ~300 m at the borders, so driving across them fades smoothly.
+//   Batı Çölü: kum fırtınası (turuncu sis, uçuşan kum, rüzgâr itmesi, kum hışırtısı), öğle serabı, yıldızlı açık geceler.
+//   Kuzey Ormanları: sabah göl sisi (alçak sis katmanları + güneş huzmeleri), dağa yıldırım düşen gök gürültülü fırtınalar.
+//   Güney Kırsalı: yaz sağanağı → ardından gökkuşağı.
+//   Doğa olayları (host karar verir, seed ile senkron): 🔥 orman yangını, 🌪 çöl hortumu, ⚡ Yeşilköy elektrik kesintisi, 🦌 geyik geçişi, 🌊 köprüyü kapatan taşkın.
+//   Settings: phone ⚙ Ayarlar → "🌦 Bölge hava olayları" (settings.rwx). Save: state.life40. Packets: { t: 'rwx', … } (no `id` of our own).
+const RWX = {
+  R: { w: { k: 'clear', a: 0, t: 140 }, n: { k: 'clear', a: 0, t: 170 }, s: { k: 'clear', a: 0, t: 120 } },
+  W: { w: 0, n: 0, s: 0 }, amt: { sand: 0, thunder: 0, shower: 0, mist: 0, star: 0, heat: 0 },
+  built: false, wind: new THREE.Vector3(1, 0, 0.3).normalize(), gust: 0, syncT: 4, boltT: 3, bolt: null, boltLife: 0, au: null, auT: 0,
+  sand: null, sandPos: null, sandN: 0, heat: null, mist: [], rays: null, starBase: 2, shower0: 0,
+  ev: null, evT: 210, toastEl: null, hudEl: null, rainCap: 1, mtx: new THREE.Matrix4(), q: new THREE.Quaternion(), v0: new THREE.Vector3(), v1: new THREE.Vector3(), v2: new THREE.Vector3(), v3: new THREE.Vector3(), v4: new THREE.Vector3(), o3: new THREE.Object3D(),
+};
+const RWX_EVN = {
+  fire: { ic: '🔥', n: 'Orman yangını', reg: 'Kuzey Ormanları', col: '#ff6a00' },
+  tornado: { ic: '🌪', n: 'Çöl hortumu', reg: 'Batı Çölü', col: '#d8a050' },
+  outage: { ic: '⚡', n: 'Elektrik kesintisi', reg: 'Yeşilköy', col: '#ffd23a' },
+  deer: { ic: '🦌', n: 'Geyik geçişi', reg: 'Orman yolu', col: '#c08040' },
+  flood: { ic: '🌊', n: 'Nehir taşkını', reg: 'Güney Kırsalı', col: '#3a8aff' },
+};
+const RWX_WN = { clear: 'Açık', sand: 'Kum fırtınası', thunder: 'Gök gürültülü fırtına', shower: 'Yaz sağanağı' };
+if (settings.rwx === undefined) settings.rwx = true;
+PLUG.save.push('life40');
+const RWX_L = () => state.life40 || (state.life40 = { v: 1, fires: 0, poles: 0, deer: 0, bags: 0, chase: 0, ev: 0 });
+const rwxOn = () => settings.rwx !== false;
+const rwxHost = () => !MP.on || MP.host;
+const rwxNet = m => { if (MP.on) mpSend(m); };
+try { HUDX_REG.push(hudxR('rwxHud', '💬 Doğa olayı', 'pill', 'dt')); HUDX_BY.rwxHud = HUDX_REG[HUDX_REG.length - 1]; } catch (e) { }
+// signed distance to a region box (negative inside) → weight 0..1 with a wide soft border
+function rwxRW(b, x, z) {
+  const ox = Math.max(b.x0 - x, 0, x - b.x1), oz = Math.max(b.z0 - z, 0, z - b.z1);
+  const sd = ox || oz ? Math.hypot(ox, oz) : -Math.min(x - b.x0, b.x1 - x, z - b.z0, b.z1 - z);
+  return 1 - smooth(-220, 80, sd);
+}
+// ---------------- build (meshes are hidden until used)
+function rwxBuild() {
+  const LOW = QUALITY === 'low', HIGH = QUALITY === 'high';
+  // sand particles (one Points draw call, positions wrap around the camera)
+  const n = LOW ? 260 : HIGH ? 1100 : 600; RWX.sandN = n;
+  const P = RWX.sandPos = new Float32Array(n * 3); for (let i = 0; i < n; i++) { P[i * 3] = MR(-22, 22); P[i * 3 + 1] = MR(0, 12); P[i * 3 + 2] = MR(-22, 22); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3).setUsage(THREE.DynamicDrawUsage));
+  const dot = canvasTex(32, 32, c => { const gr = c.createRadialGradient(16, 16, 0, 16, 16, 16); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.5, 'rgba(255,255,255,0.45)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = gr; c.fillRect(0, 0, 32, 32); });
+  RWX.sand = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xd9a066, map: dot, size: LOW ? 0.9 : 0.75, transparent: true, opacity: 0, depthWrite: false, fog: false }));
+  RWX.sand.frustumCulled = false; RWX.sand.visible = false; scene.add(RWX.sand);
+  // heat shimmer / mirage band on the ground ahead of the camera (medium/high only)
+  if (!LOW) {
+    RWX.heat = new THREE.Mesh(new THREE.PlaneGeometry(220, 26).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
+      uniforms: { uT: { value: 0 }, uA: { value: 0 }, uC: { value: new THREE.Color(0.75, 0.82, 0.9) } }, transparent: true, depthWrite: false, fog: false,
+      vertexShader: 'varying vec2 vU; void main(){ vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+      fragmentShader: `uniform float uT, uA; uniform vec3 uC; varying vec2 vU;
+        void main(){ float e = smoothstep(0.0, 0.25, vU.x) * smoothstep(1.0, 0.75, vU.x) * smoothstep(0.0, 0.35, vU.y) * smoothstep(1.0, 0.55, vU.y);
+          float w = sin(vU.x * 60.0 + uT * 3.1 + sin(vU.y * 22.0 - uT * 4.0) * 1.6) * 0.5 + 0.5; float w2 = sin(vU.x * 23.0 - uT * 1.7 + vU.y * 9.0) * 0.5 + 0.5;
+          gl_FragColor = vec4(uC * (1.05 + 0.15 * w), e * uA * (0.18 + 0.32 * w * w2)); }`
+    }));
+    RWX.heat.frustumCulled = false; RWX.heat.visible = false; RWX.heat.renderOrder = 2; scene.add(RWX.heat);
+  }
+  // lake mist: stacked low layers over Ayna Göl (scrolling soft noise)
+  if (typeof RGN_LAKE !== 'undefined') {
+    const S = LOW ? 256 : 512, base = canvasTex(S, S, c => {
+      c.clearRect(0, 0, S, S); const R = mulberry32(0x40a1);
+      for (let i = 0; i < (LOW ? 90 : 220); i++) { const x = R() * S, y = R() * S, r = S * (0.05 + R() * 0.14), gr = c.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(255,255,255,0.16)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = gr; for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) { c.save(); c.translate(ox, oy); c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); c.restore(); } }
+    });
+    base.wrapS = base.wrapT = THREE.RepeatWrapping;
+    const edge = canvasTex(128, 128, c => { const gr = c.createRadialGradient(64, 64, 10, 64, 64, 64); gr.addColorStop(0, '#fff'); gr.addColorStop(0.65, '#bbb'); gr.addColorStop(1, '#000'); c.fillStyle = gr; c.fillRect(0, 0, 128, 128); }, false);
+    const L = RGN_LAKE, layers = LOW ? 2 : 3;
+    for (let i = 0; i < layers; i++) {
+      const t = base.clone(); t.needsUpdate = true; t.repeat.set(2 + i, 2 + i * 0.7);
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(L.rx * 3.0, L.rz * 3.0).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: t, alphaMap: edge, color: 0xe8eef2, transparent: true, opacity: 0, depthWrite: false, fog: true }));
+      m.position.set(L.x, (typeof RGN_WL === 'number' ? RGN_WL : 6) + 0.7 + i * 1.3, L.z); m.visible = false; m.renderOrder = 3; scene.add(m); RWX.mist.push(m);
+    }
+    if (!LOW) {   // god rays: a few additive cylindrical billboards aligned to the sun (1 instanced draw call)
+      const rt = canvasTex(64, 256, c => { const gr = c.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.35, 'rgba(255,246,220,0.5)'); gr.addColorStop(1, 'rgba(255,240,200,0)'); c.fillStyle = gr; c.fillRect(0, 0, 64, 256); const g2 = c.getImageData(0, 0, 64, 256); for (let y = 0; y < 256; y++) for (let x = 0; x < 64; x++) { const k = Math.sin(Math.PI * x / 63); g2.data[(y * 64 + x) * 4 + 3] *= k * k; } c.putImageData(g2, 0, 0); });
+      const im = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: rt, color: 0xfff1d0, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide }), 6);
+      im.frustumCulled = false; im.visible = false; scene.add(im);
+      const R = mulberry32(77); RWX.rays = { m: im, p: Array.from({ length: 6 }, () => [L.x + (R() - 0.5) * L.rx * 1.6, L.z + (R() - 0.5) * L.rz * 1.4, 9 + R() * 8, 60 + R() * 40]) };
+    }
+  }
+  // lightning bolt (reused line strip)
+  // lightning bolt: camera-facing ribbon (bright core + wide dim glow), 2 quads per segment, rebuilt per strike
+  const NQ = 30 * 2, bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(NQ * 6 * 3), 3).setUsage(THREE.DynamicDrawUsage)); bg.setAttribute('color', new THREE.BufferAttribute(new Float32Array(NQ * 6 * 3), 3).setUsage(THREE.DynamicDrawUsage));
+  RWX.boltSeg = new Float32Array(30 * 6);
+  RWX.bolt = new THREE.Mesh(bg, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 1, fog: false, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+  RWX.bolt.frustumCulled = false; RWX.bolt.visible = false; scene.add(RWX.bolt);
+  try { RWX.starBase = stars.material.size; } catch (e) { }
+  // HUD pill + toast
+  const h = RWX.hudEl = document.createElement('div'); h.id = 'rwxHud';
+  h.style.cssText = "position:absolute;left:50%;transform:translateX(-50%);top:calc(306px + env(safe-area-inset-top,0px));z-index:12;background:#3a2408e6;border:1px solid #ffb050;color:#fff1dc;font:700 13px 'Barlow Semi Condensed','Noto Emoji',sans-serif;padding:4px 10px;border-radius:9px;pointer-events:none;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis;display:none";
+  (($('disHud') && $('disHud').parentNode) || document.body).appendChild(h);
+  RWX.built = true;
+}
+PLUG.build.push(rwxBuild);
+// ---------------- phone notification toast (tap → GPS)
+function rwxToast(ic, title, text, x, z) {
+  let el = RWX.toastEl;
+  if (!el) {
+    el = RWX.toastEl = document.createElement('div'); el.id = 'rwxToast';
+    el.style.cssText = "position:fixed;left:50%;top:calc(10px + env(safe-area-inset-top,0px));transform:translate(-50%,-140%);z-index:40;width:min(360px,92vw);display:flex;gap:10px;align-items:center;padding:9px 12px;border-radius:16px;background:rgba(28,30,36,.92);color:#fff;box-shadow:0 6px 24px #0008;font:500 14px 'Barlow Semi Condensed',Barlow,sans-serif;transition:transform .45s cubic-bezier(.2,.9,.3,1.2);cursor:pointer;backdrop-filter:blur(6px)";
+    el.addEventListener('click', e => { e.stopPropagation(); if (el.dataset.x) { state.waypoint = { x: +el.dataset.x, z: +el.dataset.z, label: el.dataset.l }; floatText('📍 ' + el.dataset.l + ' işaretlendi'); } el.style.transform = 'translate(-50%,-140%)'; });
+    el.addEventListener('touchstart', e => e.stopPropagation(), { passive: true });
+    document.body.appendChild(el);
+  }
+  el.innerHTML = `<div style="width:38px;height:38px;border-radius:10px;background:#c8501a;display:flex;align-items:center;justify-content:center;font-size:22px;flex:none">${ic}</div><div style="min-width:0"><div style="font-size:11px;opacity:.65">📱 Vista Uyarı · şimdi</div><b style="display:block">${esc(title)}</b><div style="opacity:.85;white-space:normal">${esc(text)}</div>${x != null ? '<div style="font-size:11px;color:#ffc070;margin-top:2px">📍 Dokun: GPS ile işaretle</div>' : ''}</div>`;
+  if (x != null) { el.dataset.x = x; el.dataset.z = z; el.dataset.l = title; } else delete el.dataset.x;
+  requestAnimationFrame(() => { el.style.transform = 'translate(-50%,0)'; });
+  clearTimeout(RWX.toastTO); RWX.toastTO = setTimeout(() => { el.style.transform = 'translate(-50%,-140%)'; }, 7000);
+  try { AudioSys.tone(988, 0.09, 0.12, 'sine'); AudioSys.tone(1318, 0.12, 0.1, 'sine', 0, 0.1); haptic([40, 40, 40]); } catch (e) { }
+}
+// ---------------- phone settings row (same MutationObserver hook pattern as hudx / i18n)
+(function rwxPhoneHook() {
+  const sc = $('phScreen'); if (!sc) return;
+  new MutationObserver(() => {
+    if (state.phoneApp !== 'settings' || sc.querySelector('[data-rwxrow]')) return;
+    const body = sc.querySelector('.phBody'); if (!body) return;
+    const on = rwxOn(), row = `<div class="phRow" data-rwxrow><div><b>🌦 Bölge hava olayları</b><small>Kum fırtınası, göl sisi, dağ fırtınası, sağanak · yangın, hortum, kesinti, geyik, taşkın</small></div><button class="phBtn ${on ? '' : 'off'}" data-set="rwx">${on ? 'AÇIK' : 'KAPALI'}</button></div>`;
+    const sec = body.querySelector('.phSec'); if (sec) sec.insertAdjacentHTML('beforebegin', row); else body.insertAdjacentHTML('beforeend', row);
+  }).observe(sc, { childList: true });
+})();
+// ---------------- audio: sand hiss + tornado roar (one looped noise source each, created lazily)
+function rwxAudio(sandV, roarV) {
+  const A = AudioSys; if (!A.ctx || !A.noise) return;
+  if (!RWX.au) {
+    try {
+      const c = A.ctx, mk = (type, f, q) => { const s = c.createBufferSource(); s.buffer = A.noise; s.loop = true; const fl = c.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = c.createGain(); g.gain.value = 0; s.connect(fl); fl.connect(g); g.connect(A.master); s.start(); return { g, fl }; };
+      RWX.au = { hiss: mk('bandpass', 2800, 0.5), roar: mk('lowpass', 220, 0.8) };
+    } catch (e) { RWX.au = null; return; }
+  }
+  const t = A.ctx.currentTime; RWX.au.hiss.g.gain.setTargetAtTime(sandV, t, 0.4); RWX.au.roar.g.gain.setTargetAtTime(roarV, t, 0.3);
+  RWX.au.hiss.fl.frequency.setTargetAtTime(2400 + 1400 * RWX.gust, t, 0.2);
+}
+// ---------------- regional weather state machine (host decides, clients follow packets)
+function rwxNextW(id) {
+  const r = Math.random(), wint = isWinter();
+  if (id === 'w') return r < 0.32 ? 'sand' : 'clear';
+  if (id === 'n') return r < (wint ? 0.12 : 0.26) ? 'thunder' : 'clear';
+  return !wint && r < 0.34 ? 'shower' : 'clear';
+}
+function rwxSetW(id, k, dur, send = true) {
+  const R = RWX.R[id]; if (!R || !RWX_WN[k]) return;
+  const was = R.k; R.k = k; R.t = dur || (k === 'clear' ? MR(150, 300) : k === 'sand' ? MR(90, 170) : k === 'thunder' ? MR(100, 170) : MR(70, 120));
+  if (send) rwxNet({ t: 'rwx', w: rwxWState() });
+  if (k !== 'clear' && was !== k && rwxOn() && RWX.W[id] > 0.3) floatText(k === 'sand' ? '🏜 Kum fırtınası yaklaşıyor!' : k === 'thunder' ? '⛈ Dağda fırtına başladı' : '🌦 Sağanak yağış başladı');
+}
+const rwxWState = () => ['w', 'n', 's'].map(i => [RWX.R[i].k, Math.round(RWX.R[i].t)]);
+function rwxForceWeather(id, k, dur) { rwxSetW(id, k, dur || (k === 'clear' ? 400 : 150)); }   // debug / admin
+// ---------------- per-frame weather layer
+function rwxWeather(dt) {
+  const off = !rwxOn() || state.interior || state.metro || onMoon(), cp = camera.position, A = RWX.amt;
+  const W = RWX.W; W.w = off ? 0 : rwxRW(RGW.b, cp.x, cp.z); W.n = off ? 0 : rwxRW(RGN_B, cp.x, cp.z); W.s = off ? 0 : rwxRW(RGS.b, cp.x, cp.z);
+  if (rwxHost()) for (const id of ['w', 'n', 's']) { const R = RWX.R[id]; R.t -= dt; if (R.t <= 0) { const was = R.k; rwxSetW(id, R.k === 'clear' ? rwxNextW(id) : 'clear'); if (id === 's' && was === 'shower' && RWX.R.s.k === 'clear' && !RWX.ev && Math.random() < 0.4) rwxStartEv('outage'); } }
+  for (const id of ['w', 'n', 's']) { const R = RWX.R[id]; R.a = damp(R.a, R.k !== 'clear' && rwxOn() ? 1 : 0, 0.18, dt); }
+  const hh = state.time, day = 1 - nightF, wint = isWinter();
+  A.sand = W.w * RWX.R.w.a; A.thunder = W.n * RWX.R.n.a; A.shower = W.s * RWX.R.s.a * (wint ? 0 : 1);
+  const morning = smooth(4.6, 5.8, hh) * (1 - smooth(8.4, 9.8, hh));
+  const lakeD = typeof RGN_LAKE !== 'undefined' ? Math.hypot((cp.x - RGN_LAKE.x) / RGN_LAKE.rx, (cp.z - RGN_LAKE.z) / RGN_LAKE.rz) : 99;
+  A.mist = damp(A.mist, off ? 0 : W.n * Math.max(morning, RWX.R.n.a * 0.35, state.fog * 0.6) * (1 - 0.5 * state.rain), 0.5, dt);
+  A.star = W.w * nightF * (1 - A.sand) * (1 - Math.max(state.cloud * 0.5, state.rain, state.fog));
+  A.heat = W.w * (1 - smooth(0.12, 0.3, A.sand)) * smooth(10.5, 12, hh) * (1 - smooth(14.8, 16.2, hh)) * (1 - state.rain) * (1 - state.cloud * 0.6);
+  // ---- rain: desert is dry, forest storms / country showers push the global rain up locally (rain lines, wet roads, darker light follow)
+  if (!off) {
+    if (W.w > 0.01) { const cap = Math.max(0.02, 1 - 0.85 * W.w); if (state.rain > cap) state.rain = damp(state.rain, cap, 1.2, dt); }
+    const lr = Math.max(A.thunder * 0.95, A.shower * 0.62);
+    if (lr > state.rain) state.rain = damp(state.rain, lr, 0.9, dt);
+    if (lr > 0.05) state.cloud = Math.max(state.cloud, lr);
+  }
+  // rainbow after a country shower (reuses the seasonal rainbow; spring/summer get it from SEASON already, autumn joins here)
+  if (A.shower > 0.4) RWX.shower0 = 1; else if (RWX.shower0 && A.shower < 0.1) { RWX.shower0 = 0; if (W.s > 0.5 && hh > 7 && hh < 18.5 && !wint && SEASON.rbT < 1) { SEASON.rbT = 90; floatText('🌈 Gökkuşağı çıktı!'); } }
+  // ---- fog / sky colour (layered on what updateSky set this frame)
+  const fc = scene.fog.color;
+  if (A.sand > 0.005) {
+    const s = A.sand, sc = RWX.v0.set(0.8, 0.52, 0.27).multiplyScalar(0.25 + 0.75 * day);
+    fc.lerp(tmpC2.setRGB(sc.x, sc.y, sc.z), s * 0.9);
+    scene.fog.near = lerp(scene.fog.near, 3, s); scene.fog.far = lerp(scene.fog.far, (QUALITY === 'low' ? 80 : 120) - 30 * RWX.gust, s);
+    sunLight.intensity *= 1 - 0.6 * s; hemi.color.lerp(tmpC2.setRGB(1, 0.72, 0.45), s * 0.5);
+    renderer.toneMappingExposure *= 1 - 0.08 * s;
+  }
+  if (A.mist > 0.005 && lakeD < 4) { const m = A.mist * (1 - smooth(1.5, 4, lakeD)); scene.fog.near = lerp(scene.fog.near, 8, m * 0.7); scene.fog.far = lerp(scene.fog.far, 240, m * 0.75); fc.lerp(tmpC2.setRGB(0.8, 0.83, 0.86).multiplyScalar(0.3 + 0.7 * day), m * 0.5); }
+  if (A.thunder > 0.01) { fc.multiplyScalar(1 - 0.25 * A.thunder); }
+  if (typeof mdLitSkyU !== 'undefined' && mdLitSkyU && A.sand > 0.005) { const U = mdLitSkyU; U.uOver.value = Math.max(U.uOver.value, A.sand * 0.95); U.uOverCol.value.lerp(fc, A.sand); U.uGround.value.lerp(fc, A.sand); }
+  if (A.sand > 0.005 && clouds) { const cu = clouds.material.uniforms; cu.uLit.value.lerp(fc, A.sand * 0.8); cu.uShade.value.lerp(fc, A.sand * 0.7); }
+  try { if (A.sand > 0.005 || A.thunder > 0.01) { const u = ocean.material.uniforms; u.uFogColor.value.copy(fc); u.uFogNear.value = scene.fog.near; u.uFogFar.value = scene.fog.far; u.uHorizon.value.copy(fc); } } catch (e) { }
+  // ---- starry desert nights: more and bigger stars
+  if (stars && stars.material) { stars.material.opacity = Math.max(stars.material.opacity, A.star * 1.0); stars.material.size = RWX.starBase * (1 + 0.55 * A.star); }
+  // ---- wind & gusts
+  RWX.gust = damp(RWX.gust, (Math.sin(state.now * 0.7) * 0.5 + 0.5) * (Math.sin(state.now * 2.3 + 1) * 0.3 + 0.7), 3, dt);
+  const ws = 8 + 16 * RWX.gust;
+  // ---- sand particles
+  const S = RWX.sand, sOn = A.sand > 0.03 && !off;
+  S.visible = sOn;
+  if (sOn) {
+    const n = Math.floor(RWX.sandN * Math.min(1, A.sand * 1.2)), P = RWX.sandPos, wx = RWX.wind.x * ws, wz = RWX.wind.z * ws;
+    for (let i = 0; i < n; i++) {
+      const o = i * 3; let x = P[o] + wx * dt + Math.sin(state.now * 3 + i) * 0.05, y = P[o + 1] + (Math.sin(state.now * 1.7 + i * 0.37) * 0.8 - 0.3) * dt, z = P[o + 2] + wz * dt;
+      if (x - cp.x > 22) x -= 44; else if (x - cp.x < -22) x += 44; if (z - cp.z > 22) z -= 44; else if (z - cp.z < -22) z += 44;
+      if (y < cp.y - 6 || y > cp.y + 12) y = cp.y + MR(-5, 10);
+      { const ex = x - cp.x, ey = y - cp.y, ez = z - cp.z; if (ex * ex + ey * ey + ez * ez < 9) y = cp.y + MR(4, 10); }   // never a giant sprite right at the lens
+      P[o] = x; P[o + 1] = y; P[o + 2] = z;
+    }
+    S.geometry.setDrawRange(0, n); S.geometry.attributes.position.needsUpdate = true;
+    S.material.opacity = Math.min(0.95, A.sand * 1.1) * (0.35 + 0.65 * day); S.material.color.setRGB(0.85, 0.62, 0.38);
+    // gusts push cars slightly (only on the ground)
+    const c = state.inCar; if (c && !c.air && !c.spec.boat && !c.spec.plane && !c.spec.heli && A.sand > 0.35) { const f = (A.sand - 0.35) * RWX.gust * 2.2 * dt; c.vx += RWX.wind.x * f; c.vz += RWX.wind.z * f; }
+    if (!state.inCar && A.sand > 0.5 && Math.random() < dt * 2) state.shake = Math.max(state.shake, 0.06 * RWX.gust);
+  }
+  // ---- heat shimmer (noon, clear desert, on the ground)
+  if (RWX.heat) {
+    const H = RWX.heat, on = A.heat > 0.02 && cp.y < groundY(cp.x, cp.z) + 25; H.visible = on;
+    if (on) { camera.getWorldDirection(RWX.v1); const yaw = Math.atan2(-RWX.v1.x, -RWX.v1.z), fx = -Math.sin(yaw), fz = -Math.cos(yaw), cx = cp.x + fx * 85, cz = cp.z + fz * 85; H.position.set(cx, groundY(cx, cz) + 0.25, cz); H.rotation.y = yaw; H.material.uniforms.uT.value = state.now; H.material.uniforms.uA.value = A.heat; H.material.uniforms.uC.value.copy(fc).lerp(tmpC2.setRGB(0.7, 0.8, 0.95), 0.6); }
+  }
+  // ---- lake mist layers + sun rays
+  const mv = A.mist * (1 - smooth(2.5, 6, lakeD)) * (state.interior ? 0 : 1);
+  for (let i = 0; i < RWX.mist.length; i++) { const m = RWX.mist[i]; m.visible = mv > 0.01; if (m.visible) { m.material.opacity = mv * (0.75 - i * 0.18); m.material.map.offset.set(state.now * (0.004 + i * 0.002), state.now * (0.0025 - i * 0.0015)); m.material.color.setRGB(0.9, 0.92, 0.94).multiplyScalar(0.35 + 0.65 * day).lerp(tmpC2.setRGB(1, 0.86, 0.7), 0.25 * morning); } }
+  if (RWX.rays) {
+    const R = RWX.rays, rv = mv * morning * (sunDir.y > 0.02 ? 1 : 0) * (1 - state.rain) * (1 - state.cloud * 0.7); R.m.visible = rv > 0.02;
+    if (R.m.visible) {
+      R.m.material.opacity = rv * 0.32; const ax = RWX.v0.copy(sunDir).normalize(), toC = RWX.v1, xa = RWX.v2, ya = RWX.v3, za = RWX.v4, y0 = (typeof RGN_WL === 'number' ? RGN_WL : 6);
+      for (let i = 0; i < R.p.length; i++) { const p = R.p[i]; toC.set(cp.x - p[0], 0, cp.z - p[1]).normalize(); xa.crossVectors(ax, toC).normalize(); za.crossVectors(xa, ax);
+        xa.multiplyScalar(p[2]); ya.copy(ax).multiplyScalar(p[3]); RWX.mtx.makeBasis(xa, ya, za); RWX.mtx.setPosition(p[0] + ax.x * p[3] * 0.5, y0 + ax.y * p[3] * 0.5, p[1] + ax.z * p[3] * 0.5); R.m.setMatrixAt(i, RWX.mtx); }
+      R.m.instanceMatrix.needsUpdate = true;
+    }
+  }
+  // ---- thunderstorm on the mountain: lightning strikes with a visible bolt
+  RWX.boltLife -= dt; if (RWX.bolt) RWX.bolt.visible = RWX.boltLife > 0 && (Math.floor(RWX.boltLife * 30) % 3 !== 0);
+  if (A.thunder > 0.45 && !off) { RWX.boltT -= dt * A.thunder; if (RWX.boltT <= 0) { RWX.boltT = MR(3.5, 8); rwxStrike(); } }
+  // ---- audio
+  RWX.auT -= dt; if (RWX.auT <= 0) { RWX.auT = 0.15; const E = RWX.ev, roar = E && E.k === 'tornado' && E.tx != null ? Math.max(0, 1 - Math.hypot(E.tx - player.pos.x, E.tz - player.pos.z) / 260) : 0; rwxAudio(off ? 0 : A.sand * (state.inCar ? 0.07 : 0.14) * (0.6 + 0.4 * RWX.gust), roar * roar * 0.35); }
+}
+function rwxStrike() {
+  const M3 = typeof RGN_MT !== 'undefined' ? RGN_MT : { x: -20, z: -2050 }, peak = Math.random() < 0.35;
+  const a = Math.random() * 6.28, r = peak ? MR(0, 20) : MR(40, 330), x = M3.x + Math.cos(a) * r, z = M3.z + Math.sin(a) * r, y = groundY(x, z);
+  const B = RWX.bolt, P = RWX.boltSeg; let px = x + MR(-30, 30), py = y + 320, pz = z + MR(-30, 30), k = 0;
+  const seg = 18; for (let i = 0; i < seg; i++) { const t = (i + 1) / seg, nx = lerp(px, x, 1 / (seg - i)) + MR(-9, 9) * (1 - t), ny = lerp(y + 320, y, t), nz = lerp(pz, z, 1 / (seg - i)) + MR(-9, 9) * (1 - t); P[k++] = px; P[k++] = py; P[k++] = pz; P[k++] = nx; P[k++] = ny; P[k++] = nz; px = nx; py = ny; pz = nz; }
+  for (let b = 0; b < 2 && k < P.length - 18; b++) { let bx = P[(6 + b * 5) * 6], by = P[(6 + b * 5) * 6 + 1], bz = P[(6 + b * 5) * 6 + 2]; for (let i = 0; i < 3 && k < P.length - 6; i++) { const nx = bx + MR(-14, 14), ny = by - MR(12, 26), nz = bz + MR(-14, 14); P[k++] = bx; P[k++] = by; P[k++] = bz; P[k++] = nx; P[k++] = ny; P[k++] = nz; bx = nx; by = ny; bz = nz; } }
+  { const pos = B.geometry.attributes.position.array, col = B.geometry.attributes.color.array, cp = camera.position, d0 = RWX.v0, sd = RWX.v1, tc = RWX.v2; let v = 0;
+    const quad = (ax, ay, az, bx, by, bz, w, r, g, b2) => { d0.set(bx - ax, by - ay, bz - az); tc.set(cp.x - ax, cp.y - ay, cp.z - az); sd.crossVectors(d0, tc).normalize().multiplyScalar(w / 2);
+      const Q = [ax - sd.x, ay - sd.y, az - sd.z, ax + sd.x, ay + sd.y, az + sd.z, bx + sd.x, by + sd.y, bz + sd.z, ax - sd.x, ay - sd.y, az - sd.z, bx + sd.x, by + sd.y, bz + sd.z, bx - sd.x, by - sd.y, bz - sd.z];
+      for (let j = 0; j < 18; j++) { pos[v * 3 + j] = Q[j]; } for (let j = 0; j < 6; j++) { col[(v + j) * 3] = r; col[(v + j) * 3 + 1] = g; col[(v + j) * 3 + 2] = b2; } v += 6; };
+    for (let i = 0; i < k; i += 6) { quad(P[i], P[i + 1], P[i + 2], P[i + 3], P[i + 4], P[i + 5], 16, 0.16, 0.2, 0.4); quad(P[i], P[i + 1], P[i + 2], P[i + 3], P[i + 4], P[i + 5], 3.2, 1.6, 1.7, 2); }
+    B.geometry.setDrawRange(0, v); B.geometry.attributes.position.needsUpdate = true; B.geometry.attributes.color.needsUpdate = true; }
+  RWX.boltLife = 0.32;
+  const d = Math.hypot(x - player.pos.x, z - player.pos.z); state.lightning = Math.max(state.lightning, d < 900 ? 1 : 0.4);
+  setTimeout(() => { try { AudioSys.thunder(); } catch (e) { } }, Math.min(4000, d / 340 * 1000));
+  try { for (let i = 0; i < 14; i++) FX.add.spawn(x, y + 1, z, MR(-6, 6), MR(2, 9), MR(-6, 6), MR(0.3, 0.7), MR(0.6, 1.4), 1, 2.5, 2.5, 3, 1, 6); } catch (e) { }
+  if (d < 14 && !state.inCar && !state.dead) { applyDamage(30); state.shake = 1; floatText('⚡ Yıldırım çarptı!'); }
+  else if (d < 400) state.shake = Math.max(state.shake, 0.25);
+  if (rwxHost() && !RWX.ev && !peak && Math.random() < 0.06) rwxStartEv('fire', { x, z });
+}
+// ============================================================ nature events
+function rwxEvPos(E) {
+  if (!E) return null;
+  if (E.k === 'fire') { const p = E.p.find(q => q.hp > 0); return p ? [p.x, p.z] : [E.x, E.z]; }
+  if (E.k === 'tornado') return [E.tx, E.tz];
+  return [E.x, E.z];
+}
+function rwxStartEv(k, o = {}) {
+  if (!rwxHost() || !rwxOn() || !RWX_EVN[k]) return false;
+  if (RWX.ev) rwxEndEv(false, true);
+  const seed = (Math.random() * 1e9) | 0;
+  const m = { t: 'rwx', ev: { k, seed, x: o.x != null ? r1(o.x) : null, z: o.z != null ? r1(o.z) : null } };
+  rwxNet(m); rwxOnEv(m.ev, 0, []); return true;
+}
+function rwxOnEv(e, el, done) {
+  if (RWX.ev) rwxEndEv(false, true);
+  const R = mulberry32(e.seed >>> 0), rr = (a, b) => a + R() * (b - a), I = RWX_EVN[e.k];
+  const E = RWX.ev = { k: e.k, seed: e.seed, t: el || 0, meshes: [], hold: 0, done: false, mine: 0 };
+  const grp = new THREE.Group(); scene.add(grp); E.grp = grp;
+  if (e.k === 'fire') {
+    let x = e.x, z = e.z;
+    if (x == null) for (let t = 0; t < 400; t++) { x = rr(-540, 420); z = rr(-2250, -880); let ok = RGN_lakeRho(x, z) > 1.3 && groundY(x, z) < 80; try { ok = ok && RGN_cell(RGN.G.RD, x, z) > 14; } catch (err) { } if (ok) break; }
+    E.x = x; E.z = z; E.p = []; E.spreadT = 0;
+    const n0 = 4; for (let i = 0; i < n0; i++) { const a = i / n0 * 6.28 + rr(-0.4, 0.4), d = i ? rr(9, 18) : 0; E.p.push({ x: r1(x + Math.cos(a) * d), z: r1(z + Math.sin(a) * d), hp: 100 }); }
+    const LOW = QUALITY === 'low', per = LOW ? 3 : 5, max = 16;
+    const fm = new THREE.MeshBasicMaterial({ color: 0xff7a1a, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false });
+    E.fl = new THREE.InstancedMesh(new THREE.ConeGeometry(0.8, 3, 7).translate(0, 1.5, 0), fm, max * per); E.fl.frustumCulled = false; E.per = per; grp.add(E.fl);
+    E.sc = new THREE.InstancedMesh(new THREE.CircleGeometry(4, 16).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x1a1410, transparent: true, opacity: 0.75, depthWrite: false }), max); E.sc.frustumCulled = false; grp.add(E.sc);
+    E.max = max; E.ph = Array.from({ length: max * per }, () => [rr(-2, 2), rr(-2, 2), rr(0, 6), rr(0.7, 1.3)]);
+    E.dur = 420;
+  } else if (e.k === 'tornado') {
+    const side = R() < 0.5;
+    E.ax = side ? rr(-2080, -1800) : rr(-1500, -900); E.az = side ? rr(-640, -350) : -650; E.bx = side ? rr(-1300, -700) : rr(-2050, -1700); E.bz = rr(650, 820);
+    E.len = Math.hypot(E.bx - E.ax, E.bz - E.az); E.v = 7.5; E.dur = E.len / E.v + 4; E.tx = E.ax; E.tz = E.az; E.near = 0;
+    const mk = (rt, rb, h, col, a) => new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, 22, 10, true).translate(0, h / 2, 0), new THREE.ShaderMaterial({
+      uniforms: { uT: { value: 0 }, uA: { value: a }, uC: { value: new THREE.Color(col) }, uCam: { value: camera.position } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false,
+      vertexShader: 'varying vec2 vU; varying vec3 vW; uniform float uT; void main(){ vU = uv; vec3 p = position; float s = sin(p.y * 0.08 + uT * 1.3) * (p.y * 0.08); p.x += s; p.z += cos(p.y * 0.06 + uT) * p.y * 0.05; vec4 w = modelMatrix * vec4(p,1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+      fragmentShader: `uniform float uT, uA; uniform vec3 uC, uCam; varying vec2 vU; varying vec3 vW;
+        void main(){ float b = sin(vU.x * 6.2832 * 3.0 + vU.y * 14.0 - uT * 9.0) * 0.5 + 0.5; float b2 = sin(vU.x * 6.2832 * 7.0 - vU.y * 23.0 - uT * 13.0) * 0.5 + 0.5;
+          float e = smoothstep(0.0, 0.08, vU.y) * smoothstep(1.0, 0.7, vU.y); float d = 1.0 - smoothstep(500.0, 1100.0, distance(vW, uCam));
+          gl_FragColor = vec4(uC * (0.75 + 0.35 * b), uA * e * d * (0.35 + 0.5 * b * b2)); }`
+    }));
+    E.f1 = mk(16, 2.4, 85, 0xc89a64, 0.75); E.f2 = mk(9, 1.4, 70, 0x8a6a48, 0.65); grp.add(E.f1, E.f2);
+    const nd = QUALITY === 'low' ? 8 : 16;
+    E.deb = new THREE.InstancedMesh(new THREE.BoxGeometry(0.9, 0.25, 0.5), new THREE.MeshStandardMaterial({ color: 0x6a5238, roughness: 0.9 }), nd); E.deb.frustumCulled = false; grp.add(E.deb);
+    E.dp = Array.from({ length: nd }, () => [rr(0, 6.28), rr(3, 13), rr(1, 45), rr(1.5, 3)]);
+  } else if (e.k === 'outage') {
+    const T = RGS.town; E.x = T.x; E.z = T.z; E.dur = 480; E.poles = [];
+    const roads = [RGS_ROADS[0], RGS_ROADS[1], RGS_ROADS[3]];
+    for (const r of roads) {
+      const sp = r.sp; const d0 = Math.hypot(sp[0][0] - T.x, sp[0][1] - T.z), d1 = Math.hypot(sp[sp.length - 1][0] - T.x, sp[sp.length - 1][1] - T.z), P = d0 < d1 ? sp : sp.slice().reverse(), want = rr(75, 130);
+      let i = 0; while (i < P.length - 2 && Math.hypot(P[i][0] - T.x, P[i][1] - T.z) < want) i++;
+      const dx = P[i + 1][0] - P[i][0], dz = P[i + 1][1] - P[i][1], l = Math.hypot(dx, dz) || 1, s = R() < 0.5 ? 1 : -1, off = r.w / 2 + 3;
+      const x = P[i][0] - dz / l * off * s, z = P[i][1] + dx / l * off * s;
+      E.poles.push({ x: r1(x), z: r1(z), h: Math.atan2(dx, dz), ok: false, hold: 0 });
+    }
+    const wood = new THREE.MeshStandardMaterial({ color: 0x6a4a30, roughness: 0.95 }), pg = merge([new THREE.CylinderGeometry(0.16, 0.22, 8, 7).translate(0, 4, 0), new THREE.BoxGeometry(2.2, 0.16, 0.16).translate(0, 7.3, 0), new THREE.CylinderGeometry(0.09, 0.09, 0.3, 6).translate(-0.9, 7.5, 0), new THREE.CylinderGeometry(0.09, 0.09, 0.3, 6).translate(0.9, 7.5, 0)]);
+    for (const p of E.poles) { const m = new THREE.Mesh(pg, wood); m.position.set(p.x, groundY(p.x, p.z) - 0.1, p.z); m.rotation.set(0, p.h, 0); m.rotateX(0.42); m.castShadow = QUALITY === 'high'; grp.add(m); p.m = m; const sp = rwxSprite('⚡'); sp.position.set(p.x, groundY(p.x, p.z) + 4.5, p.z); grp.add(sp); p.sp = sp; }
+  } else if (e.k === 'deer') {
+    const P = RGN_MAIN, i = 9 + Math.floor(R() * 5), a = P[i], b = P[i + 1], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1;
+    E.x = (a[0] + b[0]) / 2; E.z = (a[1] + b[1]) / 2; E.ux = dx / l; E.uz = dz / l; E.dur = 170; E.go = -1; E.watched = false; E.hit = 0;
+    const s = R() < 0.5 ? 1 : -1, nx = -E.uz * s, nz = E.ux * s, n = QUALITY === 'low' ? 4 : 7;
+    E.d = Array.from({ length: n }, (_, k) => { const o = rr(-7, 7), sx = E.x - nx * rr(28, 36) + E.ux * o, sz = E.z - nz * rr(28, 36) + E.uz * o; return { sx, sz, ex: E.x + nx * rr(30, 40) + E.ux * o * 0.7, ez: E.z + nz * rr(30, 40) + E.uz * o * 0.7, x: sx, z: sz, delay: k * rr(1.2, 2.2), p: 0, dead: false, vy: 0, y: 0, ph: rr(0, 6), sc: rr(0.85, 1.15) }; });
+    const geo = RGN.deerMesh ? RGN.deerMesh.geometry : merge([colorize(new THREE.BoxGeometry(0.46, 0.55, 1.3).translate(0, 1.05, 0), '#8a5a34')]);
+    E.dm = new THREE.InstancedMesh(geo, RGN.mats && RGN.mats.vc ? RGN.mats.vc : new THREE.MeshStandardMaterial({ vertexColors: true }), n); E.dm.frustumCulled = false; E.dm.castShadow = QUALITY !== 'low'; grp.add(E.dm);
+    for (const sgn of [-1, 1]) { const sp = rwxSprite('🦌', '#e8b020'); const x = E.x + E.ux * 70 * sgn, z = E.z + E.uz * 70 * sgn; sp.position.set(x, groundY(x, z) + 3.2, z); grp.add(sp); }
+  } else if (e.k === 'flood') {
+    const Bs = RGS.bridges; const B = E.B = Bs.length ? Bs[Math.floor(R() * Bs.length)] : { x: -1140, z: 1292, ux: 1, uz: 0, half: 27, w: 9, y: 4 };
+    E.x = B.x; E.z = B.z; E.dur = 300; E.lvl0 = B.y - 3.4; E.bags = [];
+    const th = Math.atan2(-B.uz, B.ux);
+    const w = new THREE.Mesh(new THREE.PlaneGeometry(2 * B.half + 24, 46).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x6a6448, roughness: 0.25, metalness: 0.1, transparent: true, opacity: 0.8, depthWrite: false }));
+    w.position.set(B.x, E.lvl0, B.z); w.rotation.y = th; grp.add(w); E.water = w;
+    const stripe = canvasTex(256, 32, c => { for (let i = 0; i < 8; i++) { c.fillStyle = i % 2 ? '#f4f4f4' : '#d82020'; c.beginPath(); c.moveTo(i * 32, 0); c.lineTo(i * 32 + 32, 0); c.lineTo(i * 32 + 16, 32); c.lineTo(i * 32 - 16, 32); c.fill(); } });
+    const bm = new THREE.MeshStandardMaterial({ map: stripe, roughness: 0.6 });
+    for (const sgn of [-1, 1]) { const a = (B.half + 7) * sgn, x = B.x + B.ux * a, z = B.z + B.uz * a, y = groundY(x, z); const m = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.9, B.w + 1), bm); m.position.set(x, y + 0.9, z); m.rotation.y = th; grp.add(m);
+      for (const cs of [-1, 1]) { const lg = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.2, 0.12), M.human || bm); lg.position.set(x - B.uz * cs * B.w / 2, y + 0.6, z + B.ux * cs * B.w / 2); grp.add(lg); }
+      const sp = rwxSprite('🌊', '#1a6ad8'); sp.position.set(x, y + 3, z); grp.add(sp); }
+    for (let k = 0; k < 3; k++) { const sa = k === 2 ? -1 : 1, sc = k === 1 ? -1 : 1, a = (B.half + 12) * sa, c = (B.w / 2 + 6) * sc, x = B.x + B.ux * a - B.uz * c, z = B.z + B.uz * a + B.ux * c; E.bags.push({ x: r1(x), z: r1(z), ok: false, hold: 0 }); }
+    const bagG = merge([0, 1, 2, 3, 4].map(i => new THREE.BoxGeometry(0.9, 0.35, 0.5).translate((i % 3) * 0.95 - 0.95 + (i > 2 ? 0.47 : 0), i > 2 ? 0.52 : 0.17, 0)));
+    const bagM = new THREE.MeshStandardMaterial({ color: 0xb8a070, roughness: 1 });
+    for (const b of E.bags) { const m = new THREE.Mesh(bagG, bagM); m.position.set(b.x, groundY(b.x, b.z), b.z); m.rotation.y = th; m.visible = false; grp.add(m); b.m = m; const sp = rwxSprite('🧱', '#8a6a30'); sp.position.set(b.x, groundY(b.x, b.z) + 2.6, b.z); grp.add(sp); b.sp = sp; }
+  }
+  // restore what is already done (late join)
+  for (const d of done || []) rwxAct(d, true);
+  const pos = rwxEvPos(E);
+  if (!el && rwxOn()) {
+    const txt = { fire: 'Kuzey Ormanları\'nda yangın çıktı! İtfaiye aracıyla (ATEŞ) ya da yangın tüpüyle (E basılı tut) söndür.', tornado: 'Batı Çölü\'nde bir hortum oluştu ve otoyola doğru ilerliyor. Uzak dur, ama 30-90 m\'den izlersen fırtına avcısı ödülü!', outage: 'Fırtına Yeşilköy\'de elektrik direklerini devirdi. 3 direği onar, ışıklar geri gelsin.', deer: 'Orman yolunda geyik sürüsü karşıdan karşıya geçiyor. Yavaşla, bekle ve onları geçir.', flood: 'Güney Kırsalı\'nda nehir taştı, köprü geçici olarak kapandı. 3 noktaya kum torbası diz.' }[e.k];
+    rwxToast(I.ic, `${I.n} · ${I.reg}`, txt, pos[0], pos[1]);
+    if (typeof breakingNews === 'function') breakingNews(`${I.ic} ${I.reg}: ${txt}`);
+  }
+  return E;
+}
+function rwxSprite(t, bg = '#c81414') {
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: canvasTex(128, 128, g => { g.fillStyle = bg; g.globalAlpha = 0.88; g.beginPath(); g.arc(64, 64, 58, 0, 7); g.fill(); g.globalAlpha = 1; g.font = '64px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, 64, 70); }), depthTest: false }));
+  sp.scale.set(2, 2, 1); sp.renderOrder = 15; return sp;
+}
+// shared actions (packets + local): put = fire patch out, pole, bag, add = new fire patch
+function rwxAct(d, silent) {
+  const E = RWX.ev; if (!E) return;
+  if (E.k === 'fire' && d.add) { if (E.p.length < E.max) { E.p.push({ x: d.add[0], z: d.add[1], hp: 100 }); if (!silent && Math.hypot(d.add[0] - player.pos.x, d.add[1] - player.pos.z) < 300) floatText('🔥 Yangın yayılıyor!'); } return; }
+  if (E.k === 'fire' && d.put != null) { const p = E.p[d.put]; if (p) p.hp = 0; }
+  if (E.k === 'outage' && d.pole != null) { const p = E.poles[d.pole]; if (p && !p.ok) { p.ok = true; p.m.rotation.set(0, p.h, 0); p.sp.visible = false; if (!silent) { floatText(`⚡ Direk onarıldı · ${E.poles.filter(q => q.ok).length}/3`); } } }
+  if (E.k === 'flood' && d.bag != null) { const b = E.bags[d.bag]; if (b && !b.ok) { b.ok = true; b.m.visible = true; b.sp.visible = false; if (!silent) floatText(`🧱 Kum torbası dizildi · ${E.bags.filter(q => q.ok).length}/3`); } }
+}
+function rwxDoneList() {
+  const E = RWX.ev; if (!E) return [];
+  if (E.k === 'fire') return [...E.p.map((p, i) => i >= 4 ? { add: [p.x, p.z] } : null).filter(Boolean), ...E.p.map((p, i) => p.hp <= 0 ? { put: i } : null).filter(Boolean)];
+  if (E.k === 'outage') return E.poles.map((p, i) => p.ok ? { pole: i } : null).filter(Boolean);
+  if (E.k === 'flood') return E.bags.map((b, i) => b.ok ? { bag: i } : null).filter(Boolean);
+  return [];
+}
+function rwxEndEv(win, silent) {
+  const E = RWX.ev; if (!E) return; RWX.ev = null;
+  scene.remove(E.grp); E.grp.traverse(o => { if (o.geometry && o.geometry !== (RGN.deerMesh && RGN.deerMesh.geometry)) o.geometry.dispose(); });
+  if (RWX.hudEl) RWX.hudEl.style.display = 'none';
+  if (silent) return;
+  const I = RWX_EVN[E.k], L = RWX_L();
+  if (win) {
+    if (E.k === 'fire') { const pay = E.mine ? 1200 : 0; showBig('🔥 YANGIN SÖNDÜRÜLDÜ', '#7dff9a', 3.5, pay ? 'Orman kurtarıldı · +$1.200 ve itibar' : 'Kuzey Ormanları kurtarıldı'); if (pay) { earn(pay, '🔥 Orman yangını söndürüldü'); addRep(30, 'orman yangını'); L.fires++; } }
+    if (E.k === 'outage') { const pay = E.mine ? 600 : 0; showBig('💡 IŞIKLAR GERİ GELDİ', '#7dff9a', 3.5, pay ? 'Yeşilköy teşekkür ediyor · +$600' : 'Yeşilköy\'de elektrik geri geldi'); if (pay) { earn(pay, '⚡ Elektrik onarımı'); addRep(20, 'elektrik onarımı'); } }
+    if (E.k === 'flood') { const pay = E.mine ? 600 : 0; showBig('🌉 KÖPRÜ AÇILDI', '#7dff9a', 3.5, pay ? 'Taşkın kontrol altında · +$600' : 'Su çekildi, köprü açıldı'); if (pay) { earn(pay, '🌊 Taşkın önleme'); addRep(15, 'taşkın'); } }
+    L.ev++; try { AudioSys.success(); } catch (e) { } saveGame();
+  } else if (E.k === 'fire') floatText('🔥 Yangın ekipler tarafından kontrol altına alındı');
+  else if (E.k === 'flood') floatText('🌉 Su çekildi · köprü yeniden açık');
+  else if (E.k === 'outage') floatText('💡 Elektrik ekipleri Yeşilköy\'ü onardı');
+  else if (E.k === 'tornado') floatText('🌪 Hortum dağıldı');
+}
+// ---------------- per-frame events
+const rwxHolding = () => !!(keys.KeyE || keys.TA);
+function rwxEvents(dt) {
+  const host = rwxHost();
+  if (host && rwxOn() && !RWX.ev) { RWX.evT -= dt; if (RWX.evT <= 0) { RWX.evT = MR(300, 540); if (!state.interior) rwxStartEv(pick(RWX.R.n.k === 'thunder' ? ['fire', 'fire', 'deer', 'tornado', 'flood', 'outage'] : ['fire', 'tornado', 'outage', 'deer', 'flood'])); } }
+  const E = RWX.ev; if (!E) return;
+  if (!rwxOn()) { rwxEndEv(false, true); return; }
+  E.t += dt; const left = E.dur - E.t, p = player.pos, I = RWX_EVN[E.k];
+  let hud = '';
+  if (E.k === 'fire') {
+    const act = E.p.filter(q => q.hp > 0).length;
+    // host: spread
+    if (host) { E.spreadT += dt; if (E.spreadT > 22 && E.p.length < E.max && act) { E.spreadT = 0; const src = pick(E.p.filter(q => q.hp > 0)), a = Math.random() * 6.28, x = r1(src.x + Math.cos(a) * MR(10, 16)), z = r1(src.z + Math.sin(a) * MR(10, 16)); if (RGN_lakeRho(x, z) > 1.1) { const m = { t: 'rwx', a: { add: [x, z] } }; rwxNet(m); rwxAct(m.a); } } }
+    // visuals
+    const fl = E.fl, o = RWX.o3; let k = 0;
+    for (let i = 0; i < E.max; i++) {
+      const q = E.p[i]; if (!q) { o.scale.setScalar(0.0001); o.position.set(0, -999, 0); o.updateMatrix(); for (let j = 0; j < E.per; j++) fl.setMatrixAt(k++, o.matrix); E.sc.setMatrixAt(i, o.matrix); continue; }
+      const y = groundY(q.x, q.z), life = q.hp / 100;
+      o.position.set(q.x, y + 0.04, q.z); o.rotation.set(0, 0, 0); o.scale.setScalar(q.hp > 0 ? 1 : 0.85); o.updateMatrix(); E.sc.setMatrixAt(i, o.matrix);
+      for (let j = 0; j < E.per; j++) { const h = E.ph[k]; h[2] += dt * 9; const s = q.hp > 0 ? (0.5 + 0.5 * life) * h[3] * (0.8 + Math.sin(h[2]) * 0.25) : 0.0001; o.position.set(q.x + h[0], y, q.z + h[1]); o.scale.set(s, s * (1 + Math.sin(h[2] * 1.7) * 0.25), s); o.updateMatrix(); fl.setMatrixAt(k++, o.matrix); }
+      if (q.hp > 0 && Math.random() < dt * 3 && Math.hypot(q.x - camera.position.x, q.z - camera.position.z) < 260) FX.norm.spawn(q.x + MR(-2, 2), y + 3, q.z + MR(-2, 2), MR(-0.5, 0.5), MR(2, 4), MR(-0.5, 0.5), MR(2.5, 4.5), 3, 6, 0.15, 0.14, 0.13, 0.7, -0.4);
+    }
+    fl.instanceMatrix.needsUpdate = true; E.sc.instanceMatrix.needsUpdate = true; fl.material.opacity = 0.75 + Math.sin(state.now * 11) * 0.1;
+    // extinguish: fire truck water cannon (ATEŞ) or on foot with an extinguisher (hold E)
+    const c = state.inCar, truck = c && c.jobCar === 'fire' && input.fire;
+    let near = -1, nd = 1e9;
+    for (let i = 0; i < E.p.length; i++) { const q = E.p[i]; if (q.hp <= 0) continue; const d = Math.hypot(q.x - p.x, q.z - p.z); if (d < nd) { nd = d; near = i; } }
+    if (near >= 0) {
+      const q = E.p[near];
+      if (truck && nd < 34) { for (let i = 0; i < E.p.length; i++) { const r = E.p[i]; if (r.hp > 0 && Math.hypot(r.x - p.x, r.z - p.z) < 34) { r.hp -= 45 * dt; if (r.hp <= 0) rwxPut(i); } } if (Math.random() < dt * 8) FX.norm.spawn(q.x, groundY(q.x, q.z) + 1, q.z, MR(-1, 1), MR(1, 3), MR(-1, 1), 1, 1.5, 2, 0.8, 0.8, 0.85, 0.6, -0.3); }
+      else if (!state.inCar && nd < 4.2 && !state.dead) {
+        const h = rwxHolding(); state.interact = { label: `🧯 SÖNDÜR · basılı tut · ${Math.round(100 - q.hp)}%`, fn: () => { } };
+        if (h) { q.hp -= 34 * dt; if (Math.random() < dt * 14) FX.add.spawn(p.x, p.y + 1.1, p.z, (q.x - p.x) * 1.4 + MR(-1, 1), MR(0.3, 1.5), (q.z - p.z) * 1.4 + MR(-1, 1), 0.3, 0.7, 1.6, 0.9, 0.9, 1, 0.6, 2); if (q.hp <= 0) rwxPut(near); }
+      } else if (state.inCar && nd < 30 && !truck && !state.interact) state.interact = { label: c && c.jobCar === 'fire' ? '🚒 ATEŞ ile su sık' : '🔥 Araçtan in · yangın tüpüyle söndür (E basılı tut)', fn: null };
+      if (!state.inCar && nd < 2.6 && q.hp > 0 && !state.dead) { applyDamage(14 * dt); if (Math.random() < dt * 2) floatText('🔥 Yanıyorsun!'); }
+    }
+    if (host && !act && E.p.length) { const m = { t: 'rwx', end: 1, win: 1 }; rwxNet(m); rwxEndEv(true); return; }
+    hud = `${I.ic} ${I.n} · ${act} odak · ${Math.max(0, Math.ceil(left / 60))} dk`;
+  } else if (E.k === 'tornado') {
+    const f = clamp(E.t * E.v / E.len, 0, 1), wob = Math.sin(E.t * 0.21) * 60;
+    const nx = -(E.bz - E.az) / E.len, nz = (E.bx - E.ax) / E.len;
+    E.tx = lerp(E.ax, E.bx, f) + nx * wob; E.tz = lerp(E.az, E.bz, f) + nz * wob;
+    const y = groundY(E.tx, E.tz), grow = smooth(0, 8, E.t) * (1 - smooth(E.dur - 8, E.dur, E.t));
+    for (const m of [E.f1, E.f2]) { m.position.set(E.tx, y - 1, E.tz); m.rotation.y += dt * (m === E.f1 ? 2.2 : 3.4); m.scale.set(grow, Math.max(0.01, grow), grow); m.material.uniforms.uT.value = state.now; m.material.uniforms.uC.value.setRGB(0.78, 0.6, 0.4).multiplyScalar(m === E.f1 ? 0.35 + 0.65 * (1 - nightF) : 0.25 + 0.5 * (1 - nightF)); }
+    const o = RWX.o3; E.dp.forEach((d, i) => { d[0] += dt * d[3]; d[2] += dt * 6; if (d[2] > 55) d[2] = 1; const r = d[1] * (0.4 + d[2] / 55); o.position.set(E.tx + Math.cos(d[0]) * r, y + d[2], E.tz + Math.sin(d[0]) * r); o.rotation.set(d[0] * 2, d[0] * 3, d[2]); o.scale.setScalar(grow); o.updateMatrix(); E.deb.setMatrixAt(i, o.matrix); });
+    E.deb.instanceMatrix.needsUpdate = true;
+    const dc = Math.hypot(E.tx - camera.position.x, E.tz - camera.position.z);
+    if (dc < 350 && Math.random() < dt * 10) FX.norm.spawn(E.tx + MR(-7, 7), y + 0.5, E.tz + MR(-7, 7), MR(-6, 6), MR(1, 4), MR(-6, 6), MR(1.5, 3), 3, 5, 0.62, 0.48, 0.32, 0.6, -0.2);
+    // pull & throw cars and the player
+    if (grow > 0.5 && frame % 2 === 0) {
+      for (const c of cars) {
+        if (!c.active || c.dead || c.spec.boat || c.spec.plane || c.spec.heli || c.remote) continue;
+        if (c !== state.inCar && c.mode !== 'free' && c.mode !== 'dead') continue;
+        const dx = c.group.position.x - E.tx, dz = c.group.position.z - E.tz, d = Math.hypot(dx, dz); if (d > 30 || d < 0.1) continue;
+        const k = (1 - d / 30) * dt * 2, tx = -dz / d, tz = dx / d; c.vx += (-dx / d * 10 + tx * 14) * k; c.vz += (-dz / d * 10 + tz * 14) * k;
+        if (d < 11 && !(c.rwxT > state.now)) { c.rwxT = state.now + 3.5; c.air = true; c.vy = MR(9, 13); c.vx += tx * 15 + dx / d * 6; c.vz += tz * 15 + dz / d * 6; if (c === state.inCar) { floatText('🌪 Hortum aracını fırlattı!'); state.shake = 0.9; haptic([80, 40, 120]); try { damageCar(c, 12); } catch (e) { } } }
+      }
+      if (!state.inCar && !state.dead) { const dx = p.x - E.tx, dz = p.z - E.tz, d = Math.hypot(dx, dz); if (d < 10 && !(E.pT > state.now)) { E.pT = state.now + 3; player.vy = 11; player.onGround = false; p.x += -dz / (d || 1) * 3; p.z += dx / (d || 1) * 3; applyDamage(10); state.shake = 0.8; floatText('🌪 Hortum seni havaya kaldırdı!'); } }
+    }
+    // storm chaser: stay between 30 and 90 m for 12 s
+    const dp = Math.hypot(p.x - E.tx, p.z - E.tz);
+    if (!E.done && dp > 30 && dp < 90) { E.near += dt; if (E.near >= 12) { E.done = true; earn(500, '🌪 Fırtına avcısı'); addRep(10, 'fırtına avcısı'); RWX_L().chase++; showBig('🌪 FIRTINA AVCISI', '#ffd23a', 3, 'Hortumu güvenli mesafeden izledin · +$500'); try { AudioSys.success(); } catch (e) { } saveGame(); } }
+    if (dp < 300 && grow > 0.3) state.shake = Math.max(state.shake, 0.12 * (1 - dp / 300));
+    hud = `${I.ic} ${I.n} · ${Math.round(dp)} m${E.done ? ' · ✅ ödül alındı' : dp < 90 && dp > 30 ? ` · 📷 ${Math.round(Math.min(12, E.near))}/12 sn` : ' · 30-90 m\'den izle'}`;
+    if (host && E.t >= E.dur) { rwxNet({ t: 'rwx', end: 1 }); rwxEndEv(false); return; }
+  } else if (E.k === 'outage') {
+    if (RGS.mats && RGS.mats.win) { const fl = Math.random() < 0.01 ? 0.6 : 0; RGS.mats.win.emissiveIntensity = fl * 0.3; RGS.mats.bulb.emissiveIntensity = fl; if (RGS.mats.sign) RGS.mats.sign.emissiveIntensity = 0.05; if (RGS.mats.clock) RGS.mats.clock.emissiveIntensity = 0; }
+    let ok = 0;
+    for (let i = 0; i < E.poles.length; i++) {
+      const q = E.poles[i]; if (q.ok) { ok++; continue; }
+      const y = groundY(q.x, q.z); if (Math.random() < dt * 3 && Math.hypot(q.x - camera.position.x, q.z - camera.position.z) < 200) for (let s = 0; s < 4; s++) FX.add.spawn(q.x + Math.sin(q.h) * 2.4, y + 6.6, q.z + Math.cos(q.h) * 2.4, MR(-3, 3), MR(1, 4), MR(-3, 3), MR(0.2, 0.5), 0.18, 0, 3, 2.4, 0.8, 1, 9);
+      q.sp.position.y = y + 4.5 + Math.sin(state.now * 3 + i) * 0.2;
+      const d = Math.hypot(q.x - p.x, q.z - p.z);
+      if (d < 4 && !state.inCar && !state.dead) { const h = rwxHolding(); q.hold = h ? q.hold + dt : Math.max(0, q.hold - dt * 2); state.interact = { label: `⚡ DİREĞİ ONAR · basılı tut · ${Math.round(Math.min(1, q.hold / 3) * 100)}%`, fn: () => { } }; if (h && Math.random() < dt * 8) FX.add.spawn(q.x, y + 1.5, q.z, MR(-2, 2), MR(1, 3), MR(-2, 2), 0.2, 0.15, 0, 3, 2.5, 1, 1, 9);
+        if (q.hold >= 3) { q.hold = 0; const m = { t: 'rwx', a: { pole: i } }; rwxNet(m); rwxAct(m.a); E.mine++; earn(150, '⚡ Direk onarıldı'); addRep(4); RWX_L().poles++; try { AudioSys.pickup(); } catch (e) { } } }
+      else if (d < 5 && state.inCar && !state.interact) state.interact = { label: '⚡ Araçtan in ve direği onar', fn: null };
+    }
+    if (host && ok >= E.poles.length) { rwxNet({ t: 'rwx', end: 1, win: 1 }); rwxEndEv(true); return; }
+    hud = `${I.ic} ${I.n} · Yeşilköy · ${ok}/3 direk · ${Math.max(0, Math.ceil(left / 60))} dk`;
+  } else if (E.k === 'deer') {
+    const dd = Math.hypot(p.x - E.x, p.z - E.z);
+    if (E.go < 0 && (dd < 170 || E.t > 100)) { E.go = E.t; if (dd < 250) floatText('🦌 Geyikler yola çıkıyor · yavaşla!'); }
+    if (dd < 120 && state.inCar) E.watched = true;
+    const o = RWX.o3; let crossing = 0, alldone = true;
+    E.d.forEach((d, i) => {
+      if (d.dead) { d.vy -= 20 * dt; d.y = Math.max(0, d.y + d.vy * dt); d.rot = (d.rot || 0) + dt * 5; }
+      else if (E.go >= 0) { const tt = E.t - E.go - d.delay; if (tt > 0 && d.p < 1) { d.p = Math.min(1, d.p + dt * 2.3 / Math.hypot(d.ex - d.sx, d.ez - d.sz)); crossing++; } }
+      if (!d.dead && d.p < 1) alldone = false;
+      const e2 = d.p * d.p * (3 - 2 * d.p); d.x = lerp(d.sx, d.ex, e2); d.z = lerp(d.sz, d.ez, e2);
+      const moving = !d.dead && d.p > 0 && d.p < 1, h = Math.atan2(d.ex - d.sx, d.ez - d.sz);
+      d.ph += dt * (moving ? 9 : 1.5);
+      o.position.set(d.x, groundY(d.x, d.z) + d.y + (moving ? Math.abs(Math.sin(d.ph)) * 0.12 : 0), d.z); o.rotation.set(d.dead ? 1.4 : (moving ? Math.sin(d.ph) * 0.05 : 0.15 * Math.max(0, Math.sin(d.ph * 0.3))), d.p >= 1 ? h + Math.sin(i) : h, d.dead ? d.rot : 0); o.scale.setScalar(d.sc); o.updateMatrix(); E.dm.setMatrixAt(i, o.matrix);
+      const c = state.inCar; if (c && !d.dead && moving) { const cd = Math.hypot(c.group.position.x - d.x, c.group.position.z - d.z), sp = carSpeed(c); if (cd < 2.3 && sp > 4) { d.dead = true; d.vy = 6; E.hit++; try { damageCar(c, 10); } catch (e) { } c.vx *= 0.6; c.vz *= 0.6; addRep(-6, 'geyik'); floatText('🦌 Bir geyiğe çarptın!'); state.shake = 0.6; } }
+    });
+    E.dm.instanceMatrix.needsUpdate = true;
+    if (crossing && state.inCar && dd < 60 && carSpeed(state.inCar) > 9 && Math.random() < dt) floatText('🦌 Yavaşla!');
+    if (E.go >= 0 && alldone && !E.done) {
+      E.done = true;
+      if (E.watched && !E.hit) { earn(250, '🦌 Sabırlı sürücü'); addRep(8, 'geyik geçişi'); RWX_L().deer++; showBig('🦌 SABIRLI SÜRÜCÜ', '#7dff9a', 3, 'Geyikler güvenle geçti · +$250'); try { AudioSys.success(); } catch (e) { } saveGame(); }
+      E.dur = E.t + 20;
+    }
+    hud = `${I.ic} ${I.n} · orman yolu · ${Math.round(dd)} m${E.go < 0 ? ' · sürü bekliyor' : E.done ? ' · geçtiler' : ' · yavaşla!'}`;
+  } else if (E.k === 'flood') {
+    const B = E.B, ok = E.bags.filter(b => b.ok).length, fall = ok >= 3 || left < 25;
+    const tgt = fall ? E.lvl0 - 0.5 : B.y - 0.9; E.water.position.y = damp(E.water.position.y, tgt, fall ? 0.35 : 0.12, dt); E.water.material.opacity = 0.76 + Math.sin(state.now * 1.2) * 0.05; if (Math.random() < dt * 5 && Math.hypot(B.x - camera.position.x, B.z - camera.position.z) < 200) FX.norm.spawn(B.x + MR(-8, 8), E.water.position.y + 0.2, B.z + MR(-8, 8), MR(-1, 1), MR(0.5, 1.5), MR(-1, 1), 1.2, 1.2, 1.5, 0.75, 0.72, 0.6, 0.5, 1);
+    const closed = E.water.position.y > B.y - 1.6;
+    // block the bridge (car and on foot): push back to the nearest end
+    if (closed) {
+      const blk = (x, z, f) => { const dx = x - B.x, dz = z - B.z, a = dx * B.ux + dz * B.uz, c = dx * -B.uz + dz * B.ux; if (Math.abs(c) < B.w / 2 + 3 && Math.abs(a) < B.half + 6) { const na = Math.sign(a || 1) * (B.half + 6.5); f(B.x + B.ux * na - B.uz * c, B.z + B.uz * na + B.ux * c); return true; } return false; };
+      const c = state.inCar;
+      if (c && !c.spec.boat && !c.spec.heli && !c.spec.plane && c.y < B.y + 3) { if (blk(c.group.position.x, c.group.position.z, (x, z) => { c.group.position.x = x; c.group.position.z = z; c.vx *= -0.2; c.vz *= -0.2; })) { if (!(E.msgT > state.now)) { E.msgT = state.now + 3; floatText('🌊 Köprü kapalı · taşkın!'); state.shake = 0.3; } } }
+      else if (!state.inCar && !state.swim && p.y < B.y + 3) blk(p.x, p.z, (x, z) => { p.x = x; p.z = z; if (!(E.msgT > state.now)) { E.msgT = state.now + 3; floatText('🌊 Köprü kapalı · taşkın!'); } });
+    }
+    for (let i = 0; i < E.bags.length; i++) {
+      const b = E.bags[i]; if (b.ok) continue; b.sp.position.y = groundY(b.x, b.z) + 2.6 + Math.sin(state.now * 3 + i) * 0.2;
+      const d = Math.hypot(b.x - p.x, b.z - p.z);
+      if (d < 3.6 && !state.inCar && !state.dead) { const h = rwxHolding(); b.hold = h ? b.hold + dt : Math.max(0, b.hold - dt * 2); state.interact = { label: `🧱 KUM TORBASI DİZ · basılı tut · ${Math.round(Math.min(1, b.hold / 2.5) * 100)}%`, fn: () => { } };
+        if (b.hold >= 2.5) { b.hold = 0; const m = { t: 'rwx', a: { bag: i } }; rwxNet(m); rwxAct(m.a); E.mine++; earn(120, '🧱 Kum torbası'); addRep(3); RWX_L().bags++; try { AudioSys.thud(); } catch (e) { } } }
+    }
+    if (host && ok >= 3 && !E.won) { E.won = true; E.dur = Math.min(E.dur, E.t + 22); rwxNet({ t: 'rwx', dur: E.dur }); }
+    if (host && E.t >= E.dur) { rwxNet({ t: 'rwx', end: 1, win: ok >= 3 ? 1 : 0 }); rwxEndEv(ok >= 3); return; }
+    hud = `${I.ic} ${I.n} · köprü ${closed ? 'kapalı' : fall ? 'açılıyor' : 'kapanıyor'} · ${ok}/3 kum torbası · ${Math.max(0, Math.ceil(left / 60))} dk`;
+  }
+  if (host && E.t >= E.dur && RWX.ev === E) { rwxNet({ t: 'rwx', end: 1 }); rwxEndEv(false); return; }
+  const el = RWX.hudEl; if (el) { const show = !state.interior && !!hud; el.style.display = show ? 'block' : 'none'; if (show && el.textContent !== hud) el.textContent = hud; }
+}
+function rwxPut(i) { const E = RWX.ev; if (!E || E.k !== 'fire') return; const m = { t: 'rwx', a: { put: i } }; rwxNet(m); rwxAct(m.a); E.mine++; earn(90, '🔥 Yangın odağı söndürüldü'); addRep(4); try { AudioSys.burst(0.4, 1200, 0.25, 'highpass'); } catch (e) { } floatText(`🧯 Odak söndü · ${E.p.filter(q => q.hp > 0).length} kaldı`); }
+// ---------------- multiplayer
+PLUG.packets.push(d => {
+  if (d.t !== 'rwx') return false;
+  if (d.w && !rwxHost()) d.w.forEach(([k, t], i) => { const id = ['w', 'n', 's'][i], R = RWX.R[id]; if (R && RWX_WN[k]) { if (R.k !== k) rwxSetW(id, k, t, false); else R.t = t; } });
+  if (d.ev && !rwxHost()) { if (!RWX.ev || RWX.ev.seed !== d.ev.seed) rwxOnEv(d.ev, d.el || 0, d.done || []); else if (d.el != null) RWX.ev.t = d.el; }
+  if (d.ev === 0 && !rwxHost() && RWX.ev) rwxEndEv(false, true);
+  if (d.a) rwxAct(d.a);
+  if (d.dur && RWX.ev && !rwxHost()) RWX.ev.dur = d.dur;
+  if (d.end && RWX.ev && !rwxHost()) rwxEndEv(!!d.win);
+  return true;
+});
+function rwxSync(dt) {
+  if (!MP.on || !MP.host) return;
+  RWX.syncT -= dt; if (RWX.syncT > 0) return; RWX.syncT = 8;
+  const E = RWX.ev; mpSend({ t: 'rwx', w: rwxWState(), ev: E ? { k: E.k, seed: E.seed, x: E.k === 'fire' ? E.x : null, z: E.k === 'fire' ? E.z : null } : 0, el: E ? Math.round(E.t) : 0, done: E ? rwxDoneList() : [], dur: E ? E.dur : 0 });
+}
+PLUG.update.push(dt => { if (!RWX.built) return; rwxWeather(dt); rwxEvents(dt); rwxSync(dt); });
+PLUG.dots.push(dot => {
+  const E = RWX.ev; if (!E || !rwxOn()) return; const c = RWX_EVN[E.k].col;
+  if (E.k === 'fire') { for (const q of E.p) if (q.hp > 0) dot(q.x, q.z, c, 6, true); }
+  else if (E.k === 'tornado') dot(E.tx, E.tz, c, 10, true);
+  else if (E.k === 'outage') { for (const q of E.poles) if (!q.ok) dot(q.x, q.z, c, 7, true); }
+  else if (E.k === 'deer') dot(E.x, E.z, c, 8, true);
+  else if (E.k === 'flood') { dot(E.x, E.z, c, 10, true); for (const b of E.bags) if (!b.ok) dot(b.x, b.z, '#c8a060', 5, false); }
+});
+
+
 function polMapDots(dot) { const E = PCR.call; if (!E || state.interior) return; const w = state.waypoint; if (w && w.pol) dot(w.x, w.z, Math.sin(state.now * 8) > 0 ? '#3a7aff' : '#ff3040', 10, true); }
 // ---------------- station: rank, vehicles by rank, dispatch toggle
 { const _si = stationItems;
@@ -30158,6 +30688,7 @@ function loop(now) {
 
 initLobby();
 addEventListener('beforeunload', () => { if (MP.on) mpLeave(true); });
+
 
 
 

@@ -503,6 +503,21 @@ Yeni aşama türleri: görev içi telefon araması, fark edilmeden takip, sürel
 - Çeviri katmanı (`i18n.js`) ekrana çıkan her yazıyı — menüler, HUD, telefon, mesajlar, harita ve tabela yazıları — `i18n/<dil>.json` sözlüğünden gösterim sırasında çevirir; sayılı cümleler de eşleşir. Haber seslendirmesi seçilen dilde okunur.
 - Oyun içinde dil değiştirince 3D tabelalar bir sonraki açılışta güncellenir.
 
+## 🌦 Bölge hava olayları & doğa olayları (RWX)
+- **Mevcut hava sistemine eklenir, onu değiştirmez:** küresel hava (WEATHERS, `state.rain`, sis, şimşek, mevsim gökkuşağı) aynen çalışır; bölge katmanı updateSky'dan sonra sis/gök/ışığı harmanlar ve yerel yağmuru `state.rain` üzerinden yükseltir (yağmur çizgileri, ıslak yol, karanlık ışık otomatik gelir). Bölge sınırlarında ~300 m yumuşak geçiş.
+- **Batı Çölü:** kum fırtınası (turuncu sis, uçuşan kum parçacıkları, görüş 90-120 m, rüzgâr esintileri arabayı hafifçe iter, kum hışırtısı sesi), öğle saatlerinde yolda serap/ısı titreşimi, açık gecelerde daha çok ve daha büyük yıldız; çöl kurudur (küresel yağmur bastırılır).
+- **Kuzey Ormanları:** sabah 05-09 arası Ayna Göl üstünde alçak sis katmanları + güneş huzmeleri; Kartal Tepesi'ne yıldırım düşen gök gürültülü fırtınalar (görünür şimşek, mesafeye göre gecikmeli gök gürültüsü, yakına düşerse hasar, nadiren orman yangını başlatır).
+- **Güney Kırsalı:** yaz sağanakları, ardından gökkuşağı (mevsim gökkuşağı kullanılır; kışın sağanak yok).
+- **Doğa olayları** (rastgele 5-9 dk'da bir, haritada yanıp sönen işaret + telefon bildirimi — bildirime dokununca GPS işaretlenir, + son dakika haberi, üstte durum baloncuğu):
+  - 🔥 **Orman yangını** (kuzey): odaklar 22 sn'de bir yayılır; İtfaiyeci mesleğinin aracıyla ATEŞ (su topu) ya da yaya E basılı tut (yangın tüpü). Odak başına +$90, tamamı +$1.200 ve +30 itibar. Ateşin içinde durmak yakar.
+  - 🌪 **Çöl hortumu**: çölü boydan boya geçer, otoyolu keser; yakındaki araçları/oyuncuyu çeker ve fırlatır, uçuşan enkaz. 30-90 m'den 12 sn izle → "Fırtına avcısı" +$500.
+  - ⚡ **Yeşilköy elektrik kesintisi** (sağanaktan sonra ya da rastgele): köyün ışıkları söner, 3 devrik direk kıvılcım saçar; E basılı tut ile onar (+$150/direk, hepsi +$600, +20 itibar).
+  - 🦌 **Geyik geçişi** (orman yolu): sürü yoldan geçer; araçla yakındayken hiçbirine çarpmadan geçmelerini bekle → "Sabırlı sürücü" +$250. Çarpmak araç hasarı ve itibar kaybı.
+  - 🌊 **Nehir taşkını** (güney): su yükselir, bir köprü bariyerle kapanır (araç/yaya geri itilir); 3 noktaya kum torbası diz → taşkın erken çekilir, +$600.
+- **Ayarlar:** Telefon ⚙ Ayarlar → "🌦 Bölge hava olayları" AÇIK/KAPALI (kapalıyken bölge efektleri ve olaylar durur). Parçacık sayıları QUALITY'ye göre (düşük 260 / orta 600 / ultra 1100), serap ve huzmeler düşükte kapalı.
+- **Çok oyunculu:** oda sahibi bölge havasını ve olayları seçer (seed ile aynı yerleşim), `{ t: 'rwx' }` paketleri; söndürme/onarım/kum torbası herkese yayılır, geç katılanlara 8 sn'de bir durum gönderilir.
+- Kayıt anahtarı `life40` (söndürülen yangın, onarılan direk, geyik, kum torbası, fırtına avcısı sayaçları). Önek `rwx`/`RWX`. Test/admin: `rwxForceWeather('w'|'n'|'s', 'sand'|'thunder'|'shower'|'clear')`, `rwxStartEv('fire'|'tornado'|'outage'|'deer'|'flood')`.
+
 ## 🎨 Görsel iyileştirmeler (3D modeller)
 - 🔫 Silahlar artık sınıfına göre farklı görünüyor: tabanca, UZI tipi hafif makineli, dürbünlü taramalı tüfek, ahşap kundaklı pompalı, omuz roketatarı ve parlayan bobinli lazer — elindeki silah seçtiğin silaha göre anında değişiyor (kaplamalar/altın skin aynen çalışıyor).
 - 🧍 Silah artık eldeki avuca oturuyor ve nişan alırken namlu ileri bakıyor (eskiden hazır karakterlerde kolun içinde kayboluyordu); NPC'ler, polisler ve çeteciler de tabanca/UZI/pompalı taşıyor.
