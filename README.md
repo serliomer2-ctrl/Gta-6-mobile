@@ -447,6 +447,11 @@ Yeni aşama türleri: görev içi telefon araması, fark edilmeden takip, sürel
 - Konum izni yoksa (ör. bilgisayar) **simülasyon modu**: WASD / ok tuşları / ekrandaki yön tuşlarıyla sanal olarak yürürsün. ⚠ Yürürken etrafına bak, trafiğe dikkat et.
 
 ## 🎨 Görsel iyileştirmeler (3D modeller)
+- 🏠 İç mekânlar: parke (tahta döşeme), seramik/mermer/beton zeminler ve sıvalı duvarlar artık dünya koordinatında döşenen canvas dokularıyla gerçekçi görünüyor; süpürgelik, tavan pervazı, ışıklı tavan panelleri ve manzaralı, çerçeveli pencereler eklendi.
+- 🛋 Ev mobilyaları detaylandı: minderli koltuklar ve kırlentler, döşemeli yatak başlığı, çekmeceli TV ünitesi, kitaplıkta farklı boy kitaplar, çok yapraklı saksı bitkileri, kapaklı/kulplu mutfak dolapları, saçaklı halı (boyutlar aynı).
+- 🎰 Kasino: desenli halı ve damask duvar kâğıdı, ahşap lambri + altın korkuluk, ekranında makaralar dönen slot makineleri (kol, ışıklı tepe, tabure), baskılı rulet/blackjack keçesi, fişler, sandalyeler, ışıklı bar rafı ve kristal avizeler.
+- 🎵 Gece kulübü: çerçeveli ışıklı dans pisti, ışık kafesi + disko topu, neon "NOCTURNE" tabelası, DJ pikapları ve hoparlör kuleleri, ışıklı bar ve tabureler, VIP localar; çizim çağrısı birleştirmeyle azaldı.
+- ⛓ Hapishane & market: iki renkli boyalı duvarlar, ranzalar, çelik tuvalet/lavabo, kapı kilitleri, hücre numaraları, kafesli lambalar; markette fiyat şeritleri, buzdolabı kapı çerçeveleri, kasa ekranı ve okuyucusu.
 - **Binalar (cepheler):** Cam kulelerde ince kayıt/kasa çizgileri, spandrel bantları, gökyüzü yansıması, köşe kolonları, 8 m'de bir dikey kanatlar ve kat kat çıkıntı bantları; ofis/tuğla/art-deco binalarda pencere kasaları, denizlik gölgeleri, pilastrlar, korniş, parapet taşı, zemin kaidesi ve pencere altı klima üniteleri.
 - **Kule tepeleri:** Gece beyaz parlayan taç bantları, panjurlu makine perdeleri, sivri kuleler/antenler ve setback çatılarında helikopter pisti — silüet artık daha çeşitli.
 - **Dükkânlar:** Zemin katta içi raflı, gece ışıl ışıl yanan vitrinler, dikmeler, süpürgelik, kanopi; kapı tarafında çizgili tente sıraları ve 5 yeni özgün tabela (Lale Çiçekçi, Kuzey Berber, Mavi Fırın, Dalga Kitabevi, Volt Elektronik).
