@@ -5038,7 +5038,7 @@ function initInput() {
     e.preventDefault();
     for (const t of e.changedTouches) {
       if (t.target.classList.contains('btn')) continue;
-      if (t.clientX < innerWidth * 0.42 && touchState.joyId === null) {
+      if (hudxJoyZone(t.clientX, t.clientY) && touchState.joyId === null) {
         $('joyHint').style.display = 'none';
         touchState.joyId = t.identifier; touchState.jx = t.clientX; touchState.jy = t.clientY; touchState.jdx = touchState.jdy = 0;
         joy.style.display = 'block'; joy.style.left = t.clientX + 'px'; joy.style.top = t.clientY + 'px'; knob.style.transform = '';
@@ -5049,9 +5049,9 @@ function initInput() {
     e.preventDefault();
     for (const t of e.changedTouches) {
       if (t.identifier === touchState.joyId) {
-        let dx = t.clientX - touchState.jx, dy = t.clientY - touchState.jy; const l = Math.hypot(dx, dy), mx = 55;
+        let dx = t.clientX - touchState.jx, dy = t.clientY - touchState.jy; const l = Math.hypot(dx, dy), mx = 55 * hudxJoyK();
         if (l > mx) { dx = dx / l * mx; dy = dy / l * mx; }
-        touchState.jdx = dx / mx; touchState.jdy = dy / mx; knob.style.transform = `translate(${dx}px,${dy}px)`;
+        touchState.jdx = dx / mx; touchState.jdy = dy / mx; knob.style.transform = `translate(${dx / hudxJoyK()}px,${dy / hudxJoyK()}px)`;
       } else if (t.identifier === touchState.lookId) {
         input.lookDX += (t.clientX - touchState.lx) * 0.006; input.lookDY += (t.clientY - touchState.ly) * 0.0045;
         touchState.lx = t.clientX; touchState.ly = t.clientY;
@@ -5081,7 +5081,7 @@ function readInput() {
   if (state.phoneOpen) { Object.assign(input, { mx: 0, my: 0, lookDX: 0, lookDY: 0, fire: false, jump: false, sprint: false, gas: false, brake: false, hand: false, up: false, down: false }); return; }
   let mx = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0);
   let my = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0);
-  if (touchState.joyId !== null) { mx += touchState.jdx; my -= touchState.jdy; }
+  if (touchState.joyId !== null) { const jd = hudxDead(touchState.jdx, touchState.jdy); mx += jd[0]; my -= jd[1]; }
   input.mx = clamp(mx, -1, 1); input.my = clamp(my, -1, 1);
   input.fire = !!(k.Mouse0 || k.TFire || k.KeyQ);
   input.jump = !!(k.TJump || (!state.inCar && k.Space));
@@ -5105,7 +5105,7 @@ function floatText(t) {
 let mapBase, mapCtx, lastStars = -1;
 const MAP = { x0: -HALF - 150, x1: 1720, z0: -860, z1: 1360 }; MAP.size = Math.max(MAP.x1 - MAP.x0, MAP.z1 - MAP.z0);
 function buildMinimapBase() {
-  const S = Math.round(Math.min(MAP.size * 0.887, isTouch ? 2048 : 2600)), k = S / MAP.size, X = x => (x - MAP.x0) * k, Z = z => (z - MAP.z0) * k;
+  const D0 = RGMAP.d0, S = Math.round(Math.min(D0.size * 0.887, isTouch ? 2048 : 2600)), k = S / D0.size, X = x => (x - D0.x0) * k, Z = z => (z - D0.z0) * k;
   mapBase = document.createElement('canvas'); mapBase.width = mapBase.height = S;
   const g = mapBase.getContext('2d');
   g.fillStyle = '#2c4a2a'; g.fillRect(0, 0, S, S);
@@ -5120,20 +5120,22 @@ function buildMinimapBase() {
   drawAirportMap(g, X, Z, k);
   for (const R of REGIONS) if (R.mapDraw) { try { g.save(); R.mapDraw(g, X, Z, k); g.restore(); } catch (e) { console.error('region map', e); } }
   MAP.k = k; MAP.S = S; MAP.X = X; MAP.Z = Z;
+  rgMapBuildFar();
   mapCtx = $('minimap').getContext('2d');
 }
 function drawMinimap() {
   if (state.interior) { const g = mapCtx; g.clearRect(0, 0, 300, 300); g.fillStyle = '#1a1420'; g.fillRect(0, 0, 300, 300); g.fillStyle = '#fff'; g.font = 'bold 30px Barlow Semi Condensed, sans-serif'; g.textAlign = 'center'; g.fillText('İÇ MEKAN', 150, 140); g.font = '20px sans-serif'; { const I = INTERIORS[state.interior]; g.fillText(I.name, 150, 175); if (I.nF > 1) { g.fillStyle = '#ffd23a'; g.font = 'bold 26px Barlow Semi Condensed, sans-serif'; g.fillText(`${floorLabel(I, genFloorOf(I))} / ${I.nF}`, 150, 212); g.fillStyle = '#ccc'; g.font = '17px sans-serif'; g.fillText(I.floorNames[genFloorOf(I)] || '', 150, 240); } } return; }
   const g = mapCtx, W = 300, r = W / 2, zoom = 1.5;  // canvas px per map px
   g.save(); g.clearRect(0, 0, W, W);
-  g.translate(r, r); g.rotate(camYaw);
+  g.translate(r, r); g.rotate(hudxMapYaw());
   g.scale(zoom, zoom);
+  if (RGMAP.far) rgMapMiniUnder(g, zoom);
   g.drawImage(mapBase, -MAP.X(player.pos.x), -MAP.Z(player.pos.z));
   if (turfLayer) g.drawImage(turfLayer, -MAP.X(player.pos.x), -MAP.Z(player.pos.z));
   g.restore();
   const toMap = (x, z) => {
     const dx = (x - player.pos.x) * MAP.k * zoom, dz = (z - player.pos.z) * MAP.k * zoom;
-    const c = Math.cos(camYaw), s = Math.sin(camYaw);
+    const c = Math.cos(hudxMapYaw()), s = Math.sin(hudxMapYaw());
     return [r + dx * c - dz * s, r + dx * s + dz * c];
   };
   const dot = (x, z, col, rad, clampEdge) => {
@@ -5181,7 +5183,7 @@ function drawMinimap() {
   if (state.scoutT > 0) { g.font = '15px sans-serif'; for (const p of PACKAGES) if (!state.packages[p.id] && Math.hypot(p.x - player.pos.x, p.z - player.pos.z) < (state.scoutR || 450)) { let [px, py] = toMap(p.x, p.z); const dx = px - r, dy = py - r, l = Math.hypot(dx, dy); if (l > r - 12) { px = r + dx / l * (r - 12); py = r + dy / l * (r - 12); } g.fillText('🎒', px, py + 1); } }
   drawGpsMinimap(g, toMap);
   // player arrow
-  g.save(); g.translate(r, r); g.rotate(camYaw); g.rotate(Math.PI - (state.inCar ? state.inCar.h : player.yaw));
+  g.save(); g.translate(r, r); g.rotate(hudxMapYaw()); g.rotate(Math.PI - (state.inCar ? state.inCar.h : player.yaw));
   g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.lineWidth = 3; g.beginPath(); g.moveTo(0, -14); g.lineTo(10, 11); g.lineTo(0, 5); g.lineTo(-10, 11); g.closePath(); g.stroke(); g.fill();
   g.restore();
 }
@@ -17852,42 +17854,8 @@ function buildM48() { buildHangar11(); addM48Ach(); }
 // + 🧭 GPS route along the street grid, drawn on the minimap like GTA and on the big map like a navigation app
 const GMAP = { open: false, cx: 0, cz: 0, z: 1, base: null, pois: [], cat: 'all', sel: null, pin: null, q: '', drag: null, pinch: null, route: null, routeT: 0, routeKey: '' };
 const GCATS = { all: ['🔎', 'Tümü'], yemek: ['🍔', 'Yeme-içme'], arac: ['🚗', 'Araç'], eglence: ['🎡', 'Eğlence'], hizmet: ['🏛', 'Hizmetler'], ulasim: ['✈', 'Ulaşım'], gorev: ['⭐', 'Görevler'] };
-// ---------------- light "map style" base layer (1 px = 1 m)
-function buildGMapBase() {
-  const S = Math.round(MAP.size), cv = document.createElement('canvas'); cv.width = cv.height = S; const g = cv.getContext('2d');
-  const X = x => x - MAP.x0, Z = z => z - MAP.z0;
-  g.fillStyle = '#f1efe9'; g.fillRect(0, 0, S, S);
-  // nature park & hill
-  const hg = g.createRadialGradient(X(HILL.x), Z(HILL.z), 10, X(HILL.x), Z(HILL.z), HILL.R); hg.addColorStop(0, '#a8d5a0'); hg.addColorStop(1, '#cfe8c8'); g.fillStyle = hg; g.beginPath(); g.arc(X(HILL.x), Z(HILL.z), HILL.R, 0, 7); g.fill();
-  g.fillStyle = '#f5e9c8'; g.fillRect(X(BEACH_X0), 0, S, S);
-  g.fillStyle = '#aadaff'; g.fillRect(X(WATERLINE), 0, S, S);
-  // islands
-  for (const I of ISLES) { g.fillStyle = '#f5e9c8'; g.beginPath(); g.arc(X(I.x), Z(I.z), I.R, 0, 7); g.fill(); g.fillStyle = '#c8e6c0'; g.beginPath(); g.arc(X(I.x), Z(I.z), I.R * 0.78, 0, 7); g.fill(); if (I.strip) { const [sx, sz, len] = I.strip; g.fillStyle = '#9aa0a6'; g.fillRect(X(I.x + sx - len / 2), Z(I.z + sz - 9), len, 18); } }
-  // airport
-  g.fillStyle = '#e3e5e8'; g.fillRect(X(AIR.x0), Z(AIR.z0), AIR.x1 - AIR.x0, AIR.z1 - AIR.z0);
-  if (AIRPORT.rwy) { const R = AIRPORT.rwy; g.fillStyle = '#9aa0a6'; g.fillRect(X(Math.min(R.x0, R.x1 ?? R.x0)), Z(R.z - 15), Math.abs((R.x1 ?? R.x0 + 600) - R.x0) || 600, 30); }
-  // city: roads white, blocks land coloured by district, buildings, parks
-  const gx0 = nodeP(0) - ROAD / 2, gw = N * CELL + ROAD;
-  g.fillStyle = '#ffffff'; g.fillRect(X(gx0), Z(gx0), gw, gw);
-  const DCOL = { downtown: '#e8e4ee', midtown: '#ebe7e0', mixed: '#efe8dc', beach: '#f3ecd8', residential: '#eef0e2', industrial: '#e6e2da', dealer: '#ece6dc' };
-  for (const row of blocks) for (const b of row) {
-    g.fillStyle = b.park ? '#c5e8c0' : DCOL[b.dist] || '#ebe8e1'; g.fillRect(X(b.cx - BLOCK / 2), Z(b.cz - BLOCK / 2), BLOCK, BLOCK);
-    if (!b.park) { g.fillStyle = '#dcd8cf'; g.strokeStyle = '#cfcac0'; g.lineWidth = 1; for (const o of b.bld) { g.fillRect(X(o.x0), Z(o.z0), o.x1 - o.x0, o.z1 - o.z0); g.strokeRect(X(o.x0), Z(o.z0), o.x1 - o.x0, o.z1 - o.z0); } }
-  }
-  // ring road & avenues in the map's "major road" yellow
-  g.strokeStyle = '#fde293'; g.lineWidth = ROAD * 0.55; g.lineCap = 'square';
-  for (const i of [0, N]) { g.beginPath(); g.moveTo(X(nodeP(0)), Z(nodeP(i))); g.lineTo(X(nodeP(N)), Z(nodeP(i))); g.stroke(); g.beginPath(); g.moveTo(X(nodeP(i)), Z(nodeP(0))); g.lineTo(X(nodeP(i)), Z(nodeP(N))); g.stroke(); }
-  g.strokeStyle = '#f9d56e'; g.lineWidth = 2; g.setLineDash([]);
-  // the north road to the nature park & studios
-  g.strokeStyle = '#ffffff'; g.lineWidth = 12; g.beginPath(); g.moveTo(X(HILL.x), Z(nodeP(0))); g.lineTo(X(HILL.x), Z(-392)); g.stroke();
-  // district labels
-  g.font = '600 22px "Barlow Semi Condensed", Arial'; g.textAlign = 'center'; g.fillStyle = '#5f6368'; g.strokeStyle = '#ffffffcc'; g.lineWidth = 5;
-  const seen = new Set(); for (const row of blocks) for (const b of row) { const n = AREA_NAMES[b.dist]; if (!n || seen.has(b.dist + Math.round(b.cx / 300))) continue; seen.add(b.dist + Math.round(b.cx / 300)); g.strokeText(n.toUpperCase(), X(b.cx), Z(b.cz)); g.fillText(n.toUpperCase(), X(b.cx), Z(b.cz)); }
-  const lbl = (t, x, z, col = '#3c4043', size = 20) => { g.font = `600 ${size}px "Barlow Semi Condensed", Arial`; g.fillStyle = col; g.strokeText(t, X(x), Z(z)); g.fillText(t, X(x), Z(z)); };
-  lbl('Doğa Parkı', HILL.x, HILL.z, '#2e7d32', 26); lbl('Vista Bay Havalimanı', (AIR.x0 + AIR.x1) / 2, AIR.z0 + 60, '#5f6368', 24); lbl('Vista Okyanusu', WATERLINE + 500, 0, '#1a73e8', 30); lbl('Sahil', BEACH_X0 + 55, -200, '#a07a30', 22);
-  for (const I of ISLES) lbl(I.name, I.x, I.z + I.R + 26, '#1a73e8', 20);
-  GMAP.base = cv;
-}
+// ---------------- light "map style" base layer: memory-capped image + detail tiles (see rgMap)
+function buildGMapBase() { rgMapBuildG(); }
 // ---------------- places
 function gatherPOIs() {
   const P = [], add = (n, cat, ic, x, z, sub = '') => { if (isFinite(x) && isFinite(z)) P.push({ n, cat, ic, x, z, sub }); };
@@ -17923,6 +17891,7 @@ function gatherPOIs() {
   tryAdd(() => { for (const st of STARTS) add(st.name || 'Görev', 'gorev', '❗', st.x, st.z); });
   tryAdd(() => { if (DIS.cur) for (const S of DIS.cur.spots) if (!S.done) add(`${DIS_INFO[DIS.cur.k].name} · yardım noktası`, 'gorev', '🆘', S.x, S.z); });
   tryAdd(() => { for (const c of ownedCars()) if (!c.dead) add(`Aracın · ${carName(c)}`, 'arac', '🚙', c.group.position.x, c.group.position.z); });
+  tryAdd(() => rgMapPOIs(add));
   return P;
 }
 // ---------------- open / close / draw
@@ -18006,7 +17975,7 @@ function drawGMap() {
   if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
   const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.fillStyle = onMoon() ? '#1a1a1e' : '#aadaff'; g.fillRect(0, 0, W, H);
   const z = GMAP.z, sx = x => W / 2 + (x - GMAP.cx) * z, sz = y => H / 2 + (y - GMAP.cz) * z;
-  if (!onMoon()) { g.imageSmoothingEnabled = z < 2; g.drawImage(GMAP.base, sx(MAP.x0), sz(MAP.z0), MAP.size * z, MAP.size * z); }
+  if (!onMoon()) rgMapDrawG(g, W, H, z, dpr);
   // route
   const R = GMAP.route; if (R && R.length > 1) { g.lineJoin = g.lineCap = 'round'; for (const [w, c] of [[9, '#1967d2'], [6, '#4285f4']]) { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); R.forEach(([x, y], i) => i ? g.lineTo(sx(x), sz(y)) : g.moveTo(sx(x), sz(y))); g.stroke(); } }
   // places
@@ -18038,20 +18007,7 @@ function drawGMap() {
 }
 // ---------------- 🧭 GPS route along the road grid
 const nodeIdx = v => clamp(Math.round((v - nodeP(0)) / CELL), 0, N);
-function gpsRoute(x0, z0, x1, z1) {
-  const inGrid = (x, z) => x > nodeP(0) - 30 && x < nodeP(N) + 30 && z > nodeP(0) - 30 && z < nodeP(N) + 30, D = Math.hypot(x1 - x0, z1 - z0);
-  if (D < 40 || (!inGrid(x0, z0) && !inGrid(x1, z1) && D < 400)) return [[x0, z0], [x1, z1]];
-  const lo = nodeP(0), hi = nodeP(N);
-  // snap a point onto the nearest street: { x, z, v } (v = the street runs north-south)
-  const snap = (x, z) => { const ix = nodeP(nodeIdx(x)), iz = nodeP(nodeIdx(z)), cx = clamp(x, lo, hi), cz = clamp(z, lo, hi); return Math.abs(cx - ix) <= Math.abs(cz - iz) ? { x: ix, z: cz, v: true } : { x: cx, z: iz, v: false }; };
-  const s = snap(x0, z0), e = snap(x1, z1), pts = [[x0, z0], [s.x, s.z]];
-  if (s.v && e.v) { if (s.x !== e.x) { const hz = nodeP(nodeIdx((s.z + e.z) / 2)); pts.push([s.x, hz], [e.x, hz]); } }
-  else if (!s.v && !e.v) { if (s.z !== e.z) { const vx = nodeP(nodeIdx((s.x + e.x) / 2)); pts.push([vx, s.z], [vx, e.z]); } }
-  else if (s.v) pts.push([s.x, e.z]);
-  else pts.push([e.x, s.z]);
-  pts.push([e.x, e.z], [x1, z1]);
-  return pts.filter((p, i) => i === 0 || Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) > 0.5);
-}
+function gpsRoute(x0, z0, x1, z1) { return rgMapRoute(x0, z0, x1, z1); }
 function updateGps(dt, force) {
   const w = state.waypoint;
   if (!w || onMoon() || state.interior) { GMAP.route = null; } else {
@@ -23082,6 +23038,914 @@ PLUG.build.push(() => ACHIEVEMENTS.push(
   { id: 'yka_leg', name: 'Efsane Avcısı', desc: 'Efsanevi bir yaratık yakala', reward: 10000, test: () => YKA_SP.some(s => s.r === 3 && YKA_L().dex[s.id] && YKA_L().dex[s.id].got) }));
 
 
+// ============================================================ 🎨 HUDX · ARAYÜZ DÜZENLEYİCİ — every HUD element and touch control can be moved / scaled / faded / hidden,
+//   + global options (HUD scale & opacity, button / joystick size, dead-zone, left-handed mode, theme & accent, font size, minimap size / shape / north-up, FPS, compact),
+//   layouts per (touch | pc) × (landscape | portrait), 4 presets, 3 named custom slots, share codes (VBH1-…). Per DEVICE: localStorage 'vistabay_hudx' (never the save game).
+//   Overrides are layered in an injected stylesheet with the individual CSS `translate` / `scale` properties: they compose with every existing `transform`
+//   (translateX(-50%), .btn.down, the nav panel's JS transform…) instead of replacing it. Self-positioning elements (nav panel, info pills) only get an offset/scale/opacity/hide.
+//   Open: phone ⚙ Ayarlar → "🎨 Arayüzü düzenle", phone app 🎨 Arayüz, or F8 on PC. While editing the game is frozen (timeScale 0) and input is blocked.
+//   HUDX_REG order is part of the share code format: only APPEND new elements.
+var HUDX = null;
+const HUDX_KEY = 'vistabay_hudx';
+const hudxR = (id, n, g, f = '', ctx = 'a') => ({ id, n, g, ctx, c: f.includes('c'), d: f.includes('d'), t: f.includes('t'), b: f.includes('b'), m: f.includes('m'), f: f.includes('f'), k: f.includes('k'), o: f.includes('o'), disp: f.includes('x') ? 'flex' : 'block' });
+const HUDX_REG = [
+  hudxR('mapWrap', 'Mini harita', 'hud', 'f'), hudxR('bars', 'Can / zırh barları', 'hud', 'f'), hudxR('stats', 'Bilgi sütunu', 'hud', 'tf'),
+  hudxR('clock', 'Saat', 'hud', 'ck'), hudxR('money', 'Para', 'hud', 'c'), hudxR('rankHud', 'Rütbe', 'hud', 'ck'), hudxR('stars', 'Aranma yıldızları', 'hud', 'c'), hudxR('weapon', 'Silah / mermi', 'hud', 'c'),
+  hudxR('mission', 'Görev çubuğu', 'hud', 't'), hudxR('prompt', 'İpucu yazısı', 'hud', 't'), hudxR('speedo', 'Hız göstergesi', 'hud', 'tf'), hudxR('navPanel', 'Navigasyon', 'hud', 'dx'),
+  hudxR('radioChip', 'Radyo etiketi', 'hud', 'to'), hudxR('chatFeed', 'Sohbet akışı', 'hud', 't'), hudxR('fps', 'FPS sayacı', 'hud', 'to'),
+  hudxR('pills', 'Bilgi baloncukları', 'grp'),
+  ...[['agHud', 'Etkinlik'], ['revHud', 'İntikam'], ['polHud', 'Polis'], ['gwHud', 'Çete savaşı'], ['onlPill', 'Online görev'], ['zoneHud', 'Bölge'], ['modeHud', 'Oyun modu'], ['copHud', 'Polis işi'], ['jobHud', 'Meslek'],
+    ['disHud', 'Afet'], ['driftHud', 'Drift puanı'], ['gpsPill', 'GPS'], ['partyPill', 'Parti']].map(([id, n]) => hudxR(id, '💬 ' + n, 'pill', 'dt')),
+  hudxR('joyHint', 'Joystick', 'touch', 'mf'), hudxR('bFire', 'ATEŞ', 'touch', 'bmfx'), hudxR('bEnter', 'Araca bin', 'touch', 'bmfx'), hudxR('bWeapon', 'Silah değiştir', 'touch', 'bmfx'),
+  hudxR('bRadio', 'Radyo', 'touch', 'bmfx'), hudxR('bAct', 'Eylem düğmesi', 'touch', 'bmfx'), hudxR('bJump', 'ZIPLA', 'touch', 'bmfx', 'w'),
+  hudxR('bGas', 'GAZ', 'touch', 'bmfx', 'c'), hudxR('bBrake', 'FREN', 'touch', 'bmfx', 'c'), hudxR('bHand', 'El freni', 'touch', 'bmfx', 'c'), hudxR('bNitro', 'Nitro', 'touch', 'bmfx', 'c'),
+  hudxR('bUp', 'Yüksel', 'touch', 'bmfx', 'h'), hudxR('bDown', 'Alçal', 'touch', 'bmfx', 'h'), hudxR('bGear', 'Teker', 'touch', 'bmfx', 'h'),
+  hudxR('bDive', 'Dal', 'touch', 'bmfx', 'x'), hudxR('bHover', 'Kaykay', 'touch', 'bmfx', 'x'), hudxR('bSnow', 'Kartopu', 'touch', 'bmfx', 'x'), hudxR('bPass', 'Pas', 'touch', 'bmfx', 'x'),
+  hudxR('bPhone', 'Telefon', 'side', 'bmfx'), hudxR('bTasks', 'Günlük görevler', 'side', 'bmfx'), hudxR('bFw', 'Havai fişek', 'side', 'bx'), hudxR('bFood', 'Poşet', 'side', 'bfx'),
+  hudxR('bChat', 'Sohbet', 'side', 'bmfx'), hudxR('mpPill', 'Online sayaç', 'side', 'o'), hudxR('bDecor', 'Dekor', 'side', 'bmxo'), hudxR('admBtn', 'Admin', 'side', 'bmxo')
+];
+const HUDX_BY = Object.fromEntries(HUDX_REG.map(r => [r.id, r]));
+const HUDX_G0 = { hs: 1, ho: 1, bs: 1, js: 1, fs: 1, ms: 1, cp: 0 };
+const HUDX_D0 = { th: 'vista', acc: '', left: 0, dz: 0, north: 0, shape: 'round', snap: 1 };
+const HUDX_THEMES = {
+  vista: { n: 'Vista', c: '#ffc23d' },
+  neon: { n: 'Neon', c: '#ff3fd2', v: { '--sun': '#ff3fd2', '--sea': '#21e6ff', '--coral': '#ff2a6a', '--sand': '#eef4ff' }, money: '#5dffc0' },
+  gece: { n: 'Gece mavisi', c: '#6cb8ff', v: { '--sun': '#6cb8ff', '--sea': '#3a7aff', '--coral': '#8a7aff', '--sand': '#dce8ff' }, money: '#8fd0ff' },
+  zumrut: { n: 'Zümrüt', c: '#7dff9a', v: { '--sun': '#7dff9a', '--sea': '#20c080', '--coral': '#ffb020', '--sand': '#eafff0' }, money: '#c8ff6a' },
+  kontrast: { n: 'Yüksek kontrast', c: '#ffe600', v: { '--sun': '#ffe600', '--sand': '#ffffff', '--coral': '#ff3030', '--sea': '#00e0ff', '--ink': '#000000' }, money: '#7dff5a', btn: '#000000c8' }
+};
+const HUDX_CTX = [['w', '🚶 Yaya'], ['c', '🚗 Araç'], ['h', '🚁 Uçuş'], ['x', '➕ Diğer']];
+const hudxClone = o => JSON.parse(JSON.stringify(o));
+const hudxNum = (v, a, b, d) => (typeof v === 'number' && isFinite(v)) ? Math.min(b, Math.max(a, v)) : d;
+function hudxKeyNow() { return (isTouch ? 't' : 'p') + (innerWidth >= innerHeight ? 'L' : 'P'); }
+function hudxKeyName(k) { return (k[0] === 't' ? 'Dokunmatik' : 'PC') + ' · ' + (k[1] === 'L' ? 'Yatay' : 'Dikey'); }
+function hudxBlank() { return { e: {}, g: { ...HUDX_G0 } }; }
+// clean / clamp a layout coming from storage or a share code
+function hudxSanL(l) {
+  const out = hudxBlank(); if (!l || typeof l !== 'object') return out;
+  const g = l.g || {}; out.g = { hs: hudxNum(g.hs, 0.5, 1.6, 1), ho: hudxNum(g.ho, 0.2, 1, 1), bs: hudxNum(g.bs, 0.6, 1.6, 1), js: hudxNum(g.js, 0.6, 1.6, 1), fs: hudxNum(g.fs, 0.7, 1.5, 1), ms: hudxNum(g.ms, 0.5, 1.8, 1), cp: g.cp ? 1 : 0 };
+  for (const id in (l.e || {})) {
+    if (!HUDX_BY[id]) continue; const e = l.e[id] || {}, o = {};
+    if (e.x) o.x = hudxNum(e.x, -1, 1, 0); if (e.y) o.y = hudxNum(e.y, -1, 1, 0); if (e.s !== undefined && e.s !== 1) o.s = hudxNum(e.s, 0.3, 3, 1);
+    if (e.o !== undefined && e.o !== 1) o.o = hudxNum(e.o, 0.1, 1, 1); if (e.h) o.h = 1;
+    if (Object.keys(o).length) out.e[id] = o;
+  }
+  return out;
+}
+function hudxSanD(d) {
+  d = d || {}; const o = { ...HUDX_D0 };
+  if (HUDX_THEMES[d.th]) o.th = d.th; if (typeof d.acc === 'string' && /^#[0-9a-f]{6}$/i.test(d.acc)) o.acc = d.acc;
+  o.left = d.left ? 1 : 0; o.dz = hudxNum(d.dz, 0, 0.4, 0); o.north = d.north ? 1 : 0; o.shape = d.shape === 'sq' ? 'sq' : 'round'; o.snap = d.snap === 0 ? 0 : 1;
+  return o;
+}
+function hudxLoad() {
+  let c = null; try { c = JSON.parse(localStorage.getItem(HUDX_KEY) || 'null'); } catch (e) { c = null; }
+  const cfg = { v: 1, d: hudxSanD(c && c.d), L: {}, cur: {}, slots: [null, null, null] };
+  if (c && c.L) for (const k of ['tL', 'tP', 'pL', 'pP']) if (c.L[k]) cfg.L[k] = hudxSanL(c.L[k]);
+  if (c && c.cur) for (const k in c.cur) if (typeof c.cur[k] === 'string') cfg.cur[k] = c.cur[k].slice(0, 30);
+  if (c && Array.isArray(c.slots)) for (let i = 0; i < 3; i++) { const s = c.slots[i]; if (s && s.l) cfg.slots[i] = { n: String(s.n || `Düzen ${i + 1}`).slice(0, 24), l: hudxSanL(s.l) }; }
+  return cfg;
+}
+function hudxSave() { try { localStorage.setItem(HUDX_KEY, JSON.stringify(HUDX.cfg)); } catch (e) { } }
+function hudxL() { const k = hudxKeyNow(); return HUDX.cfg.L[k] || (HUDX.cfg.L[k] = hudxBlank()); }
+// ---------------- presets
+function hudxPreset(p) {
+  const l = hudxBlank(), E = l.e, set = (id, o) => { E[id] = Object.assign(E[id] || {}, o); };
+  if (p === 'min') {
+    Object.assign(l.g, { hs: 0.85, ho: 0.85, ms: 0.8, bs: 0.9, cp: 1 });
+    for (const r of HUDX_REG) if (r.g === 'touch' && r.id !== 'joyHint' && r.id !== 'bAct') set(r.id, { o: 0.75 });
+    set('joyHint', { h: 1 }); set('chatFeed', { o: 0.7 }); set('bFw', { h: 1 });
+  } else if (p === 'cine') {
+    for (const id of ['mapWrap', 'bars', 'stats', 'speedo', 'navPanel', 'radioChip', 'chatFeed', 'pills', 'fps', 'mission', 'bTasks', 'bFw', 'bFood', 'bChat', 'mpPill', 'joyHint']) set(id, { h: 1 });
+    for (const r of HUDX_REG) if (r.g === 'touch' && r.id !== 'joyHint') set(r.id, { o: 0.22 });
+    set('bPhone', { o: 0.3 }); set('prompt', { o: 0.8 }); set('bAct', { o: 0.6 });
+  } else if (p === 'big') {
+    Object.assign(l.g, { hs: 1.1, bs: 1.3, js: 1.25, fs: 1.15, ms: 1.05 });
+    set('bJump', { x: -0.03, y: 0.0 }); set('bGas', { x: -0.03 }); set('bBrake', { x: -0.05 }); set('bEnter', { x: -0.035, y: -0.04 }); set('bWeapon', { y: -0.05 }); set('bRadio', { y: -0.06 }); set('bHand', { x: -0.03, y: -0.06 });
+  }
+  return l;
+}
+const HUDX_PRESETS = [['def', 'Varsayılan'], ['min', 'Minimal'], ['cine', 'Sinema'], ['big', 'Büyük düğmeler']];
+// ---------------- share codes: VBH1-<base64url(JSON)> with registry indices instead of ids
+function hudxEncode(l) {
+  const r3 = v => Math.round(v * 1000) / 1000, e = [];
+  for (const id in l.e) { const o = l.e[id], i = HUDX_REG.findIndex(r => r.id === id); if (i < 0) continue; e.push([i, r3(o.x || 0), r3(o.y || 0), r3(o.s ?? 1), r3(o.o ?? 1), o.h ? 1 : 0]); }
+  const g = {}; for (const k in HUDX_G0) if (l.g[k] !== HUDX_G0[k]) g[k] = r3(l.g[k]);
+  const D = HUDX.cfg.d, obj = { e, g, t: D.th, a: D.acc || undefined };
+  const b = btoa(unescape(encodeURIComponent(JSON.stringify(obj)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return 'VBH1-' + b;
+}
+function hudxDecode(code) {
+  code = String(code || '').trim().replace(/\s+/g, ''); const m = /^VBH1-([A-Za-z0-9_-]+)$/.exec(code); if (!m) return null;
+  try {
+    let b = m[1].replace(/-/g, '+').replace(/_/g, '/'); while (b.length % 4) b += '=';
+    const o = JSON.parse(decodeURIComponent(escape(atob(b)))), l = { e: {}, g: { ...HUDX_G0, ...(o.g || {}) } };
+    for (const a of (o.e || [])) { const r = HUDX_REG[a[0]]; if (!r || !Array.isArray(a)) continue; l.e[r.id] = { x: a[1], y: a[2], s: a[3], o: a[4], h: a[5] }; }
+    return { l: hudxSanL(l), th: HUDX_THEMES[o.t] ? o.t : null, acc: typeof o.a === 'string' && /^#[0-9a-f]{6}$/i.test(o.a) ? o.a : '' };
+  } catch (e) { return null; }
+}
+// ---------------- measuring: natural (un-overridden) rects, hidden elements are shown for one synchronous layout pass (no paint happens in between)
+function hudxMeasure() {
+  const sh = HUDX.st.sheet; if (sh) sh.disabled = true;
+  const forced = [], force = (el, disp) => { forced.push([el, el.style.getPropertyValue('display'), el.style.getPropertyPriority('display')]); el.style.setProperty('display', disp, 'important'); };
+  for (const id of ['hud', 'touch']) { const e = document.getElementById(id); if (e && (id === 'hud' || isTouch) && getComputedStyle(e).display === 'none') force(e, 'block'); }
+  const list = [];
+  for (const r of HUDX_REG) { if (r.g === 'grp' || (r.g === 'touch' && !isTouch)) continue; const el = document.getElementById(r.id); if (!el) continue; if (getComputedStyle(el).display === 'none') force(el, r.disp); list.push([r, el]); }
+  HUDX.nat = {};
+  for (const [r, el] of list) {
+    const b = el.getBoundingClientRect(); let x = 0, y = 0, e = el; while (e) { x += e.offsetLeft; y += e.offsetTop; e = e.offsetParent; }
+    HUDX.nat[r.id] = { l: b.left, t: b.top, w: b.width, h: b.height, bl: x, bt: y, bw: el.offsetWidth, bh: el.offsetHeight };
+  }
+  for (let i = forced.length - 1; i >= 0; i--) { const [el, v, p] = forced[i]; if (v) el.style.setProperty('display', v, p); else el.style.removeProperty('display'); }
+  if (sh) sh.disabled = false;
+  const pr = HUDX.probe, cs = getComputedStyle(pr);
+  HUDX.ins = { t: parseFloat(cs.paddingTop) || 0, r: parseFloat(cs.paddingRight) || 0, b: parseFloat(cs.paddingBottom) || 0, l: parseFloat(cs.paddingLeft) || 0 };
+}
+// effective transform of one element: offset (fraction of the viewport) · scale (own × global) about an anchor (nearest screen side) · opacity · hidden
+function hudxCalc(r, L, W, H) {
+  const g = L.g, D = HUDX.cfg.d, e = L.e[r.id] || {}, n = HUDX.nat[r.id], I = HUDX.ins;
+  let s = e.s ?? 1, o = e.o ?? 1, hid = !!e.h, dx = (e.x || 0) * W, dy = (e.y || 0) * H;
+  const own = !!(e.x || e.y);
+  if (r.g === 'pill') { const G = L.e.pills || {}; s *= G.s ?? 1; o *= G.o ?? 1; hid = hid || !!G.h; dx += (G.x || 0) * W; dy += (G.y || 0) * H; }
+  if (!r.c) { if (r.g === 'hud' || r.g === 'pill') s *= g.hs * (g.cp ? 0.85 : 1); o *= g.ho; if (r.t) s *= g.fs; }
+  if (r.b) s *= g.bs;
+  if (r.id === 'joyHint') s *= g.js;
+  if (r.id === 'mapWrap') s *= g.ms;
+  if (g.cp && r.k) hid = true;
+  let ox = 0, oy = 0, R = null;
+  if (n && n.w && n.h) {
+    let fx = n.l + n.w / 2, fy = n.t + n.h / 2;
+    if (!r.b && r.id !== 'joyHint' && !r.c) { const cx = fx + dx, cy = fy + dy; fx = cx < W * 0.34 ? n.l : cx > W * 0.66 ? n.l + n.w : fx; fy = cy < H * 0.5 ? n.t : n.t + n.h; }
+    ox = n.bw ? (fx - n.bl) / n.bw * 100 : 50; oy = n.bh ? (fy - n.bt) / n.bh * 100 : 50;
+    let l = fx + s * (n.l - fx) + dx, t = fy + s * (n.t - fy) + dy; const w = n.w * s, h = n.h * s;
+    if (r.id === 'bars' && !own && HUDX.mapT) { const M = HUDX.mapT, nx = M.fx + M.s * (n.l - M.fx) + M.dx, ny = M.fy + M.s * (n.t - M.fy) + M.dy; dx += nx - n.l; dy += ny - n.t; l += nx - n.l; t += ny - n.t; }
+    if (r.m && D.left && isTouch) { const sh = W - 2 * (l + w / 2); dx += sh; l += sh; }
+    if (!r.d && !r.c && (dx || dy || s !== 1)) {   // never (fully or partly) off-screen, safe-area aware
+      const x0 = I.l + 2, x1 = W - I.r - 2, y0 = I.t + 2, y1 = H - I.b - 2; let sx = 0, sy = 0;
+      if (w > x1 - x0) sx = (x0 + x1) / 2 - (l + w / 2); else if (l < x0) sx = x0 - l; else if (l + w > x1) sx = x1 - l - w;
+      if (h > y1 - y0) sy = (y0 + y1) / 2 - (t + h / 2); else if (t < y0) sy = y0 - t; else if (t + h > y1) sy = y1 - t - h;
+      dx += sx; dy += sy; l += sx; t += sy;
+    }
+    R = { l, t, w, h };
+    if (r.id === 'mapWrap') HUDX.mapT = { fx, fy, s, dx, dy };
+  }
+  return { s, o, hid, dx, dy, ox, oy, R };
+}
+function hudxCtxOk(r) { return r.ctx === 'a' || !HUDX.ed || r.ctx === HUDX.ed.ctx; }
+function hudxRender() {
+  if (!HUDX || !HUDX.st) return;
+  const W = innerWidth, H = innerHeight, L = hudxL(), D = HUDX.cfg.d, ed = HUDX.ed; HUDX.mapT = null; HUDX.C = {};
+  let css = '';
+  for (const r of HUDX_REG) {
+    if (r.g === 'grp' || (r.g === 'touch' && !isTouch)) continue;
+    const c = hudxCalc(r, L, W, H); HUDX.C[r.id] = c;
+    if (c.hid && !ed) { css += `#${r.id}{display:none!important}`; continue; }
+    let p = '';
+    if (Math.abs(c.dx) > 0.4 || Math.abs(c.dy) > 0.4) p += `translate:${c.dx.toFixed(1)}px ${c.dy.toFixed(1)}px!important;`;
+    if (Math.abs(c.s - 1) > 0.002) p += `scale:${c.s.toFixed(3)}!important;transform-origin:${c.ox.toFixed(1)}% ${c.oy.toFixed(1)}%!important;`;
+    const o = c.hid ? Math.min(c.o, 0.3) : c.o; if (o < 0.995) p += `opacity:${o.toFixed(2)}!important;`;
+    if (p) css += `#${r.id}{${p}}`;
+  }
+  const jc = HUDX.C.joyHint; HUDX.joyCx = jc && jc.R ? jc.R.l + jc.R.w / 2 : null; HUDX.joyK = L.g.js;
+  if (L.g.js !== 1) css += `#joy{scale:${L.g.js.toFixed(3)}!important}`;
+  if (D.shape === 'sq') css += '#mapWrap{border-radius:16px!important}';
+  const T = HUDX_THEMES[D.th] || HUDX_THEMES.vista, acc = D.acc || T.c;
+  css += `:root{--hudxAcc:${acc};${Object.entries(T.v || {}).map(([k, v]) => `${k}:${v}`).join(';')}${D.acc ? `;--sun:${D.acc}` : ''}}`;
+  if (D.th !== 'vista' || D.acc) {
+    css += `#mapWrap{box-shadow:0 0 0 2px var(--hudxAcc),0 6px 18px #0008!important}#mission{border-left-color:var(--hudxAcc)!important}#weapon span{color:var(--hudxAcc)!important}`;
+    css += `.btn,#bPhone,#bTasks,#bFw,#bFood,#bChat{border-color:color-mix(in srgb,var(--hudxAcc) 75%,#fff)!important}`;
+    if (T.money) css += `#money{color:${T.money}!important}`;
+    if (T.btn) css += `.btn,#bPhone,#bTasks,#bFw,#bFood,#bChat{background-color:${T.btn}!important}`;
+  }
+  if (ed) {
+    if (isTouch) css += 'body.hudxEdit #touch{display:block!important}';
+    for (const r of HUDX_REG) {
+      if (r.g === 'touch' && !isTouch) continue;
+      if (r.g === 'touch' && !hudxCtxOk(r)) { css += `body.hudxEdit #${r.id}{display:none!important}`; continue; }
+      if (r.f) css += `body.hudxEdit #${r.id}{display:${r.disp}!important}`;
+    }
+  }
+  if (css !== HUDX.css) { HUDX.css = css; HUDX.st.textContent = css; }
+}
+function hudxApply() { if (!HUDX || !HUDX.st) return; try { hudxRender(); hudxMeasure(); hudxRender(); if (HUDX.ed) hudxHandles(); } catch (e) { console.error('hudx', e); } }
+// ---------------- hooks used by the game code (patch.py): joystick zone / size / dead-zone, minimap rotation
+function hudxJoyZone(x, y) {
+  const W = innerWidth; if (!HUDX || HUDX.joyCx == null) return x < W * 0.42;
+  const c = HUDX.joyCx; return c < W / 2 ? x < Math.max(W * 0.42, c + W * 0.18) : x > Math.min(W * 0.58, c - W * 0.18);
+}
+function hudxJoyK() { return (HUDX && HUDX.joyK) || 1; }
+const HUDX_DZ = [0, 0];
+function hudxDead(jx, jy) {
+  const dz = HUDX ? HUDX.cfg.d.dz : 0; if (!dz) { HUDX_DZ[0] = jx; HUDX_DZ[1] = jy; return HUDX_DZ; }
+  const l = Math.hypot(jx, jy); if (l <= dz) { HUDX_DZ[0] = HUDX_DZ[1] = 0; return HUDX_DZ; }
+  const k = Math.min(1, (l - dz) / (1 - dz)) / l; HUDX_DZ[0] = jx * k; HUDX_DZ[1] = jy * k; return HUDX_DZ;
+}
+function hudxMapYaw() { return HUDX && HUDX.cfg.d.north ? 0 : camYaw; }
+// ---------------- editor
+const HUDX_CSS = `
+#hudxEd{position:fixed;inset:0;z-index:95;display:none;touch-action:none;user-select:none;-webkit-user-select:none;font-family:'Barlow Semi Condensed','Noto Emoji',sans-serif;color:#fff;--a:var(--hudxAcc,#ffc23d)}
+body.hudxEdit #hudxEd{display:block}
+body.hudxEdit #joy{display:none!important}
+#hudxEd .hxDim{position:absolute;inset:0;background:#05070a59}
+#hudxEd.grid .hxDim{background-image:linear-gradient(#ffffff17 1px,transparent 1px),linear-gradient(90deg,#ffffff17 1px,transparent 1px);background-size:20px 20px}
+#hudxEd .hxHs{position:absolute;inset:0;pointer-events:none}
+.hxH{position:absolute;border:2px dashed var(--a);border-radius:8px;background:color-mix(in srgb,var(--a) 9%,transparent);box-sizing:border-box;cursor:grab;pointer-events:auto;touch-action:none}
+.hxH.sel{border-style:solid;background:color-mix(in srgb,var(--a) 20%,transparent);box-shadow:0 0 0 2px #000a,0 0 14px var(--a);z-index:3}
+.hxH.off{border-color:#ff6060;background:repeating-linear-gradient(45deg,#ff606030 0 6px,transparent 6px 12px)}
+.hxH.kid{border-style:dotted}
+.hxH b{position:absolute;left:-2px;bottom:100%;margin-bottom:1px;font:700 10px/1.25 'Barlow Semi Condensed','Noto Emoji',sans-serif;background:#000d;color:var(--a);padding:0 5px;border-radius:5px;white-space:nowrap;pointer-events:auto;letter-spacing:.3px}
+.hxH.lb b{bottom:auto;top:100%;margin:1px 0 0}.hxH.off b{color:#ff8080}.hxH.sel b{background:var(--a);color:#111}
+.hxK{position:absolute;right:-11px;bottom:-11px;width:20px;height:20px;border-radius:50%;background:var(--a);border:2px solid #000;cursor:nwse-resize;touch-action:none;box-shadow:0 0 0 2px #fff6}
+.hxGd{position:absolute;background:#ff40d0;pointer-events:none;display:none;z-index:4;box-shadow:0 0 4px #ff40d0}.hxGd.v{top:0;bottom:0;width:1px}.hxGd.h{left:0;right:0;height:1px}.hxGd.on{display:block}
+#hxDock{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:5;background:#101318ee;border:1px solid #ffffff2e;border-radius:14px;padding:6px;display:flex;flex-direction:column;gap:5px;
+  width:max-content;max-width:calc(100vw - 16px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px));box-sizing:border-box;box-shadow:0 8px 30px #000b;transition:opacity .15s}
+#hxDock.top{top:calc(6px + env(safe-area-inset-top,0px));transform:translateX(-50%)}#hxDock.bot{top:auto;bottom:calc(6px + env(safe-area-inset-bottom,0px));transform:translateX(-50%)}
+#hudxEd.drag #hxDock,#hudxEd.drag #hxPanel{opacity:.12;pointer-events:none}
+.hxRow{display:flex;gap:5px;align-items:center;flex-wrap:wrap;justify-content:center}
+.hxRow small{opacity:.75;font-size:12px}
+#hudxEd button{min-height:32px;padding:3px 9px;border:0;border-radius:9px;background:#ffffff1c;color:#fff;font:700 13px 'Barlow Semi Condensed','Noto Emoji',sans-serif;cursor:pointer;white-space:nowrap}
+#hudxEd button.on{background:var(--a);color:#111}#hudxEd button.pri{background:#2e9e52}#hudxEd button.red{background:#b8283a}
+#hudxEd input[type=range]{width:110px;accent-color:var(--a);touch-action:pan-x}
+#hudxEd .hxT{font-weight:800;color:var(--a);font-size:14px;max-width:46vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#hudxEd .hxV{min-width:38px;text-align:right;font-variant-numeric:tabular-nums;font-size:13px}
+#hxPanel{position:absolute;top:0;bottom:0;right:0;width:min(370px,94vw);background:#0d1014f6;border-left:1px solid #ffffff26;overflow-y:auto;-webkit-overflow-scrolling:touch;z-index:6;display:none;touch-action:pan-y;
+  padding:calc(10px + env(safe-area-inset-top,0px)) calc(12px + env(safe-area-inset-right,0px)) calc(16px + env(safe-area-inset-bottom,0px)) 12px;box-sizing:border-box;user-select:text;-webkit-user-select:text}
+#hudxEd.pan #hxPanel{display:block}
+#hxPanel h3{margin:0 0 6px;font:800 18px 'Big Shoulders Display','Noto Emoji',sans-serif;letter-spacing:1px;display:flex;align-items:center;gap:8px}#hxPanel h3 span{flex:1}
+#hxPanel .hxS{margin:12px 0 5px;font:700 11px 'Barlow Semi Condensed',sans-serif;letter-spacing:2.5px;text-transform:uppercase;color:#ffffff88}
+#hxPanel .hxF{display:flex;align-items:center;gap:8px;padding:4px 0;border-bottom:1px solid #ffffff0f;font-size:14px}#hxPanel .hxF>span{flex:1}#hxPanel .hxF input[type=range]{width:120px}
+#hxPanel .hxF small{display:block;opacity:.6;font-size:11px}
+#hxPanel .hxG{display:flex;gap:6px;flex-wrap:wrap}
+#hxPanel .hxSw{width:30px;height:30px;min-height:30px!important;padding:0!important;border-radius:50%!important;border:2px solid #0000!important}#hxPanel .hxSw.on{border-color:#fff!important;box-shadow:0 0 0 2px #000 inset}
+#hxPanel input[type=color]{width:42px;height:32px;border:0;background:none;padding:0}
+#hxPanel input[type=text],#hxPanel textarea{background:#ffffff12;border:1px solid #ffffff30;border-radius:8px;color:#fff;font:600 14px 'Barlow Semi Condensed',sans-serif;padding:6px 8px;min-width:0;box-sizing:border-box}
+#hxPanel textarea{width:100%;height:58px;resize:none;font:12px monospace;word-break:break-all}
+#hxPanel .hxSl{display:flex;gap:6px;align-items:center;margin:4px 0}#hxPanel .hxSl input{flex:1}
+#hxPanel .hxEl{display:flex;align-items:center;gap:6px;padding:3px 0;font-size:13px;border-bottom:1px solid #ffffff0c}#hxPanel .hxEl span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#hxPanel .hxEl.off span{opacity:.45;text-decoration:line-through}
+#hxPanel .hxEl button{min-height:28px!important;padding:2px 8px!important}
+#hxPanel .hxMsg{min-height:16px;font-size:12px;color:#7dff9a;margin-top:3px}
+@media (max-height:500px){#hudxEd button{min-height:30px;padding:2px 8px;font-size:12px}#hxDock{padding:4px;gap:3px}#hudxEd input[type=range]{width:90px}}
+`;
+function hudxBuildUI() {
+  if (HUDX.root) return;
+  const d = document.createElement('div'); d.id = 'hudxEd';
+  d.innerHTML = `<div class="hxDim"></div><div class="hxHs"></div><i class="hxGd v" data-g="cx"></i><i class="hxGd v" data-g="l"></i><i class="hxGd v" data-g="r"></i><i class="hxGd h" data-g="cy"></i><i class="hxGd h" data-g="t"></i><i class="hxGd h" data-g="b"></i><div id="hxDock"></div><div id="hxPanel"></div>`;
+  document.body.appendChild(d); HUDX.root = d; HUDX.hs = d.querySelector('.hxHs'); HUDX.dock = d.querySelector('#hxDock'); HUDX.pan = d.querySelector('#hxPanel');
+  HUDX.gd = {}; d.querySelectorAll('.hxGd').forEach(g => HUDX.gd[g.dataset.g] = g);
+  d.addEventListener('pointerdown', hudxDown); d.addEventListener('pointermove', hudxMove); d.addEventListener('pointerup', hudxUp); d.addEventListener('pointercancel', hudxUp);
+  d.addEventListener('wheel', e => { const ed = HUDX.ed; if (!ed || !ed.sel || e.target.closest('#hxPanel,#hxDock')) return; e.preventDefault(); hudxSetS(ed.sel, hudxGetS(ed.sel) * (e.deltaY < 0 ? 1.06 : 1 / 1.06)); }, { passive: false });
+  d.addEventListener('click', hudxClick); d.addEventListener('input', hudxInput); d.addEventListener('change', hudxInput);
+  d.addEventListener('keydown', e => { if (e.target.closest('input,textarea')) e.stopPropagation(); });
+  d.addEventListener('contextmenu', e => e.preventDefault());
+}
+function hudxOpen() {
+  if (!HUDX || HUDX.ed) return;
+  if (!document.body.classList.contains('playing')) return;
+  if (state.dead || state.dialog || state.shopOpen || state.photo) { floatText('🎨 Şu an arayüz düzenlenemez'); return; }
+  if (state.phoneOpen) closePhone();
+  try { document.exitPointerLock && document.exitPointerLock(); } catch (e) { }
+  for (const k in keys) keys[k] = false;
+  touchState.joyId = touchState.lookId = null; touchState.jdx = touchState.jdy = 0; const j = $('joy'); if (j) j.style.display = 'none';
+  hudxBuildUI();
+  HUDX.ed = { sel: null, ctx: 'w', tt: state.timeTarget, ptr: new Map(), drag: null, pinch: null, hk: '', selK: '', flip: 0, t: 0, confirm: '' };
+  document.body.classList.add('hudxEdit'); HUDX.root.classList.toggle('grid', !!HUDX.cfg.d.snap);
+  hudxApply(); hudxDockUI(); AudioSys.tone(900, 0.05, 0.06, 'sine');
+  const tick = () => { const ed = HUDX.ed; if (!ed) return; state.timeTarget = 0; state.timeScale = 0; const t = performance.now(); if (t - ed.t > 160) { ed.t = t; hudxSync(); } requestAnimationFrame(tick); };
+  requestAnimationFrame(tick);
+}
+function hudxClose() {
+  const ed = HUDX && HUDX.ed; if (!ed) return;
+  state.timeTarget = ed.tt > 0 ? ed.tt : 1; HUDX.ed = null;
+  document.body.classList.remove('hudxEdit'); HUDX.root.classList.remove('pan', 'drag');
+  for (const k in keys) keys[k] = false;
+  hudxSave(); hudxApply();
+  if (isTouch && !state.phoneOpen) $('touch').style.display = 'block';
+  floatText('🎨 Arayüz kaydedildi');
+}
+function hudxHandleIds() {
+  const ed = HUDX.ed, out = [], kidMode = ed.sel && (ed.sel === 'stats' || (HUDX_BY[ed.sel] && HUDX_BY[ed.sel].c));
+  for (const r of HUDX_REG) {
+    if (r.g === 'touch') { if (isTouch && hudxCtxOk(r) && document.getElementById(r.id)) out.push(r.id); continue; }
+    if (r.g === 'grp') { out.push(r.id); continue; }
+    if (r.g === 'pill') { if (ed.sel === r.id) out.push(r.id); continue; }
+    if (r.c) { if (kidMode) out.push(r.id); continue; }
+    const el = document.getElementById(r.id); if (!el) continue;
+    if (r.id === 'fps' && !settings.fps) continue;
+    if (r.o && !(el.offsetWidth || el.offsetHeight) && ed.sel !== r.id) continue;
+    out.push(r.id);
+  }
+  return out;
+}
+// on-screen rect of an element as the editor should outline it
+function hudxRect(id) {
+  const W = innerWidth, H = innerHeight;
+  if (id === 'pills') {
+    let u = null;
+    for (const r of HUDX_REG) if (r.g === 'pill') { const el = document.getElementById(r.id); if (!el || !el.offsetWidth) continue; const b = el.getBoundingClientRect(); if (!b.width) continue; u = u ? { l: Math.min(u.l, b.left), t: Math.min(u.t, b.top), r: Math.max(u.r, b.right), b: Math.max(u.b, b.bottom) } : { l: b.left, t: b.top, r: b.right, b: b.bottom }; }
+    if (u) return { l: u.l, t: u.t, w: u.r - u.l, h: u.b - u.t };
+    const G = hudxL().e.pills || {}, s = (G.s ?? 1) * hudxL().g.hs, w = 150 * s, h = 28 * s;
+    return { l: W / 2 - w / 2 + (G.x || 0) * W, t: 64 + HUDX.ins.t + (G.y || 0) * H, w, h };
+  }
+  const el = document.getElementById(id); let R = null;
+  if (el) { const b = el.getBoundingClientRect(); if (b.width > 1 && b.height > 1) R = { l: b.left, t: b.top, w: b.width, h: b.height }; }
+  if (!R) { const c = HUDX.C[id]; if (c && c.R) R = { ...c.R }; }
+  if (!R) return null;
+  if (R.w < 40) { R.l -= (40 - R.w) / 2; R.w = 40; } if (R.h < 22) { R.t -= (22 - R.h) / 2; R.h = 22; }
+  return R;
+}
+function hudxHandles() {
+  const ed = HUDX.ed; if (!ed) return;
+  const ids = hudxHandleIds(), key = ids.join(',') + '|' + ed.sel;
+  if (key !== ed.hk) {
+    ed.hk = key;
+    HUDX.hs.innerHTML = ids.map(id => `<div class="hxH${id === ed.sel ? ' sel' : ''}${HUDX_BY[id].c ? ' kid' : ''}" data-id="${id}"><b>${esc(HUDX_BY[id].n)}</b>${id === ed.sel ? '<i class="hxK"></i>' : ''}</div>`).join('');
+  }
+  hudxSync(); hudxSelUI();
+}
+function hudxHidden(id) { const L = hudxL(), e = L.e[id] || {}, r = HUDX_BY[id]; return !!(e.h || (r.g === 'pill' && (L.e.pills || {}).h) || (L.g.cp && r.k)); }
+function hudxSync() {
+  const ed = HUDX.ed; if (!ed) return;
+  for (const h of HUDX.hs.children) {
+    const id = h.dataset.id, R = hudxRect(id); if (!R) { h.style.display = 'none'; continue; }
+    h.style.display = ''; h.style.left = R.l.toFixed(1) + 'px'; h.style.top = R.t.toFixed(1) + 'px'; h.style.width = R.w.toFixed(1) + 'px'; h.style.height = R.h.toFixed(1) + 'px';
+    h.classList.toggle('off', hudxHidden(id)); h.classList.toggle('lb', R.t < 16 + HUDX.ins.t);
+  }
+  // dock: opposite half of the selected element
+  const d = HUDX.dock; let pos = 'mid';
+  if (ed.sel) { const R = hudxRect(ed.sel); pos = R && R.t + R.h / 2 > innerHeight / 2 ? 'top' : 'bot'; }
+  if (ed.flip) pos = pos === 'top' ? 'bot' : pos === 'bot' ? 'top' : 'top';
+  d.classList.toggle('top', pos === 'top'); d.classList.toggle('bot', pos === 'bot');
+}
+const hudxPct = v => Math.round(v * 100) + '%';
+function hudxDockUI() {
+  const ed = HUDX.ed; if (!ed) return; const D = HUDX.cfg.d;
+  HUDX.dock.innerHTML = `<div class="hxRow"><button class="pri" data-a="done">✓ Bitti</button>${isTouch ? HUDX_CTX.map(([k, n]) => `<button class="${ed.ctx === k ? 'on' : ''}" data-a="ctx" data-v="${k}">${n}</button>`).join('') : ''}
+    <button class="${D.snap ? 'on' : ''}" data-a="snap" title="Izgaraya hizala">▦ Izgara</button><button data-a="pan">⚙ Ayarlar</button><button data-a="flip" title="Paneli taşı">⇅</button></div><div class="hxRow hxSelRow"></div>`;
+  ed.selK = ''; hudxSelUI();
+}
+function hudxSelUI() {
+  const ed = HUDX.ed; if (!ed) return; const row = HUDX.dock.querySelector('.hxSelRow'); if (!row) return;
+  const id = ed.sel, L = hudxL(), e = (id && L.e[id]) || {}, k = id + '|' + JSON.stringify(e) + '|' + hudxHidden(id || 'mapWrap');
+  if (k === ed.selK) return; ed.selK = k;
+  if (!id) { row.innerHTML = `<small>${isTouch ? 'Bir öğeyi sürükle · iki parmakla büyüt/küçült' : 'Sürükle: taşı · tekerlek: boyut · oklar: ince ayar · F8/Esc: çık'}</small>`; return; }
+  const r = HUDX_BY[id], note = r.d || r.g === 'grp' ? ' · kendini konumlandırır: kaydırma ofset olarak eklenir' : r.c ? ' · bilgi sütununun içinde' : '';
+  row.innerHTML = `<span class="hxT" title="${esc(r.n + note)}">${esc(r.n)}</span>
+    <button data-a="s-">−</button><input type="range" min="30" max="300" step="5" data-e="s" value="${Math.round((e.s ?? 1) * 100)}"><button data-a="s+">+</button><span class="hxV" data-v="s">${hudxPct(e.s ?? 1)}</span>
+    <small>Saydamlık</small><input type="range" min="10" max="100" step="5" data-e="o" value="${Math.round((e.o ?? 1) * 100)}"><span class="hxV" data-v="o">${hudxPct(e.o ?? 1)}</span>
+    <button data-a="hide" class="${e.h ? 'red' : ''}">${e.h ? '🚫 Gizli' : '👁 Görünür'}</button><button data-a="rst">↺ Bu öğeyi sıfırla</button><button data-a="desel">✕</button>`;
+}
+function hudxEl(id) { const L = hudxL(); return L.e[id] || (L.e[id] = {}); }
+function hudxTidy(id) { const L = hudxL(), e = L.e[id]; if (!e) return; if (!e.x) delete e.x; if (!e.y) delete e.y; if (e.s === 1) delete e.s; if (e.o === 1) delete e.o; if (!e.h) delete e.h; if (!Object.keys(e).length) delete L.e[id]; }
+function hudxMark() { HUDX.cfg.cur[hudxKeyNow()] = 'özel'; }
+function hudxGetS(id) { return (hudxL().e[id] || {}).s ?? 1; }
+function hudxSetS(id, s) { hudxEl(id).s = Math.round(Math.min(3, Math.max(0.3, s)) * 1000) / 1000; hudxTidy(id); hudxMark(); hudxRender(); hudxSync(); hudxSelUI(); }
+function hudxSel(id) { const ed = HUDX.ed; if (!ed || ed.sel === id) return; ed.sel = id; hudxHandles(); }
+function hudxPts(ed) { const a = [...ed.ptr.values()]; return a.length >= 2 ? Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y) : 0; }
+function hudxDown(e) {
+  const ed = HUDX.ed; if (!ed || e.target.closest('#hxDock,#hxPanel')) return;
+  e.preventDefault(); try { HUDX.root.setPointerCapture(e.pointerId); } catch (x) { }
+  ed.ptr.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  const h = e.target.closest('.hxH'), knob = e.target.closest('.hxK');
+  if (ed.ptr.size >= 2 && ed.sel) { ed.drag = null; ed.pinch = { d0: Math.max(20, hudxPts(ed)), s0: hudxGetS(ed.sel) }; HUDX.root.classList.add('drag'); return; }
+  if (knob && ed.sel) { const R = hudxRect(ed.sel); ed.drag = { knob: true, id: ed.sel, cx: R.l + R.w / 2, cy: R.t + R.h / 2, d0: Math.max(10, Math.hypot(e.clientX - R.l - R.w / 2, e.clientY - R.t - R.h / 2)), s0: hudxGetS(ed.sel) }; return; }
+  if (h) {
+    const id = h.dataset.id; hudxSel(id); const o = hudxL().e[id] || {}, R = hudxRect(id);
+    ed.drag = { id, x0: e.clientX, y0: e.clientY, ex: o.x || 0, ey: o.y || 0, R0: R, moved: false }; return;
+  }
+  ed.drag = { bg: true, x0: e.clientX, y0: e.clientY };
+}
+function hudxMove(e) {
+  const ed = HUDX.ed; if (!ed || !ed.ptr.has(e.pointerId)) return;
+  ed.ptr.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (ed.pinch && ed.sel) { if (ed.ptr.size >= 2) hudxSetS(ed.sel, ed.pinch.s0 * hudxPts(ed) / ed.pinch.d0); return; }
+  const g = ed.drag; if (!g || g.bg) return;
+  if (g.knob) { hudxSetS(g.id, g.s0 * Math.hypot(e.clientX - g.cx, e.clientY - g.cy) / g.d0); return; }
+  let mx = e.clientX - g.x0, my = e.clientY - g.y0;
+  if (!g.moved && Math.hypot(mx, my) < 4) return;
+  g.moved = true; HUDX.root.classList.add('drag');
+  const W = innerWidth, H = innerHeight, I = HUDX.ins, r = HUDX_BY[g.id], R0 = g.R0, gd = { cx: 0, cy: 0, l: 0, r: 0, t: 0, b: 0 };
+  if (R0 && !r.c) {   // alignment guides (screen centre + safe edges) win over the grid
+    const l = R0.l + mx, t = R0.t + my, sn = 9, cx = l + R0.w / 2, cy = t + R0.h / 2;
+    const X = [[W / 2 - cx, 'cx'], [I.l + 6 - l, 'l'], [W - I.r - 6 - (l + R0.w), 'r']], Y = [[H / 2 - cy, 'cy'], [I.t + 6 - t, 't'], [H - I.b - 6 - (t + R0.h), 'b']];
+    let bx = null, by = null; for (const a of X) if (Math.abs(a[0]) < sn && (!bx || Math.abs(a[0]) < Math.abs(bx[0]))) bx = a; for (const a of Y) if (Math.abs(a[0]) < sn && (!by || Math.abs(a[0]) < Math.abs(by[0]))) by = a;
+    if (bx) { mx += bx[0]; gd[bx[1]] = 1; } else if (HUDX.cfg.d.snap) mx += Math.round(l / 10) * 10 - l;
+    if (by) { my += by[0]; gd[by[1]] = 1; } else if (HUDX.cfg.d.snap) my += Math.round(t / 10) * 10 - t;
+  }
+  for (const k in gd) HUDX.gd[k].classList.toggle('on', !!gd[k]);
+  HUDX.gd.l.style.left = (I.l + 6) + 'px'; HUDX.gd.r.style.left = (W - I.r - 6) + 'px'; HUDX.gd.cx.style.left = (W / 2) + 'px'; HUDX.gd.t.style.top = (I.t + 6) + 'px'; HUDX.gd.b.style.top = (H - I.b - 6) + 'px'; HUDX.gd.cy.style.top = (H / 2) + 'px';
+  let k = 1; if (r.c) { const p = HUDX.C.stats; k = p ? p.s : 1; }
+  const mir = r.m && HUDX.cfg.d.left && isTouch ? -1 : 1, o = hudxEl(g.id);
+  o.x = Math.round((g.ex + mir * mx / k / W) * 10000) / 10000; o.y = Math.round((g.ey + my / k / H) * 10000) / 10000;
+  hudxTidy(g.id); hudxMark(); hudxRender(); hudxSync(); hudxSelUI();
+}
+function hudxUp(e) {
+  const ed = HUDX.ed; if (!ed) return; const g = ed.drag;
+  ed.ptr.delete(e.pointerId);
+  if (ed.ptr.size < 2) ed.pinch = null;
+  if (!ed.ptr.size) {
+    if (g && g.bg && Math.hypot(e.clientX - g.x0, e.clientY - g.y0) < 6) { ed.sel = null; hudxHandles(); }
+    ed.drag = null; HUDX.root.classList.remove('drag'); for (const k in HUDX.gd) HUDX.gd[k].classList.remove('on'); hudxSave();
+  }
+}
+function hudxInput(e) {
+  const t = e.target, ed = HUDX.ed; if (!ed) return; const L = hudxL(), D = HUDX.cfg.d, v = +t.value;
+  if (t.dataset.e && ed.sel) {
+    const o = hudxEl(ed.sel); o[t.dataset.e] = v / 100; hudxTidy(ed.sel); hudxMark(); hudxRender(); hudxSync();
+    const sp = HUDX.dock.querySelector(`[data-v="${t.dataset.e}"]`); if (sp) sp.textContent = v + '%'; ed.selK = ed.sel + '|' + JSON.stringify(L.e[ed.sel] || {}) + '|' + hudxHidden(ed.sel); return;
+  }
+  if (t.dataset.g) { L.g[t.dataset.g] = v / 100; hudxMark(); }
+  else if (t.dataset.d === 'dz') D.dz = v / 100;
+  else if (t.dataset.d === 'acc') { D.acc = t.value; }
+  else return;
+  const sp = t.parentNode.querySelector('.hxV'); if (sp) sp.textContent = v + '%';
+  hudxRender(); hudxSync(); if (e.type === 'change') { hudxSave(); if (t.dataset.d === 'acc') hudxPanelUI(); }
+}
+function hudxMsg(t) { const m = HUDX.pan.querySelector('.hxMsg'); if (m) m.textContent = t; }
+function hudxClick(e) {
+  const b = e.target.closest('button'), ed = HUDX.ed; if (!b || !ed) return;
+  const a = b.dataset.a, v = b.dataset.v, L = hudxL(), D = HUDX.cfg.d, key = hudxKeyNow(); if (!a) return;
+  e.preventDefault();
+  if (a === 'done') return hudxClose();
+  if (a === 'ctx') { ed.ctx = v; ed.sel = null; hudxRender(); hudxMeasure(); hudxRender(); hudxDockUI(); hudxHandles(); return; }
+  if (a === 'snap') { D.snap = D.snap ? 0 : 1; HUDX.root.classList.toggle('grid', !!D.snap); hudxSave(); hudxDockUI(); return; }
+  if (a === 'flip') { ed.flip = ed.flip ? 0 : 1; hudxSync(); return; }
+  if (a === 'pan') { HUDX.root.classList.toggle('pan'); if (HUDX.root.classList.contains('pan')) hudxPanelUI(); return; }
+  if (a === 'pclose') { HUDX.root.classList.remove('pan'); return; }
+  if (a === 's-' || a === 's+') { if (ed.sel) hudxSetS(ed.sel, hudxGetS(ed.sel) + (a === 's+' ? 0.1 : -0.1)); return; }
+  if (a === 'hide') { if (!ed.sel) return; const o = hudxEl(ed.sel); o.h = o.h ? 0 : 1; hudxTidy(ed.sel); hudxMark(); hudxRender(); hudxSync(); hudxSelUI(); hudxSave(); return; }
+  if (a === 'rst') { if (!ed.sel) return; delete L.e[ed.sel]; hudxMark(); hudxRender(); hudxSync(); hudxSelUI(); hudxSave(); return; }
+  if (a === 'desel') { ed.sel = null; hudxHandles(); return; }
+  // ---- settings panel
+  if (a === 'pre') { HUDX.cfg.L[key] = hudxPreset(v); HUDX.cfg.cur[key] = v; }
+  else if (a === 'tog') { if (v === 'cp') L.g.cp = L.g.cp ? 0 : 1; else if (v === 'fps') { settings.fps = !settings.fps; saveSettings(); $('fps').style.display = settings.fps ? 'block' : 'none'; } else if (v === 'shape') D.shape = D.shape === 'sq' ? 'round' : 'sq'; else D[v] = D[v] ? 0 : 1; if (v === 'cp') hudxMark(); }
+  else if (a === 'th') { D.th = v; D.acc = ''; }
+  else if (a === 'accx') D.acc = '';
+  else if (a === 'gx') { if (v in HUDX_G0) { L.g[v] = HUDX_G0[v]; hudxMark(); } else if (v === 'dz') D.dz = 0; }
+  else if (a === 'slotS') { const i = +v, inp = HUDX.pan.querySelector(`[data-slot="${i}"]`), n = (inp && inp.value.trim()) || `Düzen ${i + 1}`; HUDX.cfg.slots[i] = { n: n.slice(0, 24), l: hudxClone(L) }; hudxSave(); hudxPanelUI(); hudxMsg(`💾 "${n}" kaydedildi`); return; }
+  else if (a === 'slotL') { const s = HUDX.cfg.slots[+v]; if (!s) return; HUDX.cfg.L[key] = hudxSanL(hudxClone(s.l)); HUDX.cfg.cur[key] = s.n; }
+  else if (a === 'slotX') { HUDX.cfg.slots[+v] = null; }
+  else if (a === 'exp') {
+    const c = hudxEncode(L), ta = HUDX.pan.querySelector('#hxCode'); if (ta) { ta.value = c; ta.select(); }
+    let ok = false; try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(c).catch(() => { }); ok = true; } } catch (x) { }
+    if (!ok) try { ok = document.execCommand('copy'); } catch (x) { }
+    hudxMsg(`📋 Kod hazır (${c.length} karakter) · kopyalandı, arkadaşına gönder`); return;
+  }
+  else if (a === 'imp') {
+    const ta = HUDX.pan.querySelector('#hxCode'), r = hudxDecode(ta && ta.value);
+    if (!r) { hudxMsg('⚠ Geçersiz kod · "VBH1-" ile başlamalı'); return; }
+    HUDX.cfg.L[key] = r.l; HUDX.cfg.cur[key] = 'içe aktarıldı'; if (r.th) { D.th = r.th; D.acc = r.acc; }
+    hudxSave(); hudxApply(); hudxPanelUI(); hudxDockUI(); hudxMsg('✅ Düzen içe aktarıldı'); return;
+  }
+  else if (a === 'rstL' || a === 'rstAll') {
+    if (ed.confirm !== a) { ed.confirm = a; b.textContent = '⚠ Emin misin? Tekrar dokun'; return; }
+    ed.confirm = ''; HUDX.cfg.L[key] = hudxBlank(); delete HUDX.cfg.cur[key];
+    if (a === 'rstAll') { HUDX.cfg.L = {}; HUDX.cfg.cur = {}; HUDX.cfg.d = { ...HUDX_D0, snap: D.snap }; }
+    ed.sel = null;
+  }
+  else if (a === 'elSel') { const r = HUDX_BY[v]; if (r.g === 'touch' && r.ctx !== 'a' && ed.ctx !== r.ctx) { ed.ctx = r.ctx; hudxDockUI(); } HUDX.root.classList.remove('pan'); ed.sel = v; hudxRender(); hudxMeasure(); hudxRender(); hudxHandles(); return; }
+  else if (a === 'elHide') { const o = hudxEl(v); o.h = o.h ? 0 : 1; hudxTidy(v); hudxMark(); }
+  else return;
+  hudxSave(); hudxApply(); hudxPanelUI(); hudxDockUI();
+}
+function hudxPanelUI() {
+  const ed = HUDX.ed; if (!ed || !HUDX.root.classList.contains('pan')) return;
+  const L = hudxL(), D = HUDX.cfg.d, key = hudxKeyNow(), cur = HUDX.cfg.cur[key] || 'def', sc = HUDX.pan.scrollTop;
+  const sl = (k, n, a, b, val, attr, tip = '') => `<div class="hxF"><span>${n}${tip ? `<small>${tip}</small>` : ''}</span><input type="range" min="${a}" max="${b}" step="5" ${attr}="${k}" value="${Math.round(val * 100)}"><span class="hxV">${Math.round(val * 100)}%</span><button data-a="gx" data-v="${k}" title="Sıfırla">↺</button></div>`;
+  const tg = (k, n, on, tip = '') => `<div class="hxF"><span>${n}${tip ? `<small>${tip}</small>` : ''}</span><button data-a="tog" data-v="${k}" class="${on ? 'on' : ''}">${on ? 'AÇIK' : 'KAPALI'}</button></div>`;
+  const T = HUDX_THEMES[D.th] || HUDX_THEMES.vista;
+  HUDX.pan.innerHTML = `<h3><span>🎨 ARAYÜZ DÜZENLEYİCİ</span><button data-a="pclose">✕</button></h3>
+    <small style="opacity:.7">Bu cihazda saklanır · şu anki düzen: <b>${hudxKeyName(key)}</b> (dikey/yatay ve PC/dokunmatik ayrı kaydedilir)</small>
+    <div class="hxS">Hazır düzenler</div><div class="hxG">${HUDX_PRESETS.map(([k, n]) => `<button data-a="pre" data-v="${k}" class="${cur === k ? 'on' : ''}">${n}</button>`).join('')}</div>
+    <div class="hxS">Özel düzenler</div>${HUDX.cfg.slots.map((s, i) => `<div class="hxSl"><input type="text" maxlength="24" data-slot="${i}" value="${esc(s ? s.n : '')}" placeholder="Düzen ${i + 1}"><button data-a="slotS" data-v="${i}">💾 Kaydet</button><button data-a="slotL" data-v="${i}" ${s ? '' : 'disabled style="opacity:.35"'}>📂 Yükle</button>${s ? `<button data-a="slotX" data-v="${i}" title="Sil">🗑</button>` : ''}</div>`).join('')}
+    <div class="hxS">Paylaş · kodla dışa / içe aktar</div><textarea id="hxCode" placeholder="VBH1-… kodunu buraya yapıştır" spellcheck="false"></textarea>
+    <div class="hxG" style="margin-top:5px"><button data-a="exp">📋 Kodu oluştur ve kopyala</button><button data-a="imp">📥 İçe aktar</button></div><div class="hxMsg"></div>
+    <div class="hxS">Genel</div>
+    ${sl('hs', 'HUD boyutu', 50, 160, L.g.hs, 'data-g')}${sl('ho', 'HUD saydamlığı', 20, 100, L.g.ho, 'data-g')}${sl('fs', 'Yazı boyutu', 70, 150, L.g.fs, 'data-g')}
+    ${sl('bs', 'Düğme boyutu', 60, 160, L.g.bs, 'data-g')}${isTouch ? sl('js', 'Joystick boyutu', 60, 160, L.g.js, 'data-g') + sl('dz', 'Joystick ölü bölge', 0, 40, D.dz, 'data-d', 'Küçük titremeleri yok sayar') : ''}
+    ${isTouch ? tg('left', '🫲 Solak modu', D.left, 'Joystick sağa, düğmeler sola geçer') : ''}${tg('cp', 'Kompakt mod', L.g.cp, 'Daha küçük HUD, saat ve rütbe gizli')}${tg('fps', 'FPS göster', settings.fps)}
+    <div class="hxS">Mini harita</div>${sl('ms', 'Boyut', 50, 180, L.g.ms, 'data-g')}${tg('shape', 'Kare harita', D.shape === 'sq')}${tg('north', 'Kuzey hep yukarı', D.north, 'Kapalıyken harita kamerayla döner')}
+    <div class="hxS">Renk teması</div><div class="hxG">${Object.entries(HUDX_THEMES).map(([k, t]) => `<button class="hxSw ${D.th === k && !D.acc ? 'on' : ''}" data-a="th" data-v="${k}" title="${t.n}" style="background:${t.c}"></button>`).join('')}
+      <span style="display:flex;align-items:center;gap:4px;margin-left:6px"><small>Özel vurgu</small><input type="color" data-d="acc" value="${D.acc || T.c}">${D.acc ? '<button data-a="accx" title="Özel vurguyu kaldır">✕</button>' : ''}</span></div>
+    <small style="opacity:.7">${T.n}${D.acc ? ' · özel vurgu ' + D.acc : ''}</small>
+    <div class="hxS">Öğeler · seç ya da gizle</div>${HUDX_REG.filter(r => !(r.g === 'touch' && !isTouch)).map(r => { const off = hudxHidden(r.id); return `<div class="hxEl ${off ? 'off' : ''}"><span>${r.c ? '└ ' : ''}${esc(r.n)}</span><button data-a="elSel" data-v="${r.id}">✥ Seç</button><button data-a="elHide" data-v="${r.id}">${off ? '🚫' : '👁'}</button></div>`; }).join('')}
+    <div class="hxS">Sıfırla</div><div class="hxG"><button class="red" data-a="rstL">↺ Bu düzeni varsayılana sıfırla</button><button class="red" data-a="rstAll">↺ Her şeyi sıfırla (tüm düzenler + tema)</button></div>
+    <small style="opacity:.6;display:block;margin-top:8px">${isTouch ? 'İpucu: iki parmakla seçili öğeyi büyüt/küçült · köşedeki noktayı sürükle' : 'İpucu: F8 düzenleyiciyi açar/kapatır · oklar 1 px (Shift 10 px) · +/− boyut · H gizle · Delete sıfırla'}</small>`;
+  HUDX.pan.scrollTop = sc;
+}
+// ---------------- phone: settings row + own app
+function hudxPhoneHook() {
+  const sc = $('phScreen'); if (!sc) return;
+  new MutationObserver(() => {
+    if (state.phoneApp !== 'settings' || sc.querySelector('[data-hudx]')) return;
+    const body = sc.querySelector('.phBody'); if (!body) return;
+    body.insertAdjacentHTML('afterbegin', `<div class="phRow"><div><b>🎨 Arayüzü düzenle</b><small>Düğmeleri taşı, boyutlandır, gizle · tema, solak modu, düzenler${isTouch ? '' : ' · PC: F8'}</small></div><button class="phBtn" data-hudx="edit">AÇ</button></div>`);
+  }).observe(sc, { childList: true });
+}
+PLUG.apps.hudx = {
+  html: head => {
+    const D = HUDX.cfg.d, key = hudxKeyNow(), cur = HUDX.cfg.cur[key] || 'def';
+    return head('🎨 Arayüz', '#7a3ac8') + `<div class="phBody"><div class="phRow"><div><b>✏ Arayüz düzenleyici</b><small>Her öğeyi sürükle, büyüt, saydamlaştır ya da gizle${isTouch ? '' : ' · PC kısayolu: F8'}</small></div><button class="phBtn" data-hudx="edit">AÇ</button></div>
+      <div class="phSec">Hazır düzen · ${hudxKeyName(key)}</div><div class="phRow phQ">${HUDX_PRESETS.map(([k, n]) => `<button class="phBtn ${cur === k ? '' : 'off'}" data-hudxp="${k}">${n}</button>`).join('')}</div>
+      <div class="phSec">Tema</div><div class="phRow phQ">${Object.entries(HUDX_THEMES).map(([k, t]) => `<button class="phBtn ${D.th === k ? '' : 'off'}" data-hudxt="${k}" style="border-bottom:3px solid ${t.c}">${t.n}</button>`).join('')}</div>
+      ${isTouch ? `<div class="phRow"><div><b>🫲 Solak modu</b><small>Joystick sağda, düğmeler solda</small></div><button class="phBtn ${D.left ? '' : 'off'}" data-hudxl="1">${D.left ? 'AÇIK' : 'KAPALI'}</button></div>` : ''}</div>`;
+  },
+  click: d => {
+    if (d.hudx === 'edit') { closePhone(); setTimeout(hudxOpen, 30); return true; }
+    if (d.hudxp) { const k = hudxKeyNow(); HUDX.cfg.L[k] = hudxPreset(d.hudxp); HUDX.cfg.cur[k] = d.hudxp; hudxSave(); hudxApply(); renderPhone('hudx'); return true; }
+    if (d.hudxt) { HUDX.cfg.d.th = d.hudxt; HUDX.cfg.d.acc = ''; hudxSave(); hudxApply(); renderPhone('hudx'); return true; }
+    if (d.hudxl) { HUDX.cfg.d.left = HUDX.cfg.d.left ? 0 : 1; hudxSave(); hudxApply(); renderPhone('hudx'); return true; }
+    return false;
+  }
+};
+{ const i = APPS.findIndex(a => a[0] === 'settings'); APPS.splice(i < 0 ? APPS.length : i, 0, ['hudx', '🎨', 'Arayüz', '#7a3ac8']); }
+PLUG.keys.push(e => {
+  if (!HUDX) return false;
+  const ed = HUDX.ed;
+  if (e.code === 'F8') { e.preventDefault(); if (ed) hudxClose(); else hudxOpen(); return true; }
+  if (!ed) return false;
+  if (e.code === 'Escape') { if (HUDX.root.classList.contains('pan')) HUDX.root.classList.remove('pan'); else hudxClose(); return true; }
+  const id = ed.sel;
+  if (id) {
+    const st = e.shiftKey ? 10 : 1, mv = { ArrowLeft: [-st, 0], ArrowRight: [st, 0], ArrowUp: [0, -st], ArrowDown: [0, st] }[e.code];
+    if (mv) { e.preventDefault(); const o = hudxEl(id), mir = HUDX_BY[id].m && HUDX.cfg.d.left && isTouch ? -1 : 1; o.x = (o.x || 0) + mir * mv[0] / innerWidth; o.y = (o.y || 0) + mv[1] / innerHeight; hudxTidy(id); hudxMark(); hudxRender(); hudxSync(); hudxSave(); }
+    else if (e.code === 'Equal' || e.code === 'NumpadAdd') hudxSetS(id, hudxGetS(id) + 0.05);
+    else if (e.code === 'Minus' || e.code === 'NumpadSubtract') hudxSetS(id, hudxGetS(id) - 0.05);
+    else if (e.code === 'KeyH') { const o = hudxEl(id); o.h = o.h ? 0 : 1; hudxTidy(id); hudxRender(); hudxSync(); hudxSelUI(); hudxSave(); }
+    else if (e.code === 'Delete' || e.code === 'Backspace') { delete hudxL().e[id]; hudxRender(); hudxSync(); hudxSelUI(); hudxSave(); }
+  }
+  return true;   // everything else is swallowed while editing
+});
+PLUG.build.push(() => {
+  HUDX = { cfg: hudxLoad(), nat: {}, C: {}, R: {}, ins: { t: 0, r: 0, b: 0, l: 0 }, css: '', ed: null, st: null, root: null, joyCx: null, joyK: 1, mapT: null, pl: false, rt: 0 };
+  document.head.insertAdjacentHTML('beforeend', `<style id="hudxBase">${HUDX_CSS}</style>`);
+  HUDX.st = document.createElement('style'); HUDX.st.id = 'hudxDyn'; document.head.appendChild(HUDX.st);
+  const pr = document.createElement('div'); pr.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
+  document.body.appendChild(pr); HUDX.probe = pr;
+  hudxPhoneHook();
+  let rz = 0; const onR = () => { clearTimeout(rz); rz = setTimeout(() => { if (HUDX.ed) { HUDX.ed.sel = null; HUDX.ed.hk = ''; } hudxApply(); if (HUDX.ed) { hudxDockUI(); hudxPanelUI(); } }, 140); };
+  addEventListener('resize', onR); addEventListener('orientationchange', onR);
+  try { document.fonts && document.fonts.ready.then(() => hudxApply()); } catch (e) { }
+  hudxApply();
+});
+// (re)apply once the HUD is on screen and again after fonts / late elements settled
+PLUG.update.push(() => {
+  if (!HUDX) return; const pl = document.body.classList.contains('playing');
+  if (pl !== HUDX.pl) { HUDX.pl = pl; if (pl) { hudxApply(); setTimeout(hudxApply, 1500); setTimeout(hudxApply, 6000); } }
+});
+
+
+// ============================================================ 🗺 rgMap: map systems for the expanded world (REGIONS registry)
+//   • Vista Haritalar: memory-capped light base + on-demand 256 px detail tiles at the current zoom (LRU, freed when the map closes),
+//     vector labels at screen size (districts, places, big region names, region road names), region POIs in search / categories
+//   • minimap: the city keeps its sharp detail canvas (MAP.X/k unchanged), a capped low-res "far" canvas + per-frame region road vectors cover the regions
+//   • GPS: one road graph (city grid + north / airport roads + every region's roads, joined at ~25 m, crossings split), A* with a turn penalty
+//   • region arrival banner ("📍 <R.name>") once per entry with a cooldown
+//   With REGIONS empty everything behaves like before (same minimap canvas, same big-map look, grid routes).
+const RGMAP = { d0: { x0: MAP.x0, z0: MAP.z0, size: MAP.size }, far: null, farK: 0, farS: 0, segs: null, graph: null, gsig: '', bk: 1,
+  tiles: new Map(), pool: [], raf: 0, labels: [], cur: null, curSet: false, ban: {}, chkT: 1.5, banEl: null, banT: 0 };
+const rgMapSig = () => { let s = REGIONS.length + ':'; for (const R of REGIONS) s += (R.roads ? R.roads.length : 0) + ','; return s; };
+function rgMapRoads() {
+  const out = [];
+  for (const R of REGIONS) for (const r of R.roads || []) if (r && r.pts && r.pts.length > 1) out.push({ pts: r.pts, w: +r.w || 10, name: r.name || '', R });
+  return out;
+}
+function rgMapRegionAt(x, z) { for (const R of REGIONS) { const b = R.b; if (b && x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1) return R; } return null; }
+
+// ---------------- minimap: low-res world canvas under the city detail canvas + region road vectors
+function rgMapBuildFar() {
+  RGMAP.far = null; RGMAP.segs = null; if (!REGIONS.length) return;
+  const S = Math.round(Math.min(MAP.size * 0.887, isTouch ? 1536 : 2048)), k = S / MAP.size, X = x => (x - MAP.x0) * k, Z = z => (z - MAP.z0) * k;
+  const cv = document.createElement('canvas'); cv.width = cv.height = S; const g = cv.getContext('2d');
+  g.fillStyle = '#2c4a2a'; g.fillRect(0, 0, S, S);
+  g.fillStyle = '#d8c48a'; g.fillRect(X(BEACH_X0), 0, S, S);
+  g.fillStyle = '#1f5f8f'; g.fillRect(X(WATERLINE), 0, S, S);
+  try { drawIslandsMap(g, X, Z, k); drawAirportMap(g, X, Z, k); } catch (e) { }
+  for (const R of REGIONS) if (R.mapDraw) { try { g.save(); R.mapDraw(g, X, Z, k); g.restore(); } catch (e) { console.error('region map', e); } }
+  RGMAP.far = cv; RGMAP.farK = k; RGMAP.farS = S;
+  const segs = []; for (const r of rgMapRoads()) for (let i = 1; i < r.pts.length; i++) segs.push(r.pts[i - 1][0], r.pts[i - 1][1], r.pts[i][0], r.pts[i][1], r.w);
+  RGMAP.segs = new Float32Array(segs);
+}
+// called inside drawMinimap's rotated / scaled transform (units = city detail canvas px), before the detail canvas is drawn
+function rgMapMiniUnder(g, zoom) {
+  const F = RGMAP.far; if (!F) return;
+  const kf = RGMAP.farK, kd = MAP.k, S = RGMAP.farS, p = player.pos, Rm = 225 / (zoom * kd);
+  const sx0 = clamp(Math.floor((p.x - Rm - MAP.x0) * kf), 0, S), sx1 = clamp(Math.ceil((p.x + Rm - MAP.x0) * kf), 0, S);
+  const sz0 = clamp(Math.floor((p.z - Rm - MAP.z0) * kf), 0, S), sz1 = clamp(Math.ceil((p.z + Rm - MAP.z0) * kf), 0, S);
+  if (sx1 - sx0 > 1 && sz1 - sz0 > 1) g.drawImage(F, sx0, sz0, sx1 - sx0, sz1 - sz0, (MAP.x0 + sx0 / kf - p.x) * kd, (MAP.z0 + sz0 / kf - p.z) * kd, (sx1 - sx0) / kf * kd, (sz1 - sz0) / kf * kd);
+  const s = RGMAP.segs; if (!s || !s.length) return;
+  g.lineCap = g.lineJoin = 'round'; g.strokeStyle = '#666b73'; let lw = -1;
+  for (let i = 0; i < s.length; i += 5) {
+    const ax = s[i], az = s[i + 1], bx = s[i + 2], bz = s[i + 3];
+    if (Math.max(ax, bx) < p.x - Rm || Math.min(ax, bx) > p.x + Rm || Math.max(az, bz) < p.z - Rm || Math.min(az, bz) > p.z + Rm) continue;
+    const w = Math.max(1.5, s[i + 4] * kd); if (w !== lw) { if (lw > 0) g.stroke(); g.lineWidth = lw = w; g.beginPath(); }
+    g.moveTo((ax - p.x) * kd, (az - p.z) * kd); g.lineTo((bx - p.x) * kd, (bz - p.z) * kd);
+  }
+  if (lw > 0) g.stroke();
+}
+
+// ---------------- Vista Haritalar: light map style painted at any scale (X/Z: world → canvas px, k px per metre, x0..z1: painted world rect)
+function rgMapPaintLight(g, X, Z, k, x0, z0, x1, z1) {
+  const cw = g.canvas.width, ch = g.canvas.height, vis = (ax, az, bx, bz) => bx >= x0 && ax <= x1 && bz >= z0 && az <= z1;
+  const rect = (ax, az, bx, bz) => g.fillRect(X(ax), Z(az), (bx - ax) * k, (bz - az) * k);
+  g.fillStyle = '#f1efe9'; g.fillRect(0, 0, cw, ch);
+  if (vis(HILL.x - HILL.R, HILL.z - HILL.R, HILL.x + HILL.R, HILL.z + HILL.R)) {
+    const hg = g.createRadialGradient(X(HILL.x), Z(HILL.z), 10 * k, X(HILL.x), Z(HILL.z), HILL.R * k); hg.addColorStop(0, '#a8d5a0'); hg.addColorStop(1, '#cfe8c8');
+    g.fillStyle = hg; g.beginPath(); g.arc(X(HILL.x), Z(HILL.z), HILL.R * k, 0, 7); g.fill();
+  }
+  if (X(BEACH_X0) < cw) { g.fillStyle = '#f5e9c8'; g.fillRect(Math.max(0, X(BEACH_X0)), 0, cw + 2, ch); }
+  if (X(WATERLINE) < cw) { g.fillStyle = '#aadaff'; g.fillRect(Math.max(0, X(WATERLINE)), 0, cw + 2, ch); }
+  for (const I of ISLES) {
+    if (!vis(I.x - I.R, I.z - I.R, I.x + I.R, I.z + I.R)) continue;
+    g.fillStyle = '#f5e9c8'; g.beginPath(); g.arc(X(I.x), Z(I.z), I.R * k, 0, 7); g.fill();
+    g.fillStyle = '#c8e6c0'; g.beginPath(); g.arc(X(I.x), Z(I.z), I.R * 0.78 * k, 0, 7); g.fill();
+    if (I.strip) { const [sx, sz, len] = I.strip; g.fillStyle = '#9aa0a6'; rect(I.x + sx - len / 2, I.z + sz - 9, I.x + sx + len / 2, I.z + sz + 9); }
+  }
+  if (vis(AIR.x0, AIR.z0, AIR.x1, AIR.z1 + 10) || vis(-130, HALF, 80, AIR.z0)) {
+    const A = AIRPORT; g.fillStyle = '#e3e5e8'; rect(AIR.x0, AIR.z0, AIR.x1, AIR.z1);
+    g.fillStyle = '#ffffff'; rect(-9, HALF, 9, 470); rect(-120, 470, 60, 534); rect(60, 470, 76, 582);
+    if (A.apron) { g.fillStyle = '#d2d5d9'; rect(A.apron.x0, A.apron.z0, A.apron.x1, A.apron.z1); }
+    if (A.taxi) { g.fillStyle = '#bdc1c6'; rect(A.taxi.x0, A.taxi.z0, A.taxi.x1, A.taxi.z1); }
+    if (A.rwy) { const R = A.rwy, rx1 = R.x1 ?? R.x0 + 600; g.fillStyle = '#9aa0a6'; rect(Math.min(R.x0, rx1), R.z - (R.w || 30) / 2, Math.max(R.x0, rx1), R.z + (R.w || 30) / 2); }
+    g.fillStyle = '#dcd8cf'; for (const o of EXTRA_BLD) if (o.x1 - o.x0 > 1 && o.z1 - o.z0 > 1 && vis(o.x0, o.z0, o.x1, o.z1)) rect(o.x0, o.z0, o.x1, o.z1);
+  }
+  // city: roads white, blocks coloured by district, buildings, parks
+  const gx0 = nodeP(0) - ROAD / 2, gw = N * CELL + ROAD;
+  if (vis(gx0, gx0, gx0 + gw, gx0 + gw)) {
+    g.fillStyle = '#ffffff'; rect(gx0, gx0, gx0 + gw, gx0 + gw);
+    const DCOL = { downtown: '#e8e4ee', midtown: '#ebe7e0', mixed: '#efe8dc', beach: '#f3ecd8', residential: '#eef0e2', industrial: '#e6e2da', dealer: '#ece6dc' };
+    g.lineWidth = Math.min(1, k);
+    for (const row of blocks) for (const b of row) {
+      if (!vis(b.cx - BLOCK / 2, b.cz - BLOCK / 2, b.cx + BLOCK / 2, b.cz + BLOCK / 2)) continue;
+      g.fillStyle = b.park ? '#c5e8c0' : DCOL[b.dist] || '#ebe8e1'; rect(b.cx - BLOCK / 2, b.cz - BLOCK / 2, b.cx + BLOCK / 2, b.cz + BLOCK / 2);
+      if (!b.park) { g.fillStyle = '#dcd8cf'; g.strokeStyle = '#cfcac0'; for (const o of b.bld) { rect(o.x0, o.z0, o.x1, o.z1); if (k > 0.6) g.strokeRect(X(o.x0), Z(o.z0), (o.x1 - o.x0) * k, (o.z1 - o.z0) * k); } }
+    }
+    g.strokeStyle = '#fde293'; g.lineWidth = ROAD * 0.55 * k; g.lineCap = 'square';
+    for (const i of [0, N]) { g.beginPath(); g.moveTo(X(nodeP(0)), Z(nodeP(i))); g.lineTo(X(nodeP(N)), Z(nodeP(i))); g.stroke(); g.beginPath(); g.moveTo(X(nodeP(i)), Z(nodeP(0))); g.lineTo(X(nodeP(i)), Z(nodeP(N))); g.stroke(); }
+  }
+  if (vis(HILL.x - 10, -400, HILL.x + 10, nodeP(0))) { g.strokeStyle = '#ffffff'; g.lineWidth = 12 * k; g.lineCap = 'butt'; g.beginPath(); g.moveTo(X(HILL.x), Z(nodeP(0))); g.lineTo(X(HILL.x), Z(-392)); g.stroke(); }
+  // regions: their own art, then their roads in the map's road style
+  for (const R of REGIONS) {
+    const b = R.b; if (!R.mapDraw || (b && !vis(b.x0 - 80, b.z0 - 80, b.x1 + 80, b.z1 + 80))) continue;
+    try { g.save(); R.mapDraw(g, X, Z, k, 'gmap'); g.restore(); } catch (e) { console.error('region gmap', e); }
+  }
+  const roads = rgMapRoads(); if (!roads.length) return;
+  g.lineCap = g.lineJoin = 'round';
+  const near = r => { let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity; for (const p of r.pts) { a = Math.min(a, p[0]); b = Math.min(b, p[1]); c = Math.max(c, p[0]); d = Math.max(d, p[1]); } return vis(a - r.w, b - r.w, c + r.w, d + r.w); };
+  const vr = roads.filter(near); if (!vr.length) return;
+  for (const pass of [0, 1]) for (const r of vr) {
+    g.strokeStyle = pass ? (r.w >= 14 ? '#fde293' : '#ffffff') : (r.w >= 14 ? '#e9bc62' : '#d5d3cc');
+    g.lineWidth = Math.max(pass ? 1.2 : 2.2, r.w * k + (pass ? 0 : Math.max(1, k * 1.5)));
+    g.beginPath(); r.pts.forEach((p, i) => i ? g.lineTo(X(p[0]), Z(p[1])) : g.moveTo(X(p[0]), Z(p[1]))); g.stroke();
+  }
+}
+function rgMapTilesClear() { for (const T of RGMAP.tiles.values()) { T.width = T.height = 1; } RGMAP.tiles.clear(); RGMAP.pool.length = 0; }
+function rgMapBuildG() {
+  const S = Math.round(Math.min(MAP.size, isTouch ? 1536 : 2560)), k = S / MAP.size;
+  const cv = document.createElement('canvas'); cv.width = cv.height = S; const g = cv.getContext('2d');
+  rgMapPaintLight(g, x => (x - MAP.x0) * k, z => (z - MAP.z0) * k, k, MAP.x0, MAP.z0, MAP.x0 + MAP.size, MAP.z0 + MAP.size);
+  GMAP.base = cv; RGMAP.bk = k; rgMapTilesClear(); rgMapLabels();
+}
+function rgMapLabels() {
+  const L = [], add = (t, x, z, c, s, z0 = 0.3, z1 = 9, o = {}) => { if (isFinite(x) && isFinite(z)) L.push({ t, x, z, c, s, z0, z1, ...o }); };
+  const seen = new Set();
+  for (const row of blocks) for (const b of row) { const n = AREA_NAMES[b.dist], key = b.dist + Math.round(b.cx / 300); if (!n || seen.has(key)) continue; seen.add(key); add(n.toUpperCase(), b.cx, b.cz, '#5f6368', 15, 0.55); }
+  add('Doğa Parkı', HILL.x, HILL.z, '#2e7d32', 16, 0.3); add('Vista Bay Havalimanı', (AIR.x0 + AIR.x1) / 2, AIR.z0 + 60, '#5f6368', 15, 0.4);
+  add('Vista Okyanusu', WATERLINE + 500, 0, '#1a73e8', 20, 0.25); add('Sahil', BEACH_X0 + 55, -200, '#a07a30', 14, 0.7);
+  for (const I of ISLES) add(I.name, I.x, I.z + I.R + 26, '#1a73e8', 14, 0.4);
+  for (const R of REGIONS) {
+    const b = R.b || {}, x = R.labelX ?? R.label?.[0] ?? (b.x0 + b.x1) / 2, z = R.labelZ ?? R.label?.[1] ?? (b.z0 + b.z1) / 2;
+    if (R.name) add(String(R.name).toLocaleUpperCase('tr'), x, z, R.mapColor || '#6d4c41', 30, 0, 1.7, { big: 1 });
+  }
+  for (const r of rgMapRoads()) {
+    if (!r.name) continue; let best = 0, bi = 1;
+    for (let i = 1; i < r.pts.length; i++) { const l = Math.hypot(r.pts[i][0] - r.pts[i - 1][0], r.pts[i][1] - r.pts[i - 1][1]); if (l > best) { best = l; bi = i; } }
+    const [ax, az] = r.pts[bi - 1], [bx, bz] = r.pts[bi]; let a = Math.atan2(bz - az, bx - ax); if (a > Math.PI / 2) a -= Math.PI; if (a < -Math.PI / 2) a += Math.PI;
+    add(r.name, (ax + bx) / 2, (az + bz) / 2, '#5f6368', 12, 1.1, 9, { a, len: best });
+  }
+  RGMAP.labels = L;
+}
+function rgMapLabelsDraw(g, W, H, z, sx, sz) {
+  g.save(); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+  const f = clamp(Math.sqrt(z), 0.85, 1.35), ls = 'letterSpacing' in g;
+  for (const L of RGMAP.labels) {
+    if (z < L.z0 || z > L.z1) continue;
+    const x = sx(L.x), y = sz(L.z); if (x < -400 || x > W + 400 || y < -80 || y > H + 80) continue;
+    if (L.len && L.len * z < 90) continue;
+    const s = Math.round(L.s * (L.big ? clamp(0.75 + z * 0.35, 0.8, 1.25) : f));
+    g.globalAlpha = L.big ? clamp((L.z1 - z) / 0.5, 0, 0.92) : 1;
+    g.font = `${L.big ? 700 : L.len ? '500 italic' : 600} ${s}px "Barlow Semi Condensed", Arial`; if (ls) g.letterSpacing = L.big ? '5px' : '0px';
+    g.strokeStyle = '#ffffffd8'; g.lineWidth = L.big ? 6 : 4; g.fillStyle = L.c;
+    if (L.a) { g.save(); g.translate(x, y); g.rotate(L.a); g.strokeText(L.t, 0, 0); g.fillText(L.t, 0, 0); g.restore(); }
+    else { g.strokeText(L.t, x, y); g.fillText(L.t, x, y); }
+  }
+  if (ls) g.letterSpacing = '0px';
+  g.restore();
+}
+function rgMapTile(key, kt, i, j, ts) {
+  const cv = RGMAP.pool.pop() || document.createElement('canvas'); cv.width = cv.height = 256;
+  const x0 = MAP.x0 + i * ts, z0 = MAP.z0 + j * ts;
+  rgMapPaintLight(cv.getContext('2d'), x => (x - x0) * kt, z => (z - z0) * kt, kt, x0, z0, x0 + ts, z0 + ts);
+  RGMAP.tiles.set(key, cv); return cv;
+}
+// replaces the single 1 px = 1 m image: cropped base + detail tiles + labels (called from drawGMap with the dpr transform set)
+function rgMapDrawG(g, W, H, z, dpr) {
+  if (!GMAP.base) rgMapBuildG();
+  const B = GMAP.base, bk = RGMAP.bk, S = B.width, sx = x => W / 2 + (x - GMAP.cx) * z, sz = y => H / 2 + (y - GMAP.cz) * z;
+  const wx0 = GMAP.cx - W / 2 / z, wx1 = GMAP.cx + W / 2 / z, wz0 = GMAP.cz - H / 2 / z, wz1 = GMAP.cz + H / 2 / z;
+  const cx0 = clamp(Math.floor((wx0 - MAP.x0) * bk), 0, S), cx1 = clamp(Math.ceil((wx1 - MAP.x0) * bk) + 1, 0, S);
+  const cz0 = clamp(Math.floor((wz0 - MAP.z0) * bk), 0, S), cz1 = clamp(Math.ceil((wz1 - MAP.z0) * bk) + 1, 0, S);
+  g.imageSmoothingEnabled = true;
+  if (cx1 > cx0 && cz1 > cz0) g.drawImage(B, cx0, cz0, cx1 - cx0, cz1 - cz0, sx(MAP.x0 + cx0 / bk), sz(MAP.z0 + cz0 / bk), (cx1 - cx0) / bk * z, (cz1 - cz0) / bk * z);
+  const want = z * dpr;
+  if (want > bk * 1.35) {
+    const kt = clamp(Math.pow(2, Math.ceil(Math.log2(want / 1.4))), 0.5, isTouch ? 4 : 8), ts = 256 / kt, nT = Math.ceil(MAP.size / ts);
+    const i0 = Math.max(0, Math.floor((wx0 - MAP.x0) / ts)), i1 = Math.min(nT - 1, Math.floor((wx1 - MAP.x0) / ts));
+    const j0 = Math.max(0, Math.floor((wz0 - MAP.z0) / ts)), j1 = Math.min(nT - 1, Math.floor((wz1 - MAP.z0) / ts));
+    const t0 = performance.now(), budget = isTouch ? 7 : 12, cap = Math.max(isTouch ? 24 : 40, Math.ceil((i1 - i0 + 1) * (j1 - j0 + 1) * 1.6) + 6);
+    let miss = 0;
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const key = kt + '|' + i + '|' + j; let T = RGMAP.tiles.get(key);
+      if (T) { RGMAP.tiles.delete(key); RGMAP.tiles.set(key, T); }
+      else if (performance.now() - t0 < budget) T = rgMapTile(key, kt, i, j, ts);
+      else { miss++; continue; }
+      g.drawImage(T, sx(MAP.x0 + i * ts), sz(MAP.z0 + j * ts), ts * z + 0.6, ts * z + 0.6);
+    }
+    while (RGMAP.tiles.size > cap) { const k0 = RGMAP.tiles.keys().next().value, T = RGMAP.tiles.get(k0); RGMAP.tiles.delete(k0); if (RGMAP.pool.length < 8) RGMAP.pool.push(T); else T.width = T.height = 1; }
+    if (miss && !RGMAP.raf) RGMAP.raf = requestAnimationFrame(() => { RGMAP.raf = 0; drawGMap(); });
+  }
+  rgMapLabelsDraw(g, W, H, z, sx, sz);
+}
+// region places for search / categories (gatherPOIs)
+function rgMapPOIs(add) {
+  for (const R of REGIONS) {
+    const b = R.b || {}; if (R.name) add(R.name, 'bolge', R.ic || '🗺', R.labelX ?? (b.x0 + b.x1) / 2, R.labelZ ?? (b.z0 + b.z1) / 2, R.sub || 'Bölge');
+    for (const p of R.pois || []) if (p && p.n) add(p.n, GCATS[p.cat] ? p.cat : 'hizmet', p.ic || '📍', +p.x, +p.z, p.sub || R.name || '');
+  }
+}
+
+// ---------------- 🧭 GPS road graph: city grid + extra roads + region road polylines, joined within ~25 m, A* with a turn penalty
+function rgMapGraph() {
+  const sig = rgMapSig(); if (RGMAP.graph && RGMAP.gsig === sig) return RGMAP.graph; RGMAP.gsig = sig;
+  const lo = nodeP(0), hi = nodeP(N), lines = [];
+  for (let j = 0; j <= N; j++) { const row = [], col = []; for (let i = 0; i <= N; i++) { row.push([nodeP(i), nodeP(j)]); col.push([nodeP(j), nodeP(i)]); } lines.push({ pts: row, city: 1, ins: [] }, { pts: col, city: 1, ins: [] }); }
+  lines.push({ pts: [[HILL.x, lo], [HILL.x, -392]], city: 1, ins: [] });   // north road to the nature park
+  lines.push({ pts: [[0, hi], [0, 470]], city: 1, ins: [] });              // airport access road
+  for (const r of rgMapRoads()) { const pts = r.pts.map(p => [+p[0], +p[1]]).filter(p => isFinite(p[0]) && isFinite(p[1])); if (pts.length > 1) lines.push({ pts, city: 0, ins: [] }); }
+  const links = [];   // [x, z, x, z, costFactor]
+  // nearest point on another line's segments → { L, s (param), x, z, d }
+  const nearest = (px, pz, self, maxD) => {
+    let best = null;
+    for (const L of lines) { if (L === self) continue; const P = L.pts;
+      for (let i = 1; i < P.length; i++) {
+        const ax = P[i - 1][0], az = P[i - 1][1], dx = P[i][0] - ax, dz = P[i][1] - az;
+        if (Math.min(ax, ax + dx) - maxD > px || Math.max(ax, ax + dx) + maxD < px || Math.min(az, az + dz) - maxD > pz || Math.max(az, az + dz) + maxD < pz) continue;
+        const l2 = dx * dx + dz * dz || 1e-9, t = clamp(((px - ax) * dx + (pz - az) * dz) / l2, 0, 1), x = ax + dx * t, z = az + dz * t, d = Math.hypot(px - x, pz - z);
+        if (d <= maxD && (!best || d < best.d)) best = { L, s: i - 1 + t, x, z, d };
+      } }
+    return best;
+  };
+  const attach = (q) => { const L = q.L, fi = Math.floor(q.s), ft = q.s - fi; if (ft < 1e-4 || ft > 1 - 1e-4) return [q.x, q.z]; L.ins.push(q.s); return [q.x, q.z]; };
+  // 1) every non-grid line end joins the nearest road within 25 m (T-junctions split that road); else a short off-road link (≤ 120 m)
+  for (const L of lines) {
+    if (L.city && L.pts.length > 2) continue;
+    for (const e of [0, L.pts.length - 1]) {
+      const [px, pz] = L.pts[e]; let q = nearest(px, pz, L, 25), f = 1;
+      if (!q && !L.city) { q = nearest(px, pz, L, 120); f = 1.6; }
+      if (q) { const [qx, qz] = attach(q); if (Math.hypot(qx - px, qz - pz) > 0.3) links.push([px, pz, qx, qz, f]); }
+    }
+  }
+  // 2) crossings between a region road and any other road split both; vertices close to another road join it
+  const regs = lines.filter(L => !L.city);
+  for (const A of regs) {
+    const P = A.pts;
+    for (let i = 1; i < P.length; i++) {
+      const ax = P[i - 1][0], az = P[i - 1][1], bx = P[i][0], bz = P[i][1];
+      for (const B of lines) { if (B === A || (!B.city && lines.indexOf(B) < lines.indexOf(A))) continue; const Q = B.pts;
+        for (let j = 1; j < Q.length; j++) {
+          const cx = Q[j - 1][0], cz = Q[j - 1][1], dx = Q[j][0], dz = Q[j][1];
+          if (Math.max(ax, bx) < Math.min(cx, dx) || Math.max(cx, dx) < Math.min(ax, bx) || Math.max(az, bz) < Math.min(cz, dz) || Math.max(cz, dz) < Math.min(az, bz)) continue;
+          const rx = bx - ax, rz = bz - az, sx = dx - cx, sz = dz - cz, den = rx * sz - rz * sx; if (Math.abs(den) < 1e-9) continue;
+          const t = ((cx - ax) * sz - (cz - az) * sx) / den, u = ((cx - ax) * rz - (cz - az) * rx) / den;
+          if (t < 0 || t > 1 || u < 0 || u > 1) continue;
+          if (t > 1e-4 && t < 1 - 1e-4) A.ins.push(i - 1 + t);
+          if (u > 1e-4 && u < 1 - 1e-4) B.ins.push(j - 1 + u);
+        } }
+    }
+    for (let i = 1; i < P.length - 1; i++) { const q = nearest(P[i][0], P[i][1], A, 12); if (q && q.d > 0.3) { const [qx, qz] = attach(q); links.push([P[i][0], P[i][1], qx, qz, 1]); } }
+  }
+  // 3) nodes (merged within 1 m) & edges
+  const xs = [], zs = [], hash = new Map(), adj = [], segs = [];
+  const nodeAt = (x, z) => {
+    const cx = Math.round(x / 2), cz = Math.round(z / 2);
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const l = hash.get((cx + a) + ',' + (cz + b)); if (l) for (const n of l) if (Math.abs(xs[n] - x) < 1 && Math.abs(zs[n] - z) < 1) return n; }
+    const n = xs.length; xs.push(x); zs.push(z); adj.push([]); const key = cx + ',' + cz; (hash.get(key) || hash.set(key, []).get(key)).push(n); return n;
+  };
+  const edge = (a, b, f) => { if (a === b) return; const c = Math.hypot(xs[a] - xs[b], zs[a] - zs[b]) * f; adj[a].push(b, c); adj[b].push(a, c); };
+  for (const L of lines) {
+    const P = L.pts, ps = [...P.map((p, i) => i), ...L.ins].sort((a, b) => a - b); let prev = -1;
+    for (const s of ps) {
+      const i = Math.min(Math.floor(s), P.length - 2), t = s - i, x = P[i][0] + (P[i + 1][0] - P[i][0]) * t, z = P[i][1] + (P[i + 1][1] - P[i][1]) * t, n = nodeAt(x, z);
+      if (prev >= 0 && prev !== n) { edge(prev, n, 1); segs.push(prev, n); }
+      prev = n;
+    }
+  }
+  for (const [ax, az, bx, bz, f] of links) { const a = nodeAt(ax, az), b = nodeAt(bx, bz); edge(a, b, f); segs.push(a, b); }
+  // 4) every island of roads gets linked to the city component (so a region road that ends in the open still routes)
+  const n = xs.length, comp = new Int32Array(n).fill(-1); let nc = 0;
+  for (let s = 0; s < n; s++) { if (comp[s] >= 0) continue; const st = [s]; comp[s] = nc; while (st.length) { const u = st.pop(), A = adj[u]; for (let k = 0; k < A.length; k += 2) if (comp[A[k]] < 0) { comp[A[k]] = nc; st.push(A[k]); } } nc++; }
+  if (nc > 1) {
+    const main = comp[nodeAt(nodeP(0), nodeP(0))];
+    for (let c = 0; c < nc; c++) {
+      if (c === main) continue; let bd = Infinity, ba = -1, bb = -1;
+      for (let a = 0; a < n; a++) { if (comp[a] !== c) continue; for (let b = 0; b < n; b++) { if (comp[b] === c) continue; const d = Math.hypot(xs[a] - xs[b], zs[a] - zs[b]); if (d < bd) { bd = d; ba = a; bb = b; } } }
+      if (ba >= 0) { edge(ba, bb, 1.8); segs.push(ba, bb); const from = comp[bb]; for (let a = 0; a < n; a++) if (comp[a] === c) comp[a] = from; }
+    }
+  }
+  const G = { n, xs: Float64Array.from(xs), zs: Float64Array.from(zs), adj, segs: Int32Array.from(segs), gs: new Float64Array(n), par: new Int32Array(n), closed: new Uint8Array(n), heap: [] };
+  RGMAP.graph = G; return G;
+}
+function rgMapSnap(G, x, z) {
+  let best = null, bd = Infinity; const S = G.segs, X = G.xs, Z = G.zs;
+  for (let i = 0; i < S.length; i += 2) {
+    const a = S[i], b = S[i + 1], ax = X[a], az = Z[a], dx = X[b] - ax, dz = Z[b] - az, l2 = dx * dx + dz * dz || 1e-9;
+    const t = clamp(((x - ax) * dx + (z - az) * dz) / l2, 0, 1), px = ax + dx * t, pz = az + dz * t, d = (x - px) * (x - px) + (z - pz) * (z - pz);
+    if (d < bd) { bd = d; best = { a, b, x: px, z: pz, d: 0 }; }
+  }
+  if (best) best.d = Math.sqrt(bd); return best;
+}
+function rgMapAstar(G, s, e) {
+  const { xs, zs, adj, gs, par, closed } = G, H = G.heap, tx = e.x, tz = e.z, TURN = 14;
+  gs.fill(Infinity); par.fill(-1); closed.fill(0); H.length = 0;
+  const push = (f, n) => { H.push([f, n]); let i = H.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (H[p][0] <= H[i][0]) break; [H[p], H[i]] = [H[i], H[p]]; i = p; } };
+  const pop = () => { const top = H[0], last = H.pop(); if (H.length) { H[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < H.length && H[l][0] < H[m][0]) m = l; if (r < H.length && H[r][0] < H[m][0]) m = r; if (m === i) break; [H[m], H[i]] = [H[i], H[m]]; i = m; } } return top; };
+  const h = n => Math.hypot(xs[n] - tx, zs[n] - tz);
+  for (const n of [s.a, s.b]) { const g0 = Math.hypot(xs[n] - s.x, zs[n] - s.z); if (g0 < gs[n]) { gs[n] = g0; push(g0 + h(n), n); } }
+  const goal = new Map([[e.a, Math.hypot(xs[e.a] - tx, zs[e.a] - tz)], [e.b, Math.hypot(xs[e.b] - tx, zs[e.b] - tz)]]);
+  let bestT = Infinity, bestN = -1, it = 0;
+  while (H.length && it++ < 60000) {
+    const [f, u] = pop(); if (closed[u]) continue; if (f >= bestT) break; closed[u] = 1;
+    if (goal.has(u)) { const T = gs[u] + goal.get(u); if (T < bestT) { bestT = T; bestN = u; } }
+    const A = adj[u], p = par[u];
+    for (let k = 0; k < A.length; k += 2) {
+      const v = A[k]; if (closed[v]) continue; let c = gs[u] + A[k + 1];
+      if (p >= 0) { const ax = xs[u] - xs[p], az = zs[u] - zs[p], bx = xs[v] - xs[u], bz = zs[v] - zs[u], la = Math.hypot(ax, az) * Math.hypot(bx, bz); if (la > 0 && (ax * bx + az * bz) / la < 0.8) c += TURN; }
+      if (c < gs[v]) { gs[v] = c; par[v] = u; push(c + h(v), v); }
+    }
+  }
+  if (bestN < 0) return null;
+  const out = []; for (let u = bestN; u >= 0; u = par[u]) out.push([xs[u], zs[u]]);
+  return out.reverse();
+}
+function rgMapRoute(x0, z0, x1, z1) {
+  const D = Math.hypot(x1 - x0, z1 - z0), direct = [[x0, z0], [x1, z1]];
+  if (D < 40) return direct;
+  const G = rgMapGraph(); if (!G.n) return direct;
+  const s = rgMapSnap(G, x0, z0), e = rgMapSnap(G, x1, z1); if (!s || !e) return direct;
+  if (s.d > 45 && e.d > 45 && D < 400) return direct;       // both off the road network and not far apart
+  if (s.d + e.d > D * 1.2 && (s.d > 60 || e.d > 60)) return direct;
+  let mid;
+  if ((s.a === e.a && s.b === e.b) || (s.a === e.b && s.b === e.a)) mid = [];
+  else { mid = rgMapAstar(G, s, e); if (!mid) return direct; }
+  const pts = [[x0, z0], [s.x, s.z], ...mid, [e.x, e.z], [x1, z1]], out = [];
+  for (const p of pts) {
+    const q = out[out.length - 1]; if (q && Math.hypot(p[0] - q[0], p[1] - q[1]) <= 0.5) continue;
+    if (out.length >= 2) { const o = out[out.length - 2], ax = q[0] - o[0], az = q[1] - o[1], bx = p[0] - q[0], bz = p[1] - q[1], la = Math.hypot(ax, az) * Math.hypot(bx, bz);
+      if (la > 0 && Math.abs(ax * bz - az * bx) / la < 0.015 && ax * bx + az * bz > 0 && out.length > 2) { out[out.length - 1] = p; continue; } }
+    out.push(p);
+  }
+  return out;
+}
+
+// ---------------- 📍 region arrival banner
+function rgMapBanner(t, sub) {
+  let el = RGMAP.banEl;
+  if (!el) {
+    el = RGMAP.banEl = document.createElement('div'); el.id = 'rgMapBan';
+    el.style.cssText = 'position:fixed;left:50%;top:17%;transform:translate(-50%,-12px);z-index:30;pointer-events:none;text-align:center;opacity:0;transition:opacity .6s,transform .6s;padding:8px 46px;' +
+      'background:linear-gradient(90deg,#0000,#000a 22%,#000a 78%,#0000);color:#fff;white-space:nowrap;max-width:94vw';
+    document.body.appendChild(el);
+  }
+  el.innerHTML = `<b style="display:block;font:400 clamp(26px,5.4vmin,46px) 'Big Shoulders Display',Impact,sans-serif;letter-spacing:2px;text-shadow:2px 2px 0 #000">${esc(t)}</b>` +
+    (sub ? `<small style="display:block;font:600 clamp(11px,2.2vmin,15px) Barlow,Arial,sans-serif;letter-spacing:3px;text-transform:uppercase;color:#ffd77a">${esc(sub)}</small>` : '');
+  el.style.top = innerHeight > innerWidth ? '38%' : '17%';   // portrait: below the minimap / nav panel
+  el.style.opacity = 1; el.style.transform = 'translate(-50%,0)';
+  clearTimeout(RGMAP.banT); RGMAP.banT = setTimeout(() => { el.style.opacity = 0; el.style.transform = 'translate(-50%,-12px)'; }, 3400);
+}
+PLUG.build.push(() => { if (REGIONS.length && !GCATS.bolge) GCATS.bolge = ['🗺', 'Bölgeler']; });
+PLUG.update.push(dt => {
+  if (!GMAP.open && RGMAP.tiles.size) rgMapTilesClear();   // detail tiles live only while Vista Haritalar is open
+  if (!REGIONS.length || (RGMAP.chkT -= dt) > 0) return; RGMAP.chkT = 0.4;
+  if (state.interior || onMoon() || state.dead) return;
+  const p = state.inCar ? state.inCar.group.position : player.pos, R = rgMapRegionAt(p.x, p.z);
+  if (R === RGMAP.cur) return;
+  const prev = RGMAP.cur, now = performance.now() / 1000; RGMAP.cur = R;
+  const key = R ? R.id || R.name : '_city';
+  if (!R && (!prev || Math.abs(p.x) > HALF + 260 || Math.abs(p.z) > HALF + 260)) return;   // back in the open between areas: no banner
+  if (now - (RGMAP.ban[key] ?? -1e9) < 60) return; RGMAP.ban[key] = now;
+  if (R) rgMapBanner('📍 ' + R.name, R.sub || 'Bölgeye hoş geldin'); else rgMapBanner('📍 Vista Bay', 'Şehre dönüş');
+});
+
+
 function polMapDots(dot) { const E = PCR.call; if (!E || state.interior) return; const w = state.waypoint; if (w && w.pol) dot(w.x, w.z, Math.sin(state.now * 8) > 0 ? '#3a7aff' : '#ff3040', 10, true); }
 // ---------------- station: rank, vehicles by rank, dispatch toggle
 { const _si = stationItems;
@@ -27240,6 +28104,7 @@ function loop(now) {
 
 initLobby();
 addEventListener('beforeunload', () => { if (MP.on) mpLeave(true); });
+
 
 
 

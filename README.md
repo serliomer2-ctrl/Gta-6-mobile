@@ -446,6 +446,25 @@ Yeni aşama türleri: görev içi telefon araması, fark edilmeden takip, sürel
 - **Yaratıklarım**: ✨ öz ile güçlendir, 6 türü bir üst forma **dönüştür**, fazlaları serbest bırak. **📖 Defter**: 20 türün koleksiyonu. Online odada nadir bir yaratık yakalayınca herkese duyurulur. 4 başarım.
 - Konum izni yoksa (ör. bilgisayar) **simülasyon modu**: WASD / ok tuşları / ekrandaki yön tuşlarıyla sanal olarak yürürsün. ⚠ Yürürken etrafına bak, trafiğe dikkat et.
 
+## 🎨 Arayüz Düzenleyici (HUDX)
+- **Nasıl açılır:** Telefon → ⚙ Ayarlar → "🎨 Arayüzü düzenle", telefondaki yeni **🎨 Arayüz** uygulaması ya da PC'de **F8**. Düzenlerken oyun durur, girişler engellenir; **✓ Bitti** / F8 / Esc ile çıkılır ve kaydedilir.
+- **Her öğe düzenlenebilir:** mini harita, can barları, bilgi sütunu (saat, para, rütbe, yıldızlar, silah ayrı ayrı), görev çubuğu, ipucu yazısı, hız göstergesi, navigasyon paneli, radyo etiketi, sohbet akışı, FPS, bilgi baloncukları (polis, çete savaşı, bölge, online görev… hepsi birden ya da tek tek), joystick ve tüm dokunmatik düğmeler (ATEŞ, ZIPLA, araç, silah, radyo, eylem, GAZ/FREN/el freni/nitro, yüksel/alçal/teker, dal/kaykay/kartopu/pas), telefon, görevler, poşet, sohbet, havai fişek.
+- **Sürükle** (dokunma + fare) ile taşı, **iki parmakla / köşe noktası / tekerlek / −+ / kaydırıcı** ile boyutlandır, öğe başına **saydamlık**, **gizle/göster**, **"Bu öğeyi sıfırla"**. Ekran ortası ve kenarlarına **hizalama kılavuzları**, isteğe bağlı **ızgara**; öğeler ekran dışına (çentik / güvenli alan dahil) çıkamaz. Dokunmatikte 🚶 Yaya / 🚗 Araç / 🚁 Uçuş / ➕ Diğer sekmeleri o duruma ait düğmeleri gösterir.
+- **Genel ayarlar:** HUD boyutu ve saydamlığı, yazı boyutu, düğme boyutu, joystick boyutu ve ölü bölge, **🫲 solak modu** (joystick sağa, düğmeler sola), kompakt mod, FPS, mini harita boyutu / **kare** şekil / **kuzey hep yukarı**, 5 renk teması (Vista, Neon, Gece mavisi, Zümrüt, Yüksek kontrast) + özel vurgu rengi.
+- **Düzenler:** dikey / yatay ve PC / dokunmatik için ayrı ayrı saklanır. Hazır: **Varsayılan, Minimal, Sinema, Büyük düğmeler**; 3 isimli özel yuva; düzeni **VBH1-…** koduyla kopyalayıp arkadaşınla paylaş / içe aktar.
+- **Sıfırlama:** "Bu düzeni varsayılana sıfırla" ve "Her şeyi sıfırla (tüm düzenler + tema)" (iki dokunuşla onay).
+- Ayarlar cihaza özeldir: `localStorage['vistabay_hudx']` (kayıt dosyasına girmez).
+
+## 🗺 Genişleyen dünya için harita sistemleri (rgMap)
+- **Vista Haritalar (M / mini haritaya dokun):** Büyük harita artık metre başına 1 piksellik dev bir görsel değil. Bellek sınırlı bir taban görsel kullanılıyor (PC'de 2560 px, dokunmatikte 1536 px). Yakınlaştırınca o anki zoom seviyesinde 256 px'lik detay karoları çiziliyor. Karolar en son kullanılana göre önbellekte tutuluyor ve harita kapanınca bellekten siliniyor. Yazılar (semt, yer, bölge ve yol adları) her zaman ekran boyutunda ve net.
+- **Bölgeler haritada:** Her bölgenin `mapDraw(g, X, Z, k, 'gmap')` çizimi açık temada taban görsele ve karolara ekleniyor. Bölge yolları haritanın yol stilinde çiziliyor (geniş yollar sarı). Bölge adları uzaktan bakınca büyük alan yazısı olarak görünüyor.
+- **Arama / kategoriler:** Bölgelerin `pois` listesi arama sonuçlarına ve kategorilere ekleniyor. Bölgelerin kendisi de aranabiliyor; bölge varsa haritada yeni bir **🗺 Bölgeler** çipi çıkıyor.
+- **Mini harita:** Şehrin keskin detay görseli eskisiyle aynı kaldı. Bölgeler, altta duran düşük çözünürlüklü bir dünya görseliyle gösteriliyor. Yakındaki bölge yolları her karede vektör olarak çiziliyor, bu yüzden şehir dışında da net görünüyor.
+- **GPS:** Şehir ızgarası, kuzey park yolu, havalimanı yolu ve bütün bölge yolları tek bir yol ağında birleşiyor. Yollar 25 m içinde birbirine bağlanıyor, kesişen yollar kesişim noktasında bölünüyor ve kopuk yol parçaları en yakın yola bağlanıyor. Rota, dönüş cezalı A* ile hesaplanıyor. Bu sayede bölgelerdeki yer işaretleri ve görevler de mor rota ve navigasyon dönüş ipuçları alıyor.
+- **Bölgeye varış:** Bir bölgeye girince ekranda "📍 Batı Çölü" tarzı kısa bir başlık çıkıyor. Bölgenin `sub` alanı varsa alt yazı olarak gösteriliyor. Aynı bölge için başlık en fazla 60 saniyede bir çıkıyor. Bölgeden şehre dönünce "📍 Vista Bay" başlığı gösteriliyor.
+- Bölge yoksa oyun eskisi gibi çalışıyor: aynı mini harita, aynı büyük harita görünümü, ızgaraya göre rotalar.
+- İsteğe bağlı bölge alanları: `sub` (varış alt yazısı), `labelX` / `labelZ` (harita yazısının yeri), `mapColor` (bölge adının rengi), `ic` (arama simgesi).
+
 ## 🎨 Görsel iyileştirmeler (3D modeller)
 - 🔫 Silahlar artık sınıfına göre farklı görünüyor: tabanca, UZI tipi hafif makineli, dürbünlü taramalı tüfek, ahşap kundaklı pompalı, omuz roketatarı ve parlayan bobinli lazer — elindeki silah seçtiğin silaha göre anında değişiyor (kaplamalar/altın skin aynen çalışıyor).
 - 🧍 Silah artık eldeki avuca oturuyor ve nişan alırken namlu ileri bakıyor (eskiden hazır karakterlerde kolun içinde kayboluyordu); NPC'ler, polisler ve çeteciler de tabanca/UZI/pompalı taşıyor.
