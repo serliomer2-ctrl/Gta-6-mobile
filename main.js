@@ -3724,6 +3724,283 @@ function ejectDriver(x, z) {
 }
 const dist2 = p => (p.x - player.pos.x) ** 2 + (p.z - player.pos.z) ** 2;
 
+// ============================================================ WEAPON MODELS (held guns per weapon class, muzzle flash, pickups, gun shop display)
+// Guns are authored in a "weapon frame": origin = the fist on the grip, +Z = muzzle direction, +Y = top of the gun.
+// They hang off the right forearm pivot (elbowR) like before; the class follows state.weapon for the player.
+const MDWPN = { geo: new Map(), mats: null, flashTex: null, pu: null, shop: null, _v: null };
+const MDWPN_DEF = ['#2b2d31', '#30333a', '#2c3034', '#393b40', '#4b5436', '#3a3e44'];   // default finish per class
+const MDWPN_FLASH = [1, 0.9, 1.25, 1.7, 1.9, 0.8];                                          // muzzle flash size per class
+function mdWpnMats() {
+  if (MDWPN.mats) return MDWPN.mats;
+  if (!M.gunSkin) M.gunSkin = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.85, roughness: 0.25, envMapIntensity: 1.2 });
+  const flashTex = canvasTex(128, 128, g => {
+    g.translate(64, 64);
+    const rg = g.createRadialGradient(0, 0, 0, 0, 0, 64); rg.addColorStop(0, 'rgba(255,255,240,1)'); rg.addColorStop(0.18, 'rgba(255,220,140,0.95)'); rg.addColorStop(0.45, 'rgba(255,140,40,0.45)'); rg.addColorStop(1, 'rgba(255,80,0,0)');
+    g.fillStyle = rg; g.beginPath(); g.arc(0, 0, 64, 0, 7); g.fill();
+    g.globalCompositeOperation = 'lighter';
+    for (let k = 0; k < 7; k++) {   // uneven flame spikes
+      const a = k / 7 * Math.PI * 2 + (k % 2) * 0.2, L = k % 2 ? 44 : 62;
+      g.save(); g.rotate(a); const lg = g.createLinearGradient(0, 0, L, 0); lg.addColorStop(0, 'rgba(255,240,200,0.9)'); lg.addColorStop(1, 'rgba(255,120,20,0)');
+      g.fillStyle = lg; g.beginPath(); g.moveTo(0, -7); g.lineTo(L, 0); g.lineTo(0, 7); g.closePath(); g.fill(); g.restore();
+    }
+  });
+  const fm = col => new THREE.MeshBasicMaterial({ map: flashTex, color: col, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false, toneMapped: false });
+  MDWPN.mats = {
+    metal: new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.72, roughness: 0.34, envMapIntensity: 1.1 }),
+    poly: new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.05, roughness: 0.74 }),
+    glow: new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }),
+    flash: fm(0xffd9a0), flashG: fm(0x7dffb0),
+    pu: new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.45, roughness: 0.38, emissive: 0x262626 }),
+  };
+  // muzzle flash: two crossed flame cards along the barrel + one star card facing forward (origin = muzzle, +Z forward)
+  const card = () => new THREE.PlaneGeometry(1, 1);
+  MDWPN.flashGeo = mergeGeometries([
+    card().scale(0.2, 0.34, 1).rotateX(Math.PI / 2).rotateZ(Math.PI / 2).translate(0, 0, 0.15).rotateZ(0),
+    card().scale(0.2, 0.34, 1).rotateX(Math.PI / 2).translate(0, 0, 0.15),
+    card().scale(0.22, 0.22, 1).translate(0, 0, 0.012),
+  ].map(g => g.index ? g.toNonIndexed() : g));
+  MDWPN.flashGeo.dispose = () => { };
+  return MDWPN.mats;
+}
+// parts of one gun: { m: metal geos, p: polymer/wood geos, g: glowing geos, mz: muzzle point }
+function mdWpnParts(cls, skin, hi) {
+  const P = { m: [], p: [], g: [], mz: [0, 0.06, 0.16] };
+  const add = (k, geo, col) => P[k].push(colorize(geo, col));
+  const bx = (k, w, h, d, x, y, z, col, rx = 0) => add(k, new THREE.BoxGeometry(w, h, d).rotateX(rx).translate(x, y, z), col);
+  const cz = (k, r1, r2, L, x, y, z, col, seg = 10) => add(k, new THREE.CylinderGeometry(r2, r1, L, seg).rotateX(Math.PI / 2).translate(x, y, z), col);   // along Z, r1 rear / r2 front
+  const rb = (k, w, h, d, x, y, z, col, r = 0.006, rx = 0) => add(k, (hi ? new RoundedBoxGeometry(w, h, d, 1, r) : new THREE.BoxGeometry(w, h, d)).rotateX(rx).translate(x, y, z), col);
+  const body = skin || MDWPN_DEF[cls], dk = '#141518', bore = '#050505', blk = skin ? '#' + new THREE.Color('#1b1c1f').lerp(new THREE.Color(skin), 0.25).getHexString() : '#1b1c1f';
+  const accent = '#' + new THREE.Color(body).multiplyScalar(0.72).getHexString();
+  const grip = (rx = 0.22, y = -0.008, z = -0.018, h = 0.1) => { rb('p', 0.03, h, 0.044, 0, y, z, blk, 0.008, rx); if (hi) bx('p', 0.032, h * 0.55, 0.03, 0, y - 0.005, z - 0.002, '#0d0d0f', rx); };
+  const guard = (z = 0.035, y = 0.022) => { if (hi) add('m', new THREE.TorusGeometry(0.019, 0.0035, 4, 10, Math.PI).rotateZ(Math.PI).rotateY(Math.PI / 2).translate(0, y, z), blk); else bx('p', 0.006, 0.004, 0.045, 0, y - 0.019, z, blk); bx('m', 0.005, 0.02, 0.006, 0, y - 0.006, z - 0.004, dk, 0.3); };
+  const lens = (x, y, z, r) => { if (hi) add('g', new THREE.CircleGeometry(r, 10).translate(x, y, z), '#4fb8e8'); };
+  if (cls === 0) {            // service pistol
+    rb('m', 0.03, 0.036, 0.2, 0, 0.058, 0.055, body, 0.007);
+    bx('p', 0.028, 0.022, 0.16, 0, 0.031, 0.05, blk);
+    bx('p', 0.022, 0.012, 0.05, 0, 0.018, 0.1, blk);
+    grip(); guard(0.036, 0.024);
+    bx('m', 0.032, 0.012, 0.05, 0, -0.064, -0.034, dk, 0.22);                                   // mag base plate
+    cz('m', 0.0065, 0.0065, 0.008, 0, 0.062, 0.153, bore, 8);
+    bx('m', 0.026, 0.009, 0.008, 0, 0.08, -0.037, dk); bx('m', 0.006, 0.009, 0.008, 0, 0.08, 0.146, dk);   // sights
+    if (hi) { for (let k = 0; k < 4; k++) bx('m', 0.0315, 0.028, 0.004, 0, 0.058, -0.035 + k * 0.009, accent); bx('m', 0.002, 0.012, 0.045, 0.0155, 0.066, 0.07, dk); }
+    P.mz = [0, 0.062, 0.165];
+  } else if (cls === 1) {     // compact SMG
+    rb('m', 0.038, 0.052, 0.24, 0, 0.062, 0.07, body, 0.008);
+    bx('m', 0.022, 0.008, 0.16, 0, 0.092, 0.06, dk);
+    cz('m', 0.017, 0.017, 0.07, 0, 0.066, 0.225, accent, 10);
+    cz('m', 0.009, 0.009, 0.022, 0, 0.066, 0.27, dk, 8); cz('m', 0.005, 0.005, 0.004, 0, 0.066, 0.282, bore, 6);
+    grip(0.2, -0.004, -0.016, 0.095); guard(0.035, 0.03);
+    bx('p', 0.022, 0.16, 0.034, 0, -0.04, 0.105, blk, -0.12);                                    // straight magazine (front hand hold)
+    bx('m', 0.024, 0.012, 0.038, 0, -0.118, 0.115, dk, -0.12);
+    cz('m', 0.005, 0.005, 0.17, 0.014, 0.06, -0.13, dk, 5); cz('m', 0.005, 0.005, 0.17, -0.014, 0.06, -0.13, dk, 5);   // folding wire stock
+    bx('p', 0.042, 0.06, 0.01, 0, 0.055, -0.215, blk);
+    bx('m', 0.012, 0.01, 0.02, -0.024, 0.072, 0.12, dk);                                       // charging knob
+    bx('m', 0.026, 0.01, 0.04, 0, 0.1, 0.02, dk); bx('m', 0.004, 0.028, 0.006, 0.012, 0.118, 0.03, dk); bx('m', 0.004, 0.028, 0.006, -0.012, 0.118, 0.03, dk); bx('m', 0.028, 0.005, 0.008, 0, 0.133, 0.03, dk);   // reflex sight
+    lens(0, 0.118, 0.034, 0.011);
+    if (hi) for (let k = 0; k < 3; k++) bx('m', 0.036, 0.004, 0.004, 0, 0.083, 0.2 + k * 0.018, dk);
+    P.mz = [0, 0.066, 0.29];
+  } else if (cls === 2) {     // assault rifle
+    rb('m', 0.04, 0.045, 0.3, 0, 0.078, 0.07, body, 0.006);
+    bx('p', 0.036, 0.04, 0.2, 0, 0.038, 0.06, blk);
+    add('p', new THREE.CylinderGeometry(0.027, 0.027, 0.26, 8).rotateX(Math.PI / 2).rotateZ(Math.PI / 8).translate(0, 0.072, 0.35), blk);   // octagonal handguard
+    cz('m', 0.01, 0.01, 0.16, 0, 0.074, 0.56, dk, 8);
+    cz('m', 0.016, 0.016, 0.05, 0, 0.074, 0.655, accent, 8); cz('m', 0.007, 0.007, 0.004, 0, 0.074, 0.681, bore, 6);
+    bx('m', 0.006, 0.034, 0.01, 0, 0.113, 0.465, dk);
+    bx('m', 0.022, 0.008, 0.28, 0, 0.104, 0.08, dk);
+    cz('m', 0.019, 0.019, 0.15, 0, 0.138, 0.07, dk, 12); cz('m', 0.019, 0.025, 0.03, 0, 0.138, 0.16, dk, 12); cz('m', 0.021, 0.021, 0.02, 0, 0.138, -0.015, dk, 12);   // optic
+    bx('m', 0.016, 0.03, 0.016, 0, 0.118, 0.02, dk); bx('m', 0.016, 0.03, 0.016, 0, 0.118, 0.12, dk);
+    lens(0, 0.138, 0.1755, 0.021);
+    bx('m', 0.024, 0.06, 0.04, 0, 0.0, 0.112, dk, -0.1); bx('m', 0.024, 0.058, 0.04, 0, -0.052, 0.125, dk, -0.3); bx('m', 0.024, 0.05, 0.04, 0, -0.098, 0.146, dk, -0.5);   // curved magazine
+    grip(0.25); guard(0.04, 0.026);
+    bx('p', 0.034, 0.062, 0.2, 0, 0.06, -0.18, blk); cz('m', 0.014, 0.014, 0.1, 0, 0.075, -0.11, dk, 8);
+    bx('p', 0.03, 0.045, 0.13, 0, 0.018, -0.23, blk, 0.32); bx('p', 0.038, 0.115, 0.024, 0, 0.04, -0.292, '#0b0b0c');   // stock drop + butt pad
+    bx('p', 0.03, 0.018, 0.12, 0, 0.098, -0.2, blk);
+    if (hi) for (let k = 0; k < 4; k++) { bx('m', 0.056, 0.008, 0.018, 0, 0.072, 0.26 + k * 0.055, dk); }
+    P.mz = [0, 0.074, 0.69];
+  } else if (cls === 3) {     // pump shotgun
+    const wood = skin ? blk : '#6b4427', woodD = skin ? '#0d0d0f' : '#4a2e1a';
+    rb('m', 0.042, 0.058, 0.19, 0, 0.06, 0.07, body, 0.008);
+    cz('m', 0.0135, 0.0135, 0.52, 0, 0.077, 0.425, body, 10); bx('m', 0.008, 0.004, 0.5, 0, 0.092, 0.425, dk);
+    cz('m', 0.012, 0.012, 0.44, 0, 0.047, 0.39, dk, 8); cz('m', 0.0095, 0.0095, 0.004, 0, 0.077, 0.686, bore, 8);
+    cz('p', 0.024, 0.024, 0.16, 0, 0.052, 0.38, wood, 10);
+    if (hi) for (let k = 0; k < 5; k++) cz('p', 0.0248, 0.0248, 0.006, 0, 0.052, 0.32 + k * 0.03, woodD, 10);
+    add('m', new THREE.SphereGeometry(0.005, 6, 4).translate(0, 0.098, 0.675), '#d8b050');
+    rb('p', 0.03, 0.09, 0.045, 0, -0.002, -0.02, wood, 0.008, 0.35); guard(0.04, 0.028);
+    rb('p', 0.036, 0.072, 0.28, 0, 0.038, -0.19, wood, 0.01, -0.08); bx('p', 0.04, 0.1, 0.02, 0, 0.03, -0.34, '#0b0b0c');
+    if (hi) for (let k = 0; k < 4; k++) { cz('m', 0.0065, 0.0065, 0.03, 0.026, 0.058, 0.02 + k * 0.017, '#a81c1c', 6); }   // side shell holder
+    else bx('m', 0.006, 0.026, 0.065, 0.024, 0.058, 0.045, '#a81c1c');
+    P.mz = [0, 0.077, 0.7];
+  } else if (cls === 4) {     // rocket launcher (shoulder tube)
+    const tube = skin || MDWPN_DEF[4], tubeD = '#' + new THREE.Color(tube).multiplyScalar(0.6).getHexString();
+    cz('m', 0.052, 0.052, 0.9, 0, 0.13, 0.08, tube, hi ? 16 : 10);
+    cz('m', 0.06, 0.06, 0.06, 0, 0.13, 0.5, tubeD, hi ? 16 : 10);
+    cz('m', 0.07, 0.054, 0.1, 0, 0.13, -0.41, tubeD, hi ? 16 : 10); add('m', new THREE.CircleGeometry(0.066, 12).rotateY(Math.PI).translate(0, 0.13, -0.461), bore);
+    cz('m', 0.034, 0.034, 0.08, 0, 0.13, 0.57, '#3c4a2a', 10); add('m', new THREE.ConeGeometry(0.046, 0.14, 12).rotateX(Math.PI / 2).translate(0, 0.13, 0.68), '#6d7d44');
+    cz('m', 0.046, 0.046, 0.02, 0, 0.13, 0.62, '#2a3320', 12);
+    grip(0.2, -0.006, -0.012, 0.1); guard(0.04, 0.03);
+    bx('p', 0.03, 0.05, 0.14, 0, 0.065, 0.03, blk);
+    rb('p', 0.028, 0.085, 0.034, 0, 0.035, 0.28, blk, 0.008, 0.15); bx('p', 0.03, 0.03, 0.05, 0, 0.078, 0.28, blk);
+    bx('p', 0.075, 0.032, 0.16, 0, 0.078, -0.16, blk);                                        // shoulder rest
+    bx('m', 0.03, 0.042, 0.085, -0.066, 0.17, 0.16, dk); bx('m', 0.012, 0.012, 0.02, -0.05, 0.155, 0.16, dk); lens(-0.066, 0.17, 0.2035, 0.014);   // side optic
+    if (hi) for (const z of [-0.12, 0.3]) cz('m', 0.0545, 0.0545, 0.016, 0, 0.13, z, '#1a1a1a', 16);
+    P.mz = [0, 0.13, 0.76];
+  } else {                    // pulse laser (sci-fi)
+    const shell = skin || '#c9d0d6', fin = skin ? accent : '#1aa890';
+    rb('p', 0.046, 0.062, 0.26, 0, 0.066, 0.08, shell, 0.012);
+    bx('m', 0.012, 0.042, 0.17, 0, 0.112, 0.05, fin);
+    cz('m', 0.018, 0.018, 0.15, 0, 0.066, 0.28, '#2a2e33', 10);
+    for (let k = 0; k < (hi ? 3 : 2); k++) add('g', new THREE.TorusGeometry(0.023, 0.005, 5, 14).translate(0, 0.066, 0.23 + k * 0.04), '#5affc0');
+    cz('m', 0.014, 0.023, 0.035, 0, 0.066, 0.365, '#2a2e33', 12); add('g', new THREE.CircleGeometry(0.015, 10).translate(0, 0.066, 0.383), '#b8fff0');
+    bx('p', 0.032, 0.085, 0.036, 0, -0.025, 0.1, '#2a2e33'); bx('g', 0.034, 0.05, 0.008, 0, -0.02, 0.1, '#5affc0');
+    grip(0.2); guard(0.04, 0.03);
+    rb('p', 0.036, 0.052, 0.13, 0, 0.058, -0.1, shell, 0.01); bx('m', 0.038, 0.012, 0.02, 0, 0.058, -0.16, fin);
+    P.mz = [0, 0.066, 0.385];
+  }
+  return P;
+}
+// merged + cached geometries of one gun look: [metal, poly, glow, muzzle]
+function mdWpnGeo(cls, skin) {
+  const hi = QUALITY !== 'low', key = cls + '|' + (skin || '') + '|' + hi;
+  let G = MDWPN.geo.get(key); if (G) return G;
+  const P = mdWpnParts(cls, skin, hi), mg = l => { if (!l.length) return null; const g = merge(l); g.computeBoundingSphere(); g.dispose = () => { }; return g; };
+  G = hi ? { m: mg(P.m), p: mg(P.p), g: mg(P.g), mz: P.mz } : { m: mg([...P.m, ...P.p, ...P.g]), p: null, g: null, mz: P.mz };   // 'low': one mesh per gun
+  MDWPN.geo.set(key, G); return G;
+}
+// which gun an NPC carries (stable per look): mostly pistols, some SMGs, a few shotguns
+function mdWpnNpcCls(look) {
+  const s = String(look.shirt) + look.pants + look.skin; let hsh = 7; for (let i = 0; i < s.length; i++) hsh = hsh * 31 + s.charCodeAt(i) | 0;
+  const r = (hsh >>> 0) % 10; return r < 6 ? 0 : r < 9 ? 1 : 3;
+}
+// swaps the builder's tiny gun for the class-aware one (keeps the elbowR attachment)
+function mdWpnFit(h, look) {
+  for (const o of [...h.elbowR.children]) if (o.isMesh && !(h.proc && h.proc.includes(o)) && (o.material === M.trim || o.material === M.gunSkin)) { h.elbowR.remove(o); o.geometry.dispose(); }
+  mdWpnMats();
+  const grp = new THREE.Group(); grp.rotation.x = Math.PI / 2; grp.position.set(0, -0.312, 0.006); h.elbowR.add(grp);
+  h.mdWpn = { h, grp, skin: look.gunSkin || null, def: mdWpnNpcCls(look), cls: -1, sets: [], cd: 0, lastTr: null, stamp: -1, gl: null, flashAt: -9 };
+  mdWpnShow(h.mdWpn, h === player.human ? state.weapon : h.mdWpn.def);
+}
+function mdWpnShow(W, cls) {
+  cls = WEAPONS[cls] ? cls : 0;
+  for (const s of W.sets) if (s) s.visible = false;
+  let s = W.sets[cls];
+  if (!s) {
+    const G = mdWpnGeo(cls, W.skin), Mt = MDWPN.mats; s = new THREE.Group();
+    const main = new THREE.Mesh(G.m, W.skin ? M.gunSkin : Mt.metal); main.castShadow = true; s.add(main);
+    if (G.p) s.add(new THREE.Mesh(G.p, Mt.poly)); if (G.g) s.add(new THREE.Mesh(G.g, Mt.glow));
+    main.onBeforeRender = () => mdWpnTick(W);
+    const fl = new THREE.Mesh(MDWPN.flashGeo, WEAPONS[cls].laser ? Mt.flashG : Mt.flash); fl.position.set(...G.mz); fl.visible = false; fl.frustumCulled = false; fl.renderOrder = 5;
+    fl.userData.k = MDWPN_FLASH[cls]; fl.onBeforeRender = () => { if (!W.h.mdWpnHold && state.now - W.flashAt > 0.055) fl.visible = false; };
+    s.add(fl); s.userData.fl = fl; W.sets[cls] = s; W.grp.add(s);
+  }
+  s.visible = true; W.cls = cls;
+}
+// GLB bodies have longer forearms: put the grip in the model's palm
+function mdWpnGlbHand(h) {
+  const T = h.glb.T;
+  if (T.mdWpnHand == null) { const a = new THREE.Vector3(), b = new THREE.Vector3(); T.root.updateMatrixWorld(true); T.root.getObjectByName('lowerarm_r').getWorldPosition(a); T.root.getObjectByName('hand_r').getWorldPosition(b); T.mdWpnHand = a.distanceTo(b); }
+  return -(T.mdWpnHand * T.def.scale + 0.055);
+}
+// once per frame for each visible gun: class switch, GLB grip offset, muzzle flash on a fresh shot
+function mdWpnTick(W) {
+  if (W.stamp === state.now) return; W.stamp = state.now;
+  const h = W.h, isP = h === player.human;
+  const want = h.mdWpnCls ?? (isP ? state.weapon : W.def);
+  if (want !== W.cls) mdWpnShow(W, want);
+  const gl = !!(h.glb && h.glbOn); if (gl !== W.gl) { W.gl = gl; W.grp.position.y = gl ? mdWpnGlbHand(h) : -0.312; }
+  let shot = !!h.mdWpnHold;
+  if (isP) { const cd = state.fireCd || 0; if (cd > W.cd + 0.02) shot = true; W.cd = cd; }
+  else if (FX.tracers && FX.tracers.length) {
+    const tr = FX.tracers, last = tr[tr.length - 1];
+    if (last !== W.lastTr) {
+      const p = h.g.position;
+      for (let i = tr.length - 1; i >= 0 && tr[i] !== W.lastTr; i--) { const a = tr[i].a; if (tr[i].t > 0.07 && Math.abs(a[0] - p.x) < 1.5 && Math.abs(a[2] - p.z) < 1.5) { shot = true; break; } }
+      W.lastTr = last;
+    }
+  }
+  if (shot) {
+    const fl = W.sets[W.cls].userData.fl, k = fl.userData.k * (0.85 + Math.random() * 0.35);
+    W.flashAt = state.now; fl.visible = true; fl.rotation.z = Math.random() * Math.PI; fl.scale.set(k, k, k * (0.8 + Math.random() * 0.5));
+  }
+}
+// ---- pickups: a hard case (tinted per kind) with the item floating above it
+function mdWpnCaseGeo() {
+  const C = colorize, hi = QUALITY !== 'low', L = [];
+  L.push(C(hi ? new RoundedBoxGeometry(0.78, 0.3, 0.52, 2, 0.05) : new THREE.BoxGeometry(0.78, 0.3, 0.52), '#e8e8e8'));
+  L.push(C(new THREE.BoxGeometry(0.8, 0.035, 0.54), '#262626'));                                   // lid seam
+  for (const s of [-1, 1]) { L.push(C(new THREE.BoxGeometry(0.07, 0.07, 0.02).translate(s * 0.22, 0, 0.27), '#9a9ca0')); L.push(C(new THREE.BoxGeometry(0.06, 0.2, 0.04).translate(s * 0.4, 0.0, 0), '#262626')); }
+  L.push(C(new THREE.BoxGeometry(0.26, 0.03, 0.04).translate(0, 0.205, 0), '#262626'), C(new THREE.BoxGeometry(0.03, 0.06, 0.04).translate(-0.12, 0.17, 0), '#262626'), C(new THREE.BoxGeometry(0.03, 0.06, 0.04).translate(0.12, 0.17, 0), '#262626'));   // handle
+  const g = merge(L); g.computeBoundingSphere(); return g;
+}
+function mdWpnItemGeo(kind) {
+  if (kind === 'hp' || kind === 'ar') return mdWpnItemGeo0(kind).scale(1.35, 1.35, 1.35);
+  return mdWpnItemGeo0(kind);
+}
+function mdWpnItemGeo0(kind) {
+  const C = colorize, hi = QUALITY !== 'low';
+  if (kind === 'hp') {   // first-aid kit
+    return merge([C(hi ? new RoundedBoxGeometry(0.42, 0.3, 0.16, 2, 0.03) : new THREE.BoxGeometry(0.42, 0.3, 0.16), '#f4f4f0'), C(new THREE.BoxGeometry(0.06, 0.18, 0.17), '#2fc060'), C(new THREE.BoxGeometry(0.18, 0.06, 0.17), '#2fc060'), C(new THREE.BoxGeometry(0.16, 0.04, 0.05).translate(0, 0.17, 0), '#888')]);
+  }
+  if (kind === 'ar') {   // armour vest
+    const L = [C(hi ? new RoundedBoxGeometry(0.44, 0.48, 0.14, 2, 0.04) : new THREE.BoxGeometry(0.44, 0.48, 0.14), '#3a4a5e'), C(new THREE.BoxGeometry(0.36, 0.3, 0.02).translate(0, -0.02, 0.075), '#2c394a')];
+    for (const s of [-1, 1]) L.push(C(new THREE.BoxGeometry(0.1, 0.16, 0.12).translate(s * 0.14, 0.3, 0), '#3a4a5e'));
+    for (let k = 0; k < 3; k++) L.push(C(new THREE.BoxGeometry(0.09, 0.1, 0.04).translate(-0.11 + k * 0.11, -0.12, 0.09), '#2a3644'));
+    L.push(C(new THREE.BoxGeometry(0.18, 0.05, 0.01).translate(0, 0.12, 0.08), '#d8dde2'));
+    return merge(L);
+  }
+  const cls = { w1: 1, w2: 3, w3: 4 }[kind], P = mdWpnParts(cls, null, hi), all = merge([...P.m, ...P.p, ...P.g]);
+  all.computeBoundingBox(); const bb = all.boundingBox, c = bb.getCenter(new THREE.Vector3());
+  return all.translate(-c.x, -c.y, -c.z).rotateY(Math.PI / 2).scale(2.3, 2.3, 2.3);   // side view toward the viewer, centred
+}
+function mdWpnPickupInit() {
+  const Mt = mdWpnMats(), pu = MDWPN.pu = {};
+  for (const k of ['w1', 'w2', 'w3', 'hp', 'ar']) { const m = new THREE.InstancedMesh(mdWpnItemGeo(k), Mt.pu, 24); m.count = 0; m.frustumCulled = false; m.visible = false; scene.add(m); pu[k] = { m, n: 0 }; }
+  try { mdWpnShopDisplay(); } catch (e) { console.warn('gun shop display', e); }
+}
+const mdWpnM = new THREE.Matrix4(), mdWpnQ = new THREE.Quaternion(), mdWpnE = new THREE.Euler(), mdWpnS = new THREE.Vector3(1, 1, 1), mdWpnP = new THREE.Vector3();
+function mdWpnPickupDraw(p, nc) {
+  const y0 = groundY(p.x, p.z), bob = Math.sin(p.t * 2.2) * 0.07;
+  mdWpnM.compose(mdWpnP.set(p.x, y0 + 0.42 + bob * 0.3, p.z), mdWpnQ.setFromEuler(mdWpnE.set(0, p.t * 0.6, 0)), mdWpnS);
+  crateMesh.setMatrixAt(nc, mdWpnM); crateMesh.setColorAt(nc, tmpC2.set(CRATES[p.kind][0]));
+  const it = MDWPN.pu && MDWPN.pu[p.kind]; if (!it || it.n >= 24) return;
+  mdWpnM.compose(mdWpnP.set(p.x, y0 + 1.12 + bob, p.z), mdWpnQ.setFromEuler(mdWpnE.set(0.12 * Math.sin(p.t * 1.3), p.t * 1.5, 0)), mdWpnS);
+  it.m.setMatrixAt(it.n++, mdWpnM);
+}
+function mdWpnPickupFlush() {
+  if (!MDWPN.pu) return;
+  for (const k in MDWPN.pu) { const it = MDWPN.pu[k]; it.m.count = it.n; it.m.visible = it.n > 0; it.m.instanceMatrix.needsUpdate = true; it.n = 0; }
+}
+// ---- gun shop: wall rack with the guns on a pegboard + glass counter, against the facade beside the sign
+function mdWpnShopDisplay() {
+  if (MDWPN.shop || typeof GUNSHOP === 'undefined') return;
+  const gb = blocks[GUNSHOP[0]][GUNSHOP[1]], sx = gb.cx, sz = gb.cz + BLOCK / 2 - 4;
+  let fz = sz - 0.4;   // find the facade behind the sign: step back until the collider pushes us
+  for (let d = 0; d < 8; d += 0.1) { collide(sx - 4.6, sz - d, 0.05, 0, false); if (hitRes.hit) { fz = sz - d + 0.08; break; } }
+  const Mt = mdWpnMats(), hi = QUALITY !== 'low', C = colorize, met = [], pol = [], glow = [];
+  const put = (cls, s, ry, rz, x, y, z) => { const P = mdWpnParts(cls, null, hi), f = g => g.scale(s, s, s).rotateZ(rz).rotateY(ry).translate(x, y, z); met.push(...P.m.map(f)); pol.push(...P.p.map(f)); glow.push(...P.g.map(f)); };
+  const x0 = sx - 4.6, z0 = fz;
+  // pegboard rack
+  pol.push(C(new THREE.BoxGeometry(2.3, 1.35, 0.05).translate(x0, 1.62, z0 + 0.03), '#2a2b30'));
+  for (const [w, h, x, y] of [[2.4, 0.06, 0, 2.31], [2.4, 0.06, 0, 0.93], [0.06, 1.44, -1.18, 1.62], [0.06, 1.44, 1.18, 1.62]]) pol.push(C(new THREE.BoxGeometry(w, h, 0.07).translate(x0 + x, y, z0 + 0.05), '#b81c22'));
+  if (hi) for (let i = 0; i < 10; i++) for (let j = 0; j < 5; j++) pol.push(C(new THREE.BoxGeometry(0.018, 0.018, 0.01).translate(x0 - 1.0 + i * 0.222, 1.1 + j * 0.26, z0 + 0.058), '#121214'));
+  // guns hang side-on (barrel to the left), two hooks each
+  const rack = [[2, 1.55, 2.06, -0.35], [3, 1.45, 1.72, -0.3], [1, 1.9, 1.32, -0.5], [4, 0.95, 1.86, 0.62], [0, 2.2, 1.3, 0.5], [5, 1.8, 1.3, 0.9]];
+  for (const [cls, s, y, x] of rack) put(cls, s, -Math.PI / 2, 0, x0 + x + (cls === 4 ? 0.05 : 0.2), y, z0 + 0.12);
+  // glass counter in front of the rack
+  pol.push(C(new THREE.BoxGeometry(2.0, 0.72, 0.5).translate(x0, 0.36, z0 + 0.42), '#1e1f24'), C(new THREE.BoxGeometry(2.04, 0.04, 0.54).translate(x0, 0.74, z0 + 0.42), '#b81c22'));
+  pol.push(C(new THREE.BoxGeometry(1.9, 0.02, 0.42).translate(x0, 0.77, z0 + 0.42), '#5a1418'));     // velvet tray
+  for (const [cls, x, a] of [[0, -0.6, 0.3], [0, -0.15, -0.25], [1, 0.4, 0.15]]) put(cls, cls ? 1.4 : 1.7, a, Math.PI / 2, x0 + x, 0.8, z0 + 0.42);
+  for (let k = 0; k < 6; k++) met.push(C(new THREE.CylinderGeometry(0.012, 0.012, 0.05, 6).translate(x0 + 0.75 + (k % 3) * 0.04, 0.805, z0 + 0.36 + (k / 3 | 0) * 0.05), '#d8b050'));   // loose rounds
+  const fl = l => { const g = merge(l); g.computeBoundingSphere(); return g; };
+  const grp = new THREE.Group();
+  const mm = new THREE.Mesh(fl(met), Mt.metal), pm = new THREE.Mesh(fl(pol), Mt.poly); pm.receiveShadow = true; grp.add(mm, pm);
+  if (glow.length) grp.add(new THREE.Mesh(fl(glow), Mt.glow));
+  const glass = new THREE.Mesh(new THREE.BoxGeometry(1.96, 0.22, 0.46).translate(x0, 0.87, z0 + 0.42), new THREE.MeshStandardMaterial({ color: 0xbfe6ff, transparent: true, opacity: 0.22, roughness: 0.05, metalness: 0.2, depthWrite: false }));
+  grp.add(glass); scene.add(grp); MDWPN.shop = grp;
+}
+// makeHuman wrapper: every armed human gets the class-aware gun (players, NPCs, cops, remote players)
+const mdWpnMakeHuman0 = makeHuman;
+makeHuman = function (look) { const h = mdWpnMakeHuman0(look); if (look && look.gun) { try { mdWpnFit(h, look); } catch (e) { console.warn('gun model', e); } } return h; };
+
 // ============================================================ WEAPON
 const WEAPONS = [
   { name: 'TABANCA', icon: '🔫', cd: 0.3, range: 55, cone: 0.32, carDmg: 14, pellets: 1, vol: 1 },
@@ -4154,9 +4431,9 @@ function spawnPickups() {
   cashMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.7, 0.7, 0.7), new THREE.MeshStandardMaterial({ map: cashTex(), emissive: 0x30ff70, emissiveIntensity: 0.6, emissiveMap: null }), 80);
   cashMesh.count = 0; cashMesh.frustumCulled = false; scene.add(cashMesh);
   for (let k = 0; k < 30; k++) { const [x, z] = randomSidewalk(); spawnCash(x, z, RI(5, 30) * 10, true); }
-  const crateTex = canvasTex(64, 64, g => { g.fillStyle = '#333'; g.fillRect(0, 0, 64, 64); g.fillStyle = '#fff'; g.fillRect(6, 6, 52, 52); g.fillStyle = '#333'; g.fillRect(28, 12, 8, 40); g.fillRect(12, 28, 40, 8); });
-  crateMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.85, 0.85, 0.85), new THREE.MeshStandardMaterial({ map: crateTex, emissive: 0x444444, roughness: 0.4 }), 40);
+  crateMesh = new THREE.InstancedMesh(mdWpnCaseGeo(), new THREE.MeshStandardMaterial({ vertexColors: true, emissive: 0x333333, roughness: 0.42, metalness: 0.15 }), 40);
   crateMesh.setColorAt(0, new THREE.Color()); crateMesh.count = 0; crateMesh.frustumCulled = false; scene.add(crateMesh);
+  mdWpnPickupInit();
   for (const [kind, n] of [['w1', 6], ['w2', 5], ['w3', 3], ['hp', 5], ['ar', 4]]) for (let k = 0; k < n; k++) { const [x, z] = randomSidewalk(); spawnCash(x, z, 0, true, kind); }
   // mission marker
   markerGroup = new THREE.Group();
@@ -4194,10 +4471,10 @@ function updatePickups(dt) {
   for (const p of pickups) {
     m4.compose(tmpV.set(p.x, groundY(p.x, p.z) + 0.8 + Math.sin(p.t * 3) * 0.15, p.z), q4.setFromEuler(e4.set(0.3, p.t * 2, 0.2)), s4);
     if (p.kind === 'cash') { if (n < 80) cashMesh.setMatrixAt(n++, m4); }
-    else if (nc < 40) { crateMesh.setMatrixAt(nc, m4); crateMesh.setColorAt(nc++, tmpC2.set(CRATES[p.kind][0])); }
+    else if (nc < 40) mdWpnPickupDraw(p, nc++);
   }
   cashMesh.count = n; cashMesh.instanceMatrix.needsUpdate = true;
-  crateMesh.count = nc; crateMesh.instanceMatrix.needsUpdate = true; if (crateMesh.instanceColor) crateMesh.instanceColor.needsUpdate = true;
+  crateMesh.count = nc; crateMesh.instanceMatrix.needsUpdate = true; if (crateMesh.instanceColor) crateMesh.instanceColor.needsUpdate = true; mdWpnPickupFlush();
 }
 const MCOL = { cdeliver: 0xffa030, csteal: 0xe0c020, reach: 0xffc020, race: 0x20e0ff, taxi: 0x40ff80, hit: 0xff3040, delivery: 0xff9a20, bounty: 0xff2050, turf: 0x30d070, story: 0xb060ff };
 function setMarker(x, z, type) {
@@ -26944,6 +27221,7 @@ function loop(now) {
 
 initLobby();
 addEventListener('beforeunload', () => { if (MP.on) mpLeave(true); });
+
 
 
 

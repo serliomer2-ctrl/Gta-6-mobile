@@ -447,6 +447,11 @@ Yeni aşama türleri: görev içi telefon araması, fark edilmeden takip, sürel
 - Konum izni yoksa (ör. bilgisayar) **simülasyon modu**: WASD / ok tuşları / ekrandaki yön tuşlarıyla sanal olarak yürürsün. ⚠ Yürürken etrafına bak, trafiğe dikkat et.
 
 ## 🎨 Görsel iyileştirmeler (3D modeller)
+- 🔫 Silahlar artık sınıfına göre farklı görünüyor: tabanca, UZI tipi hafif makineli, dürbünlü taramalı tüfek, ahşap kundaklı pompalı, omuz roketatarı ve parlayan bobinli lazer — elindeki silah seçtiğin silaha göre anında değişiyor (kaplamalar/altın skin aynen çalışıyor).
+- 🧍 Silah artık eldeki avuca oturuyor ve nişan alırken namlu ileri bakıyor (eskiden hazır karakterlerde kolun içinde kayboluyordu); NPC'ler, polisler ve çeteciler de tabanca/UZI/pompalı taşıyor.
+- 💥 Yeni namlu alevi: her atışta rastgele dönen yıldız şeklinde parlak alev (lazerde yeşil), NPC ve online oyuncuların atışlarında da görünüyor.
+- 🧰 Silah/can/zırh kutuları renkli sert çantalara dönüştü; üstlerinde yavaşça dönüp süzülen silah, ilk yardım çantası veya zırh yeleği modeli var.
+- 🏪 Silah mağazasının önüne duvar rafı (askıda silahlar) ve camlı tezgâh vitrini eklendi.
 - 🌳 Park ve sokak ağaçları artık 3 farklı türde (yuvarlak, geniş şemsiye, uzun ince): kök yayılımlı gövde, dallar, yaprak kümeleri ve gölgeli/aydınlık tepe; rüzgârda hafifçe sallanıyorlar (fırtınada daha çok).
 - 🌴 Palmiyeler halkalı, kıvrık gövdeli; hindistan cevizleri, iki kat sarkık ve V-katlı yapraklar, bir de kuru yaprak; yapraklar rüzgârda dalgalanıyor.
 - 🌿 Parklarda çalı kümeleri ve çim öbekleri, çiçek tarhlarında yıldız çiçek / lale / başak tipi çiçekler ve yaprak sapları; adalarda çalılar, çiçekler ve kıyı kayaları.
