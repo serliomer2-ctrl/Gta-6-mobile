@@ -81,6 +81,7 @@
       <button data-q="medium">Orta</button>
       <button data-q="high">Ultra</button>
     </div>
+    <div class="quality langSel" id="langSel" data-noi18n><span>🌍</span></div>
     <details class="help">
       <summary>Kontroller</summary>
       <p><b>Telefon</b>Sol taraf = hareket joystick · Sağ taraf kaydır = kamera · Butonlar = ateş / silah değiştir / zıpla / araca-motora bin / 📻 radyo</p>
@@ -162,7 +163,7 @@
 <!-- ONLINE -->
 <div id="mpPill">🌐</div>
 <div id="mpList"></div>
-<div id="chatFeed"></div>
+<div id="chatFeed" data-noi18n></div>
 <div id="bChat">💬</div>
 <div id="chatPanel"></div>
 <div id="racePanel"></div>
@@ -188,6 +189,7 @@
 <div id="news"></div>
 <div id="radioChip"></div>
 
+<script src="i18n.js"></script>
 <script src="api-config.js"></script>
 <script>
 // Offline single player: the service worker stores the game on the first online visit.

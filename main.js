@@ -10507,8 +10507,8 @@ function breakingNews(text, share) {
 function speak(text) {
   if (state.soundMode === 2 || !window.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined') return;
   try {
-    const u = new SpeechSynthesisUtterance(text); u.lang = 'tr-TR'; u.rate = 1.05; u.pitch = 1.05; u.volume = 0.9;
-    const v = speechSynthesis.getVoices().find(v => /^tr/i.test(v.lang)); if (v) u.voice = v;
+    const I18 = window.I18N, sl = I18 ? I18.speech() : 'tr-TR'; const u = new SpeechSynthesisUtterance(I18 ? I18.t(text) : text); u.lang = sl; u.rate = 1.05; u.pitch = 1.05; u.volume = 0.9;
+    const v = speechSynthesis.getVoices().find(v => v.lang.slice(0, 2).toLowerCase() === sl.slice(0, 2)); if (v) u.voice = v;
     NEWS.speaking = true; u.onend = u.onerror = () => { NEWS.speaking = false; };
     speechSynthesis.cancel(); speechSynthesis.speak(u);
   } catch (e) { NEWS.speaking = false; }
@@ -25971,6 +25971,35 @@ PLUG.build.push(RGN_build);
 PLUG.update.push(RGN_update);
 
 
+// ============================================================ 🌍 LANGUAGE PICKER (translation layer: i18n.js, dictionaries: i18n/<code>.json)
+function langButtons(cls) {
+  const I = window.I18N; if (!I) return '';
+  return I.list.map(c => `<button class="${cls}${I.lang === c ? ' on' : ''}" data-lang="${c}">${I.flags[c]} ${I.names[c]}</button>`).join('');
+}
+function langStartRender() { const el = $('langSel'); if (el && window.I18N) el.innerHTML = '<span>🌍</span>' + langButtons(''); }
+async function langPick(code) {
+  const I = window.I18N; if (!I || code === I.lang) return;
+  const got = await I.set(code);
+  langStartRender();
+  if (got !== code) { floatText('🌍 ' + (I.names[code] || code) + ' dil paketi yüklenemedi'); return; }
+  // canvas art drawn once (minimap / big-map bases) is redrawn in the new language; 3D signs update on the next page load
+  try { if (typeof mapBase !== 'undefined' && mapBase && renderer) buildMinimapBase(); } catch (e) { }
+  try { if (typeof GMAP !== 'undefined') { GMAP.base = null; if (GMAP.open) { buildGMapBase(); drawGMap(); } } } catch (e) { }
+  if (state.phoneOpen && state.phoneApp === 'settings') renderPhone('settings');
+  if (renderer) floatText('🌍 ' + I.names[got] + ' · tabelalar bir sonraki açılışta güncellenir');
+}
+$('langSel') && $('langSel').addEventListener('click', e => { const b = e.target.closest('[data-lang]'); if (b) langPick(b.dataset.lang); });
+langStartRender(); if (window.I18N) window.I18N.onChange(() => langStartRender());
+(function langPhoneHook() {
+  const sc = $('phScreen'); if (!sc) return;
+  new MutationObserver(() => {
+    if (state.phoneApp !== 'settings' || sc.querySelector('[data-langrow]')) return;
+    const body = sc.querySelector('.phBody'); if (!body) return;
+    body.insertAdjacentHTML('afterbegin', `<div class="phRow" data-langrow data-noi18n style="flex-wrap:wrap;gap:6px"><div style="width:100%"><b>🌍 Dil / Language</b></div>${langButtons('phBtn')}</div>`);
+  }).observe(sc, { childList: true });
+  sc.addEventListener('click', e => { const b = e.target.closest('[data-langrow] [data-lang]'); if (b) { e.stopPropagation(); langPick(b.dataset.lang); } }, true);
+})();
+
 function polMapDots(dot) { const E = PCR.call; if (!E || state.interior) return; const w = state.waypoint; if (w && w.pol) dot(w.x, w.z, Math.sin(state.now * 8) > 0 ? '#3a7aff' : '#ff3040', 10, true); }
 // ---------------- station: rank, vehicles by rank, dispatch toggle
 { const _si = stationItems;
@@ -30129,6 +30158,7 @@ function loop(now) {
 
 initLobby();
 addEventListener('beforeunload', () => { if (MP.on) mpLeave(true); });
+
 
 
 

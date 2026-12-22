@@ -2,9 +2,9 @@
 // so single player starts and runs without internet. Online mode and accounts still need a connection.
 // Code files are fetched network-first (updates arrive as soon as the player is online again) with the
 // stored copy as fallback; the big models and the self-hosted fonts are served from the store first.
-const VERSION = 'vb-v8';
+const VERSION = 'vb-v9';
 const CORE = [
-  './', 'index.html', 'main.js', 'portraits.js', 'style.css', 'assets/fonts.css', 'api-config.js', 'manifest.json', 'icon.svg',
+  './', 'index.html', 'i18n.js', 'main.js', 'portraits.js', 'style.css', 'assets/fonts.css', 'api-config.js', 'manifest.json', 'icon.svg',
   'lib/peerjs.min.js',
   'lib/three/build/three.module.js',
   'lib/three/examples/jsm/geometries/RoundedBoxGeometry.js',
