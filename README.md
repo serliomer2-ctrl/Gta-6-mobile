@@ -394,6 +394,14 @@ Yeni aşama türleri: görev içi telefon araması, fark edilmeden takip, sürel
 - Telefonda **⏱ Zaman** uygulaması: parkurlar, madalya süreleri, rekorların ve **📍 Git** ile yol tarifi.
 - Online odada uygulamadaki oyuncu adına dokun: o oyuncunun **rekor hayaletini** ister, onunla yarışırsın (hayaletin üstünde adı yazar). Rekor kırınca odaya duyurulur.
 
+## 🧭 Yeni yol gösterici (navigasyon paneli)
+- Haritada bir yer işaretlediğinde, görevde, yarışta, soygunda, işte veya polis çağrısında ekranın üstünde **büyük bir yön paneli** çıkar: dönen ok + kalan mesafe ("350 m", "1,2 km") + hedefin adı ve simgesi.
+- Renkler hedef türünü gösterir: **altın** görev, **mor** işaretli yer, **camgöbeği** yarış, **mavi** polis, **turuncu** soygun, **yeşil** iş.
+- Hedef arkandaysa panel kırmızı **"↩ ARKANDA"** uyarısı ve "Arkanı dön" yazar; 30 m'den yakınken panel yanıp söner, vardığında yeşil **"✔ VARDIN / Hedefe ulaştın"** görünür.
+- **Araçtayken** yol tarifine göre adım adım ipucu: "120 m sonra sağa dön", "Düz devam et", "Geri dön · U dönüşü yap", "hedef solunda". Yürürken "Hedef sağında / solunda / tam önünde" der.
+- Hedef ekrandaysa üstünde **parlayan bir elmas işaret** ve mesafesi görünür; ekran dışındaysa ekranın kenarında **hedefi gösteren bir ok** belirir.
+- Telefon, mağaza, büyük harita, diyalog ve tam ekran pencereler açıkken panel kendiliğinden gizlenir.
+
 ## 🛡 Admin 2 — oyundaki her şeyi yönet
 Admin hesabıyla giriş yapınca admin panelinde (🛡 düğmesi) yeni yetkiler:
 - **Oyuncu detay paneli (⚙):** odadaki her oyuncunun durumu (hesap, bebek mi, hapiste mi, polis mi, aranma, eş, ekip, evcil hayvan, şirket) ve canlı işlemler: 🧑 **bebeklikten çıkar**, 🔓 hapisten çıkar / ⛓ hapse at, ⭐ aranmayı sil, 👮 rozetini al, 💔 evliliği bitir, 💚 dirilt / 💤 bayılt, 🧊 dondur, 🔇 sustur, 🚫 görevini iptal et, ☠ başındaki ödülü sil, 🎭 kostümü çıkar, 💸 para al / 🏦 parayı ayarla; ayrıca git, yanına çek, iyileştir, para/silah/araç ver, at, yasakla.

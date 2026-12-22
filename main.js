@@ -3194,13 +3194,7 @@ function updateHUD(dt) {
   if (ia && !isTouch) { pr.style.display = 'block'; pr.textContent = ia.fn ? 'E — ' + ia.label : ia.label; }
   else if (ia && isTouch && !ia.fn) { pr.style.display = 'block'; pr.textContent = ia.label; }
   else if (near && !isTouch) { pr.style.display = 'block'; pr.textContent = 'F — Araca bin'; } else pr.style.display = 'none';
-  const nav = $('navArrow');
-  const navT = state.mission ? missionPos() : state.mpRace ? [state.mpRace.x, state.mpRace.z] : state.heist && !state.heist.opened ? [state.heist.x, state.heist.z] : JOB.wp ? [JOB.wp.x, JOB.wp.z] : state.waypoint ? [state.waypoint.x, state.waypoint.z] : null;
-  nav.style.color = state.mission ? '#ffc020' : '#c060ff';
-  if (navT) {
-    const [mx, mz] = navT, dx = mx - player.pos.x, dz = mz - player.pos.z, s = Math.sin(camYaw), c = Math.cos(camYaw);
-    nav.style.display = 'block'; nav.style.transform = `translateX(-50%) rotate(${Math.atan2(dx * c - dz * s, -dx * s - dz * c)}rad)`;
-  } else nav.style.display = 'none';
+  $('navArrow').style.display = 'none'; navUpdate(dt);
   if (QUALITY !== 'low' || (frame & 1)) drawMinimap();
 }
 
@@ -17440,6 +17434,278 @@ PLUG.dots.push(dot => {
   }
   for (const C of TT_COURSES) dot(C.sx, C.sz, C.col, 6, false);
 });
+
+
+// ============================================================ 🧭 NAV: clear guidance — top panel (arrow + distance + label + turn hint), world marker, edge indicator
+const NAV_COL = { mission: '#ffc020', waypoint: '#c060ff', race: '#3ff2ff', police: '#4a8cff', heist: '#ff8a20', job: '#7dff9a', help: '#40e0a0', hit: '#ff4060', story: '#ffd23a' };
+const NAV_TURN = {
+  straight: 'M12 21V7M6.5 11.5L12 6l5.5 5.5',
+  right: 'M7 21v-7a4 4 0 0 1 4-4h8M15 6l4 4-4 4',
+  left: 'M17 21v-7a4 4 0 0 0-4-4H5M9 6l-4 4 4 4',
+  sright: 'M8 21v-6l8-8M10 6h6.5v6.5',
+  sleft: 'M16 21v-6L8 7M14 6H7.5v6.5',
+  uturn: 'M8 21V9a4 4 0 0 1 8 0v4M12 10l4 4 4-4',
+  flag: 'M6 21V4M6 4h11l-3 4 3 4H6',
+  back: 'M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3'
+};
+const NAV = {
+  el: null, on: false, ang: 0, angT: 0, top: 0, topT: 0, layT: 0, ovT: 0, overlay: false, key: '', lastD: 1e9, flash: 0, flashTxt: '',
+  route: null, routeT: 0, routeKey: '', txt: {}, mk: { x: 0, y: 0, s: 1, on: false }, edge: { x: 0, y: 0, a: 0, on: false },
+  inset: { t: 0, r: 0, b: 0, l: 0 }, v: null, v2: null, cls: '', mkOn: true
+};
+function navBuild() {
+  document.head.insertAdjacentHTML('beforeend', `<style>
+#navArrow{display:none!important}
+#navPanel{position:absolute;left:50%;top:0;z-index:12;display:none;align-items:center;gap:10px;padding:6px 14px 6px 6px;min-width:170px;max-width:min(330px,calc(100vw - 24px));box-sizing:border-box;
+  background:linear-gradient(180deg,#14161cf0,#0c0e12e8);border:2px solid var(--nc,#ffc020);border-radius:40px;box-shadow:0 4px 16px #000a,0 0 14px color-mix(in srgb,var(--nc,#ffc020) 35%,transparent);
+  font-family:'Barlow Semi Condensed','Noto Emoji',sans-serif;color:#fff;will-change:transform;transition:border-color .3s}
+#navPanel.on{display:flex}
+#navDial{position:relative;flex:none;width:54px;height:54px;border-radius:50%;background:radial-gradient(circle at 50% 40%,#2a2e38,#090a0d);box-shadow:inset 0 0 0 2px #ffffff22}
+#navDial svg{position:absolute;inset:0;width:100%;height:100%;will-change:transform}
+#navRot path{fill:var(--nc,#ffc020)}
+#navTx{min-width:0;flex:1;line-height:1.05}
+#navTop{display:flex;align-items:baseline;gap:8px;white-space:nowrap}
+#navDist{font:400 27px 'Big Shoulders Display','Noto Emoji',sans-serif;letter-spacing:1px;text-shadow:0 2px 0 #000}
+#navBadge{display:none;font:800 12px 'Barlow Semi Condensed',sans-serif;letter-spacing:.5px;padding:2px 7px;border-radius:8px;background:#ff5050;color:#fff}
+#navPanel.back #navBadge,#navPanel.near #navBadge{display:inline-block}
+#navPanel.near #navBadge{background:var(--nc,#ffc020);color:#111}#navPanel.done #navBadge{display:inline-block;background:#7dff9a;color:#111}#navBadge:empty{display:none!important}
+#navLbl{font-weight:700;font-size:14px;color:var(--nc,#ffc020);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:240px}
+#navHint{display:none;align-items:center;gap:5px;margin-top:3px;font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#navHint.on{display:flex}
+#navHint svg{flex:none;width:20px;height:20px;padding:2px;border-radius:6px;background:#fff;}
+#navHint svg path{fill:none;stroke:#111;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+#navHint.warn svg{background:#ff5050}#navHint.warn svg path{stroke:#fff}
+#navPanel.back #navDial{box-shadow:inset 0 0 0 2px #ff5050,0 0 12px #ff505088}
+#navPanel.near,#navPanel.done{animation:navPulse .8s ease-in-out infinite}
+#navPanel.done{border-color:#7dff9a}#navOk{display:none}#navPanel.done #navRot{display:none}#navPanel.done #navOk{display:inline}
+@keyframes navPulse{50%{box-shadow:0 4px 16px #000a,0 0 26px var(--nc,#ffc020)}}
+#navMark,#navEdge{position:absolute;left:0;top:0;z-index:11;display:none;pointer-events:none;will-change:transform;font-family:'Barlow Semi Condensed','Noto Emoji',sans-serif}
+#navMark{width:0;height:0}
+#navMark .nmIn{position:absolute;left:-30px;bottom:0;width:60px;display:flex;flex-direction:column;align-items:center;transform-origin:50% 100%}
+#navMark .nmD{font:700 15px 'Barlow Semi Condensed',sans-serif;color:#fff;background:#000b;padding:1px 7px;border-radius:8px;margin-bottom:3px;white-space:nowrap;border:1px solid var(--nc,#ffc020)}
+#navMark .nmG{width:30px;height:30px;transform:rotate(45deg);background:var(--nc,#ffc020);border:3px solid #fff;border-radius:5px;box-shadow:0 0 12px var(--nc,#ffc020),0 3px 8px #000a;display:flex;align-items:center;justify-content:center}
+#navMark .nmG i{transform:rotate(-45deg);font-style:normal;font-size:15px;line-height:1}
+#navMark .nmS{width:3px;height:16px;background:linear-gradient(var(--nc,#ffc020),transparent);margin-top:2px}
+#navEdge{width:0;height:0}
+#navEdge .neB{position:absolute;left:-22px;top:-22px;width:44px;height:44px;border-radius:50%;background:#111c;border:2px solid var(--nc,#ffc020);display:flex;align-items:center;justify-content:center;font-size:18px;box-shadow:0 0 10px #000a}
+#navEdge .neA{position:absolute;left:-12px;top:-12px;width:24px;height:24px;will-change:transform}
+#navEdge .neA svg{position:absolute;left:0;top:-32px;width:24px;height:24px}
+#navEdge .neA path{fill:var(--nc,#ffc020);stroke:#000;stroke-width:1.5}
+#navEdge .neD{position:absolute;left:-30px;top:24px;width:60px;text-align:center;font:700 12px 'Barlow Semi Condensed',sans-serif;color:#fff;text-shadow:0 1px 2px #000,0 0 4px #000;white-space:nowrap}
+body.cinemode #navPanel,body.cinemode #navMark,body.cinemode #navEdge{display:none!important}
+@media (max-width:520px){#navPanel{min-width:150px;padding:4px 12px 4px 4px;gap:8px}#navDial{width:46px;height:46px}#navDist{font-size:23px}#navLbl,#navHint{font-size:13px}#navLbl{max-width:190px}}
+</style>`);
+  const hud = $('hud'), wrap = document.createElement('div');
+  wrap.innerHTML = `<div id="navPanel"><div id="navDial"><svg viewBox="-50 -50 100 100"><g id="navRot"><path d="M0-40L27 26 0 12-27 26Z" stroke="#000" stroke-width="3" stroke-linejoin="round"/><path d="M0-40L0 12-27 26Z" style="fill:#fff;opacity:.28"/></g><path id="navOk" d="M-24 2L-8 18 26-18" fill="none" stroke="#7dff9a" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+<div id="navTx"><div id="navTop"><b id="navDist"></b><span id="navBadge"></span></div><div id="navLbl"></div><div id="navHint"><svg viewBox="0 0 24 24"><path id="navHintP" d=""/></svg><span id="navHintT"></span></div></div></div>
+<div id="navMark"><div class="nmIn"><div class="nmD"></div><div class="nmG"><i></i></div><div class="nmS"></div></div></div>
+<div id="navEdge"><div class="neA"><svg viewBox="0 0 24 24"><path d="M12 1L22 20 12 15 2 20Z"/></svg></div><div class="neB"></div><div class="neD"></div></div>`;
+  while (wrap.firstChild) hud.appendChild(wrap.firstChild);
+  NAV.el = { panel: $('navPanel'), rot: $('navRot'), dist: $('navDist'), badge: $('navBadge'), lbl: $('navLbl'), hint: $('navHint'), hintP: $('navHintP'), hintT: $('navHintT'),
+    mark: $('navMark'), mIn: document.querySelector('#navMark .nmIn'), mD: document.querySelector('#navMark .nmD'), mI: document.querySelector('#navMark .nmG i'),
+    edge: $('navEdge'), eA: document.querySelector('#navEdge .neA'), eB: document.querySelector('#navEdge .neB'), eD: document.querySelector('#navEdge .neD') };
+  // safe-area probe
+  const pr = document.createElement('div'); pr.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
+  document.body.appendChild(pr); const cs = getComputedStyle(pr); NAV.inset = { t: parseFloat(cs.paddingTop) || 0, r: parseFloat(cs.paddingRight) || 0, b: parseFloat(cs.paddingBottom) || 0, l: parseFloat(cs.paddingLeft) || 0 }; pr.remove();
+  NAV.v = new THREE.Vector3(); NAV.v2 = new THREE.Vector3();
+}
+PLUG.build.push(navBuild);
+// write text / style only when it changed
+function navSet(k, el, v, prop = 'textContent') { if (NAV.txt[k] === v) return; NAV.txt[k] = v; if (prop === 'd') el.setAttribute('d', v); else if (prop === 'nc') el.style.setProperty('--nc', v); else el[prop] = v; }
+const navFmt = d => fmtDist(d < 1000 && d > 200 ? Math.round(d / 10) * 10 : d);
+const navIconOf = s => { const m = /^(\p{Extended_Pictographic}\uFE0F?)\s*/u.exec(s || ''); return m ? [m[1], s.slice(m[0].length)] : [null, s || '']; };
+// what to guide to (same priority as the old arrow) → { x, z, kind, ic, lbl, sub }
+function navTarget() {
+  const m = state.mission;
+  if (m) {
+    let p; try { p = missionPos(); } catch (e) { p = null; }
+    if (!p || !isFinite(p[0]) || !isFinite(p[1])) return null;
+    const t = m.type, st = m.stage;
+    let ic = '⭐', lbl = 'Görev', kind = 'mission', sub = st && st.text ? st.text : '';
+    if (t === 'h2') { ic = m.icon || '💰'; lbl = m.title || 'Görev'; }
+    else if (t === 'story') { ic = '📖'; kind = 'story'; try { lbl = STORY[m.ch].title; } catch (e) { lbl = 'Hikaye'; } }
+    else if (t === 'race') { ic = '🏁'; kind = 'race'; lbl = 'Yarış'; sub = `Kontrol noktası ${(m.idx || 0) + 1}/${m.cps ? m.cps.length : 5}`; }
+    else if (t === 'taxi') { ic = '🚕'; lbl = 'Taksi'; sub = m.stage ? 'Yolcuyu bırak' : 'Yolcuyu al'; }
+    else if (t === 'hit') { ic = '🎯'; kind = 'hit'; lbl = 'Suikast'; sub = 'Hedef araç'; }
+    else if (t === 'delivery') { ic = '🚗'; lbl = 'Araç teslimatı'; sub = m.stage ? 'Garaja götür' : 'Lüks aracı al'; }
+    else if (t === 'bounty') { ic = '💀'; kind = 'hit'; lbl = m.name || 'Ödül avı'; sub = 'Hedef'; }
+    else if (t === 'turf') { ic = '🏴'; kind = 'hit'; lbl = (m.turf && m.turf.name) || 'Bölge savaşı'; sub = 'Düşmanlar'; }
+    else if (t === 'reach') { ic = '📍'; lbl = 'Görev noktası'; sub = m.time ? `⏱ ${Math.max(0, Math.ceil(m.time))} sn` : ''; }
+    return { x: p[0], z: p[1], kind, ic, lbl, sub, key: 'm' + t + (m.si ?? m.idx ?? m.stage ?? '') };
+  }
+  if (state.mpRace) return { x: state.mpRace.x, z: state.mpRace.z, kind: 'race', ic: '🏁', lbl: 'Yarış bitişi', sub: 'Online yarış', key: 'r' };
+  if (state.heist && !state.heist.opened) return { x: state.heist.x, z: state.heist.z, kind: 'heist', ic: '💼', lbl: 'Ortak soygun', sub: 'Zırhlı konvoy', key: 'h' };
+  if (JOB.wp) { const [ic, l] = navIconOf(JOB.wp.label); return { x: JOB.wp.x, z: JOB.wp.z, kind: 'job', ic: ic || '💼', lbl: l || 'İş', sub: 'İş', key: 'j' + JOB.wp.label }; }
+  const w = state.waypoint;
+  if (w) { const [ic, l] = navIconOf(w.label); return { x: w.x, z: w.z, kind: w.pol ? 'police' : w.help ? 'help' : 'waypoint', ic: ic || (w.pol ? '🚓' : '📍'), lbl: l || 'İşaretli yer', sub: w.pol ? 'Polis çağrısı' : '', key: 'w' + w.label }; }
+  return null;
+}
+// is a phone / shop / dialog / map / full-screen overlay in the way?
+function navBlocked() {
+  if (state.phoneOpen || state.shopOpen || state.dialog || state.dead) return true;
+  if (GMAP.open || WEB.open || CINE.on || document.body.classList.contains('cinemode')) return true;
+  if (NAV.ovT <= 0) {
+    NAV.ovT = 0.4; NAV.overlay = false;
+    for (const [fx, fy] of [[0.5, 0.5], [0.5, 0.35]]) {
+      const e = document.elementFromPoint(innerWidth * fx, innerHeight * fy);
+      if (e && e.tagName !== 'CANVAS' && e !== document.body && e !== document.documentElement && !(e.closest && e.closest('#touch,#hud'))) {
+        const r = e.getBoundingClientRect(); if (r.width > innerWidth * 0.5 && r.height > innerHeight * 0.4) NAV.overlay = true;
+        else { const cs = getComputedStyle(e.closest('[id]') || e); if ((+cs.zIndex || 0) >= 40 && r.width * r.height > innerWidth * innerHeight * 0.2) NAV.overlay = true; }
+      }
+    }
+  }
+  return NAV.overlay;
+}
+// below the lowest HUD element sitting in the top-centre column (mission bar, pills…)
+function navLayout() {
+  const pw = NAV.el.panel.offsetWidth || 220, W = innerWidth, x0 = W / 2 - pw / 2 - 8, x1 = W / 2 + pw / 2 + 8;
+  let y = 10 + NAV.inset.t, yl = 80, yr = 80;
+  const scan = el => {
+    for (const e of el.children) {
+      if (!e.id || e.id.startsWith('nav') || e.id === 'bigMsg' || e.id === 'fade' || e.id === 'hud' || e.id === 'touch') continue;
+      const r = e.getBoundingClientRect(); if (!r.width || !r.height || r.top > innerHeight * 0.42 || r.height > 260 || r.width > W * 0.92) continue;
+      const mid = !(r.right < x0 || r.left > x1), lft = r.left < 150, rgt = r.right > W - 150;
+      if (!mid && !lft && !rgt) continue;
+      const cs = getComputedStyle(e); if (cs.display === 'none' || cs.visibility === 'hidden' || +cs.opacity < 0.05) continue;
+      if (cs.position !== 'fixed' && cs.position !== 'absolute') continue;
+      if (mid) y = Math.max(y, r.bottom + 6);
+      if (lft && r.top < innerHeight * 0.4) yl = Math.max(yl, r.bottom + 34);
+      if (rgt && r.top < innerHeight * 0.4) yr = Math.max(yr, r.bottom + 34);
+    }
+  };
+  scan($('hud')); scan(document.body);
+  NAV.pw = NAV.el.panel.offsetWidth || 220; NAV.ph = NAV.el.panel.offsetHeight || 70;
+  NAV.topT = Math.min(y, innerHeight * 0.45); NAV.yl = Math.min(yl, innerHeight * 0.55); NAV.yr = Math.min(yr, innerHeight * 0.55);
+}
+// GPS-style road route for any target (missions too), recomputed a few times a second
+function navRoute(P, T, dt) {
+  NAV.routeT -= dt; const key = Math.round(T.x / 4) + ',' + Math.round(T.z / 4);
+  if (NAV.routeT <= 0 || key !== NAV.routeKey) { NAV.routeT = 0.5; NAV.routeKey = key; NAV.route = gpsRoute(P.x, P.z, T.x, T.z); }
+  return NAV.route;
+}
+// next manoeuvre along the route relative to the car heading → { ic, txt, warn }
+function navTurn(P, car, R) {
+  if (!R || R.length < 2) return null;
+  const fx = Math.sin(car.h), fz = Math.cos(car.h), n = R.length;
+  // skip the short sideways "snap" from the car onto the road
+  let acc = 0, k = 1;
+  if (n > 2) { const L = Math.hypot(R[1][0] - R[0][0], R[1][1] - R[0][1]); if (L <= 14) { acc = L; k = 2; } }
+  const sx = R[k][0] - R[k - 1][0], sz = R[k][1] - R[k - 1][1], sL = Math.hypot(sx, sz) || 1;
+  if ((fx * sx + fz * sz) / sL < -0.55 && sL > 8) return { ic: 'uturn', txt: 'Geri dön · U dönüşü yap', warn: true };
+  acc += sL;
+  const rnd = v => fmtDist(v > 200 ? Math.round(v / 10) * 10 : Math.round(v));
+  for (let i = k; i < n - 1; i++) {
+    const ax = R[i][0] - R[i - 1][0], az = R[i][1] - R[i - 1][1], bx = R[i + 1][0] - R[i][0], bz = R[i + 1][1] - R[i][1];
+    const la = Math.hypot(ax, az) || 1, lb = Math.hypot(bx, bz) || 1, cr = (-az * bx + ax * bz) / (la * lb), dot = (ax * bx + az * bz) / (la * lb);
+    if (dot < 0.9) {
+      const right = cr > 0, dS = acc < 15 ? 'Şimdi' : rnd(acc) + ' sonra';
+      if (i === n - 2 && lb < 40) return { ic: right ? 'right' : 'left', txt: `${dS} hedef ${right ? 'sağında' : 'solunda'}` };
+      if (acc > 260) return { ic: 'straight', txt: `${rnd(acc)} düz devam et` };
+      const slight = dot > 0.35;
+      return { ic: slight ? (right ? 'sright' : 'sleft') : (right ? 'right' : 'left'), txt: `${dS} ${slight ? 'hafif ' : ''}${right ? 'sağa' : 'sola'} dön` };
+    }
+    acc += lb;
+  }
+  return acc < 20 ? { ic: 'flag', txt: 'Hedef tam önünde' } : { ic: 'straight', txt: `Düz devam et · hedef ${rnd(acc)}` };
+}
+function navHide() {
+  if (!NAV.on) return; NAV.on = false; NAV.txt.cls = null;
+  NAV.el.panel.classList.remove('on'); NAV.el.mark.style.display = 'none'; NAV.el.edge.style.display = 'none'; NAV.mk.on = NAV.edge.on = false;
+}
+function navUpdate(dt) {
+  if (!NAV.el) return; dt = Math.min(0.1, dt || 0.016);
+  NAV.ovT -= dt; NAV.layT -= dt; if (NAV.flash > 0) NAV.flash -= dt;
+  let T = navTarget();
+  const P = state.inCar ? state.inCar.group.position : player.pos;
+  if (T && Math.hypot(T.x - player.pos.x, T.z - player.pos.z) < 0.05) T = null;   // stages that just "follow" the player (lose cops, get in…)
+  // arrival: target vanished or jumped to a new stage while we were close
+  if (NAV.key && (!T || T.key !== NAV.key || (NAV.lx !== undefined && Math.hypot(T.x - NAV.lx, T.z - NAV.lz) > 25)) && NAV.lastD < 30) { NAV.flash = T ? 1.4 : 2.2; NAV.flashTxt = NAV.lastLbl || ''; AudioSys.tone(1180, 0.08, 0.05, 'sine'); }
+  NAV.key = T ? T.key : ''; NAV.lx = T ? T.x : undefined; NAV.lz = T ? T.z : undefined;
+  if (!T && NAV.flash <= 0) { NAV.lastD = 1e9; return navHide(); }
+  if (navBlocked()) { NAV.lastD = T ? Math.hypot(T.x - P.x, T.z - P.z) : 1e9; return navHide(); }
+  const E = NAV.el;
+  if (!NAV.on) { NAV.on = true; E.panel.classList.add('on'); NAV.layT = 0; NAV.top = -1; }
+  if (NAV.layT <= 0) { NAV.layT = 0.5; navLayout(); }
+  NAV.top = NAV.top < 0 ? NAV.topT : lerp(NAV.top, NAV.topT, Math.min(1, dt * 8));
+  const ty = Math.round(NAV.top);
+  if (NAV.txt.ty !== ty) { NAV.txt.ty = ty; E.panel.style.transform = `translate(-50%,${ty}px)`; }
+  if (!T) {   // only the "arrived" flash is left
+    navSet('cls', E.panel, 'on done', 'className'); navSet('col', E.panel, '#7dff9a', 'nc'); navSet('dist', E.dist, 'VARDIN'); navSet('badge', E.badge, ''); navSet('lbl', E.lbl, 'Hedefe ulaştın' + (NAV.flashTxt ? ' · ' + NAV.flashTxt : ''));
+    E.hint.classList.remove('on'); E.mark.style.display = 'none'; E.edge.style.display = 'none'; NAV.mk.on = NAV.edge.on = false; NAV.txt.hint = null; return;
+  }
+  const col = NAV_COL[T.kind] || NAV_COL.mission;
+  navSet('col', E.panel, NAV.flash > 0 ? '#7dff9a' : col, 'nc'); navSet('colM', E.mark, col, 'nc'); navSet('colE', E.edge, col, 'nc');
+  const dx = T.x - P.x, dz = T.z - P.z, d = Math.hypot(dx, dz);
+  NAV.lastD = d; NAV.lastLbl = T.lbl;
+  // camera-relative bearing (0 = straight ahead on screen, + = right)
+  camera.getWorldDirection(NAV.v); let fx = NAV.v.x, fz = NAV.v.z; const fl = Math.hypot(fx, fz);
+  if (fl < 0.05) { fx = -Math.sin(camYaw); fz = -Math.cos(camYaw); } else { fx /= fl; fz /= fl; }
+  const rx = -fz, rz = fx, ang = Math.atan2(dx * rx + dz * rz, dx * fx + dz * fz);
+  let da = ang - NAV.ang; da = Math.atan2(Math.sin(da), Math.cos(da)); NAV.ang += da * Math.min(1, dt * 10); NAV.ang = Math.atan2(Math.sin(NAV.ang), Math.cos(NAV.ang));
+  const deg = Math.round(NAV.ang * 180 / Math.PI * 2) / 2;
+  if (NAV.txt.deg !== deg) { NAV.txt.deg = deg; E.rot.setAttribute('transform', `rotate(${deg})`); }
+  const near = d < 30, back = !near && Math.abs(ang) > 2.2, arrived = NAV.flash > 0;
+  navSet('cls', E.panel, 'on' + (arrived ? ' done' : near ? ' near' : back ? ' back' : ''), 'className');
+  navSet('dist', E.dist, navFmt(d));
+  navSet('badge', E.badge, arrived ? '✔ ULAŞTIN' : d < 12 ? 'BURADA' : near ? 'YAKINDA' : back ? '↩ ARKANDA' : '');
+  navSet('lbl', E.lbl, arrived ? `Hedefe ulaştın · sıradaki: ${T.ic} ${T.lbl}` : `${T.ic} ${T.lbl}${T.sub ? ' · ' + T.sub : ''}`);
+  // turn-by-turn while driving (road route), straight-line advice on foot
+  let H = null;
+  const car = state.inCar, road = car && !car.spec.plane && !car.spec.heli && !car.spec.boat && !onMoon() && !state.interior;
+  if (road && d > 25) H = navTurn(P, car, navRoute(P, T, dt));
+  else if (!arrived) {
+    NAV.route = null;
+    const a = Math.abs(ang);
+    H = back ? { ic: 'back', txt: 'Arkanı dön', warn: true } : a > 0.5 ? { ic: ang > 0 ? 'right' : 'left', txt: `Hedef ${ang > 0 ? 'sağında' : 'solunda'}` } : { ic: 'straight', txt: near ? 'Hedef tam önünde' : 'Düz ilerle' };
+  }
+  if (H) {
+    const hk = H.ic + H.txt + (H.warn ? 1 : 0);
+    if (NAV.txt.hint !== hk) { NAV.txt.hint = hk; E.hint.className = 'on' + (H.warn ? ' warn' : ''); E.hintP.setAttribute('d', NAV_TURN[H.ic] || NAV_TURN.straight); E.hintT.textContent = H.txt; }
+  } else if (NAV.txt.hint !== null) { NAV.txt.hint = null; E.hint.className = ''; }
+  navWorld(T, d, dt);
+}
+// floating diamond above the target, or an edge arrow when it is off screen
+function navWorld(T, d, dt) {
+  const E = NAV.el, W = innerWidth, Hh = innerHeight, I = NAV.inset;
+  if (!NAV.mkOn || state.interior || (state.inCar && state.inCar.spec.plane && d > 900)) { if (NAV.mk.on) { NAV.mk.on = false; E.mark.style.display = 'none'; } if (NAV.edge.on) { NAV.edge.on = false; E.edge.style.display = 'none'; } return; }
+  let gy = 0; try { gy = groundY(T.x, T.z); } catch (e) { }
+  const v = NAV.v.set(T.x, gy + 4.2, T.z), cs = NAV.v2.copy(v).applyMatrix4(camera.matrixWorldInverse), front = cs.z < -0.5;
+  v.project(camera);
+  const sx = (v.x + 1) / 2 * W, sy = (1 - v.y) / 2 * Hh, m = 30;
+  const onScr = front && sx > m + I.l && sx < W - m - I.r && sy > 60 + I.t && sy < Hh - 40 - I.b;
+  const dS = navFmt(d);
+  if (onScr && d > 6) {
+    if (NAV.edge.on) { NAV.edge.on = false; E.edge.style.display = 'none'; }
+    const s = clamp(1.25 - d / 500, 0.6, 1.15);
+    if (!NAV.mk.on) { NAV.mk.on = true; E.mark.style.display = 'block'; NAV.mk.x = sx; NAV.mk.y = sy; NAV.mk.s = s; }
+    const k = Math.min(1, dt * 18); NAV.mk.x = lerp(NAV.mk.x, sx, k); NAV.mk.y = lerp(NAV.mk.y, sy, k); NAV.mk.s = lerp(NAV.mk.s, s, k);
+    E.mark.style.transform = `translate(${NAV.mk.x.toFixed(1)}px,${NAV.mk.y.toFixed(1)}px)`;
+    const ss = NAV.mk.s.toFixed(2); if (NAV.txt.ms !== ss) { NAV.txt.ms = ss; E.mIn.style.transform = `scale(${ss})`; }
+    // under the guidance panel: fade (the panel already says where to go)
+    const hid = Math.abs(NAV.mk.x - W / 2) < (NAV.pw || 220) / 2 + 30 && NAV.mk.y > NAV.top - 10 && NAV.mk.y - 70 * NAV.mk.s < NAV.top + (NAV.ph || 70) + 6 ? '0.18' : '1';
+    navSet('mO', E.mark.style, hid, 'opacity');
+    navSet('mD', E.mD, dS); navSet('mI', E.mI, T.ic);
+    return;
+  }
+  if (NAV.mk.on) { NAV.mk.on = false; E.mark.style.display = 'none'; }
+  if (d <= 6) { if (NAV.edge.on) { NAV.edge.on = false; E.edge.style.display = 'none'; } return; }
+  // direction from the screen centre: projected point when in front, bearing (pointing down/sideways) when behind
+  const cx = W / 2, cy = Hh / 2;
+  let ex, ey;
+  if (front) { ex = sx - cx; ey = sy - cy; } else { const a = NAV.ang; ex = Math.sin(a); ey = -Math.cos(a); if (ey < 0.35) ey = 0.35; }
+  const L = Math.hypot(ex, ey) || 1; ex /= L; ey /= L;
+  const bx0 = 54 + I.l, bx1 = W - 54 - I.r, by0 = Math.max(80 + I.t, NAV.top + (NAV.el.panel.offsetHeight || 60) + 30), by1 = Hh - (isTouch ? 150 : 110) - I.b;
+  const tx = ex > 0 ? (bx1 - cx) / ex : ex < 0 ? (bx0 - cx) / ex : 1e9, tyy = ey > 0 ? (by1 - cy) / ey : ey < 0 ? (by0 - cy) / ey : 1e9, t = Math.max(0, Math.min(tx, tyy));
+  const px = cx + ex * t, rot = Math.atan2(ex, -ey); let py = cy + ey * t;
+  if (px < 150) py = Math.max(py, NAV.yl || 0); else if (px > W - 150) py = Math.max(py, NAV.yr || 0);   // keep clear of minimap / money column
+  if (isTouch && (px < 200 || px > W - 200)) py = Math.min(py, Hh - 290 - I.b);                         // and of the touch buttons
+  if (!NAV.edge.on) { NAV.edge.on = true; E.edge.style.display = 'block'; NAV.edge.x = px; NAV.edge.y = py; NAV.edge.a = rot; }
+  const k = Math.min(1, dt * 10); NAV.edge.x = lerp(NAV.edge.x, px, k); NAV.edge.y = lerp(NAV.edge.y, py, k);
+  let dr = rot - NAV.edge.a; dr = Math.atan2(Math.sin(dr), Math.cos(dr)); NAV.edge.a += dr * k;
+  E.edge.style.transform = `translate(${NAV.edge.x.toFixed(1)}px,${NAV.edge.y.toFixed(1)}px)`;
+  const ra = Math.round(NAV.edge.a * 180 / Math.PI); if (NAV.txt.ea !== ra) { NAV.txt.ea = ra; E.eA.style.transform = `rotate(${ra}deg)`; }
+  navSet('eB', E.eB, T.ic); navSet('eD', E.eD, dS);
+}
 
 
 function polMapDots(dot) { const E = PCR.call; if (!E || state.interior) return; const w = state.waypoint; if (w && w.pol) dot(w.x, w.z, Math.sin(state.now * 8) > 0 ? '#3a7aff' : '#ff3040', 10, true); }
