@@ -18172,6 +18172,797 @@ PLUG.dots.push(kesifDots);
 PLUG.packets.push(kesifPacket);
 
 
+// ============================================================ 📷 AR LAZER SAVAŞI: play in the real world through the phone camera (prefix ar / AR_, save life27)
+//   modes: 'solo' (Drone Avı, waves of virtual drones), 'tgt' (Hedef Atışı, 60 s practice), 'tag' (Lazer Etiketi: real people, hit detection by shirt colour, online room)
+//   packets: ar_join ar_leave ar_start ar_hit ar_dmg ar_kill ar_resp ar_end
+const AR_COLS = [
+  { k: 'red', n: 'Kırmızı', h: 0, w: 17, hex: '#ff3b3b' },
+  { k: 'orange', n: 'Turuncu', h: 30, w: 11, hex: '#ff9a2a' },
+  { k: 'yellow', n: 'Sarı', h: 56, w: 13, hex: '#ffe23a' },
+  { k: 'green', n: 'Yeşil', h: 125, w: 42, hex: '#34d65c' },
+  { k: 'blue', n: 'Mavi', h: 218, w: 32, hex: '#3a7aff' },
+  { k: 'purple', n: 'Mor', h: 285, w: 36, hex: '#b04aff' },
+];
+const AR_DIFF = {
+  k: { n: 'Kolay', spd: 0.75, dmg: 7, fire: 1.5, miss: 0.5, cnt: 0.8, rew: 0.8 },
+  n: { n: 'Normal', spd: 1, dmg: 10, fire: 1, miss: 0.35, cnt: 1, rew: 1 },
+  z: { n: 'Zor', spd: 1.3, dmg: 14, fire: 0.7, miss: 0.22, cnt: 1.3, rew: 1.5 },
+};
+const AR_DEF = { best: { k: 0, n: 0, z: 0 }, bestWave: 0, drones: 0, games: 0, tgtBest: 0, tgtGames: 0, tagKills: 0, tagMatches: 0, tagWins: 0, col: 'red', gyro: true, sfx: true, sens: 1 };
+const AR_L = () => { const d = state.life27 || (state.life27 = {}); for (const k in AR_DEF) if (d[k] === undefined) d[k] = typeof AR_DEF[k] === 'object' ? { ...AR_DEF[k] } : AR_DEF[k]; return d; };
+const AR_ = { open: false, mode: null, e: {}, clock: 0, ents: [], fx: [], beams: [], tag: null, keys: {}, yaw: 0, pitch: 0, angVel: 0 };
+const arCol = k => AR_COLS.find(c => c.k === k) || AR_COLS[0];
+const arSfx = (...a) => { if (AR_L().sfx) AudioSys.tone(...a); };
+
+// ---------------- colour sampling (crosshair region of the camera frame → HSV → team colour)
+function arHsv(r, g, b) {
+  r /= 255; g /= 255; b /= 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+  let h = 0;
+  if (d > 0) { if (mx === r) h = ((g - b) / d) % 6; else if (mx === g) h = (b - r) / d + 2; else h = (r - g) / d + 4; h *= 60; if (h < 0) h += 360; }
+  return [h, mx ? d / mx : 0, mx];
+}
+const arHueDist = (a, b) => { const d = Math.abs(a - b) % 360; return d > 180 ? 360 - d : d; };
+function arHueIdx(h) { let bi = -1, bd = 1e9; AR_COLS.forEach((c, i) => { const d = arHueDist(h, c.h); if (d <= c.w && d < bd) { bd = d; bi = i; } }); return bi; }
+function arNearest(h) { if (h == null) return null; let b = AR_COLS[0]; for (const c of AR_COLS) if (arHueDist(h, c.h) < arHueDist(h, b.h)) b = c; return b.k; }
+function arClassify(px) {
+  const n = px.length / 4, cnt = AR_COLS.map(() => 0); let sat = 0, hx = 0, hy = 0;
+  for (let i = 0; i < px.length; i += 4) {
+    const [h, s, v] = arHsv(px[i], px[i + 1], px[i + 2]);
+    if (s > 0.45 && v > 0.25) { sat++; hx += Math.cos(h * Math.PI / 180); hy += Math.sin(h * Math.PI / 180); const j = arHueIdx(h); if (j >= 0) cnt[j]++; }
+  }
+  let bi = -1; cnt.forEach((c, i) => { if (c / n > 0.18 && (bi < 0 || c > cnt[bi])) bi = i; });
+  const hue = sat ? (Math.atan2(hy, hx) * 180 / Math.PI + 360) % 360 : null;
+  return { col: bi >= 0 ? AR_COLS[bi].k : null, frac: bi >= 0 ? cnt[bi] / n : 0, sat: sat / n, hue, near: arNearest(hue) };
+}
+function arSample() {
+  const v = AR_.video; if (!AR_.camOk || !v || v.readyState < 2 || !v.videoWidth) return null;
+  if (!AR_.sc) { AR_.sc = document.createElement('canvas'); AR_.sc.width = AR_.sc.height = 48; AR_.sg = AR_.sc.getContext('2d', { willReadFrequently: true }); }
+  const vw = v.videoWidth, vh = v.videoHeight, s = Math.max(8, Math.min(vw, vh) * 0.14);
+  try { AR_.sg.drawImage(v, vw / 2 - s / 2, vh / 2 - s / 2, s, s, 0, 0, 48, 48); return arClassify(AR_.sg.getImageData(0, 0, 48, 48).data); } catch (e) { return null; }
+}
+
+// ---------------- open / close
+async function arOpen(mode, opt) {
+  if (AR_.open || state.dead || state.shopOpen || state.dialog || state.photo) return;
+  if (mode === 'tag' && !MP.on) { floatText('🌐 Önce bir online odaya katıl'); return; }
+  // iOS: both permission prompts must start inside the user's tap
+  let permP = Promise.resolve('granted');
+  try { if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function' && AR_L().gyro) permP = DeviceOrientationEvent.requestPermission().catch(() => 'denied'); } catch (e) { }
+  const camP = arCamera();
+  if (state.phoneOpen) closePhone();
+  if (state.inCar) exitCar(false);
+  try { document.exitPointerLock && document.exitPointerLock(); } catch (e) { }
+  for (const k in keys) keys[k] = false;
+  touchState.joyId = touchState.lookId = null; touchState.jdx = touchState.jdy = 0;
+  try { $('touch').style.display = 'none'; $('joy').style.display = 'none'; } catch (e) { }
+  try { AudioSys.eg.gain.value = 0; AudioSys.sg.gain.value = 0; } catch (e) { }
+  Object.assign(AR_, { open: true, mode, opt, clock: 0, ents: [], fx: [], beams: [], yaw: 0, pitch: 0, keys: {}, gyroOk: false, dq: null, camOk: false, over: false, panel: null, lt: performance.now(), pruneT: 0, testT: 0, lastQ: null, angVel: 0 });
+  arBuildDom(); arBuild3D(); arListen(true);
+  AR_.raf = requestAnimationFrame(arLoop);
+  if (mode === 'solo') arSoloStart(opt || 'n'); else if (mode === 'tgt') arTgtStart(); else arTagEnter();
+  const st = await camP; if (!AR_.open) { if (st && st.getTracks) st.getTracks().forEach(t => t.stop()); return; }
+  if (st && st.getTracks) {
+    AR_.stream = st; const v = AR_.video; v.srcObject = st; v.style.display = 'block';
+    try { await v.play(); } catch (e) { }
+    AR_.camOk = true; arBackdrop(false);
+  } else {
+    AR_.camOk = false; arBackdrop(true);
+    arNotice(`📷 Kamera kullanılamıyor (${st && st.msg ? st.msg : 'izin yok'}) · sanal arenada oynuyorsun${mode === 'tag' ? ' · renk algılama için kamera izni gerekir' : ''}`, 7);
+  }
+  if ((await permP) === 'denied') { if (AR_.camOk) arNotice('🧭 Hareket sensörü izni verilmedi · bakmak için ekranı sürükle', 5); else setTimeout(() => { if (AR_.open) arNotice('🧭 Hareket sensörü kapalı · bakmak için ekranı sürükle', 4); }, 7200); }
+}
+async function arCamera() {
+  try {
+    const md = navigator.mediaDevices;
+    if (!md || !md.getUserMedia) return { msg: 'tarayıcı desteklemiyor' };
+    return await md.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+  } catch (e) { return { msg: e && e.name === 'NotAllowedError' ? 'izin verilmedi' : e && e.name === 'NotFoundError' ? 'kamera bulunamadı' : 'açılamadı' }; }
+}
+function arClose() {
+  if (!AR_.open) return;
+  if (AR_.mode === 'tag' && AR_.tag && MP.on) mpSend({ t: 'ar_leave' });
+  if (AR_.mode === 'solo' && !AR_.over && AR_.solo && AR_.solo.score > 0) arSoloOver(true);
+  if (AR_.mode === 'tgt' && !AR_.over && AR_.tgtS && AR_.tgtS.score > 0) arTgtOver(true);
+  AR_.open = false; cancelAnimationFrame(AR_.raf);
+  arListen(false);
+  try { if (AR_.stream) AR_.stream.getTracks().forEach(t => t.stop()); } catch (e) { }
+  AR_.stream = null; if (AR_.video) AR_.video.srcObject = null;
+  try { AR_.scene.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) [].concat(o.material).forEach(m => { if (m.map) m.map.dispose(); m.dispose(); }); }); } catch (e) { }
+  for (const m of Object.values(AR_.mats || {})) try { m.dispose(); } catch (e) { }
+  for (const g of Object.values(AR_.geos || {})) try { g.dispose(); } catch (e) { }
+  try { AR_.renderer.dispose(); AR_.renderer.forceContextLoss(); } catch (e) { }
+  AR_.renderer = AR_.scene = AR_.cam = null; AR_.ents = []; AR_.fx = []; AR_.beams = []; AR_.tag = null;
+  if (AR_.el) AR_.el.remove(); AR_.el = null; AR_.e = {};
+  for (const k in keys) keys[k] = false;
+  if (isTouch) try { $('touch').style.display = 'block'; } catch (e) { }
+  state.hidden = document.hidden; lastT = performance.now();
+  saveGame();
+}
+
+// ---------------- DOM / HUD
+function arBuildDom() {
+  const el = document.createElement('div'); el.id = 'arOverlay'; el.className = isTouch ? 'arTouch' : '';
+  el.innerHTML = `<video id="arVideo" playsinline muted autoplay></video><canvas id="arGl"></canvas>
+  <div id="arHud"><div id="arTop"><span class="arPill" id="arScore"></span><span class="arPill" id="arWave"></span><span class="arPill" id="arTimer"></span><span class="arPill" id="arTeam"></span></div>
+  <button id="arX" class="arB" data-arx="1">✕</button><div id="arNotice"></div><div id="arBig"></div><div id="arPow"></div>
+  <div id="arCross"><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i><u></u></div><div id="arHitM"><i></i><i></i><i></i><i></i></div>
+  <div id="arColTest"><i></i><span></span></div><div id="arEdge"></div><div id="arDmg"></div><div id="arBoard"></div>
+  <div id="arHp"><small>❤ CAN</small><div><b></b></div><span></span></div>
+  <div id="arAmmo"><span></span><small></small></div><button id="arRel" class="arB" data-arrel="1">⟳</button><button id="arFireB" class="arB">ATEŞ</button>
+  <div id="arDead"></div><div id="arPanel"></div></div>`;
+  document.body.appendChild(el); AR_.el = el; AR_.video = el.querySelector('#arVideo');
+  for (const id of ['Score', 'Wave', 'Timer', 'Team', 'Notice', 'Big', 'Pow', 'Cross', 'HitM', 'ColTest', 'Edge', 'Dmg', 'Board', 'Hp', 'Ammo', 'Rel', 'FireB', 'Dead', 'Panel']) AR_.e[id] = el.querySelector('#ar' + id);
+  AR_.arrows = []; for (let i = 0; i < 10; i++) { const a = document.createElement('i'); a.className = 'arArr'; AR_.e.Edge.appendChild(a); AR_.arrows.push(a); }
+}
+function arNotice(t, secs = 4) { const n = AR_.e.Notice; if (!n) return; n.textContent = t; n.style.opacity = 1; clearTimeout(arNotice.t); arNotice.t = setTimeout(() => { if (n) n.style.opacity = 0; }, secs * 1000); }
+function arBig(t, sub = '', col = '#7df9ff', secs = 1.6) { const b = AR_.e.Big; if (!b) return; b.innerHTML = `<b style="color:${col}">${t}</b>${sub ? `<small>${sub}</small>` : ''}`; b.style.opacity = 1; clearTimeout(arBig.t); arBig.t = setTimeout(() => { if (b) b.style.opacity = 0; }, secs * 1000); }
+function arHitMark(kind = 'hit') { const m = AR_.e.HitM; if (!m) return; m.className = kind; void m.offsetWidth; m.classList.add('on'); clearTimeout(arHitMark.t); arHitMark.t = setTimeout(() => m.classList.remove('on'), 180); }
+function arDamageFlash() { const d = AR_.e.Dmg; if (!d) return; d.style.transition = 'none'; d.style.opacity = 1; void d.offsetWidth; d.style.transition = 'opacity .6s'; d.style.opacity = 0; haptic([40, 30, 40]); }
+function arPanel(html, mid) { const p = AR_.e.Panel; if (!p) return; AR_.panel = html ? true : null; p.innerHTML = html || ''; p.style.display = html ? 'block' : 'none'; p.classList.toggle('arMid', !!mid); AR_.el.classList.toggle('arPanelOn', !!html); if (html && mid && AR_.e.Big) AR_.e.Big.style.opacity = 0; }
+
+// ---------------- 3D
+function arBuild3D() {
+  const cv = AR_.el.querySelector('#arGl');
+  const r = AR_.renderer = new THREE.WebGLRenderer({ canvas: cv, alpha: true, antialias: !isTouch, powerPreference: 'high-performance' });
+  r.setClearColor(0x000000, 0); r.setPixelRatio(Math.min(devicePixelRatio || 1, isTouch ? 1.5 : 2));
+  const sc = AR_.scene = new THREE.Scene(), cam = AR_.cam = new THREE.PerspectiveCamera(60, 1, 0.05, 300);
+  sc.add(cam); sc.add(new THREE.HemisphereLight(0xffffff, 0x445566, 1.6)); const dl = new THREE.DirectionalLight(0xffffff, 1.6); dl.position.set(3, 8, 4); sc.add(dl);
+  AR_.geos = { orb: new THREE.IcosahedronGeometry(0.34, 1), ring: new THREE.TorusGeometry(0.5, 0.05, 6, 24), body: new THREE.SphereGeometry(0.42, 16, 10), rotor: new THREE.CylinderGeometry(0.26, 0.26, 0.03, 14), arm: new THREE.BoxGeometry(1.25, 0.06, 0.08), eye: new THREE.SphereGeometry(0.14, 10, 8), shot: new THREE.SphereGeometry(0.16, 10, 8), pow: new THREE.OctahedronGeometry(0.36, 0), tgt: new THREE.CylinderGeometry(0.55, 0.55, 0.08, 28), tgt2: new THREE.CylinderGeometry(0.36, 0.36, 0.1, 24), tgt3: new THREE.CylinderGeometry(0.16, 0.16, 0.12, 18), spark: new THREE.SphereGeometry(0.07, 6, 4), beam: new THREE.CylinderGeometry(0.012, 0.012, 1, 6, 1, true) };
+  AR_.geos.beam.translate(0, 0.5, 0); AR_.geos.tgt.rotateX(Math.PI / 2); AR_.geos.tgt2.rotateX(Math.PI / 2); AR_.geos.tgt3.rotateX(Math.PI / 2);
+  const M = (c, e, o = {}) => new THREE.MeshStandardMaterial({ color: c, emissive: e, emissiveIntensity: 1, roughness: 0.35, metalness: 0.4, ...o });
+  AR_.mats = { orb: M(0xff3cf0, 0xb0108f), orbRing: new THREE.MeshBasicMaterial({ color: 0xff8af6, transparent: true, opacity: 0.75 }), body: M(0x2c3340, 0x050608), tank: M(0x5a2a1a, 0x1a0500), rotor: new THREE.MeshBasicMaterial({ color: 0x9adfff, transparent: true, opacity: 0.45 }), eye: M(0xff2020, 0xff1010), shot: new THREE.MeshBasicMaterial({ color: 0xff5030 }), shield: M(0x40ffb0, 0x10c070), rapid: M(0xffe040, 0xc09000), tW: M(0xffffff, 0x333333, { metalness: 0 }), tR: M(0xff2a2a, 0x801010, { metalness: 0 }), tY: M(0xffd23a, 0x806000, { metalness: 0 }) };
+  arResize();
+}
+function arResize() {
+  if (!AR_.renderer) return; const w = innerWidth, h = innerHeight;
+  AR_.renderer.setSize(w, h, false); AR_.cam.aspect = w / h; AR_.cam.fov = h > w ? 62 : 44; AR_.cam.updateProjectionMatrix();
+}
+function arBackdrop(on) {
+  if (!AR_.scene) return;
+  if (AR_.bd) { AR_.scene.remove(AR_.bd); AR_.bd.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); AR_.bd = null; }
+  if (AR_.video) AR_.video.style.display = on ? 'none' : 'block';
+  AR_.el && AR_.el.classList.toggle('arNoCam', !!on);
+  if (!on) return;
+  const g = AR_.bd = new THREE.Group();
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(150, 32, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: {},
+    vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+    fragmentShader: 'varying vec3 vP; void main(){ float y = vP.y; vec3 top = vec3(0.02,0.04,0.14), mid = vec3(0.10,0.22,0.45), hor = vec3(0.85,0.38,0.55), low = vec3(0.03,0.03,0.07); vec3 c = y > 0.0 ? mix(hor, mix(mid, top, smoothstep(0.15,0.8,y)), smoothstep(0.0,0.15,y)) : mix(hor*0.6, low, smoothstep(0.0,0.12,-y)); float s = fract(sin(dot(floor(vP*220.0).xz + floor(vP.y*220.0), vec2(12.9898,78.233))) * 43758.5453); if (y > 0.2 && s > 0.997) c += vec3(0.9); gl_FragColor = vec4(c,1.0); }' }));
+  g.add(sky);
+  const grid = new THREE.GridHelper(240, 80, 0x7df9ff, 0x3a9ad8); grid.position.y = -1.6; grid.material.transparent = true; grid.material.opacity = 0.75; g.add(grid);
+  const bm = new THREE.MeshBasicMaterial({ color: 0x0a0c1e });
+  for (let i = 0; i < 46; i++) { const a = i / 46 * Math.PI * 2, h = 4 + Math.random() * 16, w = 3 + Math.random() * 6, m = new THREE.Mesh(new THREE.BoxGeometry(w, h, 3), bm); m.position.set(Math.sin(a) * 90, -1.6 + h / 2, Math.cos(a) * 90); m.lookAt(0, m.position.y, 0); g.add(m); }
+  const cm = new THREE.MeshBasicMaterial({ color: 0xff3cf0 });   // north marker so turning is readable
+  const nm = new THREE.Mesh(new THREE.ConeGeometry(1.2, 3, 4), cm); nm.position.set(0, 10, -80); nm.rotation.x = Math.PI; g.add(nm);
+  AR_.scene.add(g);
+}
+
+// ---------------- input
+function arListen(on) {
+  const f = on ? 'addEventListener' : 'removeEventListener';
+  if (on) {
+    AR_.h = {
+      ori: e => { if (e.alpha == null || !AR_L().gyro) return; AR_.gyroOk = true; AR_.dq = [e.alpha, e.beta, e.gamma]; },
+      resize: () => arResize(),
+      kd: e => { if (!AR_.open) return; AR_.keys[e.code] = true; if (e.code === 'Escape') { e.preventDefault(); if (AR_.calib) arTagPanel(); else arClose(); } else if (e.code === 'Space') { e.preventDefault(); arFire(); } else if (e.code === 'KeyR') arReload(); else if (e.code === 'Enter' && AR_.over) arRestart(); },
+      ku: e => { AR_.keys[e.code] = false; if (e.code === 'Space') AR_.holdK = false; },
+      pd: e => {
+        const b = e.target.closest('button, #arPanel'); if (b) { if (b.id === 'arFireB') { e.preventDefault(); AR_.hold = true; arFire(); } return; }
+        AR_.ptr = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), drag: false }; try { AR_.el.setPointerCapture(e.pointerId); } catch (x) { }
+      },
+      pm: e => { const p = AR_.ptr; if (!p || p.id !== e.pointerId) return; const dx = e.clientX - p.x, dy = e.clientY - p.y; if (!p.drag && Math.hypot(dx, dy) > 9) p.drag = true; if (p.drag) { const k = 0.0042 * AR_L().sens; AR_.yaw += dx * k; if (!AR_.gyroOk) AR_.pitch = clamp(AR_.pitch + dy * k, -1.35, 1.35); p.x = e.clientX; p.y = e.clientY; } },
+      pu: e => { AR_.hold = false; const p = AR_.ptr; if (!p || p.id !== e.pointerId) return; AR_.ptr = null; if (!p.drag && performance.now() - p.t < 450 && e.type === 'pointerup') arFire(); },
+      click: e => { const b = e.target.closest('button'); if (!b) return; arClick(b.dataset); },
+    };
+  }
+  const H = AR_.h; if (!H) return;
+  window[f]('deviceorientation', H.ori); window[f]('resize', H.resize); window[f]('keydown', H.kd); window[f]('keyup', H.ku);
+  if (AR_.el) { AR_.el[f]('pointerdown', H.pd); AR_.el[f]('pointermove', H.pm); AR_.el[f]('pointerup', H.pu); AR_.el[f]('pointercancel', H.pu); AR_.el[f]('click', H.click); AR_.el[f]('contextmenu', arNoCtx); }
+}
+function arNoCtx(e) { e.preventDefault(); }
+function arClick(d) {
+  if (!Object.keys(d).length) return;
+  if (d.arx) { if (AR_.calib) arTagPanel(); else arClose(); return; }
+  if (d.arrel) { arReload(); return; }
+  if (d.arretry) { arRestart(); return; }
+  if (d.ardiff) { arSoloStart(d.ardiff); return; }
+  if (AR_.mode === 'tag') arTagClick(d);
+}
+function arRestart() { if (AR_.mode === 'solo') arSoloStart(AR_.solo ? AR_.solo.diff : 'n'); else if (AR_.mode === 'tgt') arTgtStart(); }
+const AR_V = { q: new THREE.Quaternion(), q1: new THREE.Quaternion(-Math.sqrt(0.5), 0, 0, Math.sqrt(0.5)), q0: new THREE.Quaternion(), qy: new THREE.Quaternion(), eu: new THREE.Euler(), z: new THREE.Vector3(0, 0, 1), y: new THREE.Vector3(0, 1, 0), a: new THREE.Vector3(), b: new THREE.Vector3(), f: new THREE.Vector3() };
+function arLook(dt) {
+  const cam = AR_.cam, V = AR_V, K = AR_.keys, kk = 1.8 * AR_L().sens * dt;
+  if (K.ArrowLeft || K.KeyA) AR_.yaw += kk; if (K.ArrowRight || K.KeyD) AR_.yaw -= kk;
+  if (!AR_.gyroOk) { if (K.ArrowUp || K.KeyW) AR_.pitch = clamp(AR_.pitch + kk, -1.35, 1.35); if (K.ArrowDown || K.KeyS) AR_.pitch = clamp(AR_.pitch - kk, -1.35, 1.35); }
+  const prev = AR_.lastQ || (AR_.lastQ = cam.quaternion.clone());
+  prev.copy(cam.quaternion);
+  if (AR_.gyroOk && AR_.dq) {
+    const D = Math.PI / 180, [al, be, ga] = AR_.dq, or = ((screen.orientation && screen.orientation.angle) || window.orientation || 0) * D;
+    V.eu.set(be * D, al * D, -ga * D, 'YXZ'); V.q.setFromEuler(V.eu); V.q.multiply(V.q1); V.q.multiply(V.q0.setFromAxisAngle(V.z, -or));
+    V.qy.setFromAxisAngle(V.y, AR_.yaw); V.q.premultiply(V.qy);
+    cam.quaternion.slerp(V.q, Math.min(1, dt * 22));
+  } else cam.rotation.set(AR_.pitch, AR_.yaw, 0, 'YXZ');
+  cam.updateMatrixWorld();
+  const ang = 2 * Math.acos(Math.min(1, Math.abs(prev.dot(cam.quaternion))));
+  AR_.angVel = lerp(AR_.angVel, dt > 0 ? ang / dt : 0, 0.2);
+}
+const arFwd = () => AR_V.f.set(0, 0, -1).applyQuaternion(AR_.cam.quaternion);
+// direction (yaw, elevation) → point at distance d around the player
+function arPoint(yaw, el, d) { return new THREE.Vector3(-Math.sin(yaw) * Math.cos(el) * d, Math.sin(el) * d, -Math.cos(yaw) * Math.cos(el) * d); }
+function arCamYaw() { const f = arFwd(); return Math.atan2(-f.x, -f.z); }
+
+// ---------------- loop
+function arLoop(t) {
+  if (!AR_.open) return;
+  AR_.raf = requestAnimationFrame(arLoop);
+  const dt = clamp((t - AR_.lt) / 1000 || 0, 0, 0.05); AR_.lt = t;
+  state.hidden = true;                     // freezes the city loop (rendering + simulation) while AR is up
+  if (MP.on) { try { mpUpdate(dt); } catch (e) { } }
+  arStep(dt); arRender();
+}
+function arStep(dt) {
+  if (!AR_.open || !AR_.cam) return;
+  AR_.clock += dt;
+  arLook(dt);
+  if ((AR_.hold || AR_.keys.Space) && AR_.rapidT > 0) arFire();
+  if (AR_.fireCd > 0) AR_.fireCd -= dt;
+  if (AR_.relT > 0) { AR_.relT -= dt; if (AR_.relT <= 0) { AR_.ammo = AR_.maxAmmo; arSfx(900, 0.06, 0.08, 'square'); } }
+  if (AR_.shieldT > 0) AR_.shieldT -= dt; if (AR_.rapidT > 0) AR_.rapidT -= dt;
+  if (AR_.mode === 'solo') arSoloStep(dt); else if (AR_.mode === 'tgt') arTgtStep(dt); else arTagStep(dt);
+  arEntsStep(dt); arFxStep(dt);
+  arHud();
+}
+function arRender() { if (AR_.renderer && AR_.scene) AR_.renderer.render(AR_.scene, AR_.cam); }
+
+// ---------------- firing
+function arCanFire() {
+  if (!AR_.open || AR_.over || AR_.panel || AR_.fireCd > 0 || AR_.relT > 0) return false;
+  if (AR_.mode === 'tag') { const T = AR_.tag; return T && T.alive; }
+  return true;
+}
+function arFire() {
+  if (!arCanFire()) return false;
+  const rapid = AR_.rapidT > 0;
+  if (!rapid && AR_.ammo <= 0) { arReload(); return false; }
+  if (!rapid) AR_.ammo--;
+  AR_.fireCd = rapid ? 0.09 : AR_.mode === 'tgt' ? 0.16 : 0.22; AR_.shots = (AR_.shots || 0) + 1;
+  arSfx(1700, 0.13, 0.1, 'sawtooth', 0.25); arSfx(520, 0.08, 0.06, 'square', 0.5); haptic(18);
+  const f = arFwd().clone();
+  let best = null, bd = 1e9;
+  for (const en of AR_.ents) {
+    if (en.dead) continue; const p = en.m.position, d = p.length(); if (d < 0.01) continue;
+    const along = p.dot(f); if (along <= 0) continue;
+    const off = Math.sqrt(Math.max(0, d * d - along * along));
+    if (off < en.r * 1.15 && along < bd) { bd = along; best = en; best.off = off; }
+  }
+  const col = AR_.mode === 'tag' && AR_.tag ? arCol(arTagMeP().col).hex : rapid ? '#ffe040' : '#4df6ff';
+  const end = best ? best.m.position.clone() : f.clone().multiplyScalar(40);
+  arBeam(end, col);
+  if (best) { arHitEnt(best); AR_.hits = (AR_.hits || 0) + 1; }
+  else if (AR_.mode === 'tag') { const s = arTagShot(); if (!rapid && AR_.ammo <= 0) arReload(); return !!(s && s.sent); }
+  else if (AR_.mode === 'tgt') { AR_.tgtS.combo = 0; }
+  if (!rapid && AR_.ammo <= 0) arReload();
+  return !!best;
+}
+function arReload() {
+  if (!AR_.open || AR_.relT > 0 || AR_.ammo >= AR_.maxAmmo || AR_.rapidT > 0) return;
+  AR_.relT = AR_.mode === 'tgt' ? 0.9 : 1.4; arSfx(300, 0.2, 0.08, 'triangle', 2.2);
+}
+function arBeam(end, col) {
+  const cam = AR_.cam, a = new THREE.Vector3(0.11, -0.13, -0.25).applyMatrix4(cam.matrixWorld);
+  const dir = end.clone().sub(a), len = dir.length();
+  const m = new THREE.Mesh(AR_.geos.beam, new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false }));
+  m.position.copy(a); m.quaternion.setFromUnitVectors(AR_V.y, dir.normalize()); m.scale.set(2.2, len, 2.2); AR_.scene.add(m);
+  AR_.fx.push({ m, life: 0.14, max: 0.14, beam: true });
+  arSparks(end, col, 5, 0.6);
+}
+function arSparks(p, col, n = 10, sp = 2.5) {
+  for (let i = 0; i < n; i++) {
+    const m = new THREE.Mesh(AR_.geos.spark, new THREE.MeshBasicMaterial({ color: col, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+    m.position.copy(p); AR_.scene.add(m);
+    AR_.fx.push({ m, life: MR(0.3, 0.7), max: 0.7, v: new THREE.Vector3(MR(-1, 1), MR(-1, 1), MR(-1, 1)).normalize().multiplyScalar(MR(sp * 0.4, sp)) });
+  }
+}
+function arFxStep(dt) {
+  for (let i = AR_.fx.length - 1; i >= 0; i--) {
+    const F = AR_.fx[i]; F.life -= dt;
+    if (F.v) { F.m.position.addScaledVector(F.v, dt); F.v.multiplyScalar(0.92); }
+    if (F.grow) F.m.scale.multiplyScalar(1 + F.grow * dt);
+    F.m.material.opacity = Math.max(0, F.life / F.max);
+    if (F.life <= 0) { AR_.scene.remove(F.m); F.m.material.dispose(); AR_.fx.splice(i, 1); }
+  }
+}
+
+// ---------------- entities (drones, orbs, projectiles, power-ups, targets)
+function arMakeEnt(kind, pos) {
+  const G = AR_.geos, Mt = AR_.mats, g = new THREE.Group(), D = AR_DIFF[(AR_.solo && AR_.solo.diff) || 'n'];
+  const en = { kind, m: g, hp: 1, r: 0.5, t: 0, ph: Math.random() * 6, dead: false };
+  if (kind === 'orb') { g.add(new THREE.Mesh(G.orb, Mt.orb)); const rg = new THREE.Mesh(G.ring, Mt.orbRing); g.add(rg); en.spin = rg; en.r = 0.55; en.spd = 2.2 * D.spd; en.pts = 100; }
+  else if (kind === 'drone' || kind === 'tank') {
+    const tank = kind === 'tank', b = new THREE.Mesh(G.body, tank ? Mt.tank : Mt.body); b.scale.set(1, 0.55, 1); g.add(b);
+    const a1 = new THREE.Mesh(G.arm, Mt.body), a2 = a1.clone(); a2.rotation.y = Math.PI / 2; a1.rotation.y = 0; g.add(a1, a2);
+    en.rotors = []; for (const [x, z] of [[0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]]) { const r = new THREE.Mesh(G.rotor, Mt.rotor); r.position.set(x, 0.07, z); g.add(r); en.rotors.push(r); }
+    const eye = new THREE.Mesh(G.eye, Mt.eye.clone()); eye.position.set(0, -0.05, 0.38); g.add(eye); en.eye = eye;
+    if (tank) g.scale.setScalar(1.45);
+    en.r = tank ? 0.95 : 0.66; en.hp = tank ? 3 : 1; en.spd = (tank ? 1.1 : 1.8) * D.spd; en.pts = tank ? 300 : 150; en.fireT = MR(2, 4) * D.fire; en.orbitR = MR(5, 8); en.dirS = Math.random() < 0.5 ? -1 : 1;
+  } else if (kind === 'shot') { g.add(new THREE.Mesh(G.shot, Mt.shot)); en.r = 0.32; en.pts = 25; }
+  else if (kind === 'shield' || kind === 'rapid') { g.add(new THREE.Mesh(G.pow, Mt[kind])); en.r = 0.6; en.life = 9; en.pts = 50; }
+  else if (kind === 'tgt') { const a = new THREE.Mesh(G.tgt, Mt.tW), b = new THREE.Mesh(G.tgt2, Mt.tR), c = new THREE.Mesh(G.tgt3, Mt.tY); g.add(a, b, c); en.r = 0.58; en.life = MR(2.2, 3.2); g.scale.setScalar(0.01); }
+  g.position.copy(pos); AR_.scene.add(g); AR_.ents.push(en);
+  return en;
+}
+function arKillEnt(en, boom = true) {
+  if (en.dead) return; en.dead = true; AR_.scene.remove(en.m);
+  if (en.eye) en.eye.material.dispose();
+  if (boom) {
+    arSparks(en.m.position, en.kind === 'orb' ? '#ff6cf6' : en.kind === 'shot' ? '#ff7a40' : en.kind === 'tgt' ? '#ffffff' : '#ffb040', en.kind === 'tank' ? 22 : 12, en.kind === 'tank' ? 4 : 3);
+    const ring = new THREE.Mesh(AR_.geos.spark, new THREE.MeshBasicMaterial({ color: 0xfff0c0, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+    ring.position.copy(en.m.position); ring.scale.setScalar(3); AR_.scene.add(ring); AR_.fx.push({ m: ring, life: 0.3, max: 0.3, grow: 9 });
+  }
+}
+function arHitEnt(en) {
+  if (AR_.mode === 'tgt') return arTgtHit(en);
+  if (en.kind === 'shield' || en.kind === 'rapid') {
+    arKillEnt(en); if (en.kind === 'shield') { AR_.shieldT = 8; arBig('🛡 KALKAN', '8 saniye hasar almazsın', '#40ffb0'); } else { AR_.rapidT = 8; AR_.ammo = AR_.maxAmmo; AR_.relT = 0; arBig('⚡ HIZLI ATEŞ', 'Basılı tut · 8 saniye sınırsız', '#ffe040'); }
+    AudioSys.pickup && AudioSys.pickup(); arHitMark('pow'); return;
+  }
+  en.hp--; arHitMark(en.hp > 0 ? 'hit' : 'kill'); arSfx(en.hp > 0 ? 700 : 420, 0.1, 0.12, 'square', en.hp > 0 ? 1 : 0.4);
+  if (en.hp > 0) { arSparks(en.m.position, '#ffd080', 6, 2); return; }
+  arKillEnt(en); AudioSys.burst && AR_L().sfx && AudioSys.burst(0.35, 900, 0.45);
+  const S0 = AR_.solo; if (!S0) return;
+  S0.combo = S0.clock - S0.lastKill < 2.5 ? S0.combo + 1 : 1; S0.lastKill = S0.clock;
+  const mult = Math.min(5, S0.combo), pts = en.pts * mult; S0.score += pts; if (en.kind !== 'shot') { S0.kills++; AR_L().drones++; }
+  if (mult > 1) arNotice(`🔥 KOMBO x${mult} · +${pts}`, 1.2);
+  if (en.kind !== 'shot' && Math.random() < 0.09 + (en.kind === 'tank' ? 0.2 : 0)) { const p = en.m.position.clone().multiplyScalar(0.8); p.y += 0.5; const pu = arMakeEnt(Math.random() < 0.5 ? 'shield' : 'rapid', p); pu.home = p.clone(); }
+}
+function arHurt(dmg, from) {
+  if (AR_.over) return;
+  if (AR_.shieldT > 0) { arSfx(1200, 0.12, 0.1, 'sine', 0.6); arNotice('🛡 Kalkan engelledi', 0.8); return; }
+  AR_.hp = Math.max(0, AR_.hp - dmg); arDamageFlash(); arSfx(140, 0.25, 0.25, 'sawtooth', 0.5);
+  if (AR_.hp <= 0) { if (AR_.mode === 'solo') arSoloOver(false); }
+}
+function arEntsStep(dt) {
+  const S0 = AR_.solo, D = AR_DIFF[(S0 && S0.diff) || 'n'], me = AR_V.a.set(0, 0, 0);
+  for (let i = AR_.ents.length - 1; i >= 0; i--) {
+    const en = AR_.ents[i]; if (en.dead) { AR_.ents.splice(i, 1); continue; }
+    en.t += dt; const p = en.m.position, d = p.length();
+    if (en.kind === 'orb') {
+      p.addScaledVector(p.clone().normalize(), -en.spd * dt); p.y += Math.sin(en.t * 3 + en.ph) * dt * 0.6;
+      en.spin.rotation.x += dt * 3; en.spin.rotation.y += dt * 2;
+      if (d < 1.1) { arKillEnt(en); arHurt(D.dmg * 1.5, p.clone()); }
+    } else if (en.kind === 'drone' || en.kind === 'tank') {
+      for (const r of en.rotors) r.rotation.y += dt * 40;
+      en.m.lookAt(me);
+      if (d > en.orbitR) p.addScaledVector(p.clone().normalize(), -en.spd * dt);
+      else { const ax = p.clone().cross(AR_V.y).normalize(); p.addScaledVector(ax, en.dirS * en.spd * 0.6 * dt); p.setLength(lerp(d, en.orbitR, dt)); if (Math.random() < dt * 0.25) en.dirS *= -1; }
+      p.y = clamp(p.y + Math.sin(en.t * 1.7 + en.ph) * dt * 0.5, -0.8, 6);
+      en.fireT -= dt;
+      if (en.fireT < 0.8 && en.fireT > 0) en.eye.material.emissiveIntensity = 1 + (0.8 - en.fireT) * 6;
+      if (en.fireT <= 0 && d < 14) {
+        en.fireT = MR(2.5, 4.5) * D.fire; en.eye.material.emissiveIntensity = 1;
+        for (let k = 0; k < (en.kind === 'tank' ? 2 : 1); k++) { const s = arMakeEnt('shot', p.clone().add(new THREE.Vector3(k ? 0.3 : 0, -0.1, 0))); s.v = p.clone().negate().normalize().multiplyScalar(5.5 * D.spd); s.v.y -= 0.3; }
+        arSfx(380, 0.25, 0.07, 'sawtooth', 1.6);
+      }
+    } else if (en.kind === 'shot') {
+      p.addScaledVector(en.v, dt); en.m.scale.setScalar(1 + Math.sin(en.t * 30) * 0.2);
+      if (d < 0.7 || en.t > 6) {
+        arKillEnt(en, false);
+        const miss = D.miss + Math.min(0.4, AR_.angVel * 0.18);    // moving / turning quickly = dodging
+        if (en.t <= 6) { if (Math.random() < miss) { arNotice('💨 Iskaladı!', 0.7); arSfx(1500, 0.15, 0.05, 'sine', 0.3); } else arHurt(D.dmg, p.clone()); }
+      }
+    } else if (en.kind === 'shield' || en.kind === 'rapid') {
+      en.life -= dt; en.m.rotation.y += dt * 2; if (en.home) p.y = en.home.y + Math.sin(en.t * 2) * 0.2;
+      if (en.life <= 0) arKillEnt(en, false);
+    } else if (en.kind === 'tgt') {
+      en.life -= dt; const s = en.life < 0.3 ? Math.max(0.01, en.life / 0.3) : Math.min(1, en.t / 0.2); en.m.scale.setScalar(s); en.m.lookAt(me);
+      if (en.life <= 0) { arKillEnt(en, false); if (AR_.tgtS) { AR_.tgtS.missed++; AR_.tgtS.combo = 0; } }
+    }
+  }
+}
+
+// ---------------- HUD
+function arHud() {
+  const E = AR_.e; if (!E.Hp) return;
+  const tag = AR_.mode === 'tag' && AR_.tag, T = AR_.tag;
+  const hp = tag ? T.hp : AR_.hp;
+  E.Hp.querySelector('b').style.width = clamp(hp, 0, 100) + '%'; E.Hp.querySelector('b').style.background = hp > 50 ? '#3ae070' : hp > 25 ? '#ffc020' : '#ff3040'; E.Hp.querySelector('span').textContent = Math.ceil(hp);
+  const am = E.Ammo; am.firstChild.textContent = AR_.rapidT > 0 ? '∞' : AR_.relT > 0 ? '⟳' : `${AR_.ammo}/${AR_.maxAmmo}`; am.lastChild.textContent = AR_.relT > 0 ? 'ŞARJ…' : AR_.rapidT > 0 ? 'HIZLI ATEŞ' : 'ENERJİ';
+  am.classList.toggle('low', AR_.ammo <= 3 && !(AR_.rapidT > 0));
+  E.Pow.innerHTML = (AR_.shieldT > 0 ? `<span style="border-color:#40ffb0">🛡 ${Math.ceil(AR_.shieldT)}</span>` : '') + (AR_.rapidT > 0 ? `<span style="border-color:#ffe040">⚡ ${Math.ceil(AR_.rapidT)}</span>` : '');
+  E.Cross.className = AR_.shieldT > 0 ? 'sh' : '';
+  if (AR_.mode === 'solo' && AR_.solo) { const S0 = AR_.solo; E.Score.textContent = `⭐ ${S0.score.toLocaleString('tr-TR')}${S0.combo > 1 && S0.clock - S0.lastKill < 2.5 ? ' · x' + Math.min(5, S0.combo) : ''}`; E.Wave.textContent = `🛸 Dalga ${S0.wave}`; E.Timer.textContent = `🎯 ${S0.kills}`; E.Team.textContent = AR_DIFF[S0.diff].n; }
+  else if (AR_.mode === 'tgt' && AR_.tgtS) { const G = AR_.tgtS; E.Score.textContent = `⭐ ${G.score}`; E.Wave.textContent = `🎯 ${G.hits} isabet`; E.Timer.textContent = `⏱ ${Math.max(0, Math.ceil(G.left))} sn`; E.Team.textContent = G.combo > 1 ? `🔥 x${Math.min(4, 1 + Math.floor(G.combo / 3))}` : 'Hedef Atışı'; }
+  else if (tag) arTagHud();
+  // edge arrows for threats / targets outside the view
+  const cam = AR_.cam, w = innerWidth, h = innerHeight; let k = 0;
+  const list = AR_.ents.filter(en => !en.dead && en.kind !== 'shield' && en.kind !== 'rapid');
+  for (const en of list) {
+    if (k >= AR_.arrows.length) break;
+    const pc = en.m.position.clone().applyMatrix4(cam.matrixWorldInverse), np = en.m.position.clone().project(cam);
+    if (pc.z < 0 && Math.abs(np.x) < 0.95 && Math.abs(np.y) < 0.92) continue;
+    let ax = pc.x, ay = pc.y; if (pc.z > 0 && Math.hypot(ax, ay) < 0.01) ax = 1;
+    const ang = Math.atan2(-ay, ax), mx = w / 2 - 34, my = h / 2 - 70, s = Math.min(mx / Math.abs(Math.cos(ang) || 1e-6), my / Math.abs(Math.sin(ang) || 1e-6));
+    const a = AR_.arrows[k++]; a.style.display = 'block'; a.style.left = (w / 2 + Math.cos(ang) * s) + 'px'; a.style.top = (h / 2 + Math.sin(ang) * s) + 'px';
+    a.style.transform = `translate(-50%,-50%) rotate(${ang}rad)`; a.className = 'arArr ' + (en.kind === 'shot' ? 'shot' : en.kind === 'tgt' ? 'tgt' : '');
+  }
+  for (; k < AR_.arrows.length; k++) AR_.arrows[k].style.display = 'none';
+  E.FireB.classList.toggle('dis', !arCanFire() && !AR_.panel);
+}
+
+// ---------------- mode 1: Drone Avı
+function arReset(maxAmmo = 12) { for (const en of AR_.ents) arKillEnt(en, false); AR_.ents = []; Object.assign(AR_, { over: false, hp: 100, ammo: maxAmmo, maxAmmo, relT: 0, fireCd: 0, shieldT: 0, rapidT: 0, shots: 0, hits: 0 }); arPanel(null); }
+function arSoloStart(diff) {
+  if (!AR_DIFF[diff]) diff = 'n';
+  arReset(12); AR_.mode = 'solo'; AR_.solo = { diff, wave: 0, score: 0, kills: 0, combo: 0, lastKill: -9, clock: 0, queue: 0, spawnT: 0, nextT: 1.5, start: AR_.clock };
+  AR_.e.Team && (AR_.e.Team.style.display = ''); AR_.e.ColTest && (AR_.e.ColTest.style.display = 'none');
+  arBig('🛸 DRONE AVI', `${AR_DIFF[diff].n} · etrafına bak, nişan al, ateş et`, '#7df9ff', 2.2);
+}
+function arSoloWave() {
+  const S0 = AR_.solo, D = AR_DIFF[S0.diff]; S0.wave++;
+  S0.queue = Math.round((3 + S0.wave * 2) * D.cnt); S0.spawnT = 0.6;
+  arBig(`DALGA ${S0.wave}`, S0.wave === 1 ? 'Dronlar etrafında beliriyor · kenardaki oklar yönü gösterir' : 'Hazır ol!', '#ffd23a', 1.8); arSfx(660, 0.2, 0.1, 'triangle', 1.5);
+}
+function arSoloSpawn() {
+  const S0 = AR_.solo, w = S0.wave, spread = Math.min(Math.PI, 0.9 + w * 0.35), yaw = arCamYaw() + MR(-spread, spread);
+  const r = Math.random(), kind = w >= 3 && r < 0.12 + w * 0.01 ? 'tank' : r < 0.45 ? 'orb' : 'drone';
+  return arMakeEnt(kind, arPoint(yaw, MR(-0.05, 0.45), MR(15, 21)));
+}
+function arSoloStep(dt) {
+  const S0 = AR_.solo; if (!S0 || AR_.over) return; S0.clock += dt;
+  if (S0.queue > 0) { S0.spawnT -= dt; if (S0.spawnT <= 0) { S0.spawnT = Math.max(0.35, 1.1 - S0.wave * 0.06); S0.queue--; arSoloSpawn(); } }
+  else if (!AR_.ents.some(en => !en.dead && en.kind !== 'shield' && en.kind !== 'rapid')) {
+    if (S0.nextT > 0) { const was = S0.nextT; S0.nextT -= dt; if (was === 3 && S0.wave > 0) { const b = 200 * S0.wave; S0.score += b; arBig(`✔ DALGA ${S0.wave} TEMİZ`, `+${b} bonus · can +15`, '#7dff9a', 2); AR_.hp = Math.min(100, AR_.hp + 15); AudioSys.success && AR_L().sfx && AudioSys.success(); } }
+    else { arSoloWave(); S0.nextT = 3; }
+  }
+}
+function arSoloOver(quit) {
+  if (AR_.over && !quit) return;
+  const S0 = AR_.solo, L = AR_L(), D = AR_DIFF[S0.diff]; AR_.over = true;
+  for (const en of AR_.ents) arKillEnt(en, false); AR_.ents = [];
+  L.games++; const isBest = S0.score > (L.best[S0.diff] || 0); if (isBest) L.best[S0.diff] = S0.score; L.bestWave = Math.max(L.bestWave, S0.wave);
+  const rew = Math.min(4000, Math.floor(S0.score / 25 * D.rew) + (isBest && S0.score >= 500 ? 300 : 0));
+  if (rew > 0) earn(rew, '📷 AR Drone Avı');
+  if (!quit) {
+    arSfx(220, 0.6, 0.2, 'sawtooth', 0.4);
+    const acc = AR_.shots ? Math.round(AR_.hits / AR_.shots * 100) : 0;
+    arPanel(`<div class="arCard"><h2>💥 OYUN BİTTİ</h2><div class="arStats"><div><small>Skor</small><b>${S0.score.toLocaleString('tr-TR')}</b></div><div><small>Dalga</small><b>${S0.wave}</b></div><div><small>Vurulan</small><b>${S0.kills}</b></div><div><small>İsabet</small><b>%${acc}</b></div></div>
+      <p>${isBest ? '🏆 <b>YENİ REKOR!</b>' : `Rekor (${D.n}): ${(L.best[S0.diff] || 0).toLocaleString('tr-TR')}`} · Ödül <b>+$${rew.toLocaleString('tr-TR')}</b></p>
+      <div class="arRow">${Object.entries(AR_DIFF).map(([k, v]) => `<button class="arB ${k === S0.diff ? 'on' : ''}" data-ardiff="${k}">↻ ${v.n}</button>`).join('')}</div><div class="arRow"><button class="arB red" data-arx="1">✕ Çık</button></div></div>`, true);
+  }
+  saveGame();
+}
+
+// ---------------- mode 3: Hedef Atışı (60 s practice)
+function arTgtStart() {
+  arReset(10); AR_.mode = 'tgt'; AR_.tgtS = { score: 0, hits: 0, missed: 0, combo: 0, left: 60, spawnT: 1, base: arCamYaw() };
+  AR_.e.ColTest && (AR_.e.ColTest.style.display = 'none');
+  arBig('🎯 HEDEF ATIŞI', '60 saniye · merkeze yakın vuruş daha çok puan', '#ffd23a', 2.2);
+}
+function arTgtStep(dt) {
+  const G = AR_.tgtS; if (!G || AR_.over) return;
+  G.left -= dt; if (G.left <= 0) { arTgtOver(false); return; }
+  G.spawnT -= dt; const live = AR_.ents.filter(en => !en.dead && en.kind === 'tgt').length;
+  if (G.spawnT <= 0 && live < 3) { G.spawnT = MR(0.5, 1.1); arMakeEnt('tgt', arPoint(G.base + MR(-1.2, 1.2), MR(-0.15, 0.35), MR(6, 12))); }
+}
+function arTgtHit(en) {
+  const G = AR_.tgtS; if (!G) return;
+  const bull = en.off < en.r * 0.32, pts = (bull ? 150 : en.off < en.r * 0.65 ? 100 : 60) * Math.min(4, 1 + Math.floor(G.combo / 3));
+  G.combo++; G.hits++; G.score += pts; arKillEnt(en); arHitMark(bull ? 'kill' : 'hit'); arSfx(bull ? 1320 : 990, 0.1, 0.12, 'triangle');
+  if (bull) arNotice(`🎯 TAM ORTA! +${pts}`, 0.9);
+}
+function arTgtOver(quit) {
+  const G = AR_.tgtS, L = AR_L(); AR_.over = true; for (const en of AR_.ents) arKillEnt(en, false); AR_.ents = [];
+  L.tgtGames++; const isBest = G.score > L.tgtBest; if (isBest) L.tgtBest = G.score;
+  const rew = Math.min(1500, Math.floor(G.score / 40)); if (rew > 0) earn(rew, '📷 AR Hedef Atışı');
+  if (!quit) {
+    const acc = AR_.shots ? Math.round(G.hits / AR_.shots * 100) : 0;
+    arPanel(`<div class="arCard"><h2>🎯 SÜRE DOLDU</h2><div class="arStats"><div><small>Skor</small><b>${G.score}</b></div><div><small>İsabet</small><b>${G.hits}</b></div><div><small>Kaçan</small><b>${G.missed}</b></div><div><small>Doğruluk</small><b>%${acc}</b></div></div>
+      <p>${isBest ? '🏆 <b>YENİ REKOR!</b>' : `Rekor: ${L.tgtBest}`} · Ödül <b>+$${rew}</b></p><div class="arRow"><button class="arB on" data-arretry="1">↻ Tekrar</button><button class="arB red" data-arx="1">✕ Çık</button></div></div>`, true);
+  }
+  saveGame();
+}
+
+// ---------------- mode 2: Lazer Etiketi (real people, same place, online room)
+const arTagMeP = () => AR_.tag && AR_.tag.players.get(AR_.tag.me) || { col: AR_L().col, team: 0 };
+const arTagLeader = () => { const T = AR_.tag; if (!T) return null; return [...T.players.keys()].sort((a, b) => pidNum(a) - pidNum(b))[0]; };
+const arTagIsLeader = () => AR_.tag && arTagLeader() === AR_.tag.me;
+function arTagFreeCol(pref) {
+  const T = AR_.tag, used = new Set([...T.players.values()].filter(p => p.id !== T.me).map(p => p.col));
+  if (pref && !used.has(pref)) return pref; const c = AR_COLS.find(c => !used.has(c.k)); return c ? c.k : pref || 'red';
+}
+function arTagEnter() {
+  arReset(10); AR_.mode = 'tag';
+  const me = myNetId() || 'h', T = AR_.tag = { phase: 'lobby', players: new Map(), me, mode: 'ffa', dur: 180, endAt: 0, hp: 100, alive: true, respT: 0, last: null };
+  T.players.set(me, { id: me, name: MP.name || 'Sen', col: AR_L().col, team: 0, kills: 0, deaths: 0, hits: 0, hp: 100, alive: true });
+  T.players.get(me).col = arTagFreeCol(AR_L().col);
+  mpSend({ t: 'ar_join', col: T.players.get(me).col, name: MP.name || 'Oyuncu' });
+  AR_.e.ColTest.style.display = 'flex';
+  arTagPanel();
+}
+function arTagSendMe(to) { const T = AR_.tag, P = arTagMeP(); const m = { t: 'ar_join', col: P.col, name: MP.name || 'Oyuncu', rep: 1, team: P.team, ph: T.phase }; if (to) m.to = to; mpSend(m); }
+function arTagUpsert(id, d) {
+  const T = AR_.tag; let p = T.players.get(id);
+  if (!p) { p = { id, name: 'Oyuncu', col: 'red', team: 0, kills: 0, deaths: 0, hits: 0, hp: 100, alive: true }; T.players.set(id, p); if (AR_.open) arNotice(`🟢 ${d.name || nameOf(id)} AR arenasına katıldı`, 2.5); }
+  p.name = String(d.name || nameOf(id) || 'Oyuncu').slice(0, 14); if (d.col && AR_COLS.some(c => c.k === d.col)) p.col = d.col; if (d.team === 0 || d.team === 1) p.team = d.team;
+  return p;
+}
+function arTagPanel() {
+  const T = AR_.tag; if (!T || !AR_.open) return; AR_.calib = null;
+  if (T.phase !== 'lobby') { arPanel(null); return; }
+  const me = arTagMeP(), lead = arTagIsLeader(), n = T.players.size;
+  const owner = k => [...T.players.values()].find(p => p.col === k && p.id !== T.me);
+  arPanel(`<div class="arCard arLobby"><h2>🔫 Lazer Etiketi · Lobi</h2>
+    <p class="arGuide">👕 Herkes <b>farklı bir renk</b> seçsin ve o renkte bir tişört, yelek ya da büyük bir karton taksın/tutsun. Lazer, nişangahın gördüğü rengi okur: <b>rakibin rengini nişangahın ortasına al ve ateş et</b>. Düz ve parlak renkler, iyi ışık en iyi sonucu verir. ⚠ Açık, güvenli bir alanda oynayın; trafikten uzak durun, koşarken etrafınıza bakın.</p>
+    <div class="arSec">Rengin</div><div class="arCols">${AR_COLS.map(c => { const o = owner(c.k); return `<button class="arB arColB ${me.col === c.k ? 'on' : ''}" data-arcol="${c.k}" ${o ? 'disabled' : ''} style="--c:${c.hex}"><i></i>${c.n}${o ? `<small>${esc(o.name)}</small>` : ''}</button>`; }).join('')}</div>
+    <button class="arB" data-arcal="1">🎯 Kalibrasyon: tişörtünü okut</button>
+    <div class="arSec">Oyuncular (${n})</div>${[...T.players.values()].sort((a, b) => pidNum(a.id) - pidNum(b.id)).map(p => `<div class="arPl"><i style="background:${arCol(p.col).hex}"></i><b>${esc(p.name)}${p.id === T.me ? ' (sen)' : ''}</b><span>${arCol(p.col).n}${p.id === arTagLeader() ? ' · 👑' : ''}</span></div>`).join('')}
+    ${lead ? `<div class="arSec">Maç ayarı (sen yönetiyorsun)</div><div class="arRow"><button class="arB ${T.mode === 'ffa' ? 'on' : ''}" data-armode="ffa">Herkes tek</button><button class="arB ${T.mode === 'team' ? 'on' : ''}" data-armode="team">2 Takım</button></div>
+      <div class="arRow">${[120, 180, 300].map(s => `<button class="arB ${T.dur === s ? 'on' : ''}" data-ardur="${s}">${s / 60} dk</button>`).join('')}</div>
+      <button class="arB go" data-arstart="1" ${n < 2 ? 'disabled' : ''}>▶ Maçı başlat${n < 2 ? ' (en az 2 oyuncu)' : ''}</button>`
+      : `<p class="arWait">⏳ ${esc(nameOf(arTagLeader()) || 'Oda sahibi')} maçı başlatacak…</p>`}
+    ${AR_.camOk ? '' : '<p class="arWarn">📷 Kamera kapalı: renk algılama çalışmaz. Kamera izni ver ve AR\'ı yeniden aç.</p>'}</div>`);
+}
+function arTagCalib() {
+  if (!AR_.tag) return; AR_.calib = { res: null };
+  arPanel(`<div class="arCard arCalib"><h2>🎯 Kalibrasyon</h2><p class="arGuide">Kamerayı kendi tişörtüne (ya da taşıdığın renkli karta) doğrult; renk <b>nişangahın içini</b> doldursun, sonra <b>Örnek al</b>'a bas.</p>
+    <div id="arCalRes" class="arCalRes">—</div><div class="arRow"><button class="arB go" data-arsamp="1">📸 Örnek al</button><button class="arB" data-arback="1">‹ Lobi</button></div></div>`);
+}
+function arTagSampleCal() {
+  const r = arSample(), box = AR_.el && AR_.el.querySelector('#arCalRes'); if (!box) return r;
+  AR_.calib = { res: r };
+  if (!r) { box.innerHTML = '📷 Kamera görüntüsü yok'; return r; }
+  if (r.sat < 0.15 || !r.near) { box.innerHTML = '❔ Belirgin bir renk algılanamadı · daha yakına tut, ışığı artır'; return r; }
+  const k = r.col || r.near, c = arCol(k), free = arTagFreeCol(k), taken = free !== k;
+  box.innerHTML = `<i style="background:${c.hex}"></i><div><b>${c.n}</b><small>Ton ${Math.round(r.hue)}° · doygun piksel %${Math.round(r.sat * 100)}${r.col ? '' : ' · zayıf eşleşme'}</small></div>
+    ${taken ? `<p>Bu renk başka oyuncuda. En yakın boş renk: <b>${arCol(free).n}</b></p>` : ''}<button class="arB go" data-arcol="${free}" data-arback="1">✔ ${arCol(free).n} rengini kullan</button>`;
+  return r;
+}
+function arTagClick(d) {
+  const T = AR_.tag; if (!T) return;
+  if (d.arcol) { const k = d.arcol, o = [...T.players.values()].find(p => p.col === k && p.id !== T.me); if (o) { arNotice(`${arCol(k).n} rengi ${o.name} oyuncusunda`, 2); } else { arTagMeP().col = k; AR_L().col = k; arTagSendMe(); arSfx(880, 0.08, 0.08, 'sine'); } }
+  if (d.arcal) { arTagCalib(); return; }
+  if (d.arsamp) { arTagSampleCal(); return; }
+  if (d.arback) { arTagPanel(); return; }
+  if (d.armode && arTagIsLeader()) T.mode = d.armode;
+  if (d.ardur && arTagIsLeader()) T.dur = +d.ardur;
+  if (d.arstart) { arTagStartMatch(); return; }
+  if (d.arlobby) { T.phase = 'lobby'; arTagPanel(); return; }
+  if (T.phase === 'lobby') arTagPanel();
+}
+function arTagStartMatch() {
+  const T = AR_.tag; if (!T || !arTagIsLeader() || T.phase === 'match' || T.players.size < 2) return false;
+  const teams = {}; [...T.players.keys()].sort((a, b) => pidNum(a) - pidNum(b)).forEach((id, i) => teams[id] = T.mode === 'team' ? i % 2 : 0);
+  const m = { t: 'ar_start', dur: T.dur, mode: T.mode, teams }; mpSend(m); arTagBegin(m); return true;
+}
+function arTagBegin(d) {
+  const T = AR_.tag; if (!T) return;
+  T.phase = 'match'; T.mode = d.mode === 'team' ? 'team' : 'ffa'; T.dur = d.dur; T.endAt = AR_.clock + clamp(+d.dur || 180, 10, 600);
+  for (const p of T.players.values()) { p.kills = p.deaths = p.hits = 0; p.hp = 100; p.alive = true; if (d.teams && d.teams[p.id] != null) p.team = d.teams[p.id]; }
+  T.hp = 100; T.alive = true; T.respT = 0; Object.assign(AR_, { ammo: AR_.maxAmmo, relT: 0, shots: 0, hits: 0 });
+  if (d.late) arTagSendMe();
+  arPanel(null); AR_.e.Dead.style.display = 'none';
+  const me = arTagMeP();
+  arBig('🔫 MAÇ BAŞLADI', T.mode === 'team' ? `Takımın: ${me.team ? 'BRAVO 🔵' : 'ALFA 🔴'} · ${Math.round(T.dur / 60)} dk` : `Herkes tek · ${Math.round(T.dur / 60)} dk · rengin ${arCol(me.col).n}`, '#ff5a5a', 2.6);
+  arSfx(523, 0.15, 0.12, 'square'); arSfx(784, 0.25, 0.12, 'square', 1, 0.15);
+}
+function arTagTargets(k) {   // opponents wearing colour k
+  const T = AR_.tag, me = arTagMeP();
+  return [...T.players.values()].filter(p => p.id !== T.me && p.col === k && p.alive && !(T.mode === 'team' && p.team === me.team));
+}
+function arTagShot() {
+  const T = AR_.tag; if (!T) return null;
+  const s = arSample(); T.last = s;
+  if (!s || !s.col) { arHitMark('miss'); return s; }
+  if (s.col === arTagMeP().col) { arNotice('Bu senin rengin 🙂', 0.8); return s; }
+  if (T.phase !== 'match') { arNotice(`🎨 ${arCol(s.col).n} algılandı (%${Math.round(s.frac * 100)}) · maç başlayınca isabet sayılır`, 1.5); arHitMark('hit'); return s; }
+  const tg = arTagTargets(s.col);
+  if (!tg.length) { const own = [...T.players.values()].find(p => p.col === s.col && p.id !== T.me); arNotice(own ? (own.alive ? '🤝 Takım arkadaşın!' : '💤 Bu oyuncu elendi') : `${arCol(s.col).n} · bu renkte rakip yok`, 1); return s; }
+  mpSend({ t: 'ar_hit', col: s.col, by: T.me }); arTagMeP().hits++;
+  arHitMark('hit'); arSfx(980, 0.06, 0.08, 'square');
+  s.sent = true; return s;
+}
+function arTagDamage(by) {
+  const T = AR_.tag, me = arTagMeP(); if (!T || T.phase !== 'match' || !T.alive) return;
+  T.hp = Math.max(0, T.hp - 25); me.hp = T.hp; arDamageFlash(); arSfx(150, 0.3, 0.25, 'sawtooth', 0.5);
+  mpSend({ t: 'ar_dmg', hp: T.hp, by });
+  if (T.hp <= 0) {
+    T.alive = false; me.alive = false; T.respT = 5; AR_.relT = 0;
+    mpSend({ t: 'ar_kill', by }); arTagOnKill(by, T.me);
+    AR_.e.Dead.style.display = 'flex'; AR_.e.Big.style.opacity = 0; AudioSys.fail && AR_L().sfx && AudioSys.fail();
+  } else arNotice(`💥 ${nameOf(by)} seni vurdu!`, 1.2);
+}
+function arTagOnKill(by, victim) {
+  const T = AR_.tag; if (!T) return;
+  const k = T.players.get(by), v = T.players.get(victim);
+  if (k) k.kills++; if (v) { v.deaths++; v.alive = false; v.hp = 0; }
+  if (by === T.me) { AR_L().tagKills++; arHitMark('kill'); arBig('💀 ELENDİ', `${v ? esc(v.name) : 'Rakip'} · +1 puan`, '#ffd23a', 1.4); arSfx(1320, 0.15, 0.12, 'triangle'); haptic(60); }
+  else if (victim !== T.me) arNotice(`💀 ${k ? k.name : '?'} → ${v ? v.name : '?'}`, 2);
+}
+function arTagStep(dt) {
+  const T = AR_.tag; if (!T) return;
+  AR_.pruneT -= dt;
+  if (AR_.pruneT <= 0) {
+    AR_.pruneT = 1;
+    if (!MP.on) { if (T.players.size > 1 || T.phase === 'match') { for (const id of [...T.players.keys()]) if (id !== T.me) T.players.delete(id); T.phase = 'lobby'; arNotice('🌐 Online bağlantı yok · odaya yeniden katıl', 4); arTagPanel(); } }
+    else {
+      const nm = myNetId(); if (nm && nm !== T.me) { const p = T.players.get(T.me); T.players.delete(T.me); T.me = nm; p.id = nm; T.players.set(nm, p); }
+      let ch = false; for (const id of [...T.players.keys()]) if (id !== T.me && !MP.remotes.has(id)) { T.players.delete(id); ch = true; }
+      if (ch && T.phase === 'lobby' && !AR_.calib) arTagPanel();
+    }
+  }
+  AR_.testT -= dt;
+  if (AR_.testT <= 0) { AR_.testT = 0.25; const s = arSample(); T.test = s; const ct = AR_.e.ColTest; if (ct) { ct.firstChild.style.background = s && s.col ? arCol(s.col).hex : 'transparent'; ct.lastChild.textContent = !AR_.camOk ? 'Renk testi: kamera yok' : !s ? 'Renk testi…' : s.col ? `${arCol(s.col).n} %${Math.round(s.frac * 100)}` : s.near && s.sat > 0.1 ? `≈ ${arCol(s.near).n} (zayıf)` : 'Renk yok'; } }
+  if (T.phase === 'match') {
+    if (!T.alive) { T.respT -= dt; AR_.e.Dead.innerHTML = `<b>ELENDİN</b><span>${Math.max(0, Math.ceil(T.respT))}</span><small>Saklan · yeniden doğuyorsun</small>`; if (T.respT <= 0) { T.alive = true; T.hp = 100; const me = arTagMeP(); me.alive = true; me.hp = 100; AR_.ammo = AR_.maxAmmo; AR_.e.Dead.style.display = 'none'; mpSend({ t: 'ar_resp' }); arBig('✨ YENİDEN OYUNDA', '', '#7dff9a', 1.2); } }
+    if (AR_.clock >= T.endAt) { if (arTagIsLeader()) mpSend({ t: 'ar_end' }); arTagFinish(); }
+  }
+}
+function arTagRank() {
+  const T = AR_.tag, ps = [...T.players.values()].sort((a, b) => b.kills - a.kills || a.deaths - b.deaths || b.hits - a.hits);
+  return ps;
+}
+function arTagFinish() {
+  const T = AR_.tag; if (!T || T.phase !== 'match') return;
+  T.phase = 'end'; T.alive = true; AR_.e.Dead.style.display = 'none';
+  const L = AR_L(), ps = arTagRank(), me = arTagMeP(), n = ps.length;
+  let win = false, rew = 0, title = '';
+  if (T.mode === 'team') {
+    const sc = [0, 0]; for (const p of ps) sc[p.team] += p.kills; const wt = sc[0] === sc[1] ? -1 : sc[0] > sc[1] ? 0 : 1;
+    win = wt === me.team; title = wt < 0 ? `🤝 BERABERE ${sc[0]}–${sc[1]}` : `${wt ? '🔵 BRAVO' : '🔴 ALFA'} KAZANDI ${Math.max(...sc)}–${Math.min(...sc)}`;
+    rew = n >= 2 ? (win ? 1200 : wt < 0 ? 600 : 300) + me.kills * 100 : 0;
+  } else {
+    const rank = ps.indexOf(me) + 1; win = rank === 1 && me.kills > 0;
+    title = win ? '🏆 KAZANDIN!' : `${rank}. oldun`;
+    rew = n >= 2 ? [1500, 800, 500][rank - 1] || 250 : 0; rew += me.kills * 100;
+  }
+  L.tagMatches++; if (win) L.tagWins++;
+  rew = Math.min(5000, rew); if (rew > 0) earn(rew, '📷 AR Lazer Etiketi');
+  T.result = { win, rew, title };
+  arPanel(`<div class="arCard"><h2>${title}</h2><div class="arRank">${ps.map((p, i) => `<div class="arPl ${p.id === T.me ? 'me' : ''}"><em>${i + 1}</em><i style="background:${arCol(p.col).hex}"></i><b>${esc(p.name)}${T.mode === 'team' ? (p.team ? ' 🔵' : ' 🔴') : ''}</b><span>💀 ${p.kills} · ☠ ${p.deaths} · 🎯 ${p.hits}</span></div>`).join('')}</div>
+    <p>Ödülün: <b>+$${rew.toLocaleString('tr-TR')}</b></p><div class="arRow"><button class="arB on" data-arlobby="1">‹ Lobiye dön</button><button class="arB red" data-arx="1">✕ Çık</button></div></div>`, true);
+  arSfx(win ? 880 : 330, 0.4, 0.15, 'triangle', win ? 1.5 : 0.7);
+  saveGame();
+}
+function arTagHud() {
+  const T = AR_.tag, E = AR_.e, me = arTagMeP(), c = arCol(me.col);
+  E.Score.textContent = `💀 ${me.kills || 0} · ☠ ${me.deaths || 0}`;
+  E.Wave.textContent = T.phase === 'match' ? `👥 ${T.players.size}` : T.phase === 'lobby' ? '⏳ Lobi' : '🏁 Bitti';
+  const left = Math.max(0, T.endAt - AR_.clock); E.Timer.textContent = T.phase === 'match' ? `⏱ ${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}` : `⏱ ${Math.round(T.dur / 60)} dk`;
+  E.Team.innerHTML = `<i class="arDot" style="background:${c.hex}"></i>${c.n}${T.mode === 'team' && T.phase !== 'lobby' ? (me.team ? ' · BRAVO' : ' · ALFA') : ''}`;
+  E.Cross.style.setProperty('--ard', T.test && T.test.col ? arCol(T.test.col).hex : '#7df9ff');
+  if (T.phase === 'match' && AR_.clock - (T.bT || 0) > 0.3) {
+    T.bT = AR_.clock;
+    E.Board.style.display = 'block';
+    E.Board.innerHTML = arTagRank().slice(0, 6).map(p => `<div class="${p.id === T.me ? 'me' : ''} ${p.alive ? '' : 'out'}"><i style="background:${arCol(p.col).hex}"></i><b>${esc(p.name)}</b><span>${p.kills}</span><u><s style="width:${clamp(p.hp, 0, 100)}%"></s></u></div>`).join('');
+  } else if (T.phase !== 'match') E.Board.style.display = 'none';
+}
+function arPacket(d) {
+  if (typeof d.t !== 'string' || d.t.slice(0, 3) !== 'ar_') return false;
+  const T = AR_.open && AR_.mode === 'tag' ? AR_.tag : null;
+  if (!T || !d.id || d.id === T.me) return true;
+  const from = d.id;
+  switch (d.t) {
+    case 'ar_join': {
+      const isNew = !T.players.has(from), p = arTagUpsert(from, d), me = arTagMeP();
+      if (p.col === me.col && pidNum(from) < pidNum(T.me)) { me.col = arTagFreeCol(null); AR_L().col = me.col; arNotice(`🎨 Renk çakıştı · yeni rengin ${arCol(me.col).n}`, 3); arTagSendMe(); }
+      if (!d.rep) arTagSendMe(from);
+      if (isNew && T.phase === 'match' && arTagIsLeader() && !d.rep) {
+        const teams = {}; const c = [0, 0]; for (const q of T.players.values()) if (q.id !== from) c[q.team]++;
+        p.team = T.mode === 'team' ? (c[0] <= c[1] ? 0 : 1) : 0; for (const q of T.players.values()) teams[q.id] = q.team;
+        mpSend({ t: 'ar_start', to: from, dur: Math.max(10, T.endAt - AR_.clock), mode: T.mode, teams, late: 1 });
+      }
+      if (T.phase === 'lobby' && !AR_.calib) arTagPanel();
+      return true;
+    }
+    case 'ar_leave': T.players.delete(from); if (T.phase === 'lobby' && !AR_.calib) arTagPanel(); return true;
+    case 'ar_start': if (T.phase !== 'match') arTagBegin(d); return true;
+    case 'ar_end': if (T.phase === 'match') arTagFinish(); return true;
+    case 'ar_hit': { const me = arTagMeP(), sh = T.players.get(from); if (d.col === me.col && T.phase === 'match' && T.alive && !(T.mode === 'team' && sh && sh.team === me.team)) arTagDamage(from); return true; }
+    case 'ar_dmg': { const p = T.players.get(from); if (p) p.hp = clamp(+d.hp || 0, 0, 100); if (d.by === T.me) { arHitMark(+d.hp > 0 ? 'hit' : 'kill'); arSfx(700, 0.08, 0.12, 'square', 1.3); arNotice(`✔ ${p ? p.name : 'Rakip'} vuruldu · can ${d.hp}`, 1); } return true; }
+    case 'ar_kill': arTagOnKill(d.by, from); return true;
+    case 'ar_resp': { const p = T.players.get(from); if (p) { p.alive = true; p.hp = 100; } return true; }
+  }
+  return true;
+}
+
+// ---------------- phone app + hooks
+APPS.splice(APPS.findIndex(a => a[0] === 'settings'), 0, ['arsavas', '📷', 'AR Savaş', '#0a8a9a']);
+PLUG.apps.arsavas = {
+  html: head => {
+    const L = AR_L(), on = MP.on;
+    return head('📷 AR Lazer Savaşı', '#0a8a9a') + `<div class="phBody"><p class="phNote">Kamerayla gerçek dünyada oyna: telefonu çevirerek etrafına bak, nişan al, ateş et. Bilgisayarda fareyle sürükle, boşluk ile ateş et. ⚠ Güvenli, açık bir alanda oyna.</p>
+      <div class="phSec">🛸 Drone Avı · tek kişilik</div>
+      <div class="phRow phQ">${Object.entries(AR_DIFF).map(([k, v]) => `<button class="phBtn" data-arsolo="${k}">${v.n}<br><small>🏆 ${(L.best[k] || 0).toLocaleString('tr-TR')}</small></button>`).join('')}</div>
+      <div class="phSec">🎯 Hedef Atışı · 60 sn antrenman</div><button class="phBig" data-artgt="1">🎯 Başla · rekor ${L.tgtBest}</button>
+      <div class="phSec">🔫 Lazer Etiketi · aynı yerdeki arkadaşlarla</div>
+      <p class="phNote">Herkes farklı renkte bir tişört giyer; rakibin rengini nişangaha alıp vurursun. ${on ? `Odada ${MP.remotes.size + 1} kişi var.` : '<b>Önce 🌐 Online uygulamasından aynı odaya katılın.</b>'}</p>
+      <button class="phBig" data-artag="1" ${on ? '' : 'disabled style="opacity:.5"'}>🔫 Lobiye gir</button>
+      <div class="phSec">Ayarlar</div>
+      <div class="phRow"><div><b>Hareket sensörü</b><small>Telefonu çevirerek bak (jiroskop)</small></div><button class="phBtn ${L.gyro ? '' : 'off'}" data-arset="gyro">${L.gyro ? 'AÇIK' : 'KAPALI'}</button></div>
+      <div class="phRow"><div><b>Ses efektleri</b><small>Lazer ve patlama sesleri</small></div><button class="phBtn ${L.sfx ? '' : 'off'}" data-arset="sfx">${L.sfx ? 'AÇIK' : 'KAPALI'}</button></div>
+      <div class="phRow"><div><b>Sürükleme hassasiyeti</b><small>${L.sens.toFixed(1)}x</small></div><button class="phBtn" data-arsens="-1">−</button><button class="phBtn" data-arsens="1">+</button></div>
+      <div class="phSec">İstatistikler</div><div class="phStats">${[['Oynanan', L.games], ['En iyi dalga', L.bestWave], ['Düşürülen drone', L.drones], ['Hedef rekoru', L.tgtBest], ['Etiket maçı', L.tagMatches], ['Etiket galibiyeti', L.tagWins], ['Etiket eleme', L.tagKills], ['Rengin', arCol(L.col).n]].map(([k, v]) => `<div><small>${k}</small><b>${v}</b></div>`).join('')}</div></div>`;
+  },
+  click: d => {
+    if (d.arsolo) { arOpen('solo', d.arsolo); return true; }
+    if (d.artgt) { arOpen('tgt'); return true; }
+    if (d.artag) { arOpen('tag'); return true; }
+    if (d.arset) { const L = AR_L(); L[d.arset] = !L[d.arset]; renderPhone('arsavas'); return true; }
+    if (d.arsens) { const L = AR_L(); L.sens = clamp(Math.round((L.sens + 0.2 * +d.arsens) * 10) / 10, 0.4, 3); renderPhone('arsavas'); return true; }
+    return false;
+  },
+};
+PLUG.save.push('life27');
+PLUG.packets.push(arPacket);
+PLUG.keys.push(e => AR_.open);     // AR overlay owns the keyboard while open (its own listeners handle Esc / Space / R / arrows)
+PLUG.build.push(() => {
+  ACHIEVEMENTS.push(
+    { id: 'ar_d50', name: 'Drone Avcısı', desc: 'AR Drone Avı\'nda toplam 50 drone düşür', reward: 750, test: () => AR_L().drones >= 50 },
+    { id: 'ar_w8', name: 'Göklerin Bekçisi', desc: 'AR Drone Avı\'nda 8. dalgaya ulaş', reward: 1500, test: () => AR_L().bestWave >= 8 },
+    { id: 'ar_tgt', name: 'Keskin Nişancı', desc: 'AR Hedef Atışı\'nda 3000 puan yap', reward: 600, test: () => AR_L().tgtBest >= 3000 },
+    { id: 'ar_tag', name: 'Lazer Ustası', desc: 'Bir AR Lazer Etiketi maçı kazan', reward: 1500, test: () => AR_L().tagWins >= 1 });
+  document.head.insertAdjacentHTML('beforeend', `<style>
+#arOverlay{position:fixed;inset:0;z-index:900;background:#000;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;font-family:'Barlow Semi Condensed','Noto Emoji',sans-serif;color:#fff;cursor:crosshair}
+#arOverlay video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:none}
+#arGl{position:absolute;inset:0;width:100%;height:100%;display:block}
+#arHud{position:absolute;inset:0;pointer-events:none}
+#arHud .arB,#arPanel{pointer-events:auto}
+.arB{border:1px solid #ffffff40;background:#0b1622d0;color:#fff;font:700 15px 'Barlow Semi Condensed','Noto Emoji',sans-serif;border-radius:12px;padding:8px 14px;cursor:pointer;min-height:42px}
+.arB.on{background:#0a8a9a;border-color:#7df9ff}.arB.go{background:#1a9a50;border-color:#7dff9a;width:100%;margin-top:8px}.arB.red{background:#a82030;border-color:#ff8a8a}.arB:disabled{opacity:.45;cursor:default}
+#arTop{position:absolute;top:calc(10px + env(safe-area-inset-top,0px));left:calc(66px + env(safe-area-inset-left,0px));right:calc(66px + env(safe-area-inset-right,0px));display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
+.arPill{background:#04101cc0;border:1px solid #7df9ff55;border-radius:10px;padding:4px 10px;font:700 15px 'Barlow Semi Condensed','Noto Emoji',sans-serif;white-space:nowrap;text-shadow:0 1px 2px #000}
+.arPill:empty{display:none}.arDot{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:5px;vertical-align:-1px;border:1px solid #fff}
+#arX{position:absolute;top:calc(8px + env(safe-area-inset-top,0px));right:calc(10px + env(safe-area-inset-right,0px));width:46px;height:46px;padding:0;font-size:20px;border-radius:50%;z-index:3}
+#arNotice{position:absolute;left:50%;top:calc(64px + env(safe-area-inset-top,0px));transform:translateX(-50%);background:#000b;border:1px solid #ffffff30;border-radius:10px;padding:5px 12px;font:700 14px 'Barlow Semi Condensed','Noto Emoji',sans-serif;max-width:92vw;text-align:center;opacity:0;transition:opacity .4s}
+#arBig{position:absolute;left:0;right:0;top:24%;text-align:center;opacity:0;transition:opacity .35s;text-shadow:0 3px 0 #000,0 0 24px #000}
+#arBig b{display:block;font:900 clamp(32px,8vmin,64px) 'Big Shoulders Display','Noto Emoji',sans-serif;letter-spacing:2px}#arBig small{display:block;font:700 16px 'Barlow Semi Condensed',sans-serif;color:#fff}
+#arPow{position:absolute;left:50%;top:calc(50% + 50px);transform:translateX(-50%);display:flex;gap:6px}#arPow span{background:#000a;border:2px solid;border-radius:9px;padding:2px 8px;font:700 14px 'Barlow Semi Condensed',sans-serif}
+#arCross{--arc:#7df9ff;position:absolute;left:50%;top:50%;width:68px;height:68px;margin:-34px 0 0 -34px;border:2px solid color-mix(in srgb,var(--arc) 70%,transparent);border-radius:50%;box-shadow:0 0 8px #000a,inset 0 0 6px #0008}
+#arCross.sh{--arc:#40ffb0;box-shadow:0 0 18px #40ffb0}
+#arCross i{position:absolute;background:var(--arc);box-shadow:0 0 3px #000}#arCross .t,#arCross .b{left:32px;width:2px;height:14px}#arCross .t{top:-8px}#arCross .b{bottom:-8px}#arCross .l,#arCross .r{top:32px;height:2px;width:14px}#arCross .l{left:-8px}#arCross .r{right:-8px}
+#arCross u{position:absolute;left:28px;top:28px;width:10px;height:10px;border-radius:50%;background:var(--ard,var(--arc));border:2px solid #fff;box-shadow:0 0 4px #000}
+#arHitM{position:absolute;left:50%;top:50%;width:0;height:0;opacity:0}#arHitM.on{opacity:1}
+#arHitM i{position:absolute;width:16px;height:3px;background:#fff;box-shadow:0 0 4px #000;left:-8px;top:-1px}
+#arHitM i:nth-child(1){transform:rotate(45deg) translateX(20px)}#arHitM i:nth-child(2){transform:rotate(135deg) translateX(20px)}#arHitM i:nth-child(3){transform:rotate(225deg) translateX(20px)}#arHitM i:nth-child(4){transform:rotate(315deg) translateX(20px)}
+#arHitM.kill i{background:#ff3a3a;width:22px}#arHitM.pow i{background:#40ffb0}#arHitM.miss i{background:#888;width:10px}
+#arColTest{position:absolute;left:50%;top:calc(50% - 72px);transform:translateX(-50%);display:none;align-items:center;gap:6px;background:#000b;border-radius:9px;padding:3px 10px;font:700 13px 'Barlow Semi Condensed',sans-serif;white-space:nowrap}
+#arColTest i{width:14px;height:14px;border-radius:4px;border:1px solid #fff}
+#arDmg{position:absolute;inset:0;opacity:0;box-shadow:inset 0 0 140px 50px rgba(255,0,20,.85);background:radial-gradient(ellipse at center,transparent 55%,rgba(255,0,0,.35))}
+.arArr{position:absolute;display:none;width:0;height:0;border-top:13px solid transparent;border-bottom:13px solid transparent;border-left:24px solid #ff3cf0;filter:drop-shadow(0 0 4px #000)}
+.arArr.shot{border-left-color:#ff5030}.arArr.tgt{border-left-color:#ffd23a}
+#arHp{position:absolute;left:calc(14px + env(safe-area-inset-left,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));width:min(210px,40vw);background:#04101cc0;border:1px solid #ffffff30;border-radius:12px;padding:6px 10px}
+#arHp small{font:700 12px 'Barlow Semi Condensed',sans-serif;opacity:.8}#arHp div{height:10px;background:#ffffff22;border-radius:5px;overflow:hidden;margin-top:3px}#arHp b{display:block;height:100%;transition:width .2s}
+#arHp span{position:absolute;right:10px;top:4px;font:800 15px 'Barlow Semi Condensed',sans-serif}
+#arAmmo{position:absolute;right:calc(16px + env(safe-area-inset-right,0px));bottom:calc(18px + env(safe-area-inset-bottom,0px));text-align:right;background:#04101cc0;border:1px solid #7df9ff55;border-radius:12px;padding:4px 12px;min-width:76px}
+#arAmmo span{display:block;font:900 26px 'Big Shoulders Display','Noto Emoji',sans-serif;color:#7df9ff}#arAmmo small{font:700 11px 'Barlow Semi Condensed',sans-serif;opacity:.8}#arAmmo.low span{color:#ff5050}
+#arRel{position:absolute;right:calc(112px + env(safe-area-inset-right,0px));bottom:calc(18px + env(safe-area-inset-bottom,0px));width:52px;height:52px;padding:0;font-size:24px;border-radius:50%}
+#arFireB{display:none;position:absolute;right:calc(18px + env(safe-area-inset-right,0px));bottom:calc(96px + env(safe-area-inset-bottom,0px));width:96px;height:96px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#ff6a6a,#b0101e);border:3px solid #ffd0d0;font:900 20px 'Big Shoulders Display',sans-serif;letter-spacing:1px;box-shadow:0 0 18px #ff304080}
+#arFireB.dis{filter:grayscale(.8);opacity:.6}
+.arTouch #arFireB{display:block}.arTouch #arRel{bottom:calc(120px + env(safe-area-inset-bottom,0px));right:calc(124px + env(safe-area-inset-right,0px))}
+#arBoard{position:absolute;right:calc(10px + env(safe-area-inset-right,0px));top:calc(62px + env(safe-area-inset-top,0px));display:none;width:min(190px,44vw);background:#04101cc0;border:1px solid #ffffff30;border-radius:10px;padding:4px 6px;font:700 13px 'Barlow Semi Condensed',sans-serif}
+#arBoard div{display:grid;grid-template-columns:12px 1fr auto;gap:5px;align-items:center;padding:2px 0}#arBoard div.me b{color:#7df9ff}#arBoard div.out{opacity:.45}
+#arBoard i{width:11px;height:11px;border-radius:50%}#arBoard b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#arBoard u{grid-column:1/4;height:3px;background:#ffffff22;border-radius:2px;overflow:hidden}#arBoard s{display:block;height:100%;background:#3ae070}
+#arDead{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;background:rgba(60,0,0,.55);text-shadow:0 3px 0 #000}
+#arDead b{font:900 clamp(40px,10vmin,80px) 'Big Shoulders Display',sans-serif;color:#ff4a4a;letter-spacing:3px}#arDead span{font:900 64px 'Big Shoulders Display',sans-serif}#arDead small{font:700 16px 'Barlow Semi Condensed',sans-serif}
+#arPanel{position:absolute;display:none;left:50%;bottom:calc(10px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);width:min(440px,94vw);max-height:42vh;overflow:auto;z-index:4}
+@media (min-aspect-ratio:1/1){#arPanel{left:calc(12px + env(safe-area-inset-left,0px));transform:none;top:calc(64px + env(safe-area-inset-top,0px));bottom:12px;max-height:none;width:min(380px,40vw)}}
+.arCard{background:#071420ee;border:1px solid #7df9ff55;border-radius:16px;padding:12px 14px;box-shadow:0 10px 30px #000a}
+.arCard h2{margin:0 0 8px;font:900 26px 'Big Shoulders Display','Noto Emoji',sans-serif;letter-spacing:1px;color:#7df9ff}.arCard p{margin:8px 0;font-size:14px;line-height:1.35}
+.arStats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.arStats div{background:#ffffff12;border-radius:10px;padding:6px;text-align:center}.arStats small{display:block;font-size:11px;opacity:.75}.arStats b{font:900 22px 'Big Shoulders Display',sans-serif}
+.arRow{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}.arRow .arB{flex:1}
+.arSec{margin:10px 0 4px;font:800 12px 'Barlow Semi Condensed',sans-serif;letter-spacing:1px;text-transform:uppercase;color:#9fdcff}
+.arGuide{background:#ffffff10;border-radius:10px;padding:8px}.arWait{opacity:.85}.arWarn{color:#ffb0a0}
+.arCols{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:6px}.arColB{display:flex;flex-direction:column;align-items:center;padding:6px 4px;gap:2px}.arColB i{width:22px;height:22px;border-radius:50%;background:var(--c);border:2px solid #fff}.arColB small{font-size:11px;opacity:.8}.arColB.on{background:color-mix(in srgb,var(--c) 45%,#071420);border-color:var(--c)}
+.arPl{display:flex;align-items:center;gap:8px;padding:5px 4px;border-bottom:1px solid #ffffff14}.arPl i{width:14px;height:14px;border-radius:50%;flex:none}.arPl b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.arPl span{font-size:13px;opacity:.85}.arPl em{font:900 20px 'Big Shoulders Display',sans-serif;width:20px;font-style:normal}.arPl.me{background:#7df9ff18;border-radius:8px}
+.arCalRes{display:flex;flex-wrap:wrap;align-items:center;gap:10px;background:#ffffff10;border-radius:10px;padding:10px;min-height:44px}.arCalRes i{width:38px;height:38px;border-radius:10px;border:2px solid #fff}.arCalRes small{display:block;opacity:.75}.arCalRes p{width:100%;margin:0}.arCalRes .arB{width:100%}
+#arOverlay.arNoCam #arColTest{opacity:.6}
+@media (max-width:560px){#arNotice{top:calc(104px + env(safe-area-inset-top,0px))}#arBoard{top:auto;right:auto;left:calc(14px + env(safe-area-inset-left,0px));bottom:calc(86px + env(safe-area-inset-bottom,0px))}}
+.arPanelOn #arHp,.arPanelOn #arAmmo,.arPanelOn #arRel,.arPanelOn #arFireB,.arPanelOn #arBoard,.arPanelOn #arPow{display:none!important}
+#arPanel.arMid{left:50%;top:50%;bottom:auto;transform:translate(-50%,-50%);width:min(440px,94vw);max-height:88vh}
+</style>`);
+});
+
+
 function polMapDots(dot) { const E = PCR.call; if (!E || state.interior) return; const w = state.waypoint; if (w && w.pol) dot(w.x, w.z, Math.sin(state.now * 8) > 0 ? '#3a7aff' : '#ff3040', 10, true); }
 // ---------------- station: rank, vehicles by rank, dispatch toggle
 { const _si = stationItems;

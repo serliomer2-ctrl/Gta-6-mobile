@@ -412,6 +412,20 @@ Yeni aşama türleri: görev içi telefon araması, fark edilmeden takip, sürel
 - **Ödüller:** Her buluntu para kazandırır, ara hedeflerde bonus var. Set tamamlayınca büyük ödül + unvan (🎶 Plak Kurdu, 🔭 Manzara Avcısı, 🎨 Sokak Küratörü); 30 plak 📻 **Kayıp Plaklar Mixtape**'i açar. Üç seti bitiren **🧭 Büyük Kaşif** olur. 7 yeni başarım.
 - **Online:** İlk buluntu, her 5'te bir ve set tamamlama odadaki herkese sohbet akışında duyurulur.
 
+## 📷 AR Lazer Savaşı (telefon kamerasıyla gerçek dünyada oyna)
+
+- Telefonda **📷 AR Savaş** uygulamasını aç. Mod seçince oyun duraklar, araçtaysan inersin ve tam ekran kamera açılır. ✕ ya da Esc ile çıkarsın.
+- **Bakmak:** telefonu etrafında çevir (hareket sensörü). Sensör yoksa ya da bilgisayardaysan ekranı sürükle ya da ok tuşları / WASD kullan.
+- **Ateş:** ekrana dokun, tıkla ya da Boşluk tuşuna bas. Dokunmatik ekranda büyük **ATEŞ** düğmesi de var. **⟳ / R** ile şarj edersin.
+- Kamera izni yoksa oyun kapanmaz: ızgara zeminli bir **sanal arena** açılır ve ekranda uyarı görünür.
+- **🛸 Drone Avı (tek kişilik):** etrafında dalga dalga drone, kamikaze küre ve zırhlı drone belirir. Kenardaki oklar ekran dışındaki tehlikeleri gösterir. Dronlar sana ateş eder; hızlıca dönersen bazı atışlardan kaçarsın. Kombo yapıp dalgaları temizledikçe bonus kazanırsın. Vurduğun 🛡 kalkan ve ⚡ hızlı ateş güçlendiricileri işine yarar. Kolay, Normal ve Zor olmak üzere 3 zorluk var. Rekorlar kaydedilir ve skora göre para kazanırsın.
+- **🎯 Hedef Atışı:** 60 saniyelik antrenman. Hedefin merkezine yakın vurdukça daha çok puan alırsın.
+- **🔫 Lazer Etiketi (online, aynı yerdeki arkadaşlarla):** önce herkes aynı online odaya girer. Her oyuncu farklı bir renk seçer (Kırmızı, Turuncu, Sarı, Yeşil, Mavi, Mor) ve o renkte bir tişört giyer ya da renkli bir karton tutar. Rakibin rengini nişangahın ortasına alıp ateş edersin. 4 isabet alan oyuncu elenir ve 5 saniye sonra yeniden oyuna girer.
+  - Lobide **Kalibrasyon** ile tişörtünü okutursan uygulama sana en yakın rengi önerir. Nişangahın üstündeki **renk testi** kameranın o an ne gördüğünü gösterir.
+  - Maçı oda sahibi başlatır: herkes tek ya da 2 takım, 2, 3 veya 5 dakika. Maç boyunca canlı skor tablosu görünür. Maç sonunda sıralama ve para ödülü verilir.
+  - ⚠ Açık ve güvenli bir alanda oynayın, trafikten uzak durun.
+- 4 başarım var: Drone Avcısı, Göklerin Bekçisi, Keskin Nişancı ve Lazer Ustası.
+
 ## 🛡 Admin 2 — oyundaki her şeyi yönet
 Admin hesabıyla giriş yapınca admin panelinde (🛡 düğmesi) yeni yetkiler:
 - **Oyuncu detay paneli (⚙):** odadaki her oyuncunun durumu (hesap, bebek mi, hapiste mi, polis mi, aranma, eş, ekip, evcil hayvan, şirket) ve canlı işlemler: 🧑 **bebeklikten çıkar**, 🔓 hapisten çıkar / ⛓ hapse at, ⭐ aranmayı sil, 👮 rozetini al, 💔 evliliği bitir, 💚 dirilt / 💤 bayılt, 🧊 dondur, 🔇 sustur, 🚫 görevini iptal et, ☠ başındaki ödülü sil, 🎭 kostümü çıkar, 💸 para al / 🏦 parayı ayarla; ayrıca git, yanına çek, iyileştir, para/silah/araç ver, at, yasakla.
