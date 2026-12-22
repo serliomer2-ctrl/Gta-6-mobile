@@ -8,6 +8,8 @@
   const NAMES = { tr: 'Türkçe', en: 'English', de: 'Deutsch', es: 'Español', fr: 'Français', ru: 'Русский', pt: 'Português' };
   const FLAGS = { tr: '🇹🇷', en: '🇬🇧', de: '🇩🇪', es: '🇪🇸', fr: '🇫🇷', ru: '🇷🇺', pt: '🇧🇷' };
   const SPEECH = { tr: 'tr-TR', en: 'en-US', de: 'de-DE', es: 'es-ES', fr: 'fr-FR', ru: 'ru-RU', pt: 'pt-BR' };
+  const AVAIL = ['tr', 'en', 'de'];   // languages whose i18n/<code>.json ships with the game
+  for (const c of Object.keys(NAMES)) if (!AVAIL.includes(c)) delete NAMES[c];
   const KEY = 'vistabay_lang';
   const I = window.I18N = { lang: 'tr', ready: false, names: NAMES, flags: FLAGS, list: Object.keys(NAMES), map: null, nmap: null, rx: null, cache: new Map(), listeners: [] };
   const LETTER = /[A-Za-zÀ-ÿĀ-žА-я]/, NUM = /\d+(?:[.,:]\d+)*/g, WS = /^(\s*)([\s\S]*?)(\s*)$/;
@@ -17,6 +19,7 @@
     const m = WS.exec(s), t = m[2];
     if (!t || !LETTER.test(t)) return s;
     let v = I.map.get(t);
+    if (v == null && I.umap && t === t.toLocaleUpperCase('tr')) v = I.umap.get(t);
     if (v == null) {
       const nums = []; const k = t.replace(NUM, x => (nums.push(x), '{n}'));
       if (nums.length) { const nv = I.nmap.get(k); if (nv != null) { let i = 0; v = nv.replace(/\{n\}/g, () => nums[i++] ?? ''); } }
@@ -33,11 +36,12 @@
 
   function setPack(dict) {
     I.cache.clear();
-    if (!dict) { I.map = I.nmap = I.rx = null; return; }
-    I.map = new Map(); I.nmap = new Map(); const ph = [];
+    if (!dict) { I.map = I.nmap = I.umap = I.rx = null; return; }
+    I.map = new Map(); I.nmap = new Map(); I.umap = new Map(); const ph = [];
     for (const k in dict) {
       const v = dict[k]; if (typeof v !== 'string' || !v) continue;
       const kt = k.trim(); I.map.set(kt, v.trim());
+      const ku = kt.toLocaleUpperCase('tr'); if (ku !== kt && !dict[ku]) I.umap.set(ku, v.trim().toLocaleUpperCase(I.pending || 'en'));
       const kn = kt.match(NUM); if (kn) { const vn = v.match(NUM); if (vn && vn.length === kn.length) I.nmap.set(kt.replace(NUM, '{n}'), v.trim().replace(NUM, '{n}')); }
       if (kt.length >= 3 && /[A-Za-zÀ-ÿĀ-ž]{3}/.test(kt) && !/[{}]/.test(kt)) ph.push(kt);
     }
@@ -101,7 +105,7 @@
   // ---------------- loading / switching
   async function load(code) {
     if (code === 'tr') { setPack(null); return true; }
-    try { const r = await fetch('i18n/' + code + '.json', { cache: 'no-cache' }); if (!r.ok) throw new Error(r.status); setPack(await r.json()); return true; }
+    try { const r = await fetch('i18n/' + code + '.json', { cache: 'no-cache' }); if (!r.ok) throw new Error(r.status); I.pending = code; setPack(await r.json()); return true; }
     catch (e) { console.warn('i18n: pack missing', code, e); return false; }
   }
   I.set = async function (code, save = true) {

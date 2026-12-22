@@ -498,6 +498,11 @@ Yeni aşama türleri: görev içi telefon araması, fark edilmeden takip, sürel
 - **Harita:** Minimap / büyük harita orman, çayırlar, dağ eş yükselti halkaları, göl, dere ve yolları çizer (`mapDraw(g, X, Z, k, 'gmap')` açık renkli harita teması). Haritada 4 yer (POI) ve 5 nokta.
 - **Teknik:** önek `RGN_`, kayıt anahtarı `life35`, çok oyunculu paket yok. Yüzme için küçük `patch.py` (waterY / shouldSwim / underwaterFx göl kontrolü).
 
+## 🌍 Diller
+- Oyun **Türkçe, English ve Deutsch** oynanabilir (İspanyolca, Portekizce, Fransızca ve Rusça yolda). Dil başlangıç ekranındaki 🌍 düğmelerinden ya da telefonda ⚙ Ayarlar → 🌍 Dil satırından seçilir; ilk açılışta tarayıcının dili seçilir.
+- Çeviri katmanı (`i18n.js`) ekrana çıkan her yazıyı — menüler, HUD, telefon, mesajlar, harita ve tabela yazıları — `i18n/<dil>.json` sözlüğünden gösterim sırasında çevirir; sayılı cümleler de eşleşir. Haber seslendirmesi seçilen dilde okunur.
+- Oyun içinde dil değiştirince 3D tabelalar bir sonraki açılışta güncellenir.
+
 ## 🎨 Görsel iyileştirmeler (3D modeller)
 - 🔫 Silahlar artık sınıfına göre farklı görünüyor: tabanca, UZI tipi hafif makineli, dürbünlü taramalı tüfek, ahşap kundaklı pompalı, omuz roketatarı ve parlayan bobinli lazer — elindeki silah seçtiğin silaha göre anında değişiyor (kaplamalar/altın skin aynen çalışıyor).
 - 🧍 Silah artık eldeki avuca oturuyor ve nişan alırken namlu ileri bakıyor (eskiden hazır karakterlerde kolun içinde kayboluyordu); NPC'ler, polisler ve çeteciler de tabanca/UZI/pompalı taşıyor.
