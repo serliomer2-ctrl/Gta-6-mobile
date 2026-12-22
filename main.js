@@ -589,7 +589,7 @@ function init() {
   buildM28();
   buildM29();
   buildM30(); buildM32(); buildM33(); buildM34(); buildM36(); buildM37(); buildM38(); buildM39(); buildFerry(); buildM41(); buildM42(); buildM43(); addM44Ach(); buildM45(); buildM46(); buildM47(); buildM48(); buildM49(); buildM50(); buildM51(); addM53Ach(); addM54Ach(); addM56Ach(); addM57Ach(); addM65Ach(); addM66Ach(); addM68Ach(); addM70Ach();
-  document.addEventListener('keydown', e => { if (e.code === 'KeyO' && STRY.retry && !state.mission && !state.shopOpen && !state.dialog && !state.phoneOpen) retryStory(); }); buildM55(); buildM58(); buildM59(); buildM61(); buildM62(); buildM63(); buildM67(); buildM35();
+  document.addEventListener('keydown', e => { if (e.code === 'KeyO' && STRY.retry && !state.mission && !state.shopOpen && !state.dialog && !state.phoneOpen) retryStory(); }); buildM55(); buildM58(); buildM59(); buildM61(); buildM62(); buildM63(); buildM67(); plugRun(PLUG.build); buildM35();
   buildParkBeds();
   markWorld();
   initOnlineUI();
@@ -664,6 +664,14 @@ function buildGround() {
   const sand = new THREE.Mesh(sgeo, M.sand); sand.receiveShadow = true; scene.add(sand);
 }
 function sandHeight(x) { return Math.max(-28, 0.03 - Math.max(0, x - SHORE_X) * 0.05); }
+
+// ============================================================ 🔌 PLUGIN REGISTRY: new feature modules hook in here instead of editing the shared chains.
+//   PLUG.build.push(fn)            once, after the world is built          PLUG.update.push(fn(dt))   every frame
+//   PLUG.dots.push(fn(dot))        minimap / big map dots                  PLUG.packets.push(fn(d) → true if handled)  multiplayer packets
+//   PLUG.save.push('lifeKey')      state[lifeKey] is saved / loaded        PLUG.apps[id] = { html(head), click(d) → true }  phone apps (also push to APPS)
+//   PLUG.shops[type] = { title, items() }  openShop(type)                  PLUG.keys.push(fn(e) → true if handled)  keydown (before game keys)
+const PLUG = { build: [], update: [], dots: [], packets: [], save: [], apps: {}, shops: {}, keys: [] };
+const plugRun = (list, ...a) => { for (const f of list) { try { f(...a); } catch (e) { console.error('plugin', e); } } };
 
 // ============================================================ CITY
 const PARKS = new Set(['1,2', '5,1', '2,6', '6,5', '3,3', '0,5']);
@@ -2987,6 +2995,7 @@ function initInput() {
     if (CALL.cur && !state.shopOpen && callKey(e)) { keys[e.code] = false; return; }
     if (WEB.open) { if (e.code === 'Escape') closeWeb(); keys[e.code] = false; return; }
     if (gmapKey(e)) { keys[e.code] = false; return; }
+    if (PLUG.keys.some(f => { try { return f(e); } catch (x) { return false; } })) { keys[e.code] = false; return; }
     if (state.dialog) { if (['Space', 'Enter', 'KeyE', 'Escape'].includes(e.code)) { e.preventDefault(); advanceDialog(); } return; }
     if (state.photo) { if (e.code === 'Escape') endPhoto(); if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); state.photo.shot = true; } return; }
     if ((e.code === 'KeyP' || e.code === 'Tab') && !state.shopOpen) { e.preventDefault(); togglePhone(); return; }
@@ -3140,7 +3149,7 @@ function drawMinimap() {
   if (JOB.wp && !state.interior) dot(JOB.wp.x, JOB.wp.z, '#ffd23a', 10, true);
   if (!state.interior) for (const Pm of BIZ.prem) { const o = premOwner(Pm); dot(Pm.d.x, Pm.d.z, o ? (o.me ? '#7dff9a' : o.color) : '#40a0ff', o && o.me ? 8 : 6, !!(o && o.me)); }
   if (!state.interior && PET.shelter) dot(PET.shelter.x, PET.shelter.z, '#40c060', 7, false);
-  m27MapDots(dot); m28MapDots(dot); m29MapDots(dot); m30MapDots(dot); if (!state.interior) { m32MapDots(dot); m33MapDots(dot); m34MapDots(dot); m36MapDots(dot); m38MapDots(dot); m39MapDots(dot); m40MapDots(dot); m41MapDots(dot); m42MapDots(dot); m43MapDots(dot); m44MapDots(dot); m45MapDots(dot); m46MapDots(dot); m47MapDots(dot); revMapDots(dot); hpartyMapDots(dot); gangMapDots(dot); polMapDots(dot); h2MapDots(dot); sideMapDots(dot); onlMapDots(dot); }
+  m27MapDots(dot); m28MapDots(dot); m29MapDots(dot); m30MapDots(dot); if (!state.interior) { m32MapDots(dot); m33MapDots(dot); m34MapDots(dot); m36MapDots(dot); m38MapDots(dot); m39MapDots(dot); m40MapDots(dot); m41MapDots(dot); m42MapDots(dot); m43MapDots(dot); m44MapDots(dot); m45MapDots(dot); m46MapDots(dot); m47MapDots(dot); revMapDots(dot); hpartyMapDots(dot); gangMapDots(dot); polMapDots(dot); h2MapDots(dot); sideMapDots(dot); onlMapDots(dot); plugRun(PLUG.dots, dot); }
   if (!state.interior && DRAG.ring) { dot(DRAG.ring[0], DRAG.ring[1], '#ffd040', 7, false); dot(CLUB.x, CLUB.z, '#ff40c0', 7, false); }
   if (!state.interior && CAS.door) dot(CAS.door.x, CAS.door.z, '#ffd040', 8, false);
   if (!state.interior && JOB.center) { dot(JOB.center.x, JOB.center.z, '#2a8aff', 7, false); if (JOB.hospital) dot(JOB.hospital.x, JOB.hospital.z, '#ff3040', 7, false); }
@@ -5513,7 +5522,7 @@ function openShop(type, zone = null) {
   state.shopOpen = type; try { document.exitPointerLock && document.exitPointerLock(); } catch (e) { }
   for (const k in keys) keys[k] = false;
   touchState.joyId = null; touchState.jdx = touchState.jdy = 0; $('joy').style.display = 'none';
-  $('shopTitle').textContent = type === 'prop' ? '🏠 ' + zone.prop.name.toUpperCase() : type === 'clothes' ? '👕 VISTA MODA' : type === 'bm' ? '🕶 GİZLİ KARA BORSA' : type === 'grocery' ? `🛒 ${LIFE.curMkt ? LIFE.curMkt.name : ''} MARKET` : type === 'fridge' ? '🧊 BUZDOLABI' : type === 'bag' ? '🛍 POŞET' : type === 'homebuy' ? '🏠 EMLAK' : type === 'wed' ? '💍 EVLENDİRME DAİRESİ' : type === 'jobs' ? '💼 VİSTA BAY İŞ KURUMU' : type === 'drag' ? '🏁 VISTA DRAG STRIP' : type === 'pets' ? '🐾 HAYVAN BARINAĞI' : type === 'fuel' ? '⛽ VISTA PETROL' : type === 'gym' ? '💪 IRON GYM' : type === 'fish' ? '🎣 BALIKÇI' : type === 'loto' ? '🍀 VISTA LOTO' : type === 'metro' ? '🚇 VISTA METRO' : type === 'bank' ? '🏦 VISTA BANK' : type === 'rent' ? '🔑 VISTA RENT A CAR' : type === 'cinema' ? '🎬 AÇIK HAVA SİNEMASI' : type === 'concert' ? '🎤 SAHİL SAHNESİ' : type === 'seeds' ? '🌱 TOHUMLAR' : type === 'farm' ? '🌱 HOBİ BAHÇESİ' : type === 'arcade' ? '🕹 ATARİ SALONU' : type === 'biz' ? '🏢 ' + (state.biz ? state.biz.name.toUpperCase() : 'İŞYERİ') : type === 'elev' ? '🛗 ASANSÖR' : type === 'ticket' ? '✈ VISTA BAY AIR · BİLET' : type === 'docs' ? '🏛 NÜFUS MÜDÜRLÜĞÜ' : type === 'school' ? '🎓 VISTA BAY UÇUŞ OKULU' : type === 'station' ? '👮 VISTA BAY KARAKOLU' : { gun: '🔫 SİLAH & EKİPMAN', car: '🚗 VISTA MOTORS', garage: '🔧 GARAJ & BOYA', barber: '💈 BERBER & DÖVME', heist2: '🗺 SOYGUN PLANLAMA' }[type];
+  $('shopTitle').textContent = type === 'prop' ? '🏠 ' + zone.prop.name.toUpperCase() : type === 'clothes' ? '👕 VISTA MODA' : type === 'bm' ? '🕶 GİZLİ KARA BORSA' : type === 'grocery' ? `🛒 ${LIFE.curMkt ? LIFE.curMkt.name : ''} MARKET` : type === 'fridge' ? '🧊 BUZDOLABI' : type === 'bag' ? '🛍 POŞET' : type === 'homebuy' ? '🏠 EMLAK' : type === 'wed' ? '💍 EVLENDİRME DAİRESİ' : type === 'jobs' ? '💼 VİSTA BAY İŞ KURUMU' : type === 'drag' ? '🏁 VISTA DRAG STRIP' : type === 'pets' ? '🐾 HAYVAN BARINAĞI' : type === 'fuel' ? '⛽ VISTA PETROL' : type === 'gym' ? '💪 IRON GYM' : type === 'fish' ? '🎣 BALIKÇI' : type === 'loto' ? '🍀 VISTA LOTO' : type === 'metro' ? '🚇 VISTA METRO' : type === 'bank' ? '🏦 VISTA BANK' : type === 'rent' ? '🔑 VISTA RENT A CAR' : type === 'cinema' ? '🎬 AÇIK HAVA SİNEMASI' : type === 'concert' ? '🎤 SAHİL SAHNESİ' : type === 'seeds' ? '🌱 TOHUMLAR' : type === 'farm' ? '🌱 HOBİ BAHÇESİ' : type === 'arcade' ? '🕹 ATARİ SALONU' : type === 'biz' ? '🏢 ' + (state.biz ? state.biz.name.toUpperCase() : 'İŞYERİ') : type === 'elev' ? '🛗 ASANSÖR' : type === 'ticket' ? '✈ VISTA BAY AIR · BİLET' : type === 'docs' ? '🏛 NÜFUS MÜDÜRLÜĞÜ' : type === 'school' ? '🎓 VISTA BAY UÇUŞ OKULU' : type === 'station' ? '👮 VISTA BAY KARAKOLU' : { gun: '🔫 SİLAH & EKİPMAN', car: '🚗 VISTA MOTORS', garage: '🔧 GARAJ & BOYA', barber: '💈 BERBER & DÖVME', heist2: '🗺 SOYGUN PLANLAMA', ...Object.fromEntries(Object.entries(PLUG.shops).map(([k, v]) => [k, v.title])) }[type];
   $('shop').dataset.type = type; renderShop(); $('shop').style.display = 'flex';
 }
 function closeShop() { if (state.shopOpen === 'casino') { closeGame(); return; } state.shopOpen = null; $('shop').style.display = 'none'; saveGame(); }
@@ -5552,6 +5561,7 @@ function shopItems(type) {
   if (type === 'carauc') return carAucItems();
   if (type === 'barber') return barberItems();
   if (type === 'heist2') return heist2Items();
+  if (PLUG.shops[type]) return PLUG.shops[type].items();
   if (type === 'tvmenu') return tvItems();
   if (type === 'console') return consoleItems();
   if (type === 'gang') return gangItems();
@@ -5654,7 +5664,7 @@ function saveGame() {
     localStorage.setItem(SAVE_KEY, JSON.stringify({
       money: Math.round(state.money), ammo: state.ammo.map(a => a === Infinity ? -1 : a), ownedW: state.ownedW,
       owned: cars.filter(c => c.owned && !c.dead && !c.delivery && !c.home).map(c => [c.kind, c.paintM.color.getHexString(THREE.SRGBColorSpace), c.up, c.fav ? 1 : 0]), soundMode: state.soundMode,
-      props: state.props, spawnProp: state.spawnProp, stats: state.stats, ach: state.ach, turf: state.turf, packages: state.packages, stuntsDone: state.stuntsDone, story: state.story, look: state.look, docs: state.docs, chute: state.chute, rep: state.rep || 0, inv: state.inv || {}, bmGold: !!state.bmGold, station: state.station || 0, hoverOwned: !!state.hoverOwned, lastWords: state.lastWords || '', jobs: state.jobs || {}, bestDrift: state.bestDrift || 0, biz: state.biz || null, pet: state.pet || null, petFood: state.petFood || 0, petBall: !!state.petBall, petBowls: state.petBowls || null, life7: state.life7 || null, dragBest: state.dragBest || 0, jail: state.jail ? { left: Math.ceil(state.jail.left), bail: state.jail.bail, w: state.jail.w, reason: state.jail.reason } : null, homes: state.homes || {}, spouseHomes: state.spouseHomes || {}, spouse: state.spouse || null, joint: state.joint || null, family: !!state.family, baby: state.baby || null, bag: state.bag || {}, food: Math.round(state.food ?? 100), water: Math.round(state.water ?? 100), life2: state.life2 || null, life3: state.life3 || null, life4: state.life4 || null, life5: state.life5 || null, life6: state.life6 || null, life8: state.life8 || null, life9: state.life9 || null, life10: state.life10 || null, life11: state.life11 || null, stall: state.stall || null, life12: state.life12 || null, life13: state.life13 || null, life14: state.life14 || null, life15: state.life15 || null, life16: state.life16 || null, life17: state.life17 || null, life18: state.life18 || null, life19: state.life19 || null, life20: state.life20 || null, life21: state.life21 || null, life22: state.life22 || null, life23: state.life23 || null, life24: state.life24 || null, life25: state.life25 || null, life26: state.life26 || null, resto: state.resto || null, paintings: state.paintings || []
+      props: state.props, spawnProp: state.spawnProp, stats: state.stats, ach: state.ach, turf: state.turf, packages: state.packages, stuntsDone: state.stuntsDone, story: state.story, look: state.look, docs: state.docs, chute: state.chute, rep: state.rep || 0, inv: state.inv || {}, bmGold: !!state.bmGold, station: state.station || 0, hoverOwned: !!state.hoverOwned, lastWords: state.lastWords || '', jobs: state.jobs || {}, bestDrift: state.bestDrift || 0, biz: state.biz || null, pet: state.pet || null, petFood: state.petFood || 0, petBall: !!state.petBall, petBowls: state.petBowls || null, life7: state.life7 || null, dragBest: state.dragBest || 0, jail: state.jail ? { left: Math.ceil(state.jail.left), bail: state.jail.bail, w: state.jail.w, reason: state.jail.reason } : null, homes: state.homes || {}, spouseHomes: state.spouseHomes || {}, spouse: state.spouse || null, joint: state.joint || null, family: !!state.family, baby: state.baby || null, bag: state.bag || {}, food: Math.round(state.food ?? 100), water: Math.round(state.water ?? 100), life2: state.life2 || null, life3: state.life3 || null, life4: state.life4 || null, life5: state.life5 || null, life6: state.life6 || null, life8: state.life8 || null, life9: state.life9 || null, life10: state.life10 || null, life11: state.life11 || null, stall: state.stall || null, life12: state.life12 || null, life13: state.life13 || null, life14: state.life14 || null, life15: state.life15 || null, life16: state.life16 || null, life17: state.life17 || null, life18: state.life18 || null, life19: state.life19 || null, life20: state.life20 || null, life21: state.life21 || null, life22: state.life22 || null, life23: state.life23 || null, life24: state.life24 || null, life25: state.life25 || null, life26: state.life26 || null, ...Object.fromEntries(PLUG.save.map(k => [k, state[k] ?? null])), resto: state.resto || null, paintings: state.paintings || []
     }));
     accountSaved();
   } catch (e) { }
@@ -5669,7 +5679,7 @@ function loadGame() {
     state.props = d.props || {}; state.spawnProp = d.spawnProp || null; state.ach = d.ach || {}; Object.assign(state.stats, d.stats || {});
     state.turf = d.turf || {}; state.packages = d.packages || {}; state.stuntsDone = d.stuntsDone || {};
     state.story = d.story || 0; state.look = d.look || null; state.docs = d.docs || {}; state.chute = d.chute || 0;
-    state.rep = d.rep || 0; state.inv = d.inv || {}; state.bmGold = !!d.bmGold; state.station = d.station || 0; state.hoverOwned = !!d.hoverOwned; state.lastWords = d.lastWords || ''; state.jail = d.jail || null; state.jobs = d.jobs || {}; state.bestDrift = d.bestDrift || 0; state.pet = d.pet && BREEDS[d.pet.breed] ? d.pet : null; state.petFood = d.petFood || 0; state.petBall = !!d.petBall; state.petBowls = d.petBowls || null; state.life7 = d.life7 || null; state.biz = d.biz && BIZ_TYPES[d.biz.type] ? d.biz : null; state.dragBest = d.dragBest || 0; state.life2 = d.life2 || null; state.life3 = d.life3 || null; state.life4 = d.life4 || null; state.life5 = d.life5 || null; state.life6 = d.life6 || null; state.life8 = d.life8 || null; state.life9 = d.life9 || null; state.life10 = d.life10 || null; state.life11 = d.life11 || null; state.stall = d.stall && d.stall.until > Date.now() ? d.stall : null; state.life12 = d.life12 || null; state.life13 = d.life13 || null; state.life14 = d.life14 || null; state.life15 = d.life15 || null; state.life16 = d.life16 || null; state.life17 = d.life17 || null; state.life18 = d.life18 || null; state.life19 = d.life19 || null; state.life20 = d.life20 || null; state.life21 = d.life21 || null; state.life22 = d.life22 || null; state.life23 = d.life23 || null; state.life24 = d.life24 || null; state.life25 = d.life25 || null; state.life26 = d.life26 || null; state.resto = d.resto && typeof d.resto === 'object' ? d.resto : null; state.paintings = Array.isArray(d.paintings) ? d.paintings.slice(0, 6) : [];
+    state.rep = d.rep || 0; state.inv = d.inv || {}; state.bmGold = !!d.bmGold; state.station = d.station || 0; state.hoverOwned = !!d.hoverOwned; state.lastWords = d.lastWords || ''; state.jail = d.jail || null; state.jobs = d.jobs || {}; state.bestDrift = d.bestDrift || 0; state.pet = d.pet && BREEDS[d.pet.breed] ? d.pet : null; state.petFood = d.petFood || 0; state.petBall = !!d.petBall; state.petBowls = d.petBowls || null; state.life7 = d.life7 || null; state.biz = d.biz && BIZ_TYPES[d.biz.type] ? d.biz : null; state.dragBest = d.dragBest || 0; state.life2 = d.life2 || null; state.life3 = d.life3 || null; state.life4 = d.life4 || null; state.life5 = d.life5 || null; state.life6 = d.life6 || null; state.life8 = d.life8 || null; state.life9 = d.life9 || null; state.life10 = d.life10 || null; state.life11 = d.life11 || null; state.stall = d.stall && d.stall.until > Date.now() ? d.stall : null; state.life12 = d.life12 || null; state.life13 = d.life13 || null; state.life14 = d.life14 || null; state.life15 = d.life15 || null; state.life16 = d.life16 || null; state.life17 = d.life17 || null; state.life18 = d.life18 || null; state.life19 = d.life19 || null; state.life20 = d.life20 || null; state.life21 = d.life21 || null; state.life22 = d.life22 || null; state.life23 = d.life23 || null; state.life24 = d.life24 || null; state.life25 = d.life25 || null; state.life26 = d.life26 || null; for (const k of PLUG.save) state[k] = d[k] ?? null; state.resto = d.resto && typeof d.resto === 'object' ? d.resto : null; state.paintings = Array.isArray(d.paintings) ? d.paintings.slice(0, 6) : [];
     state.homes = d.homes || {}; state.bag = d.bag || {}; state.spouseHomes = d.spouseHomes || {}; state.spouse = d.spouse || null; state.joint = d.joint || { bal: 0, ts: 0 }; state.family = !!d.family; state.baby = d.baby || null; state.food = d.food ?? 100; state.water = d.water ?? 100;
     return d;
   } catch (e) { return null; }
@@ -6113,6 +6123,8 @@ function renderPhone(app) {
     h = storyPhoneHtml(head);
   } else if (app === 'online') {
     h = onlinePhoneHtml(head);
+  } else if (PLUG.apps[app]) {
+    h = PLUG.apps[app].html(head);
   } else if (app === 'lb') {
     h = lbPhoneHtml(head);
   } else if (app === 'call') {
@@ -6167,6 +6179,7 @@ function initPhone() {
     else if ((d.sgo || d.srep || d.side) && storyPhoneClick(d)) { }
     else if ((d.duel || d.help || d.hquit || d.thgo) && onlinePhoneClick(d)) { }
     else if ((d.lbc || d.lbopen) && lbPhoneClick(d)) { }
+    else if (Object.values(PLUG.apps).some(A => A.click && A.click(d))) { }
     else if ((d.ctab || d.dialc || d.dialn || d.dk || d.dialgo || d.dialp) && callPhoneClick(d)) { }
     else if ((d.drone || d.scoot || d.charger) && techPhoneClick(d)) { }
     else if (d.hall) { state.waypoint = { x: CITYC.hall.x, z: CITYC.hall.z, label: 'Belediye' }; floatText('📍 Belediye işaretlendi'); closePhone(); }
@@ -18251,6 +18264,7 @@ function applyPacket(d) {
   if (handleDj(d)) return;
   if (handleH2Co(d)) return;
   if (handleOnline2(d)) return;
+  for (const f of PLUG.packets) { try { if (f(d)) return; } catch (e) { console.error('plugin', e); } }
   if (handleStage2(d)) return;
   const r = MP.remotes.get(d.id); if (!r) return;
   if (d.t === 'st') { d.rt = mpNow(); r.snaps.push(d); if (r.snaps.length > 30) r.snaps.shift(); return; }
@@ -20735,7 +20749,7 @@ function loop(now) {
   updateBiz(dt);
   updateM27(dt);
   updateM28(dt);
-  updateM29(dt); updateM30(dt); updateM32(dt); updateM33(dt); updateCity(dt); updateM35(dt); updateM36(dt); updateM37(dt); updateTech(dt); updateCable(dt); updateTower(dt); updateFerry(dt); updateMuseum(dt); updateSpace(dt); updateMoon(dt); updateResto(dt); updateRescue(dt); updateStudio(dt); updateAgility(dt); updateRarePets(dt); updateCarHall(dt); updateCalls(dt); updateGps(dt); updateRev(dt); updateHParty(dt); updateDj(dt); updateHomeActs(dt); updateGangWars(dt); updatePolCareer(dt); updatePol2(dt); updateStory2(dt); updateSide(dt); updateOnline2(dt); updateAdmin2(); if (!state.mission && H2.allies.length) despawnAllies(); updateH2Masks();
+  updateM29(dt); updateM30(dt); updateM32(dt); updateM33(dt); updateCity(dt); updateM35(dt); updateM36(dt); updateM37(dt); updateTech(dt); updateCable(dt); updateTower(dt); updateFerry(dt); updateMuseum(dt); updateSpace(dt); updateMoon(dt); updateResto(dt); updateRescue(dt); updateStudio(dt); updateAgility(dt); updateRarePets(dt); updateCarHall(dt); updateCalls(dt); updateGps(dt); updateRev(dt); updateHParty(dt); updateDj(dt); updateHomeActs(dt); updateGangWars(dt); updatePolCareer(dt); updatePol2(dt); updateStory2(dt); updateSide(dt); updateOnline2(dt); updateAdmin2(); plugRun(PLUG.update, dt); if (!state.mission && H2.allies.length) despawnAllies(); updateH2Masks();
   updateSurrender();
   updatePrisonOutside();
   document.body.classList.toggle('inHome', state.interior === 'home');
