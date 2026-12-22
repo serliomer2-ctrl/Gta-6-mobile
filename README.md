@@ -499,7 +499,7 @@ Yeni aşama türleri: görev içi telefon araması, fark edilmeden takip, sürel
 - **Teknik:** önek `RGN_`, kayıt anahtarı `life35`, çok oyunculu paket yok. Yüzme için küçük `patch.py` (waterY / shouldSwim / underwaterFx göl kontrolü).
 
 ## 🌍 Diller
-- Oyun **Türkçe, English ve Deutsch** oynanabilir (İspanyolca, Portekizce, Fransızca ve Rusça yolda). Dil başlangıç ekranındaki 🌍 düğmelerinden ya da telefonda ⚙ Ayarlar → 🌍 Dil satırından seçilir; ilk açılışta tarayıcının dili seçilir.
+- Oyun **Türkçe, English, Deutsch, Español ve Português** oynanabilir (Fransızca ve Rusça yolda). Dil başlangıç ekranındaki 🌍 düğmelerinden ya da telefonda ⚙ Ayarlar → 🌍 Dil satırından seçilir; ilk açılışta tarayıcının dili seçilir.
 - Çeviri katmanı (`i18n.js`) ekrana çıkan her yazıyı — menüler, HUD, telefon, mesajlar, harita ve tabela yazıları — `i18n/<dil>.json` sözlüğünden gösterim sırasında çevirir; sayılı cümleler de eşleşir. Haber seslendirmesi seçilen dilde okunur.
 - Oyun içinde dil değiştirince 3D tabelalar bir sonraki açılışta güncellenir.
 

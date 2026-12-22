@@ -8,7 +8,7 @@
   const NAMES = { tr: 'Türkçe', en: 'English', de: 'Deutsch', es: 'Español', fr: 'Français', ru: 'Русский', pt: 'Português' };
   const FLAGS = { tr: '🇹🇷', en: '🇬🇧', de: '🇩🇪', es: '🇪🇸', fr: '🇫🇷', ru: '🇷🇺', pt: '🇧🇷' };
   const SPEECH = { tr: 'tr-TR', en: 'en-US', de: 'de-DE', es: 'es-ES', fr: 'fr-FR', ru: 'ru-RU', pt: 'pt-BR' };
-  const AVAIL = ['tr', 'en', 'de'];   // languages whose i18n/<code>.json ships with the game
+  const AVAIL = ['tr', 'en', 'de', 'es', 'pt'];   // languages whose i18n/<code>.json ships with the game
   for (const c of Object.keys(NAMES)) if (!AVAIL.includes(c)) delete NAMES[c];
   const KEY = 'vistabay_lang';
   const I = window.I18N = { lang: 'tr', ready: false, names: NAMES, flags: FLAGS, list: Object.keys(NAMES), map: null, nmap: null, rx: null, cache: new Map(), listeners: [] };
