@@ -813,18 +813,392 @@ function makeSidewalkTex() {
     for (let i = 0; i < 4; i++) { const x = P(30, S - 30) , y = P(30, S - 30), r = P(8, 20) * u, gr = g.createRadialGradient(x, y, 1, x, y, r); gr.addColorStop(0, 'rgba(70,58,44,0.14)'); gr.addColorStop(1, 'rgba(70,58,44,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); }
   });
 }
+// ============================================================ 🌳 NATURE (mdNat): trees, palms, bushes, grass, pines, rocks, flowers, clouds
+// All randomness here uses its own seeded streams (mulberry32) so the shared rnd() / envRng() sequences (city layout) stay unchanged.
+const mdNatW = { t: { value: 0 }, k: { value: 1 } };
+function mdNatTick() { mdNatW.t.value = performance.now() / 1000; mdNatW.k.value = state.weather === 'storm' ? 2.6 : state.weather === 'rain' ? 1.6 : 1; }
+// vertex-shader wind (0 canopy · 1 palm fronds · 2 palm trunk · 3 pine · 4 bush / grass); off on 'low'
+const MDNAT_SWAY = [
+  `float w = max(position.y - 2.8, 0.0) * 0.16, s = sin(t * 1.25 + ph) * 0.7 + sin(t * 2.7 + ph * 1.9 + position.y * 0.6) * 0.3;
+   transformed.x += s * 0.09 * w * k; transformed.z += cos(t * 1.05 + ph * 1.3) * 0.06 * w * k;
+   transformed.y += sin(t * 3.3 + position.x * 1.7 + position.z * 1.3 + ph) * 0.035 * w * k;`,
+  `vec2 dd = position.xz - vec2(1.3, 0.0); float d = length(dd), w = clamp(d / 4.5, 0.0, 1.0); w *= w;
+   transformed.x += sin(t * 0.9 + ph) * 0.14 * k;
+   transformed.y += sin(t * 1.9 + ph + atan(dd.y, dd.x) * 2.0) * 0.2 * w * k;
+   transformed.xz += dd / max(d, 0.01) * sin(t * 1.4 + ph + d) * 0.08 * w * k;`,
+  `float w = clamp(position.y / 9.0, 0.0, 1.0); transformed.x += sin(t * 0.9 + ph) * 0.14 * k * w * w;`,
+  `float w = max(position.y - 1.5, 0.0) * 0.12; transformed.x += sin(t * 0.8 + ph) * 0.12 * w * w * k; transformed.z += cos(t * 0.7 + ph * 1.3) * 0.08 * w * w * k;`,
+  `float w = max(position.y, 0.0); transformed.x += sin(t * 1.6 + ph + position.z * 2.0) * 0.05 * w * k; transformed.z += cos(t * 1.3 + ph + position.x * 2.0) * 0.04 * w * k;`
+];
+function mdNatSway(mesh, kind) {
+  const mat = mesh.material; mesh.onBeforeRender = mdNatTick;
+  if (QUALITY === 'low' || mat.userData.mdNatSway != null) return mesh;
+  mat.userData.mdNatSway = kind;
+  const prev = mat.onBeforeCompile;
+  mat.onBeforeCompile = (sh, r) => {
+    if (prev) prev.call(mat, sh, r);
+    sh.uniforms.uMdT = mdNatW.t; sh.uniforms.uMdK = mdNatW.k;
+    sh.vertexShader = 'uniform float uMdT; uniform float uMdK;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    {
+    #ifdef USE_INSTANCING
+      vec2 mdP = vec2(instanceMatrix[3][0], instanceMatrix[3][2]);
+    #else
+      vec2 mdP = vec2(modelMatrix[3][0], modelMatrix[3][2]);
+    #endif
+      float ph = mdP.x * 0.137 + mdP.y * 0.091, t = uMdT, k = uMdK;
+      ${MDNAT_SWAY[kind]}
+    }`);
+  };
+  mat.customProgramCacheKey = () => 'mdNat' + kind;
+  return mesh;
+}
+// one leaf atlas for every broadleaf canopy / bush: left half = leaf cluster card (alpha), right half = dense opaque foliage (for the inner volume)
+function mdNatLeafAtlas() {
+  const r = mulberry32(4242), P = (a, b) => a + r() * (b - a), S = QUALITY === 'high' ? 512 : 256, k = S / 256;
+  const leaf = (g, x, y, len, wid, rot, L, h) => {
+    g.save(); g.translate(x, y); g.rotate(rot);
+    g.fillStyle = `hsl(${h},${P(38, 58).toFixed(0)}%,${L.toFixed(0)}%)`;
+    g.beginPath(); g.moveTo(-len / 2, 0); g.quadraticCurveTo(0, -wid, len / 2, 0); g.quadraticCurveTo(0, wid, -len / 2, 0); g.fill();
+    g.strokeStyle = `hsla(${h},40%,${Math.min(85, L + 16).toFixed(0)}%,0.55)`; g.lineWidth = Math.max(0.6, 0.8 * k); g.beginPath(); g.moveTo(-len / 2, 0); g.lineTo(len / 2, 0); g.stroke();
+    g.restore();
+  };
+  const t = canvasTex(S * 2, S, g => {
+    g.clearRect(0, 0, S * 2, S);
+    // card: a ragged round cluster, lighter at the top (sun) and darker below
+    for (let i = 0; i < 210; i++) {
+      const a = r() * Math.PI * 2, rr = Math.pow(r(), 0.6) * S * 0.42, x = S / 2 + Math.cos(a) * rr, y = S / 2 + Math.sin(a) * rr * 0.92;
+      const top = 1 - y / S, L = 22 + top * 28 + P(-6, 8);
+      leaf(g, x, y, P(20, 32) * k, P(8, 12) * k, r() * 6.3, L, P(86, 112));
+    }
+    // dense volume texture
+    g.fillStyle = '#2c4a1e'; g.fillRect(S, 0, S, S);
+    for (let i = 0; i < 330; i++) leaf(g, S + r() * S, r() * S, P(18, 30) * k, P(7, 11) * k, r() * 6.3, P(18, 46), P(86, 112));
+  });
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; return t;
+}
+let mdNatCanopyM = null;
+function mdNatCanopyMat() {
+  if (!mdNatCanopyM) mdNatCanopyM = new THREE.MeshStandardMaterial({ map: mdNatLeafAtlas(), vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.82 });
+  return mdNatCanopyM;
+}
+function mdNatBarkTex() {
+  const r = mulberry32(777), P = (a, b) => a + r() * (b - a);
+  const t = canvasTex(64, 128, g => {
+    g.fillStyle = '#5e4a3a'; g.fillRect(0, 0, 64, 128);
+    for (let i = 0; i < 26; i++) { let x = P(0, 64); g.strokeStyle = ['#3a2c22', '#46362a', '#2e231b'][i % 3]; g.lineWidth = P(1.2, 3); g.beginPath(); g.moveTo(x, 0); for (let y = 0; y <= 128; y += 8) { x += P(-2.5, 2.5); g.lineTo(x, y); } g.stroke(); }
+    for (let i = 0; i < 260; i++) { g.fillStyle = ['#7a6450', '#6a5646', '#85705a'][i % 3]; g.fillRect(P(0, 64), P(0, 128), P(1, 3), P(3, 9)); }
+    for (let i = 0; i < 40; i++) { g.fillStyle = `rgba(90,120,50,${P(0.15, 0.35).toFixed(2)})`; g.fillRect(P(0, 64), P(96, 128), P(2, 6), P(2, 6)); }   // moss near the foot
+  });
+  t.repeat.set(2, 1); return t;
+}
+// cylinder from a to b (open ended)
+function mdNatLimb(a, b, r0, r1, seg) {
+  const d = new THREE.Vector3().subVectors(b, a), L = d.length();
+  const g = new THREE.CylinderGeometry(r1, r0, L, seg, 1, true).translate(0, L / 2, 0);
+  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()));
+  return g.translate(a.x, a.y, a.z).toNonIndexed();
+}
+const mdNatCol = (g, r, gg, b) => { const n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) { a[i * 3] = r; a[i * 3 + 1] = gg; a[i * 3 + 2] = b; } g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
+// canopy = per cluster: an opaque foliage core + leaf cards; AO in the vertex colours, normals pointing out of the crown (soft, rounded light)
+function mdNatCanopy(rng, clusters, cardsPer, ctr, flat = 1) {
+  const P = (a, b) => a + rng() * (b - a), parts = [], v = new THREE.Vector3(), e = new THREE.Euler(), m = new THREE.Matrix4();
+  let y0 = 1e9, y1 = -1e9; for (const [, y, , r] of clusters) { y0 = Math.min(y0, y - r); y1 = Math.max(y1, y + r); }
+  const ao = y => 0.62 + 0.38 * Math.min(1, Math.max(0, (y - y0) / (y1 - y0)));
+  const det = QUALITY === 'high' ? 1 : 0;
+  for (const [cx, cy, cz, cr] of clusters) {
+    const c = new THREE.Vector3(cx, cy, cz);
+    // core
+    const core = new THREE.IcosahedronGeometry(cr * 0.86, det), p = core.attributes.position, n = core.attributes.normal, uv = core.attributes.uv, col = [];
+    for (let i = 0; i < p.count; i++) {
+      v.set(p.getX(i), p.getY(i), p.getZ(i)); const ln = v.length() || 1, nx = v.x / ln, ny = v.y / ln, nz = v.z / ln;
+      const f = 1 + Math.sin(v.x * 3.1 + v.z * 2.3 + cx) * 0.12; v.multiplyScalar(f); v.y *= (v.y < 0 ? 0.7 : 0.95) * flat;
+      p.setXYZ(i, v.x + cx, v.y + cy, v.z + cz);
+      v.set(v.x + cx - ctr.x, (v.y + cy - ctr.y) * 0.8 + 1.2, v.z + cz - ctr.z).normalize(); n.setXYZ(i, nx * 0.6 + v.x * 0.4, ny * 0.6 + v.y * 0.4, nz * 0.6 + v.z * 0.4);
+      const a = ao(p.getY(i)) * (0.62 + 0.2 * (ny * 0.5 + 0.5)); col.push(a, a, a);
+    }
+    for (let i = 0; i < p.count; i += 3) { const u0 = 0.53 + rng() * 0.3, v0 = 0.04 + rng() * 0.6, w = 0.14; uv.setXY(i, u0, v0); uv.setXY(i + 1, u0 + w, v0); uv.setXY(i + 2, u0 + w * 0.5, v0 + w * 1.6); }   // each face gets its own undistorted patch of foliage
+    core.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); parts.push(core);
+    // cards
+    for (let k = 0; k < cardsPer; k++) {
+      const th = rng() * Math.PI * 2, ph = Math.acos(P(-0.45, 1)), rr = cr * P(0.45, 0.95), s = cr * P(1.0, 1.45);
+      const pos = new THREE.Vector3(Math.sin(ph) * Math.cos(th) * rr, Math.cos(ph) * rr * 0.85 * flat, Math.sin(ph) * Math.sin(th) * rr).add(c);
+      const q = new THREE.PlaneGeometry(s, s).toNonIndexed();
+      q.applyMatrix4(m.makeRotationFromEuler(e.set(rng() * 6.3, rng() * 6.3, rng() * 6.3))).translate(pos.x, pos.y, pos.z);
+      const qp = q.attributes.position, qn = q.attributes.normal, qu = q.attributes.uv, qc = [];
+      for (let i = 0; i < qp.count; i++) {
+        const x = qp.getX(i), y = qp.getY(i), z = qp.getZ(i);
+        v.set(x - cx, (y - cy) + cr * 0.4, z - cz).normalize().multiplyScalar(0.65); const w = new THREE.Vector3(x - ctr.x, (y - ctr.y) * 0.8 + 1.0, z - ctr.z).normalize().multiplyScalar(0.35);
+        v.add(w).normalize(); qn.setXYZ(i, v.x, v.y, v.z);
+        qu.setX(i, qu.getX(i) * 0.5);
+        const outer = Math.min(1, new THREE.Vector3(x - cx, 0, z - cz).length() / cr), a = ao(y) * (0.78 + 0.22 * outer); qc.push(a, a, a);
+      }
+      q.setAttribute('color', new THREE.Float32BufferAttribute(qc, 3)); parts.push(q);
+    }
+  }
+  return mergeGeometries(parts);
+}
+// tree species: 0 round broadleaf · 1 wide umbrella crown · 2 tall slim crown
+function mdNatTreeSpec(rng, kind) {
+  const P = (a, b) => a + rng() * (b - a), cl = [];
+  if (kind === 0) {
+    cl.push([P(-0.2, 0.2), 7.5, P(-0.2, 0.2), 1.7]);
+    for (let k = 0; k < 5; k++) { const a = k / 5 * Math.PI * 2 + P(-0.3, 0.3), d = P(1.4, 1.9); cl.push([Math.cos(a) * d, P(5.7, 6.6), Math.sin(a) * d, P(1.4, 1.75)]); }
+    for (let k = 0; k < 2; k++) { const a = k * Math.PI + P(0, 1.5), d = 1.9; cl.push([Math.cos(a) * d, 4.9, Math.sin(a) * d, 1.15]); }
+    return { H: 4.6, rb: 0.3, rt: 0.17, cl, flat: 1 };
+  }
+  if (kind === 1) {
+    cl.push([0, 7.1, 0, 1.8]);
+    for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2 + P(-0.25, 0.25), d = P(2.0, 2.7); cl.push([Math.cos(a) * d, P(6.1, 6.7), Math.sin(a) * d, P(1.3, 1.6)]); }
+    return { H: 5.2, rb: 0.32, rt: 0.16, cl, flat: 0.72 };
+  }
+  for (const [y, r] of [[4.3, 1.35], [5.5, 1.45], [6.7, 1.35], [7.8, 1.15], [8.8, 0.85]]) cl.push([P(-0.3, 0.3), y, P(-0.3, 0.3), r]);
+  for (let k = 0; k < 2; k++) { const a = k * Math.PI + P(0, 1.5); cl.push([Math.cos(a) * 0.95, 5.9, Math.sin(a) * 0.95, 1.0]); }
+  return { H: 3.6, rb: 0.26, rt: 0.15, cl, flat: 1 };
+}
+function mdNatTreeGeo(rng, spec, cardsPer) {
+  const P = (a, b) => a + rng() * (b - a), V = THREE.Vector3, { H } = spec;
+  // trunk with a root flare (5 lobes) and a gentle bend
+  const tr = new THREE.CylinderGeometry(spec.rt, spec.rb, H + 0.3, 9, 6, true).translate(0, (H + 0.3) / 2 - 0.15, 0), p = tr.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), a = Math.atan2(z, x), f = 1 + 0.55 * Math.exp(-Math.max(0, y) * 3.2) + 0.45 * Math.max(0, Math.cos(a * 5 + 1)) * Math.exp(-Math.max(0, y) * 2.2);
+    p.setXYZ(i, x * f + Math.sin(y * 0.55) * 0.12, y, z * f);
+  }
+  tr.computeVertexNormals();
+  const bark = [tr.toNonIndexed()], bx = y => Math.sin(y * 0.55) * 0.12;
+  for (const [x, y, z, r] of spec.cl) {
+    if (Math.hypot(x, z) < 0.5 && y > H + 1.5) { bark.push(mdNatLimb(new V(bx(H), H - 0.2, 0), new V(x * 0.6, y - r * 0.5, z * 0.6), 0.14, 0.06, 5)); continue; }
+    const sy = Math.min(H - 0.1, P(H * 0.72, H * 0.98)), s = new V(bx(sy), sy, 0), e = new V(x * 0.78, y - r * 0.4, z * 0.78);
+    bark.push(mdNatLimb(s, e, 0.13, 0.05, 5));
+    const mid = s.clone().lerp(e, 0.6), tw = mid.clone().add(new V(P(-0.8, 0.8), P(0.4, 0.9), P(-0.8, 0.8)));
+    bark.push(mdNatLimb(mid, tw, 0.05, 0.02, 4));
+  }
+  const ctr = new V(0, spec.cl.reduce((a, c) => a + c[1], 0) / spec.cl.length, 0);
+  return { trunk: mergeGeometries(bark.map(g => { g.deleteAttribute('color'); return g; })), canopy: mdNatCanopy(rng, spec.cl, cardsPer, ctr, spec.flat) };
+}
+// park / garden / street trees (medium & high): 3 species, each one trunk + one canopy InstancedMesh (same draw calls as before)
+function mdNatTrees(tI, cI) {
+  const rng = mulberry32(5150), P = (a, b) => a + rng() * (b - a), cards = QUALITY === 'high' ? 12 : 9;
+  const geos = [0, 1, 2].map(k => mdNatTreeGeo(rng, mdNatTreeSpec(rng, k), cards));
+  const lists = [[], [], []], m = new THREE.Matrix4(), c = new THREE.Color(), white = new THREE.Color(1, 1, 1);
+  TREES.forEach((p, i) => {
+    cI.getMatrixAt(i, m); cI.getColorAt(i, c); c.offsetHSL(0, 0, -0.06); c.lerp(white, 0.3);
+    const h = ((i * 2246822519 + 77) >>> 0) / 4294967296; lists[h < 0.5 ? 0 : h < 0.8 ? 1 : 2].push([m.clone(), c.clone()]);
+  });
+  scene.remove(tI, cI); tI.dispose(); cI.dispose();
+  const ps = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+  for (const [x, y, z] of STREET_TREES) {
+    const s = P(0.62, 0.8); m.compose(ps.set(x, y, z), q.setFromAxisAngle(up, rng() * 6.3), sc.set(s, s * P(0.95, 1.1), s));
+    c.setHSL(P(0.22, 0.3), P(0.25, 0.4), P(0.72, 0.85)); lists[rng() < 0.72 ? 0 : 2].push([m.clone(), c.clone()]);
+  }
+  const barkMat = new THREE.MeshStandardMaterial({ map: mdNatBarkTex(), roughness: 1 }), leafMat = mdNatCanopyMat();
+  lists.forEach((L, k) => {
+    if (!L.length) return;
+    const t = new THREE.InstancedMesh(geos[k].trunk, barkMat, L.length), cn = new THREE.InstancedMesh(geos[k].canopy, leafMat, L.length);
+    L.forEach(([mm, cc], i) => { t.setMatrixAt(i, mm); cn.setMatrixAt(i, mm); cn.setColorAt(i, cc); });
+    t.castShadow = cn.castShadow = true; t.receiveShadow = cn.receiveShadow = true; scene.add(t, cn); registerTreeTint(cn); mdNatSway(cn, 0);
+  });
+}
+// palm rings texture + curved, ringed trunk with a crown "boot" and coconuts; drooping, V-folded fronds in two tiers + one dry frond
+function mdNatPalms() {
+  const fI = scene.children.find(o => o.isInstancedMesh && o.material && o.material.map && o.material.map.userData.mdNatPalm);
+  if (!fI) return; const idx = scene.children.indexOf(fI), tI = scene.children[idx - 1];
+  if (!tI || !tI.isInstancedMesh || tI.count !== fI.count) return;
+  const rng = mulberry32(3131), P = (a, b) => a + rng() * (b - a), hi = QUALITY === 'high';
+  const ringTex = canvasTex(64, 128, g => {
+    g.fillStyle = '#8e7556'; g.fillRect(0, 0, 64, 128);
+    for (let y = 0; y < 128; y += 32) {
+      const gr = g.createLinearGradient(0, y, 0, y + 32); gr.addColorStop(0, '#a58a66'); gr.addColorStop(0.7, '#8a7050'); gr.addColorStop(0.86, '#5e4a34'); gr.addColorStop(1, '#4a3a2a');
+      g.fillStyle = gr; g.fillRect(0, y, 64, 32);
+    }
+    for (let i = 0; i < 160; i++) { g.fillStyle = ['#6e5a42', '#b09a78', '#7a6448'][i % 3]; g.fillRect(P(0, 64), P(0, 128), P(1, 2), P(2, 7)); }
+  });
+  ringTex.repeat.set(2, 7);
+  // trunk (same height 9 and crown point (1.3, 9, 0) as before)
+  const segH = hi ? 14 : 8, tr = new THREE.CylinderGeometry(0.2, 0.3, 9, hi ? 8 : 7, segH, true).translate(0, 4.5, 0), tp = tr.attributes.position;
+  for (let i = 0; i < tp.count; i++) { const y = tp.getY(i), t = y / 9, f = 1 + 0.45 * Math.exp(-y * 2.6); tp.setXYZ(i, tp.getX(i) * f + t * t * 1.3, y, tp.getZ(i) * f); }
+  tr.computeVertexNormals();
+  const tparts = [mdNatCol(tr.toNonIndexed(), 1, 1, 1)];
+  // crown boot: old frond bases
+  for (let k = 0, nb = hi ? 7 : 4; k < nb; k++) { const a = k / nb * Math.PI * 2, d = new THREE.Vector3(Math.cos(a) * 0.55, 0.5, Math.sin(a) * 0.55); tparts.push(mdNatCol(mdNatLimb(new THREE.Vector3(1.3, 8.45, 0), new THREE.Vector3(1.3 + d.x, 8.45 + d.y, d.z), 0.13, 0.05, 4), 0.85, 0.72, 0.5)); }
+  if (hi) tparts.push(mdNatCol(new THREE.CylinderGeometry(0.24, 0.2, 0.7, 8, 1, true).translate(1.3, 8.7, 0).toNonIndexed(), 0.72, 0.8, 0.5));
+  for (let k = 0, nc = hi ? 5 : 3; k < nc; k++) { const a = k / nc * Math.PI * 2 + 0.4; tparts.push(mdNatCol((hi ? new THREE.IcosahedronGeometry(P(0.15, 0.19), 1) : new THREE.OctahedronGeometry(P(0.16, 0.2))).translate(1.3 + Math.cos(a) * 0.3, 8.62 + P(-0.12, 0.08), Math.sin(a) * 0.3), 0.55, 0.6, 0.3)); }
+  const trunk = mergeGeometries(tparts);
+  // fronds
+  const nF = hi ? 13 : 9, segs = hi ? 7 : 5, fr = [];
+  for (let k = 0; k <= nF; k++) {
+    const dry = k === nF, a = k / nF * Math.PI * 2 + P(-0.15, 0.15) + (dry ? 0.3 : 0), upper = k % 2 === 0;
+    const L = dry ? P(2.8, 3.4) : upper ? P(3.6, 4.3) : P(4.3, 5.0), rise = dry ? -1.6 : upper ? P(1.3, 1.7) : P(0.6, 0.9), droop = dry ? 0.6 : upper ? P(1.9, 2.3) : P(2.6, 3.1);
+    const ca = Math.cos(a), sa = Math.sin(a), pos = [], uv = [], col = [], idx = [];
+    for (let s = 0; s <= segs; s++) {
+      const t = s / segs, hd = L * t * (dry ? 0.5 : 1), y = rise * t - droop * t * t, w = 0.85 * Math.pow(Math.sin(Math.PI * (0.06 + 0.9 * t)), 0.55), fold = 0.22 * w;
+      const cx = ca * hd, cz = sa * hd, wx = -sa * w, wz = ca * w;
+      pos.push(cx - wx, y + fold, cz - wz, cx, y, cz, cx + wx, y + fold, cz + wz); uv.push(t, 0, t, 0.5, t, 1);
+      const sh = 0.7 + 0.3 * t, [r, g, b] = dry ? [0.95, 0.72, 0.42] : [sh, sh, sh * 0.95]; col.push(r, g, b, r * 0.92, g * 0.92, b * 0.92, r, g, b);
+      if (s < segs) { const b0 = s * 3; idx.push(b0, b0 + 3, b0 + 1, b0 + 1, b0 + 3, b0 + 4, b0 + 1, b0 + 4, b0 + 2, b0 + 2, b0 + 4, b0 + 5); }
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
+    const n = g.attributes.normal; for (let i = 0; i < n.count; i++) { const ny = Math.abs(n.getY(i)); n.setXYZ(i, n.getX(i) * 0.6, ny + 0.6, n.getZ(i) * 0.6); }
+    g.translate(1.3, 9, 0); fr.push(g.toNonIndexed());
+  }
+  const fronds = mergeGeometries(fr);
+  const leafMat = new THREE.MeshStandardMaterial({ map: fI.material.map, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.75 });
+  const trunkMat = new THREE.MeshStandardMaterial({ map: ringTex, vertexColors: true, roughness: 0.95 });
+  if (tI.material.map) tI.material.map.dispose(); tI.material.dispose(); fI.material.dispose(); tI.geometry.dispose(); fI.geometry.dispose();
+  tI.geometry = trunk; tI.material = trunkMat; fI.geometry = fronds; fI.material = leafMat; tI.boundingSphere = fI.boundingSphere = null;
+  const c = new THREE.Color(); for (let i = 0; i < fI.count; i++) fI.setColorAt(i, c.setHSL(P(0.2, 0.27), P(0.25, 0.5), P(0.78, 0.92)));
+  fI.receiveShadow = true; mdNatSway(fI, 1); mdNatSway(tI, 2);
+}
+// pine: ringed tiers with a jagged, drooping skirt; vertex colours (dark inside, lighter tips)
+function mdNatPineGeo(rng, tall) {
+  const P = (a, b) => a + rng() * (b - a), parts = [], n = tall ? 6 : 5, top = tall ? 10.5 : 8.8;
+  parts.push(colorize(new THREE.CylinderGeometry(0.1, 0.3, top - 1, 6, 1, true).translate(0, (top - 1) / 2, 0), '#4e3626'));
+  const c0 = new THREE.Color('#1f4a2c'), c1 = new THREE.Color('#3f7a44'), cc = new THREE.Color();
+  for (let i = 0; i < n; i++) {
+    const t = i / (n - 1), R = (tall ? 1.9 : 2.4) * (1 - t * 0.78) + 0.25, h = 2.6 - t * 0.9, y = 1.7 + (top - 2.6) * t * (tall ? 0.92 : 0.95) + h / 2;
+    const g = new THREE.ConeGeometry(R, h, 10, 2), p = g.attributes.position, col = [];
+    for (let k = 0; k < p.count; k++) {
+      const x = p.getX(k), yy = p.getY(k), z = p.getZ(k), a = Math.atan2(z, x), rr = Math.hypot(x, z) / R, edge = yy < -h / 2 + 0.01 && rr > 0.5;
+      const jag = 1 + 0.16 * Math.cos(a * 5 + i), mid = Math.abs(yy) < 0.01 ? 0.9 : 1;
+      p.setXYZ(k, x * jag * mid, yy - (edge ? 0.35 * R * 0.5 : 0) + (yy < -h / 2 + 0.01 && rr < 0.5 ? 0.4 : 0), z * jag * mid);
+      const lt = edge ? 1 : rr < 0.5 && yy < 0 ? 0 : 0.35 + 0.4 * (yy / h + 0.5);
+      cc.copy(c0).lerp(c1, lt * (0.8 + 0.2 * t)); col.push(cc.r, cc.g, cc.b);
+    }
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); g.translate(0, y, 0); parts.push(g);
+  }
+  return merge(parts);
+}
+function mdNatRockGeo(rng, moss) {
+  const P = (a, b) => a + rng() * (b - a), g = new THREE.DodecahedronGeometry(1, QUALITY === 'high' ? 1 : 0).toNonIndexed(), p = g.attributes.position, sx = P(0.9, 1.4), sz = P(0.8, 1.2), ph = P(0, 6), col = [];
+  const v = new THREE.Vector3(), cA = new THREE.Color('#7d7a74'), cB = new THREE.Color('#9a958c'), cM = new THREE.Color(moss || '#5d7a3a'), c = new THREE.Color();
+  for (let i = 0; i < p.count; i++) { v.set(p.getX(i), p.getY(i), p.getZ(i)); const f = 1 + 0.18 * Math.sin(v.x * 3 + ph) * Math.cos(v.z * 2.6 + ph) + 0.1 * Math.sin(v.y * 5 + ph); p.setXYZ(i, v.x * f * sx, Math.max(-0.35, v.y * f * 0.62), v.z * f * sz); }
+  g.computeVertexNormals(); const n = g.attributes.normal;
+  for (let i = 0; i < p.count; i++) { c.copy(cA).lerp(cB, 0.5 + 0.5 * Math.sin(p.getX(i) * 4 + p.getZ(i) * 3)); if (n.getY(i) > 0.55) c.lerp(cM, (n.getY(i) - 0.55) * 1.6); col.push(c.r, c.g, c.b); }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); return g;
+}
+const mdNatRockMat = () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: true });
+// bush: a few small foliage clusters near the ground (uses the canopy atlas)
+function mdNatBushGeo(rng) {
+  const P = (a, b) => a + rng() * (b - a), cl = [[0, 0.55, 0, 0.62]];
+  for (let k = 0; k < 3; k++) { const a = k / 3 * Math.PI * 2 + P(0, 1), d = P(0.4, 0.6); cl.push([Math.cos(a) * d, P(0.38, 0.5), Math.sin(a) * d, P(0.42, 0.55)]); }
+  return mdNatCanopy(rng, cl, QUALITY === 'high' ? 5 : 4, new THREE.Vector3(0, 0.2, 0), 0.85);
+}
+function mdNatGrassTex() {
+  const r = mulberry32(919), P = (a, b) => a + r() * (b - a);
+  const t = canvasTex(64, 64, g => {
+    g.clearRect(0, 0, 64, 64);
+    for (let i = 0; i < 26; i++) { const x = P(6, 58), h = P(30, 62), lean = P(-9, 9); g.strokeStyle = `hsl(${P(80, 105).toFixed(0)},${P(35, 55).toFixed(0)}%,${P(28, 48).toFixed(0)}%)`; g.lineWidth = P(1.5, 2.8); g.beginPath(); g.moveTo(x, 64); g.quadraticCurveTo(x + lean * 0.3, 64 - h * 0.6, x + lean, 64 - h); g.stroke(); }
+  });
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; return t;
+}
+function mdNatGrassGeo() {
+  const parts = [];
+  for (let k = 0; k < 3; k++) { const q = new THREE.PlaneGeometry(0.7, 0.45).translate(0, 0.22, 0).rotateY(k * Math.PI / 3).toNonIndexed(), n = q.attributes.normal, p = q.attributes.position, col = []; for (let i = 0; i < n.count; i++) { n.setXYZ(i, 0, 1, 0); const a = 0.6 + 0.4 * p.getY(i) / 0.45; col.push(a, a, a); } q.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); parts.push(q); }
+  return mergeGeometries(parts);
+}
+// flower heads for the park beds (type 0 star / daisy · 1 tulip cup · 2 spike)
+function mdNatFlower(type, s, x, y, z, rot, col, out) {
+  if (type === 0) {
+    const g = new THREE.CircleGeometry(s * 1.7, 10).toNonIndexed(), p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) { const px = p.getX(i), py = p.getY(i), a = Math.atan2(py, px), r = Math.hypot(px, py); if (r > 1e-4) { const f = Math.round(a / (Math.PI / 5)) % 2 ? 0.45 : 1; p.setXY(i, Math.cos(a) * r * f, Math.sin(a) * r * f); } }
+    out(g.rotateX(-Math.PI / 2 + 0.35).rotateY(rot).translate(x, y, z), col); out(new THREE.OctahedronGeometry(s * 0.45).translate(x, y + 0.02, z), '#f2c230');
+  } else if (type === 1) out(new THREE.CylinderGeometry(s * 1.1, s * 0.5, s * 2, 5, 1, true).translate(x, y + s * 0.6, z), col);
+  else out(new THREE.ConeGeometry(s * 0.75, s * 3.4, 5).translate(x, y + s * 1.4, z), col);
+}
+function mdNatLeafBlades(x, y, z, h, rot, out, col) {
+  for (let k = 0; k < 2; k++) {
+    const a = rot + k * Math.PI, g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute([-0.03, 0, 0, 0.03, 0, 0, Math.cos(0.5) * 0.02, h, 0.12], 3)); g.computeVertexNormals();
+    out(g.rotateY(a).translate(x, y, z), col);
+  }
+}
+// park bushes along the lawn edges + grass tufts (medium / high)
+function mdNatParkGreens(blocked, nearBed) {
+  if (QUALITY === 'low') return;
+  const r = mulberry32(8282), P = (a, b) => a + r() * (b - a), bush = [], grass = [];
+  for (const key of PARKS) {
+    const [i, j] = key.split(',').map(Number), b = blocks[i] && blocks[i][j]; if (!b || !b.park) continue;
+    for (let t = 0; t < 70 && bush.length < 400; t++) {
+      const side = Math.floor(r() * 4), along = P(-28, 28), inset = P(29.6, 30.8);
+      const x = b.cx + (side < 2 ? along : (side === 2 ? -inset : inset)), z = b.cz + (side < 2 ? (side === 0 ? -inset : inset) : along);
+      if (nearBed(x, z, 1.2) || blocked(x, z, 0.9)) continue;
+      const n = 1 + Math.floor(r() * 3);
+      for (let k = 0; k < n; k++) bush.push([x + (side < 2 ? k * 1.1 : 0), z + (side < 2 ? 0 : k * 1.1), P(0.75, 1.3), r() * 6.3]);
+    }
+    const nG = QUALITY === 'high' ? 260 : 150;
+    for (let t = 0, c = 0; t < nG * 3 && c < nG; t++) {
+      const x = b.cx + P(-31, 31), z = b.cz + P(-31, 31);
+      if (nearBed(x, z, 0.3) || blocked(x, z, 0.3)) continue;
+      c++; grass.push([x, z, P(0.7, 1.4), r() * 6.3]);
+    }
+  }
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), ps = new THREE.Vector3(), sc = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), c = new THREE.Color();
+  if (bush.length) {
+    const im = new THREE.InstancedMesh(mdNatBushGeo(r), new THREE.MeshStandardMaterial({ map: mdNatCanopyMat().map, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.85 }), bush.length);
+    bush.forEach(([x, z, s, a], i) => { im.setMatrixAt(i, m4.compose(ps.set(x, groundY(x, z) - 0.05, z), q.setFromAxisAngle(up, a), sc.set(s, s * P(0.8, 1.1), s))); im.setColorAt(i, c.setHSL(P(0.22, 0.32), P(0.3, 0.5), P(0.66, 0.8))); });
+    im.castShadow = true; im.receiveShadow = true; scene.add(im); registerTreeTint(im); mdNatSway(im, 4);
+  }
+  if (grass.length) {
+    const im = new THREE.InstancedMesh(mdNatGrassGeo(), new THREE.MeshStandardMaterial({ map: mdNatGrassTex(), vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 1 }), grass.length);
+    grass.forEach(([x, z, s, a], i) => im.setMatrixAt(i, m4.compose(ps.set(x, groundY(x, z), z), q.setFromAxisAngle(up, a), sc.set(s, s, s))));
+    im.receiveShadow = true; scene.add(im); mdNatSway(im, 4);
+  }
+}
+// island greenery: shrubs on the grass, rocks along the beach (one mesh per island, added to the island group)
+function mdNatIslandGreens() {
+  if (typeof ISLES === 'undefined') return;
+  const r = mulberry32(6363), P = (a, b) => a + r() * (b - a), hi = QUALITY === 'high', low = QUALITY === 'low', rockMat = mdNatRockMat();
+  for (const I of ISLES) {
+    if (!I.group) continue;
+    const free = (x, z, m) => {
+      if (inStrip(I, x, z) || Math.hypot(x - I.kx, z - I.kz) < 10) return false;
+      for (const o of EXTRA_BLD) if (o.isle === I.id && x > o.x0 - m && x < o.x1 + m && z > o.z0 - m && z < o.z1 + m) return false;
+      for (const p of PALMS) if (Math.abs(p[0] - x) < 2 && Math.abs(p[2] - z) < 2) return false;
+      return true;
+    };
+    const parts = [], sis = I.id === 'sis', nB = low ? 0 : sis ? 30 : hi ? 90 : 60, nR = low ? 10 : 26;
+    for (let t = 0, c = 0; t < nB * 4 && c < nB; t++) {
+      const a = r() * Math.PI * 2, d = Math.sqrt(r()) * (I.R - 30), x = I.x + Math.cos(a) * d, z = I.z + Math.sin(a) * d;
+      if (!free(x, z, 2)) continue; c++;
+      const s = P(1.2, 2.4), y = groundY(x, z), n = 2 + Math.floor(r() * 3);
+      for (let k = 0; k < n; k++) {
+        const g = new THREE.IcosahedronGeometry(P(0.45, 0.8) * s, hi ? 1 : 0).toNonIndexed(), p = g.attributes.position;
+        for (let i = 0; i < p.count; i++) p.setY(i, Math.max(-0.1, p.getY(i) * 0.75));
+        g.computeVertexNormals();
+        parts.push(colorize(g.translate(x + P(-0.7, 0.7) * s, y + 0.3 * s, z + P(-0.7, 0.7) * s), sis ? pick(['#4a4a32', '#5a5038', '#3e3c2a'], r) : pick(['#3f7a2e', '#4e8a34', '#2f6a2a', '#5f8f3a'], r)));
+      }
+      if (!sis && r() < 0.35) for (let k = 0; k < 4; k++) parts.push(colorize(new THREE.IcosahedronGeometry(0.08 * s, 0).translate(x + P(-0.8, 0.8) * s, y + P(0.55, 0.85) * s, z + P(-0.8, 0.8) * s), pick(['#ff6a8a', '#f2e04a', '#ffffff', '#ff9a3a'], r)));
+    }
+    for (let t = 0, c = 0; t < nR * 4 && c < nR; t++) {
+      const a = r() * Math.PI * 2, d = I.R - P(6, 22), x = I.x + Math.cos(a) * d, z = I.z + Math.sin(a) * d;
+      if (!free(x, z, 1.5)) continue; c++;
+      const s = P(0.5, 1.6), g = mdNatRockGeo(r, sis ? '#4a5032' : '#7a8a52').scale(s, s, s).rotateY(r() * 6.3).translate(x, groundY(x, z) + 0.05, z);
+      g.deleteAttribute('uv'); parts.push(g);
+    }
+    if (!parts.length) continue;
+    const geo = merge(parts.map(g => { if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); return g; }));
+    const m = new THREE.Mesh(geo, rockMat); m.castShadow = !low; m.receiveShadow = true; I.group.add(m);
+  }
+}
+// palm frond texture: tapered, curved leaflets (lighter towards the tip, a few dry tips) on a yellow-green midrib
 function makeLeafTex() {
-  return canvasTex(256, 64, g => {
-    g.clearRect(0, 0, 256, 64);
-    g.strokeStyle = '#3d5a1c'; g.lineWidth = 3; g.beginPath(); g.moveTo(0, 32); g.lineTo(256, 32); g.stroke();
-    for (let x = 6; x < 250; x += 5) {
-      const l = 30 * Math.sin((x / 256) * Math.PI * 0.95 + 0.15);
-      for (const s of [-1, 1]) {
-        g.strokeStyle = rnd() < 0.5 ? '#4f7d22' : '#3f6b1a'; g.lineWidth = 3;
-        g.beginPath(); g.moveTo(x, 32); g.lineTo(x + 10, 32 + s * l); g.stroke();
+  const r = mulberry32(2727), P = (a, b) => a + r() * (b - a), hi = QUALITY !== 'low', W = hi ? 512 : 256, H = hi ? 128 : 64, k = W / 256;
+  const t = canvasTex(W, H, g => {
+    g.clearRect(0, 0, W, H); const m = H / 2;
+    for (let x = 3 * k; x < W - 8 * k; x += 3.3 * k) {
+      const u = x / W, l = H * 0.47 * Math.sin(u * Math.PI * 0.95 + 0.12) * P(0.86, 1.0);
+      for (const sd of [-1, 1]) {
+        const L = 24 + u * 16 + P(-5, 5);
+        g.fillStyle = `hsl(${P(86, 104).toFixed(0)},${P(42, 60).toFixed(0)}%,${L.toFixed(0)}%)`;
+        const ex = x + 13 * k + P(-2, 2) * k, ey = m + sd * l, w = 1.4 * k;
+        g.beginPath(); g.moveTo(x - w, m); g.quadraticCurveTo(x + 3 * k, m + sd * l * 0.62, ex, ey); g.quadraticCurveTo(x + 7 * k, m + sd * l * 0.5, x + w * 1.6, m); g.fill();
+        if (r() < 0.07) { g.fillStyle = 'hsl(36,45%,42%)'; g.beginPath(); g.arc(ex, ey, 1.3 * k, 0, 7); g.fill(); }
       }
     }
+    const gr = g.createLinearGradient(0, 0, W, 0); gr.addColorStop(0, '#5e5e26'); gr.addColorStop(1, '#8aa040');
+    g.fillStyle = gr; g.beginPath(); g.moveTo(0, m - 3 * k); g.lineTo(W, m - 0.6 * k); g.lineTo(W, m + 0.6 * k); g.lineTo(0, m + 3 * k); g.fill();
   });
+  for (let i = 0; i < 98; i++) rnd();   // the old texture drew 98 rnd() values: keep the shared city sequence identical
+  t.userData.mdNatPalm = true; return t;
 }
 const glowTex = () => canvasTex(128, 128, g => {
   const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
@@ -6692,7 +7066,7 @@ function buildTreesAndStreet() {
     tI.setMatrixAt(i, m4); cI.setMatrixAt(i, m4); cI.setColorAt(i, new THREE.Color().setHSL(R(0.2, 0.3), R(0.35, 0.55), R(0.5, 0.75)));
   });
   tI.castShadow = cI.castShadow = sh; cI.receiveShadow = sh; scene.add(tI, cI);
-  if (QUALITY !== 'low') upgradeTrees(tI, cI); else registerTreeTint(cI);
+  if (QUALITY !== 'low') { mdNatTrees(tI, cI); mdNatPalms(); } else registerTreeTint(cI);   // 🌳 3 species with leaf-card crowns + wind; ringed palms with drooping fronds
 
   // ---- traffic lights (one per approach)
   const mdHQ = QUALITY !== 'low';
@@ -6827,21 +7201,35 @@ function buildClouds() {
     fragmentShader: `uniform float uTime, uCover; uniform vec3 uSunDir, uLit, uShade; varying vec3 vD;
       float h(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
       float n(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x), mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x), f.y); }
-      float fbm(vec2 p){ float v=0.0, a=0.5; for(int i=0;i<5;i++){ v+=a*n(p); p=p*2.03+vec2(1.7,9.2); a*=0.5; } return v; }
+      float fbm(vec2 p){ float v=0.0, a=0.5; for(int i=0;i<MDNAT_OCT;i++){ v+=a*n(p); p=p*2.03+vec2(1.7,9.2); a*=0.5; } return v + a*0.5; }
       void main(){
         vec3 d = normalize(vD); if (d.y < 0.0) discard;
-        vec2 p = d.xz/(d.y+0.1)*1.4 + vec2(uTime*0.006, uTime*0.002);
-        float f = fbm(p);
-        float c = smoothstep(1.0-uCover, 1.0-uCover+0.3, f);
-        float f2 = fbm(p + uSunDir.xz*0.15);
-        float shade = clamp(0.55 + (f - f2)*3.5, 0.0, 1.0);
-        float glow = pow(max(dot(d, uSunDir), 0.0), 6.0);
-        vec3 col = mix(uShade, uLit, shade) + uLit*glow*0.5;
-        float a = c*smoothstep(0.0, 0.2, d.y);
+        vec2 p = d.xz/(d.y+0.12)*1.3 + vec2(uTime*0.006, uTime*0.002);
+        vec2 w = vec2(n(p*0.55 + uTime*0.004), n(p*0.55 + vec2(5.2, 1.3))) - 0.5;   // domain warp → billowy, less "noise-like" shapes
+        vec2 pw = p + w*0.85;
+        float f = fbm(pw);
+        float lo = 1.0-uCover;
+        float c = smoothstep(lo, lo+0.2, f);
+        float dens = clamp((f - lo)*3.2, 0.0, 1.0);
+        float f2 = fbm(pw + uSunDir.xz*0.2);
+        float lit = clamp(0.62 + (f - f2)*4.0, 0.0, 1.0);
+        lit *= 1.0 - dens*0.35;                                   // thick cores are darker underneath
+        float sd = max(dot(d, uSunDir), 0.0);
+        float glow = pow(sd, 6.0), rim = pow(sd, 10.0)*(1.0 - dens);   // silver lining near the sun
+        vec3 col = mix(uShade, uLit, lit) + uLit*(glow*0.35 + rim*0.7);
+        float hz = smoothstep(0.0, 0.16, d.y);
+        float a = c*hz;
+        #ifdef MDNAT_CIRRUS
+        vec2 pc = d.xz/(d.y+0.06)*vec2(0.35, 1.1) + vec2(uTime*0.003, 0.0);
+        float ci = smoothstep(0.58, 0.9, fbm(pc + w))*0.3*(1.0 - c)*smoothstep(0.04, 0.3, d.y);
+        col = mix(col, uLit, ci/max(a + ci, 0.001));
+        a = max(a, ci);
+        #endif
         gl_FragColor = vec4(col, a);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
+    defines: { MDNAT_OCT: QUALITY === 'high' ? 5 : 4, ...(QUALITY === 'high' ? { MDNAT_CIRRUS: 1 } : {}) },
     transparent: true, depthWrite: false, side: THREE.BackSide, fog: false
   }));
   clouds.renderOrder = -1; scene.add(clouds); if (QUALITY === 'low') clouds.visible = false;
@@ -10968,7 +11356,7 @@ const babyScale = g => 0.45 + 0.55 * clamp(g, 0, 100) / 100;
 const babyStage = g => g < 30 ? '👶 Bebek' : g < 70 ? '🧒 Çocuk' : g < 100 ? '🧑 Genç' : 'Yetişkin';
 // ---------------- hand-planted flower beds and benches in the parks (own random stream, placed last so they dodge everything)
 function buildParkBeds() {
-  const r = mulberry32(6161), P = (a, b) => a + r() * (b - a), parts = [];
+  const r = mulberry32(6161), P = (a, b) => a + r() * (b - a), parts = [], mdFr = mulberry32(7171);
   const PAL = [['#e0413a', '#f0705a'], ['#f2c230', '#f7dc6a'], ['#f4f1ea', '#e9d9f2'], ['#b45bd0', '#8a46b8'], ['#ff8fb4', '#f4f1ea'], ['#ff8a2a', '#f2c230']];
   const keep = [], near = (x, z, d) => keep.some(([a, b, e]) => Math.hypot(a - x, b - z) < d + e);
   const blocked = (x, z, rr) => {
@@ -10998,12 +11386,13 @@ function buildParkBeds() {
       add(new THREE.CylinderGeometry(1, 1, 0.16, 18).scale(rx, 1, rz).rotateY(rot).translate(x, y + 0.08, z), '#4b3424');
       for (let k = 0; k < 16; k++) { const a = k / 16 * Math.PI * 2, sx = Math.cos(a) * (rx + 0.12), sz = Math.sin(a) * (rz + 0.12), c = Math.cos(rot), s = Math.sin(rot);
         add(new THREE.BoxGeometry(0.34, 0.14, 0.18).rotateY(-a + rot).translate(x + sx * c + sz * s, y + 0.07, z - sx * s + sz * c), r() < 0.5 ? '#d9d2c4' : '#c9c0b0'); }
-      const pal = PAL[Math.floor(r() * PAL.length)], n = Math.round(rx * rz * 14);
+      const pal = PAL[Math.floor(r() * PAL.length)], n = Math.round(rx * rz * 14), ft = Math.floor(mdFr() * 3);   // 🌷 bed style: star flowers · tulips · spikes
       for (let k = 0; k < n; k++) {
         const a = r() * Math.PI * 2, d = Math.sqrt(r()) * 0.9, fx = Math.cos(a) * d * rx, fz = Math.sin(a) * d * rz, c = Math.cos(rot), s = Math.sin(rot);
-        const px = x + fx * c + fz * s, pz = z - fx * s + fz * c, h = P(0.18, 0.42) * (1.15 - d * 0.4);
-        add(new THREE.CylinderGeometry(0.02, 0.025, h, 4).translate(px, y + 0.16 + h / 2, pz), '#3d6a2a');
-        add(new THREE.IcosahedronGeometry(P(0.07, 0.12), 0).translate(px, y + 0.16 + h, pz), r() < 0.8 ? pal[0] : pal[1]);
+        const px = x + fx * c + fz * s, pz = z - fx * s + fz * c, h = P(0.18, 0.42) * (1.15 - d * 0.4), fy = y + 0.16 + h;
+        add(new THREE.CylinderGeometry(0.014, 0.022, h, 3, 1, true).translate(px, y + 0.16 + h / 2, pz), '#3d6a2a');
+        mdNatFlower(ft, P(0.07, 0.12), px, fy, pz, mdFr() * 6.3, r() < 0.8 ? pal[0] : pal[1], add);
+        mdNatLeafBlades(px, y + 0.16, pz, h * 0.55, mdFr() * 6.3, add, mdFr() < 0.5 ? '#4a7d30' : '#3a6a28');
         if (r() < 0.35) add(new THREE.IcosahedronGeometry(P(0.1, 0.16), 0).scale(1.3, 0.6, 1.3).translate(px + P(-0.1, 0.1), y + 0.2, pz + P(-0.1, 0.1)), '#4f7d34');   // leaves
       }
       // a bench beside some beds, turned to face the flowers
@@ -11018,8 +11407,9 @@ function buildParkBeds() {
       }
     }
   }
+  mdNatParkGreens(blocked, near); mdNatIslandGreens();   // 🌿 park bushes + grass tufts, island shrubs + rocks
   if (!parts.length) return;
-  const m = new THREE.Mesh(merge(parts), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, flatShading: true }));
+  const m = new THREE.Mesh(merge(parts), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, flatShading: true, side: THREE.DoubleSide }));
   m.receiveShadow = true; scene.add(m);
 }
 // ---------------- the wedding venue (white arch + flowers in the central park)
@@ -14835,7 +15225,7 @@ const L12 = () => state.life12 || (state.life12 = { cable: 0, tower: 0, found: {
 const CABLE = { len: 0, segs: [], cabins: [], tab: null, P: 0, n: 6, v: 4.2, ride: null };
 function buildHill() {
   const N = QUALITY === 'low' ? 48 : 96, g = new THREE.PlaneGeometry(HILL.R * 2 + 20, HILL.R * 2 + 20, N, N).rotateX(-Math.PI / 2), p = g.attributes.position, col = [];
-  for (let i = 0; i < p.count; i++) { const x = p.getX(i) + HILL.x, z = p.getZ(i) + HILL.z, h = hillHeight(x, z); p.setY(i, h + 0.02); const t = h / HILL.H; col.push(0.28 + t * 0.06, 0.48 - t * 0.06, 0.22); }
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i) + HILL.x, z = p.getZ(i) + HILL.z, h = hillHeight(x, z); p.setY(i, h + 0.02); const t = h / HILL.H, nn = Math.sin(x * 0.045 + 1.3) * Math.cos(z * 0.052) * 0.6 + Math.sin(x * 0.13 + z * 0.11) * 0.4, mf = 1 + nn * 0.09; col.push((0.28 + t * 0.06 + Math.max(0, nn) * 0.05) * mf, (0.48 - t * 0.06) * mf, (0.22 - Math.max(0, nn) * 0.03) * mf); }
   g.translate(HILL.x, 0, HILL.z); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
   const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, map: noiseTex('#ffffff', ['#e8e8e8', '#f4f4f4', '#dcdcdc'], 128, 2500, 1, 3), roughness: 1 }));
   m.material.map.repeat.set(30, 30); m.receiveShadow = true; scene.add(m);
@@ -14846,10 +15236,35 @@ function buildHill() {
     if (Math.abs(x - HILL.x) < 12 || Math.hypot(x - HILL.x, z - HILL.z) < 28) continue;      // cable corridor & summit
     pts.push([x, hillHeight(x, z), z, 0.8 + r() * 0.6]);
   }
-  const pine = merge([colorize(new THREE.CylinderGeometry(0.2, 0.3, 2.2, 6).translate(0, 1.1, 0), '#5a3e2a'), colorize(new THREE.ConeGeometry(2.2, 4.2, 8).translate(0, 3.6, 0), '#2a5a32'), colorize(new THREE.ConeGeometry(1.7, 3.4, 8).translate(0, 5.6, 0), '#2e6a38'), colorize(new THREE.ConeGeometry(1.1, 2.6, 8).translate(0, 7.4, 0), '#347a40')]);
-  const im = new THREE.InstancedMesh(pine, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), pts.length), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
-  pts.forEach(([x, y, z, s], i) => im.setMatrixAt(i, m4.compose(new THREE.Vector3(x, y - 0.2, z), q.setFromAxisAngle(up, i), new THREE.Vector3(s, s, s))));
-  im.castShadow = QUALITY !== 'low'; scene.add(im); CABLE.pines = pts;
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+  if (QUALITY === 'low') {
+    const pine = merge([colorize(new THREE.CylinderGeometry(0.2, 0.3, 2.2, 6).translate(0, 1.1, 0), '#5a3e2a'), colorize(new THREE.ConeGeometry(2.2, 4.2, 8).translate(0, 3.6, 0), '#2a5a32'), colorize(new THREE.ConeGeometry(1.7, 3.4, 8).translate(0, 5.6, 0), '#2e6a38'), colorize(new THREE.ConeGeometry(1.1, 2.6, 8).translate(0, 7.4, 0), '#347a40')]);
+    const im = new THREE.InstancedMesh(pine, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), pts.length);
+    pts.forEach(([x, y, z, s], i) => im.setMatrixAt(i, m4.compose(new THREE.Vector3(x, y - 0.2, z), q.setFromAxisAngle(up, i), new THREE.Vector3(s, s, s))));
+    scene.add(im);
+  } else {
+    // 🌲 two pine shapes (round · slim) with drooping, jagged tiers, colour per tree, wind sway; mossy rocks off the trail
+    const pr = mulberry32(5577), pm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), c = new THREE.Color();
+    [0, 1].forEach(v => {
+      const L = pts.filter((p, i) => (i % 3 === 0) === (v === 1)); if (!L.length) return;
+      const im = new THREE.InstancedMesh(mdNatPineGeo(pr, v === 1), pm, L.length);
+      L.forEach(([x, y, z, s], i) => { im.setMatrixAt(i, m4.compose(new THREE.Vector3(x, y - 0.2, z), q.setFromAxisAngle(up, i * 1.7 + v), new THREE.Vector3(s, s * (0.95 + pr() * 0.15), s))); im.setColorAt(i, c.setHSL(0.26 + pr() * 0.14, 0.2 + pr() * 0.3, 0.84 + pr() * 0.12)); });
+      im.castShadow = true; im.receiveShadow = true; scene.add(im); mdNatSway(im, 3);
+    });
+    const tr0 = [[-150, -380], [-170, -440], [-135, -480], [-160, -520], [-128, -548]], segD = (x, z) => { let m = 1e9; for (let i = 0; i < tr0.length - 1; i++) { const [ax, az] = tr0[i], [bx, bz] = tr0[i + 1], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); m = Math.min(m, Math.hypot(x - ax - dx * t, z - az - dz * t)); } return m; };
+    const rk = [], nR = QUALITY === 'high' ? 90 : 60;
+    for (let k = 0; k < nR * 4 && rk.length < nR; k++) {
+      const a = pr() * Math.PI * 2, d = 20 + pr() * (HILL.R - 25), x = HILL.x + Math.cos(a) * d, z = HILL.z + Math.sin(a) * d;
+      if (Math.abs(x - HILL.x) < 13 || Math.hypot(x - HILL.x, z - HILL.z) < 30 || segD(x, z) < 4 || pts.some(p => Math.abs(p[0] - x) < 2.2 && Math.abs(p[2] - z) < 2.2)) continue;
+      rk.push([x, hillHeight(x, z), z, 0.4 + pr() * pr() * 1.6, pr() * 6.3]);
+    }
+    if (rk.length) {
+      const im = new THREE.InstancedMesh(mdNatRockGeo(pr), mdNatRockMat(), rk.length);
+      rk.forEach(([x, y, z, s, a], i) => im.setMatrixAt(i, m4.compose(new THREE.Vector3(x, y - 0.1 * s, z), q.setFromAxisAngle(up, a), new THREE.Vector3(s, s * (0.7 + pr() * 0.5), s))));
+      im.castShadow = true; im.receiveShadow = true; scene.add(im);
+    }
+  }
+  CABLE.pines = pts;
   // gravel trail from the city edge to the summit (zig-zag)
   const trail = [], tp = [[-150, -380], [-170, -440], [-135, -480], [-160, -520], [-128, -548]];
   for (let i = 0; i < tp.length - 1; i++) { const [x0, z0] = tp[i], [x1, z1] = tp[i + 1], n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 3); for (let k = 0; k < n; k++) { const t = k / n, x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t; trail.push(new THREE.BoxGeometry(2.6, 0.05, 3.3).rotateY(Math.atan2(x1 - x0, z1 - z0)).translate(x, hillHeight(x, z) + 0.06, z)); } }
@@ -26529,6 +26944,7 @@ function loop(now) {
 
 initLobby();
 addEventListener('beforeunload', () => { if (MP.on) mpLeave(true); });
+
 
 
 

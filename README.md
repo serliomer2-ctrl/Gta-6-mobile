@@ -447,6 +447,11 @@ Yeni aşama türleri: görev içi telefon araması, fark edilmeden takip, sürel
 - Konum izni yoksa (ör. bilgisayar) **simülasyon modu**: WASD / ok tuşları / ekrandaki yön tuşlarıyla sanal olarak yürürsün. ⚠ Yürürken etrafına bak, trafiğe dikkat et.
 
 ## 🎨 Görsel iyileştirmeler (3D modeller)
+- 🌳 Park ve sokak ağaçları artık 3 farklı türde (yuvarlak, geniş şemsiye, uzun ince): kök yayılımlı gövde, dallar, yaprak kümeleri ve gölgeli/aydınlık tepe; rüzgârda hafifçe sallanıyorlar (fırtınada daha çok).
+- 🌴 Palmiyeler halkalı, kıvrık gövdeli; hindistan cevizleri, iki kat sarkık ve V-katlı yapraklar, bir de kuru yaprak; yapraklar rüzgârda dalgalanıyor.
+- 🌿 Parklarda çalı kümeleri ve çim öbekleri, çiçek tarhlarında yıldız çiçek / lale / başak tipi çiçekler ve yaprak sapları; adalarda çalılar, çiçekler ve kıyı kayaları.
+- 🌲 Doğa Parkı tepesinde iki tip katmanlı, uçları sarkık çam (renk farklılığı + rüzgâr), yosunlu kayalar ve çayır renk geçişleri.
+- ☁ Bulutlar daha kabarık ve hacimli (gölgeli alt kısım, güneş tarafında parlak kenar; yüksek kalitede ince sirrus katmanı).
 - 👤 İnsan yüzleri uzaktan okunuyor: göz kapağı/kirpik çizgisi, daha büyük iris, kemerli kaşlar, kaş çıkıntısı, elmacık kemikleri, dudak arası ağız çizgisi; hazır (GLB) modellerde dudak rengi, yanak sıcaklığı ve göz çukuru gölgesi shader'la eklendi, cilde sıcak "deri altı" dolgu ışığı verildi.
 - 💇 Saç çeşitliliği: kısa saçta kısa / kabarık (quiff) / makine / kıvırcık / yana taranmış, uzun saçta düz / at kuyruğu / topuz / küt (bob) modelleri — görünüşten türetildiği için online herkes aynı saçı görür.
 - 👕 Kıyafette köşe boyama (vertex colour) ile bel ve kol kırışıkları, diz ve paça kırışıkları, arka cepler, ceket etek bandı ve cep kapakları; GLB kıyafetlerde kumaş parlaması ve beyaz tişörtlerin "patlamaması" için yumuşak ton eğrisi.
