@@ -8817,7 +8817,7 @@ function createPlane(kind, color, x, z, h, home = true) {
     : [[0, 0], [0, 0.11], [0.05, 0.2], [0.3, 0.58], [0.55, 0.93], [0.66, 1], [0.86, 1], [0.93, 0.9], [0.98, 0.68], [1, 0.42], [1, 0]]);
   const uA = jet ? 0.36 : cargo ? 0.38 : stunt ? 0.6 : 0.55, uB = jet ? 0.82 : cargo ? 0.86 : 1;
   const zA = zT + (zN - zT) * uA, zB = zT + (zN - zT) * uB, rise = R * (jet ? 0.42 : cargo ? 0.72 : stunt ? 0.22 : 0.48), droop = R * (jet ? 0.12 : cargo ? 0.26 : 0);
-  const bend = zz => zz < zA ? rise * Math.pow(Math.min(1, (zA - zz) / (zA - zT)), 1.4) : zz > zB ? -droop * ((zz - zB) / (zN - zB)) ** 2 : 0;
+  const bend = zz => zz < zA ? rise * Math.pow(Math.min(1, (zA - zz) / (zA - zT)), 1.4) : zz > zB && droop > 0 ? -droop * Math.min(1, (zz - zB) / (zN - zB)) ** 2 : 0;
   const sy = jet || cargo ? 1.04 : stunt ? 1.05 : 1.12, top = zz => fy + bend(zz) + mdAirRad(prof, zz) * sy, bot = zz => fy + bend(zz) - mdAirRad(prof, zz) * sy;
   const [acc1, acc2] = mdAirAccent(color), cz = (g, c) => g ? colorize(g, c) : null, det = [], glassG = [], navL = [], strobeL = [];
   // ---- tail: fin (painted) + stabiliser
@@ -27079,7 +27079,7 @@ function hrsRaceUpdate(dt) {
   }
   // AI horses (also during the result lap-out)
   const lapLen = T.L, pProg = R.cp / T.cps.length * lapLen;
-  HRS.ai.forEach((A, k) => {
+  if (!R.mp) HRS.ai.forEach((A, k) => {
     if (R.phase === 'count') { A.spd = 0; hrsAnim(A, dt); return; }
     const prog = A.s - (T.L - 10), gap = prog - pProg;
     let vt = A.fin ? 3 : A.vmax * (0.93 + 0.07 * Math.sin(R.time * 0.35 + k * 2)) * clamp(1 - gap * 0.0022, 0.9, 1.08);
@@ -27093,6 +27093,7 @@ function hrsRaceUpdate(dt) {
 function hrsRaceEnd(ok, msg) {
   const R = HRS.race, L = HRS_L(); if (!R) return;
   for (const r of HRS.rings) r.visible = false;
+  if (R.mp && typeof mprHrsEnd === 'function') { R.phase = 'done'; R.t = 0.01; mprHrsEnd(ok, msg, R); return; }
   if (ok) {
     const prize = [0, 1500, 600, 250, 0][R.place], t = R.time.toFixed(1);
     if (prize) earn(prize, `🏇 At yarışı ${R.place}.`); if (R.place === 1) L.wins++;
@@ -29310,7 +29311,7 @@ function orxCanStart(c) {
   if (state.mission || state.dead || state.interior || (TT.run && TT.run.phase !== 'done') || (typeof SEV !== 'undefined' && SEV.me && !SEV.me.done)) return '🏁 Şu an etap başlatılamaz';
   return '';
 }
-function orxPlaceStart(c, S) { const bx = S.sx - Math.sin(S.sh) * 6, bz = S.sz - Math.cos(S.sh) * 6; ttPlace(c, bx, bz, S.sh); return [bx, bz]; }
+function orxPlaceStart(c, S) { const G = ORX.grid || [0, 0], bx = S.sx - Math.sin(S.sh) * (6 + G[1]) + Math.cos(S.sh) * G[0], bz = S.sz - Math.cos(S.sh) * (6 + G[1]) - Math.sin(S.sh) * G[0]; ttPlace(c, bx, bz, S.sh); return [bx, bz]; }
 function orxStart(id) {
   const S = orxStage(id), c = state.inCar, why = orxCanStart(c);
   if (!S) return false; if (why) { floatText(why); return false; }
@@ -29324,7 +29325,7 @@ function orxStart(id) {
   return true;
 }
 function orxClear() { ORX.run = null; for (const g of ORX.gates) g.visible = false; ORX.hudKey = ''; ORX.noteKey = ''; if (ORX.note) ORX.note.style.display = 'none'; }
-function orxCancel(msg) { if (!ORX.run) return; orxClear(); if (msg) floatText('🏁 ' + msg); AudioSys.fail(); }
+function orxCancel(msg) { if (!ORX.run) return; const mp = ORX.run.mp; orxClear(); if (mp && typeof mprDQ === 'function') mprDQ(msg || 'Etap iptal'); if (msg) floatText('🏁 ' + msg); AudioSys.fail(); }
 function orxRecover() {
   const R = ORX.run; if (!R || R.phase !== 'go') return false;
   const S = R.S, A = R.i ? S.gates[R.i - 1] : { x: S.sx, z: S.sz, h: S.sh };
@@ -29378,6 +29379,7 @@ function orxHitGate(R, G) {
 }
 function orxPlace(R, t) { return 1 + R.ai.filter(a => a.t < t).length; }
 function orxFinish(R) {
+  if (R.mp && typeof mprOrxFinish === 'function') return mprOrxFinish(R);
   const S = R.S, L = ORX_L(), T = Math.round(R.t * 100) / 100, pos = orxPlace(R, T), med = pos <= 3 ? 4 - pos : 0, prev = L.best[S.id], prevPos = L.pos[S.id] || 5;
   L.runs++;
   const rec = !prev || T < prev;
@@ -29470,10 +29472,10 @@ function orxHudUpdate(dt) {
   const t = R ? (R.phase === 'count' ? 0 : R.t) : res.T;
   let h = `<div class="oN"><span>${S.ic} ${esc(S.n)}</span><span>${R && R.phase === 'count' ? 'HAZIR' : `Kapı ${R ? Math.min(R.i, n) : n}/${n}`}</span></div><div class="oT">${ttFmt(t)}</div>`;
   if (R) {
-    const pos = R.phase === 'go' ? 1 + R.ai.filter(a => a.t * Math.max(0.001, R.ps) / S.len < R.t).length : 1;
-    const dl = R.deltaT > 0 && R.delta ? `<span class="oD ${R.deltaNeg ? 'g' : 'r'}">${R.delta}</span>` : '<span class="oD n">±0.0</span>';
+    const pos = R.mp && typeof mprPosTxt === 'function' ? mprPosTxt() : R.phase === 'go' ? 1 + R.ai.filter(a => a.t * Math.max(0.001, R.ps) / S.len < R.t).length : 1;
+    const dl = R.mp ? '' : R.deltaT > 0 && R.delta ? `<span class="oD ${R.deltaNeg ? 'g' : 'r'}">${R.delta}</span>` : '<span class="oD n">±0.0</span>';
     h += `<div class="oR"><span>🏆 ${L.best[S.id] ? ttFmt(L.best[S.id]) : '—'}</span>${dl}<span>${pos}. sıra</span></div>`
-      + `<div class="oM">Lider ${esc(R.ai[0].n)} ${ttFmt(R.ai[0].t)}${R.pen ? ` · ceza +${R.pen} sn` : ''}</div>`;
+      + `<div class="oM">${R.mp ? '🌐 Online yarış' : `Lider ${esc(R.ai[0].n)} ${ttFmt(R.ai[0].t)}`}${R.pen ? ` · ceza +${R.pen} sn` : ''}</div>`;
   } else {
     const md = ORX_MED[res.med], all = [{ n: 'Sen', t: res.T, me: 1 }, ...res.ai].sort((a, b) => a.t - b.t);
     h += `<div class="oRes"><b style="color:${md[1]}">${res.pos}. SIRA · ${md[0]}</b>`
@@ -29481,7 +29483,7 @@ function orxHudUpdate(dt) {
       + (res.prev ? `<small>Önceki en iyi ${ttFmt(res.prev)}${res.rec ? ' · <span style="color:#7dff9a">yeni rekor!</span>' : ''}</small>` : '<small>İlk derecen kaydedildi</small>')
       + `<small style="color:#7dff9a">Ödül +$${res.pay.toLocaleString('tr-TR')}</small>${res.champ ? `<small style="color:#ffd23a">${res.champ}</small>` : ''}</div>`;
   }
-  h += `<div class="oB"><button data-ox="r">↻ ${res && !R ? 'Tekrar' : 'Yeniden'}</button>${R && R.phase === 'go' ? `<button data-ox="p">⟲ Kapı${isTouch ? '' : ' (R)'}</button>` : ''}<button data-ox="v" class="${L.voice ? '' : 'off'}">🗣</button><button data-ox="x">✕</button></div>`;
+  h += `<div class="oB">${R && R.mp ? '' : `<button data-ox="r">↻ ${res && !R ? 'Tekrar' : 'Yeniden'}</button>`}${R && R.phase === 'go' ? `<button data-ox="p">⟲ Kapı${isTouch ? '' : ' (R)'}</button>` : ''}<button data-ox="v" class="${L.voice ? '' : 'off'}">🗣</button><button data-ox="x">✕</button></div>`;
   if (h !== ORX.hudKey) { ORX.hudKey = h; el.innerHTML = h; el.style.setProperty('--oc', S.col); }
   if (el.style.display !== 'block') el.style.display = 'block';
   // note pill
@@ -31371,6 +31373,388 @@ PLUG.apps.obd = {
 { const i = APPS.findIndex(a => a[0] === 'maps'); APPS.splice(i < 0 ? APPS.length : i + 1, 0, ['obd', '📖', 'Rehber', '#1f7a5c']); }
 
 
+// ============================================================ 🏁 MPR · ONLINE YARIŞLAR — Toz Kupası ralli etapları + Toz Pist at yarışı, odadaki oyuncularla
+//   prefix mpr / MPR · no save key · MP packets (t): mpr_inv (lobby state, owner → all, every 2 s) · mpr_join / mpr_ack / mpr_quit / mpr_x (lobby) ·
+//   mpr_go (owner starts: grid order + countdown) · mpr_pr (4 Hz progress: gate index + distance) · mpr_fin (finish time) · mpr_dq (disqualified / left).
+//   Every packet carries the race id (rid) and the racer key (rk, a random per-tab token) — never `id`: room ids change on host migration, rk does not.
+//   Race logic is decentralised once started: every client drives its own run (the existing ORX.run / HRS.race with an `mp` flag, patch.py) and
+//   computes the same standings from the progress packets, so the race survives the room host (or the race owner) leaving. A lobby whose owner
+//   goes silent passes to the next racer in the list; with nobody left it is cancelled.
+const MPR_MAX = 8, MPR_CT = 5, MPR_SILENT = 15, MPR_LOBBY_TO = 8, MPR_LOBBY_DEAD = 18;
+const MPR = { me: Math.random().toString(36).slice(2, 10), lob: null, invs: new Map(), race: null, res: null, resT: 0, rtt: 0.12, hud: null, inv: null, btn: null,
+  hudKey: '', invKey: '', btnKey: '', near: null, nearT: 0, sendT: 0, lobT: 0, hudT: 0, offT: 0, loanC: null, loanH: null, built: false };
+const mprRk = () => MPR.me;
+function mprTrack(k, s) {
+  if (k === 'orx') { const S = typeof orxStage === 'function' ? orxStage(s) : null; return S ? { n: S.n, ic: S.ic || '🏁', col: S.col, x: S.sx, z: S.sz, kind: 'Toz Kupası' } : null; }
+  if (k === 'hrs') { const T = HRS.trk; return T ? { n: 'Toz Pist', ic: '🏇', col: '#ffd08a', x: T.start.x, z: T.start.z, kind: 'At yarışı' } : null; }
+  return null;
+}
+const mprBusy = () => state.mission || state.dead || state.interior || state.jail || state.cabin || state.sky || state.drone || state.metro;
+function mprSend(msg) { if (MP.on) try { mpSend(msg); } catch (e) { } }
+function mprLobMsg(L) { return { t: 'mpr_inv', rid: L.rid, k: L.k, s: L.s, ld: L.ld, lk: L.lk, x: Math.round(L.x), z: Math.round(L.z), rs: L.rs.map(r => [r.rk, r.nm, r.col]) }; }
+// ---------------- lobby
+function mprCreate() {
+  const N = MPR.near; if (!MP.on) { floatText('🌐 Önce bir odaya katıl'); return; }
+  if (!N || MPR.lob || MPR.race) return;
+  if (mprBusy()) { floatText('🏁 Şu an yarış kurulamaz'); return; }
+  const T = mprTrack(N.k, N.s); if (!T) return;
+  MPR.lob = { rid: MPR.me + '-' + Date.now().toString(36), k: N.k, s: N.s, own: true, ld: MP.name, lk: MPR.me, x: T.x, z: T.z, rs: [{ rk: MPR.me, nm: MP.name, col: MP.color }], seen: mpNow(), start: false };
+  MPR.lobT = 0; mprSend(mprLobMsg(MPR.lob)); MPR.hudKey = '';
+  showBig('🏁 ONLINE YARIŞ KURULDU', '#ffd23a', 3, `${T.kind} · ${T.n} · odadaki herkese davet gitti · en az 2 kişiyle başlat`);
+  try { AudioSys.tone(660, 0.12, 0.15, 'square'); } catch (e) { }
+}
+function mprJoin(rid) {
+  const I = MPR.invs.get(rid); if (!I) return;
+  if (MPR.race || MPR.lob) { floatText('🏁 Zaten bir yarıştasın'); return; }
+  if (mprBusy()) { floatText('🏁 Şu an yarışa katılamazsın'); return; }
+  if (I.rs.length >= MPR_MAX) { floatText('🏁 Yarış dolu'); return; }
+  MPR.lob = { ...I, own: false, seen: mpNow(), jt: mpNow(), acked: false, rs: I.rs.slice() };
+  MPR.invs.delete(rid);
+  mprSend({ t: 'mpr_join', rid, rk: MPR.me, nm: MP.name, col: MP.color, ct: Math.round(performance.now()) });
+  const T = mprTrack(I.k, I.s); floatText(`🏁 Yarışa katıldın · ${I.ld} başlatınca piste ışınlanacaksın`);
+  if (T) state.waypoint = { x: T.x, z: T.z, label: '🏁 ' + T.n };
+  MPR.hudKey = '';
+}
+function mprLeaveLobby(msg) {
+  const L = MPR.lob; if (!L) return;
+  if (L.own) { mprSend({ t: 'mpr_x', rid: L.rid }); } else mprSend({ t: 'mpr_quit', rid: L.rid, rk: MPR.me });
+  MPR.lob = null; MPR.hudKey = ''; if (msg) floatText(msg);
+}
+function mprStartLobby() {
+  const L = MPR.lob; if (!L || !L.own) return;
+  if (L.rs.length < 2) { floatText('🏁 Başlatmak için en az 2 oyuncu gerekli'); return; }
+  if (mprBusy()) { floatText('🏁 Şu an yarış başlatılamaz'); return; }
+  const rs = L.rs.map(r => [r.rk, r.nm, r.col]);
+  mprSend({ t: 'mpr_go', rid: L.rid, k: L.k, s: L.s, rs, c: MPR_CT });
+  mprBegin(L, rs, MPR_CT);
+}
+// ---------------- race start: vehicle / horse on the grid, countdown
+function mprBegin(L, rs, ct) {
+  const T = mprTrack(L.k, L.s); MPR.lob = null; MPR.invs.delete(L.rid); MPR.hudKey = '';
+  if (!T) return;
+  const R = MPR.race = { rid: L.rid, k: L.k, s: L.s, T, N: rs.length, t0: mpNow(), first: 0, done: false, my: null, sent: 0,
+    rs: rs.map(([rk, nm, col], i) => ({ rk: String(rk), nm: String(nm || 'Oyuncu').slice(0, 14), col: /^#[0-9a-f]{6}$/i.test(col) ? col : '#ffffff', slot: i, g: 0, d: 0, fin: 0, tm: 0, dq: '', seen: mpNow() })) };
+  R.my = R.rs.find(r => r.rk === MPR.me);
+  if (!R.my) { MPR.race = null; return; }
+  let ok = false;
+  try { ok = L.k === 'orx' ? mprOrxGo(R, ct) : mprHrsGo(R, ct); } catch (e) { console.error('mpr start', e); ok = false; }
+  if (!ok) { mprDQ('Yarışa katılamadın'); return; }
+  showBig(`${T.ic} ONLINE YARIŞ`, T.col, 2.4, `${T.kind} · ${T.n} · ${R.N} oyuncu · ${R.my.slot + 1}. sıradan çıkış`);
+  try { AudioSys.tone(520, 0.12, 0.2, 'square'); } catch (e) { }
+  mprSendProg(true);
+}
+function mprGrid(slot) { return [((slot % 2) ? 1 : -1) * 2.6, Math.floor(slot / 2) * 8.5]; }   // [lateral, back] metres from the stage start pose
+function mprOrxVehicle() {
+  let c = state.inCar;
+  if (c && orxIs(c) && !c.dead && ttClsOk(c, 'land')) return c;
+  let best = null;
+  for (const o of cars) if (o.owned && orxIs(o) && !o.dead && o.mode !== 'net' && !o.driver && (!best || o.spec.max > best.spec.max)) best = o;
+  if (c) exitCar(true);
+  if (state.passenger) exitPassenger();
+  if (HRS.ride) hrsDismount(true);
+  if (best) return best;
+  const S = orxStage(MPR.race.s), L = createCar('orxrally', MP.color || '#f2f2f2', S.sx, S.sz, S.sh, 'free');
+  L.driver = false; L.orxRent = 900; L.mprLoan = 1; MPR.loanC = L;
+  floatText('🔑 Off-road aracın yok · yarış için ödünç Toz Kupası Ralli verildi');
+  return L;
+}
+function mprOrxGo(R, ct) {
+  const S = orxStage(R.s); if (!S) return false;
+  if (ORX.run) orxClear();
+  if (TT.run && TT.run.phase !== 'done') ttClearRun();
+  const c = mprOrxVehicle(); if (!c) return false;
+  ORX.grid = mprGrid(R.my.slot);
+  orxPlaceStart(c, S);
+  if (state.inCar !== c) { c.mode = 'free'; c.driver = false; enterCarDirect(c); }
+  if (state.inCar !== c) { ORX.grid = null; return false; }
+  if (!orxStart(S.id)) { ORX.grid = null; return false; }
+  const run = ORX.run; run.mp = R.rid; run.ct = Math.max(1.5, ct); run.lastCt = 99;
+  return true;
+}
+function mprHrsGo(R, ct) {
+  const T = HRS.trk; if (!T) return false;
+  if (state.inCar) exitCar(true);
+  if (state.passenger) exitPassenger();
+  if (HRS.rodeo) return false;
+  if (HRS.race) { const old = HRS.race; old.mp = 0; HRS.race = null; for (const r of HRS.rings) r.visible = false; for (const A of HRS.ai) A.g.visible = false; }
+  const slot = R.my.slot, lanes = [-4.5, -1.5, 1.5, 4.5], q = hrsTrackAt(T.L - 11.5 - Math.floor(slot / 4) * 5), lane = lanes[slot % 4];
+  const at = { x: q.x - q.uz * lane, z: q.z + q.ux * lane, yaw: Math.atan2(q.ux, q.uz) };
+  let H = HRS.ride;
+  if (!H) {
+    H = HRS.cur && !HRS.cur.dead ? HRS.cur : (HRS_L().cur ? hrsSpawnCur(at) : null);
+    if (!H && HRS.rentH && !HRS.rentH.dead) H = HRS.rentH;
+    if (!H) { H = hrsMake(1, true, at); H.rent = true; H.snd = true; H.mprLoan = 1; MPR.loanH = H; floatText('🐴 Atın yok · yarış için ödünç at verildi'); }
+    H.x = at.x; H.z = at.z; H.yaw = at.yaw; H.rearT = 0; H.g.visible = true;
+    hrsMount(H);
+  }
+  H.x = at.x; H.z = at.z; H.yaw = at.yaw; H.spd = 0; H.y = groundY(H.x, H.z); H.sta = 1; H.rearT = 0; hrsPlace(H);
+  player.pos.set(H.x, H.y + HRS_SEAT, H.z); camYaw = H.yaw + Math.PI; HRS.lastP = null; HRS.tired = false;
+  HRS.race = { phase: 'count', t: Math.max(1.5, ct), cp: 0, n: T.cps.length * 2, time: 0, place: 0, finished: [], mp: R.rid };
+  hrsRaceRings();
+  return true;
+}
+// ---------------- finish / disqualification (called from the patched orx / hrs code)
+function mprOrxFinish(R) {
+  R.phase = 'done'; for (const g of ORX.gates) g.visible = false;
+  ORX.run = null; ORX.res = null; ORX.resT = 0; ORX.hudKey = ''; ORX.grid = null; if (ORX.note) ORX.note.style.display = 'none';
+  mprFinished(R.t);
+}
+function mprHrsEnd(ok, msg, R) {
+  if (ok) mprFinished(R.time); else mprDQ(msg ? msg.replace(/^\S+\s/, '') : 'Yarış iptal');
+}
+function mprFinished(t) {
+  const R = MPR.race; if (!R || R.my.fin || R.my.dq) return;
+  R.my.fin = 1; R.my.tm = Math.round(t * 100) / 100; if (!R.first) R.first = mpNow();
+  mprSend({ t: 'mpr_fin', rid: R.rid, rk: MPR.me, tm: R.my.tm });
+  const place = 1 + R.rs.filter(r => r !== R.my && r.fin && r.tm < R.my.tm).length;
+  showBig(place === 1 ? '🏁 İLK SEN GELDİN!' : `🏁 ${place}. GELDİN`, place === 1 ? '#ffd23a' : '#ffffff', 3, `${ttFmt(R.my.tm)} · diğer oyuncular bekleniyor…`);
+  try { AudioSys.success(); } catch (e) { } haptic([40, 60, 40]); MPR.hudKey = '';
+}
+function mprDQ(why) {
+  const R = MPR.race; if (!R || R.my.fin || R.my.dq) return;
+  R.my.dq = String(why || 'Diskalifiye').replace(/^🏁\s*/, '').slice(0, 60);
+  mprSend({ t: 'mpr_dq', rid: R.rid, rk: MPR.me, w: R.my.dq });
+  if (ORX.run && ORX.run.mp) orxClear();
+  if (HRS.race && HRS.race.mp) { HRS.race.phase = 'done'; HRS.race.t = 0.01; for (const r of HRS.rings) r.visible = false; }
+  ORX.grid = null;
+  showBig('⛔ DİSKALİFİYE', '#ff5050', 3, R.my.dq);
+  try { AudioSys.fail(); } catch (e) { } MPR.hudKey = '';
+}
+// ---------------- standings, prizes
+function mprOrder(R) {
+  return R.rs.slice().sort((a, b) => (b.fin - a.fin) || (a.fin && b.fin ? a.tm - b.tm : 0) || ((a.dq ? 1 : 0) - (b.dq ? 1 : 0)) || (b.g - a.g) || (b.d - a.d) || (a.slot - b.slot));
+}
+function mprPrize(k, N, place) {
+  const pool = (k === 'orx' ? 1500 : 600) * N, sh = N <= 2 ? [0.7, 0.3] : [0.5, 0.3, 0.2];
+  return place <= sh.length ? Math.round(pool * sh[place - 1] / 10) * 10 : 0;
+}
+function mprPosTxt() { const R = MPR.race; return R ? mprOrder(R).indexOf(R.my) + 1 : 1; }
+function mprEnd() {
+  const R = MPR.race; if (!R || R.done) return; R.done = true;
+  for (const r of R.rs) if (!r.fin && !r.dq) r.dq = 'Süre doldu';
+  const ord = mprOrder(R), place = ord.indexOf(R.my) + 1, pay = R.my.fin ? mprPrize(R.k, R.N, place) : 0;
+  if (pay) earn(pay, `🏁 Online yarış · ${R.T.n} ${place}.`);
+  if (R.k === 'hrs' && R.my.fin) { const L = HRS_L(); if (place === 1) L.wins++; if (!L.best || R.my.tm < L.best) L.best = R.my.tm; }
+  MPR.res = { T: R.T, N: R.N, place, pay, fin: !!R.my.fin, rows: ord.map(r => ({ nm: r.nm, col: r.col, me: r === R.my, fin: r.fin, tm: r.tm, dq: r.dq })) };
+  MPR.resT = 16; MPR.race = null; MPR.hudKey = ''; ORX.grid = null;
+  if (ORX.run && ORX.run.mp) orxClear();
+  if (HRS.race && HRS.race.mp) { HRS.race.phase = 'done'; HRS.race.t = 0.01; for (const r of HRS.rings) r.visible = false; }
+  if (R.my.fin) showBig(place === 1 ? '🏆 ONLINE YARIŞ BİRİNCİSİ!' : `🏁 ${place}. OLDUN · ${R.N} oyuncu`, place === 1 ? '#ffd23a' : '#ffffff', 4, `${ttFmt(R.my.tm)}${pay ? ` · +$${pay.toLocaleString('tr-TR')}` : ''}`);
+  try { pay ? AudioSys.cash() : AudioSys.pickup(); } catch (e) { }
+  if (MPR.loanC && cars.includes(MPR.loanC)) { MPR.loanC.orxRent = Math.min(MPR.loanC.orxRent || 60, 60); floatText('🔑 Ödünç araç 1 dakika sonra kulübe döner'); }
+  MPR.loanC = null;
+  try { saveGame(); } catch (e) { }
+}
+// ---------------- per-frame
+function mprMyProg(R) {
+  if (R.k === 'orx') { const run = ORX.run; if (run && run.mp === R.rid) { R.my.g = run.i; R.my.d = Math.round(run.ps || 0); } return; }
+  const H = HRS.race, T = HRS.trk, Hh = HRS.ride;
+  if (H && H.mp === R.rid && T && Hh) { R.my.g = H.cp; const i = T.cps[H.cp % T.cps.length] % (T.P.length - 1), q = hrsTrackAt(T.cum[i]); R.my.d = -Math.round(Math.hypot(Hh.x - q.x, Hh.z - q.z)); }
+}
+function mprSendProg(force) {
+  const R = MPR.race; if (!R) return;
+  mprSend({ t: 'mpr_pr', rid: R.rid, rk: MPR.me, g: R.my.g, d: R.my.d, f: R.my.fin ? 1 : 0, tm: R.my.tm, q: R.my.dq ? 1 : 0 });
+}
+function mprUpdate(dt) {
+  // lost the room (not a host migration): close lobby / race locally
+  if (!MP.on && !MP.migrating) {
+    MPR.offT += dt;
+    if (MPR.offT > 4 && (MPR.lob || MPR.race || MPR.invs.size)) {
+      const had = MPR.race || MPR.lob; MPR.lob = null; MPR.invs.clear();
+      if (MPR.race) { const R = MPR.race; MPR.race = null; ORX.grid = null; if (ORX.run && ORX.run.mp) orxClear(); if (HRS.race && HRS.race.mp) { HRS.race.phase = 'done'; HRS.race.t = 0.01; for (const r of HRS.rings) r.visible = false; } }
+      if (had) floatText('🏁 Odadan ayrıldın · online yarış bitti'); MPR.hudKey = '';
+    }
+  } else MPR.offT = 0;
+  // lobby: owner re-broadcasts; members watch the owner and take over when it goes silent
+  const L = MPR.lob;
+  if (L && MP.on) {
+    if (L.own) { if (mpNow() - MPR.lobT > 2) { MPR.lobT = mpNow(); mprSend(mprLobMsg(L)); } }
+    else if (mpNow() - L.seen > MPR_LOBBY_TO) {
+      const rest = L.rs.filter(r => r.rk !== L.lk);
+      if (mpNow() - L.seen > MPR_LOBBY_DEAD || !rest.length) { MPR.lob = null; MPR.hudKey = ''; floatText('🏁 Yarış sahibi ayrıldı · lobi iptal'); }
+      else if (rest[0].rk === MPR.me && rest.length >= 1) { L.own = true; L.lk = MPR.me; L.ld = MP.name; L.rs = rest; MPR.lobT = 0; MPR.hudKey = ''; floatText('👑 Yarış sahibi ayrıldı · lobi artık sende'); mpFeed('🏁 Online yarış lobisi sana geçti'); }
+    }
+  }
+  for (const [rid, I] of MPR.invs) if (mpNow() - I.seen > MPR_LOBBY_DEAD) { MPR.invs.delete(rid); }
+  // race
+  const R = MPR.race;
+  if (R) {
+    if (!R.my.fin && !R.my.dq) {
+      // vehicle / horse lost without the run noticing (e.g. respawn) → disqualified
+      if (R.k === 'orx' && !(ORX.run && ORX.run.mp === R.rid)) mprDQ('Etap iptal');
+      if (R.k === 'hrs' && !(HRS.race && HRS.race.mp === R.rid && HRS.race.phase !== 'done')) mprDQ('Yarış iptal');
+    }
+    mprMyProg(R);
+    if (mpNow() - MPR.sendT > 0.25) { MPR.sendT = mpNow(); mprSendProg(); }
+    for (const r of R.rs) if (r !== R.my && !r.fin && !r.dq && mpNow() - r.seen > MPR_SILENT) { r.dq = 'Bağlantı koptu'; MPR.hudKey = ''; }
+    const lim = R.k === 'orx' ? 90 : 60;
+    if (R.rs.every(r => r.fin || r.dq) || (R.first && mpNow() - R.first > lim) || mpNow() - R.t0 > 1200) mprEnd();
+  }
+  if (MPR.resT > 0 && (MPR.resT -= dt) <= 0) { MPR.res = null; MPR.hudKey = ''; }
+  // loaner horse goes back once the rider gets off after the race
+  if (MPR.loanH && !MPR.race && HRS.ride !== MPR.loanH) { hrsFree(MPR.loanH); MPR.loanH = null; floatText('🐴 Ödünç at ahırına döndü'); }
+  // near a start ring → "create online race" button
+  if ((MPR.nearT -= dt) <= 0) {
+    MPR.nearT = 0.25; let N = null;
+    if (MP.on && !MPR.lob && !MPR.race && !mprBusy()) {
+      if (ORX.built && !ORX.run) for (const S of ORX.stages) if (Math.hypot(player.pos.x - S.sx, player.pos.z - S.sz) < 14) { N = { k: 'orx', s: S.id }; break; }
+      if (!N && HRS.trk && !HRS.race && Math.hypot(player.pos.x - HRS.trk.start.x, player.pos.z - HRS.trk.start.z) < 9) N = { k: 'hrs', s: 'pist' };
+    }
+    MPR.near = N;
+  }
+  if ((MPR.hudT -= dt) <= 0) { MPR.hudT = 0.25; mprHudUpdate(); }
+}
+// ---------------- packets
+function mprPacket(d) {
+  if (typeof d.t !== 'string' || d.t.slice(0, 4) !== 'mpr_') return false;
+  const rid = String(d.rid || ''), rk = String(d.rk || ''); if (!rid) return true;
+  const L = MPR.lob, R = MPR.race;
+  switch (d.t) {
+    case 'mpr_inv': {
+      if (!mprTrack(d.k, d.s) || !Array.isArray(d.rs)) return true;
+      const rs = d.rs.slice(0, MPR_MAX).map(a => ({ rk: String(a[0]), nm: String(a[1] || 'Oyuncu').slice(0, 14), col: /^#[0-9a-f]{6}$/i.test(a[2]) ? a[2] : '#ffffff' }));
+      if (L && L.rid === rid) { if (!L.own) { L.rs = rs; L.lk = String(d.lk || L.lk); L.ld = String(d.ld || L.ld).slice(0, 14); L.seen = mpNow(); if (!rs.some(r => r.rk === MPR.me)) { if (L.acked) { MPR.lob = null; floatText('🏁 Lobiden çıkarıldın'); } else if (mpNow() - L.jt > 5) { L.jt = mpNow(); mprSend({ t: 'mpr_join', rid, rk: MPR.me, nm: MP.name, col: MP.color, ct: Math.round(performance.now()) }); } } MPR.hudKey = ''; } return true; }
+      if (R && R.rid === rid) return true;
+      const old = MPR.invs.get(rid), I = { rid, k: d.k, s: String(d.s), ld: String(d.ld || 'Oyuncu').slice(0, 14), lk: String(d.lk || ''), x: +d.x || 0, z: +d.z || 0, rs, seen: mpNow(), hide: old ? old.hide : false };
+      MPR.invs.set(rid, I);
+      if (!old && !L && !R) { const T = mprTrack(I.k, I.s); mpFeed(`🏁 <b>${esc(I.ld)}</b> online yarış kurdu: ${esc(T.kind)} · ${esc(T.n)}`); try { AudioSys.tone(990, 0.1, 0.12, 'sine'); AudioSys.tone(1320, 0.12, 0.1, 'sine', 0, 0.12); } catch (e) { } }
+      return true;
+    }
+    case 'mpr_join': {
+      if (!L || L.rid !== rid || !L.own || !rk) return true;
+      if (!L.rs.some(r => r.rk === rk)) { if (L.rs.length >= MPR_MAX) return true; L.rs.push({ rk, nm: String(d.nm || 'Oyuncu').slice(0, 14), col: /^#[0-9a-f]{6}$/i.test(d.col) ? d.col : '#ffffff' }); floatText(`🏁 ${String(d.nm || 'Oyuncu').slice(0, 14)} yarışa katıldı (${L.rs.length}/${MPR_MAX})`); try { AudioSys.pickup(); } catch (e) { } }
+      mprSend({ t: 'mpr_ack', rid, rk, ct: d.ct }); MPR.lobT = 0; MPR.hudKey = '';
+      return true;
+    }
+    case 'mpr_ack': if (rk === MPR.me && L && L.rid === rid && +d.ct > 0) { MPR.rtt = clamp((performance.now() - +d.ct) / 1000, 0, 1.5); L.seen = mpNow(); L.acked = true; } return true;
+    case 'mpr_quit': {
+      if (L && L.rid === rid) { const n = L.rs.length; L.rs = L.rs.filter(r => r.rk !== rk); if (L.own && L.rs.length < n) { floatText('🏁 Bir oyuncu lobiden ayrıldı'); MPR.lobT = 0; } MPR.hudKey = ''; }
+      if (R && R.rid === rid) { const r = R.rs.find(x => x.rk === rk); if (r && !r.fin && !r.dq) { r.dq = 'Yarıştan ayrıldı'; MPR.hudKey = ''; } }
+      return true;
+    }
+    case 'mpr_x': {
+      MPR.invs.delete(rid);
+      if (L && L.rid === rid && !L.own) { MPR.lob = null; MPR.hudKey = ''; floatText('🏁 Yarış sahibi lobiyi iptal etti'); }
+      return true;
+    }
+    case 'mpr_go': {
+      MPR.invs.delete(rid);
+      if (!L || L.rid !== rid || L.own || !Array.isArray(d.rs)) return true;
+      if (!d.rs.some(a => String(a[0]) === MPR.me)) { MPR.lob = null; floatText('🏁 Yarış sensiz başladı'); return true; }
+      mprBegin(L, d.rs.slice(0, MPR_MAX), clamp(+d.c || MPR_CT, 2, 8) - MPR.rtt / 2);
+      return true;
+    }
+    case 'mpr_pr': case 'mpr_fin': case 'mpr_dq': {
+      if (!R || R.rid !== rid) return true;
+      const r = R.rs.find(x => x.rk === rk); if (!r || r === R.my) return true;
+      r.seen = mpNow();
+      if (d.t === 'mpr_pr') { if (!r.fin) { r.g = d.g | 0; r.d = +d.d || 0; } if (d.f && !r.fin) { r.fin = 1; r.tm = +d.tm || 0; } if (d.q && !r.dq && !r.fin) r.dq = 'Diskalifiye'; }
+      else if (d.t === 'mpr_fin') { if (!r.fin) { r.fin = 1; r.tm = +d.tm || 0; if (!R.first) R.first = mpNow(); mpFeed(`🏁 <b>${esc(r.nm)}</b> bitirdi · ${ttFmt(r.tm)}`); } }
+      else if (!r.dq && !r.fin) { r.dq = String(d.w || 'Diskalifiye').slice(0, 60); mpFeed(`⛔ <b>${esc(r.nm)}</b> diskalifiye · ${esc(r.dq)}`); }
+      if (r.fin && !R.first) R.first = mpNow();
+      return true;
+    }
+  }
+  return true;
+}
+PLUG.packets.push(mprPacket);
+// ---------------- HUD: create button, invite toast, lobby / live standings / results panel
+const MPR_CSS = `
+#mprBtn{position:fixed;left:50%;bottom:calc(205px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:24;display:none;border:2px solid #ffd23a;border-radius:22px;
+  background:#1a1208e8;color:#ffd23a;font:700 17px 'Barlow Semi Condensed','Noto Emoji',sans-serif;padding:8px 18px;min-height:44px;cursor:pointer;box-shadow:0 4px 16px #0009;white-space:nowrap}
+#mprBtn:active{background:#3a2a10}
+#mprInv{position:fixed;left:50%;top:calc(64px + env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:25;display:none;max-width:94vw;
+  background:linear-gradient(180deg,#24104af4,#160a30ee);border:1px solid #ffffff2a;border-left:4px solid #ff4fd8;border-radius:12px;padding:6px 10px;color:#fff;
+  font:600 14px 'Barlow Semi Condensed','Noto Emoji',sans-serif;box-shadow:0 6px 22px #0009}
+#mprInv .iR{display:flex;align-items:center;gap:8px}#mprInv .iT{flex:1;min-width:0}#mprInv b{color:#ffb8f0}#mprInv small{display:block;color:#ffffffa8;font-size:12px}
+#mprInv button,#mprHud button{min-height:34px;min-width:44px;border:0;border-radius:9px;background:#ffffff1f;color:#fff;font:700 14px 'Barlow Semi Condensed','Noto Emoji',sans-serif;cursor:pointer;padding:0 10px;white-space:nowrap}
+#mprInv button.go,#mprHud button.go{background:#1a9a50}#mprInv button:active,#mprHud button:active{filter:brightness(1.4)}
+#mprHud{position:fixed;right:calc(10px + env(safe-area-inset-right,0px));top:calc(186px + env(safe-area-inset-top,0px));z-index:22;display:none;width:220px;max-height:60vh;overflow:hidden;
+  background:#0e1016e8;border:1px solid #ffffff22;border-top:3px solid var(--mc,#ffd23a);border-radius:12px;padding:6px 8px 7px;color:#fff;
+  font:600 13px 'Barlow Semi Condensed','Noto Emoji',sans-serif;box-shadow:0 6px 22px #0008}
+#mprHud .hH{display:flex;justify-content:space-between;gap:6px;font-weight:700;font-size:14px;margin-bottom:3px;white-space:nowrap}#mprHud .hH span:last-child{color:var(--mc,#ffd23a)}#mprHud .hH span:first-child{overflow:hidden;text-overflow:ellipsis}
+#mprHud table{width:100%;border-collapse:collapse}#mprHud td{padding:1px 3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:110px}
+#mprHud td:first-child{width:18px;color:#ffffff90}#mprHud td:last-child{text-align:right;color:#ffffffb8;font-variant-numeric:tabular-nums}
+#mprHud tr.me td{color:#ffd23a}#mprHud tr.dq td{opacity:.5}#mprHud i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px;vertical-align:1px}
+#mprHud .hB{display:flex;gap:6px;justify-content:flex-end;margin-top:5px}#mprHud .hS{color:#ffffffa0;font-size:12px;margin-top:3px}#mprHud .hP{color:#7dff9a;font-size:14px;margin-top:3px}
+@media (max-height:460px){#mprHud{right:auto;left:calc(142px + env(safe-area-inset-left,0px));top:calc(4px + env(safe-area-inset-top,0px));width:172px;max-height:52vh;font-size:12px;padding:4px 6px 5px}#mprHud .hH{font-size:13px}#mprHud button,#mprInv button{min-height:30px;font-size:13px}
+  #mprInv{top:calc(4px + env(safe-area-inset-top,0px));font-size:13px}#mprBtn{bottom:calc(150px + env(safe-area-inset-bottom,0px));font-size:15px;padding:6px 14px;min-height:40px}}
+@media (max-width:640px){#mprHud{top:calc(342px + env(safe-area-inset-top,0px));width:172px;max-height:40vh}#mprInv{top:calc(208px + env(safe-area-inset-top,0px));width:92vw}#mprInv .iR{flex-wrap:wrap}#mprInv .iT{flex-basis:100%}#mprInv button{flex:1}#mprBtn{bottom:calc(250px + env(safe-area-inset-bottom,0px))}}
+`;
+function mprHudBuild() {
+  document.head.insertAdjacentHTML('beforeend', '<style>' + MPR_CSS + '</style>');
+  const mk = (id, tag = 'div') => { const e = document.createElement(tag); e.id = id; document.body.appendChild(e); return e; };
+  MPR.btn = mk('mprBtn', 'button'); MPR.inv = mk('mprInv'); MPR.hud = mk('mprHud');
+  const act = e => {
+    const b = e.target.closest('[data-mpr]'); if (!b) return; e.preventDefault(); e.stopPropagation();
+    const [k, v] = b.dataset.mpr.split(':');
+    if (k === 'new') mprCreate();
+    else if (k === 'join') mprJoin(b.dataset.rid);
+    else if (k === 'no') { const I = MPR.invs.get(b.dataset.rid); if (I) I.hide = true; }
+    else if (k === 'gps') { const I = MPR.invs.get(b.dataset.rid); if (I) { const T = mprTrack(I.k, I.s); state.waypoint = { x: T.x, z: T.z, label: '🏁 ' + T.n }; floatText(`📍 ${T.n} başlangıcı işaretlendi`); } }
+    else if (k === 'start') mprStartLobby();
+    else if (k === 'leave') mprLeaveLobby(MPR.lob && MPR.lob.own ? '🏁 Lobi iptal edildi' : '🏁 Lobiden ayrıldın');
+    else if (k === 'quit') { const R = MPR.race; if (R && !R.my.fin && !R.my.dq) { mprSend({ t: 'mpr_quit', rid: R.rid, rk: MPR.me }); mprDQ('Yarıştan çekildin'); } else if (R) { MPR.race = null; ORX.grid = null; } MPR.hudKey = ''; }
+    else if (k === 'close') { MPR.res = null; MPR.resT = 0; }
+    MPR.hudKey = ''; mprHudUpdate();
+  };
+  for (const el of [MPR.btn, MPR.inv, MPR.hud]) { el.addEventListener('click', act); el.addEventListener('touchstart', e => { if (e.target.closest('[data-mpr]')) act(e); }, { passive: false }); }
+  MPR.btn.dataset.mpr = 'new';
+}
+function mprHudUpdate() {
+  if (!MPR.hud) return;
+  // create button
+  const bk = MPR.near ? MPR.near.k + MPR.near.s : '';
+  if (bk !== MPR.btnKey) { MPR.btnKey = bk; if (bk) { const T = mprTrack(MPR.near.k, MPR.near.s); MPR.btn.textContent = `🏁 Online yarış kur · ${T ? T.n : ''}`; } MPR.btn.style.display = bk ? 'block' : 'none'; }
+  // invite toast (newest visible invite)
+  let I = null; if (!MPR.lob && !MPR.race) for (const x of MPR.invs.values()) if (!x.hide && (!I || x.seen > I.seen)) I = x;
+  let ih = '';
+  if (I) { const T = mprTrack(I.k, I.s), dist = Math.round(Math.hypot(player.pos.x - T.x, player.pos.z - T.z) / 50) * 50;
+    ih = `<div class="iR"><div class="iT">🏁 <b>${esc(I.ld)}</b> online yarış kurdu<small>${esc(T.kind)} · ${esc(T.n)} · ${I.rs.length}/${MPR_MAX} oyuncu · ${dist > 999 ? (dist / 1000).toFixed(1) + ' km' : dist + ' m'}</small></div>`
+      + `<button class="go" data-mpr="join" data-rid="${esc(I.rid)}">✅ Katıl</button><button data-mpr="gps" data-rid="${esc(I.rid)}">📍</button><button data-mpr="no" data-rid="${esc(I.rid)}">✕</button></div>`; }
+  if (ih !== MPR.invKey) { MPR.invKey = ih; MPR.inv.innerHTML = ih; MPR.inv.style.display = ih ? 'block' : 'none'; }
+  // panel
+  let h = '', col = '#ffd23a';
+  const L = MPR.lob, R = MPR.race, S = MPR.res;
+  if (L) {
+    const T = mprTrack(L.k, L.s); col = T ? T.col : col;
+    h = `<div class="hH"><span>${T ? T.ic : '🏁'} Lobi · ${esc(T ? T.n : '')}</span><span>${L.rs.length}/${MPR_MAX}</span></div><table>`
+      + L.rs.map((r, i) => `<tr class="${r.rk === MPR.me ? 'me' : ''}"><td>${i + 1}.</td><td><i style="background:${r.col}"></i>${esc(r.nm)}</td><td>${r.rk === L.lk ? '👑' : ''}</td></tr>`).join('') + '</table>'
+      + `<div class="hS">${L.own ? (L.rs.length < 2 ? 'Diğer oyuncuların katılması bekleniyor…' : 'Herkes hazırsa başlat · herkes piste ışınlanır') : `${esc(L.ld)} başlatınca piste ışınlanacaksın`}</div>`
+      + `<div class="hB">${L.own ? `<button class="go" data-mpr="start">▶ Başlat</button>` : ''}<button data-mpr="leave">${L.own ? '✕ İptal' : '✕ Ayrıl'}</button></div>`;
+  } else if (R) {
+    col = R.T.col; const ord = mprOrder(R), n = R.k === 'orx' ? (orxStage(R.s) || { gates: [] }).gates.length : (HRS.trk ? HRS.trk.cps.length * 2 : 16);
+    const lead = ord[0];
+    h = `<div class="hH"><span>${R.T.ic} ${esc(R.T.n)}</span><span>${ord.indexOf(R.my) + 1}/${R.N}</span></div><table>`
+      + ord.map((r, i) => { let st;
+        if (r.fin) st = (i && lead.fin ? '+' + (r.tm - lead.tm).toFixed(1) : ttFmt(r.tm)) + ' ✓';
+        else if (r.dq) st = '⛔ ' + (r.dq.length > 16 ? r.dq.slice(0, 15) + '…' : r.dq);
+        else st = `${R.k === 'orx' ? 'Kapı' : 'Halka'} ${Math.min(r.g, n)}/${n}`;
+        return `<tr class="${r === R.my ? 'me' : ''}${r.dq ? ' dq' : ''}"><td>${i + 1}.</td><td><i style="background:${r.col}"></i>${esc(r.nm)}</td><td>${esc(st)}</td></tr>`; }).join('') + '</table>'
+      + (R.my.fin || R.my.dq ? `<div class="hS">${R.first ? 'Diğer oyuncular bekleniyor…' : 'Yarış sürüyor…'}</div>` : '')
+      + `<div class="hB"><button data-mpr="quit">${R.my.fin || R.my.dq ? '✕ Kapat' : '🏳 Çekil'}</button></div>`;
+  } else if (S) {
+    col = S.T.col; const lead = S.rows[0];
+    h = `<div class="hH"><span>🏁 Sonuçlar · ${esc(S.T.n)}</span><span>${S.fin ? S.place + '.' : '—'}</span></div><table>`
+      + S.rows.map((r, i) => `<tr class="${r.me ? 'me' : ''}${r.dq ? ' dq' : ''}"><td>${i + 1}.</td><td><i style="background:${r.col}"></i>${esc(r.nm)}</td><td>${esc(r.fin ? (i && lead.fin ? '+' + (r.tm - lead.tm).toFixed(1) : ttFmt(r.tm)) : '⛔')}</td></tr>`).join('') + '</table>'
+      + (S.pay ? `<div class="hP">Ödül +$${S.pay.toLocaleString('tr-TR')} · ${S.N} oyuncu</div>` : `<div class="hS">${S.fin ? 'Bu sıraya ödül yok' : 'Bitiremedin · ödül yok'}</div>`)
+      + `<div class="hB"><button data-mpr="close">✕</button></div>`;
+  }
+  if (h !== MPR.hudKey) { MPR.hudKey = h; MPR.hud.innerHTML = h; MPR.hud.style.setProperty('--mc', col); }
+  const want = h ? 'block' : 'none'; if (MPR.hud.style.display !== want) MPR.hud.style.display = want;
+}
+try { HUDX_REG.push(hudxR('mprHud', '🏁 Online yarış paneli', 'hud', 't'), hudxR('mprInv', '💬 Online yarış daveti', 'pill', 'dt'), hudxR('mprBtn', '🏁 Online yarış kur', 'pill', 'dt'));
+  for (const r of HUDX_REG.slice(-3)) HUDX_BY[r.id] = r; } catch (e) { console.error('mpr hudx', e); }
+// ---------------- map markers: open lobbies (blinking magenta) and the joined lobby's start
+PLUG.dots.push(dot => {
+  if (MPR.lob) { dot(MPR.lob.x, MPR.lob.z, '#ff4fd8', 9, true); return; }
+  if (MPR.race) return;
+  for (const I of MPR.invs.values()) dot(I.x, I.z, '#ff4fd8', 8, true);
+});
+PLUG.build.push(() => { mprHudBuild(); MPR.built = true; });
+PLUG.update.push(dt => { if (MPR.built) mprUpdate(dt); });
+
+
 function polMapDots(dot) { const E = PCR.call; if (!E || state.interior) return; const w = state.waypoint; if (w && w.pol) dot(w.x, w.z, Math.sin(state.now * 8) > 0 ? '#3a7aff' : '#ff3040', 10, true); }
 // ---------------- station: rank, vehicles by rank, dispatch toggle
 { const _si = stationItems;
@@ -32913,7 +33297,7 @@ function mpLeave(silent) {
   for (const c of MP.conns.values()) { try { c.close(); } catch (e) { } }
   MP.conns.clear(); for (const f of MP.fast.values()) { try { f.close(); } catch (e) { } } MP.fast.clear(); MP.peerPid.clear();
   try { MP.fastConn && MP.fastConn.close(); } catch (e) { } MP.fastConn = null;
-  try { MP.hostConn && MP.hostConn.close(); } catch (e) { }
+  { const hc = MP.hostConn; MP.hostConn = null; try { hc && hc.close(); } catch (e) { } }
   try { MP.peer && MP.peer.destroy(); } catch (e) { }
   Object.assign(MP, { on: false, host: false, peer: null, hostConn: null, myId: null, code: null });
   document.body.classList.remove('online'); $('mpList').style.display = 'none'; $('chatPanel').style.display = 'none';
@@ -35532,6 +35916,7 @@ addEventListener('beforeunload', () => { if (MP.on) mpLeave(true); });
 
 // start screen: the menu is live now (index.html shows a loading note and catches load errors until this point)
 window.VB_MAIN_READY = true; document.documentElement.classList.remove('vbLoading'); { const m = $('vbLoadMsg'); if (m) m.className = ''; }
+
 
 
 

@@ -664,6 +664,17 @@ Yeni aşama türleri: görev içi telefon araması, fark edilmeden takip, sürel
 - **Kayıt:** `state.life43` = { tut (0 bekliyor · 1 bitti · 2 atlandı · 3 eski kayıt), d: keşfedilenler, s: gösterilen ipuçları, a: açılan uygulamalar, paid }. Paket yok.
 - **Çeviri:** Tüm yeni metinler `i18n_en/de/es/fr/ru/pt.json` (oyunun sözlüğünde zaten olan anahtarlar tekrar edilmedi). Ana ekrandaki tek başına "Rehber" sözlükte Telefon uygulamasının "Kişiler" sekmesi olduğu için Türkçe dışında simge adı "Oyun Rehberi" anahtarıyla (Guide / Guía / Гид…) yazılır.
 
+## 🏁 Online yarışlar (Toz Kupası etapları + At yarışı)
+- Bir odadayken (online) herhangi bir **Toz Kupası ralli etabının başlangıç halkasına** ya da **Toz Pist at yarışı başlangıcına** git: ekranda **"🏁 Online yarış kur"** düğmesi çıkar (dokun / tıkla).
+- Odadaki diğer oyunculara **davet balonu** (✅ Katıl · 📍 GPS · ✕) ve sohbet akışında bildirim gider; açık lobiler mini/büyük haritada **yanıp sönen pembe nokta** ile görünür.
+- Lobi paneli: katılanlar listesi (en fazla 8), kurucu 👑; kurucu en az 2 kişiyle **▶ Başlat** der. Katılanlar istediği yerde olabilir: başlatınca herkes **başlangıç ızgarasına ışınlanır**.
+- Araç / at: ralli → bindiğin off-road araç ya da sahip olduğun en hızlı off-road araç piste getirilir; yoksa **ödünç Toz Kupası Ralli** verilir (yarıştan 1 dk sonra kulübe döner). At yarışı → bindiğin / kendi atın, kiralık atın ya da **ödünç at** (inince ahırına döner).
+- Geri sayım kurucudan gelir (gecikme ölçülerek dengelenir). Yarışta sol/sağ panelde **canlı sıralama**: kapı/halka sayısı + mesafe, bitirenler süre farkıyla, diskalifiyeler ⛔.
+- **Diskalifiye**: parkurdan/pistten çok uzaklaşmak, araçtan/attan inmek, 🏳 Çekil, bağlantının 15 sn kopması. Bitiş sırası sürelere göre; herkes bitirince (ya da ilk bitirenden 90 sn / at yarışında 60 sn sonra) sonuçlar.
+- **Ödül oyuncu sayısıyla büyür**: ralli havuzu 1.500 $ × oyuncu, at yarışı 600 $ × oyuncu; 2 kişide %70/%30, 3+ kişide %50/%30/%20. Bitiremeyene ödül yok.
+- Oda sahibi ayrılırsa yarış **devam eder** (yarış mantığı herkeste ayrı yürür, oyuncular rastgele yarışçı anahtarıyla tanınır, oda göçünde kimlikler değişse de kopmaz). Lobi kurucusu sessizce ayrılırsa lobi listedeki sıradaki oyuncuya geçer; kimse kalmazsa iptal edilir.
+- Düzeltmeler: deniz uçağı gövdesindeki NaN köşeler ("computeBoundingSphere(): Computed radius is NaN") giderildi; odadan "ayrıl" diyen istemcinin sessizce odaya geri bağlanması (PeerJS "ID is taken") düzeltildi.
+
 ## 🎨 Görsel iyileştirmeler (3D modeller)
 - 🔫 Silahlar artık sınıfına göre farklı görünüyor: tabanca, UZI tipi hafif makineli, dürbünlü taramalı tüfek, ahşap kundaklı pompalı, omuz roketatarı ve parlayan bobinli lazer — elindeki silah seçtiğin silaha göre anında değişiyor (kaplamalar/altın skin aynen çalışıyor).
 - 🧍 Silah artık eldeki avuca oturuyor ve nişan alırken namlu ileri bakıyor (eskiden hazır karakterlerde kolun içinde kayboluyordu); NPC'ler, polisler ve çeteciler de tabanca/UZI/pompalı taşıyor.
