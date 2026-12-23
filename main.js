@@ -30685,6 +30685,326 @@ setInterval(() => {
 
 
 
+// ============================================================ 🎮 GAMEPAD (GPAD_) — Gamepad API: Bluetooth / USB controllers (Android Chrome / Samsung Internet, PC)
+// The pad feeds the SAME input paths as keyboard + touch: analog axes are added to `input` right after readInput(),
+// held buttons set the touch-button key flags (keys.TFire, keys.THand …), one-shot buttons dispatch synthetic keydown events
+// (so every PLUG.keys / mode handler — horse, train, rally, camper, story — reacts exactly as to the keyboard).
+// Menus (start screen, phone, shops, map, web, dialogs, generic overlays): D-pad / left stick move a focus ring, A = click, B = back/close.
+const GPAD_KEY = 'vistabay_gpad';
+const GPAD = {
+  cfg: Object.assign({ sens: 1, inv: false, vib: true, dz: 0.18, gl: 'auto' }, (() => { try { return JSON.parse(localStorage.getItem(GPAD_KEY)) || {}; } catch (e) { return {}; } })()),
+  idx: -1, id: '', on: false, ps: false, cur: new Uint8Array(17), prev: new Uint8Array(17), blk: new Uint8Array(17),
+  lx: 0, ly: 0, rx: 0, ry: 0, lt: 0, rt: 0, mode: 'play', root: null, scanT: 0, scanRoot: null, foc: null, focR: null, rep: 0, repDir: -1,
+  held: {}, want: {}, sprint: false, hornT: 0, rumT: 0, lastHp: 100, lastT: 0, toastT: 0
+};
+const GPAD_HOLD = ['TFire', 'TJump', 'TDive', 'THand', 'TNitro', 'TUp', 'TDown', 'TGas', 'TBrake', 'TGear', 'RailUp', 'RailDn'];
+const GPAD_SEL = 'button, a[href], summary, input:not([type=hidden]), select, textarea, [data-app], [data-a], [role=button], [tabindex]:not([tabindex="-1"]), .phApp';
+const GPAD_EXC = new Set(['hud', 'touch', 'start', 'phone', 'shop', 'dialog', 'bPhone', 'bTasks', 'bFw', 'bFood', 'gpadToast', 'fps', 'loading']);
+const GPAD_KEYN = { Space: ' ', Enter: 'Enter', Escape: 'Escape', ArrowUp: 'ArrowUp', ArrowDown: 'ArrowDown', ArrowLeft: 'ArrowLeft', ArrowRight: 'ArrowRight' };
+const GPAD_GL = {
+  xb: { A: 'Ⓐ', B: 'Ⓑ', X: 'Ⓧ', Y: 'Ⓨ', LB: 'LB', RB: 'RB', LT: 'LT', RT: 'RT', L3: 'L3', R3: 'R3', ST: '☰ Menu', BK: '⧉ View', LS: 'Sol çubuk', RS: 'Sağ çubuk', DU: '✚▲', DD: '✚▼', DL: '✚◀', DR: '✚▶' },
+  ps: { A: '✕', B: '○', X: '□', Y: '△', LB: 'L1', RB: 'R1', LT: 'L2', RT: 'R2', L3: 'L3', R3: 'R3', ST: 'OPTIONS', BK: 'SHARE', LS: 'Sol çubuk', RS: 'Sağ çubuk', DU: '✚▲', DD: '✚▼', DL: '✚◀', DR: '✚▶' }
+};
+function GPAD_save() { try { localStorage.setItem(GPAD_KEY, JSON.stringify(GPAD.cfg)); } catch (e) { } }
+function GPAD_g(k) { const s = GPAD.cfg.gl === 'ps' || (GPAD.cfg.gl === 'auto' && GPAD.ps) ? GPAD_GL.ps : GPAD_GL.xb; return s[k] || k; }
+function GPAD_css() {
+  const st = document.createElement('style'); st.id = 'gpadCss';
+  st.textContent = `body.gpadOn #touch{display:none!important}
+body.gpadOn .gpadF{outline:3px solid #ffd23a!important;outline-offset:2px;box-shadow:0 0 0 6px #ffd23a55!important;position:relative;z-index:1}
+#gpadToast{position:fixed;left:50%;top:max(14px,env(safe-area-inset-top));transform:translate(-50%,-20px);z-index:100000;background:#141822ee;color:#fff;border:1px solid #ffd23a88;border-radius:14px;padding:9px 18px;font:700 16px 'Barlow Semi Condensed','Noto Emoji',sans-serif;opacity:0;transition:opacity .3s,transform .3s;pointer-events:none;text-align:center}
+#gpadToast.on{opacity:1;transform:translate(-50%,0)}#gpadToast small{display:block;font-weight:400;font-size:12px;opacity:.75}
+.gpadMap .phRow b{min-width:92px;display:inline-block;color:#ffd23a}`;
+  document.head.appendChild(st);
+}
+function GPAD_toast(t, sub) {
+  let el = document.getElementById('gpadToast'); if (!el) { el = document.createElement('div'); el.id = 'gpadToast'; document.body.appendChild(el); }
+  el.innerHTML = esc(t) + (sub ? `<small data-noi18n>${esc(sub)}</small>` : ''); el.classList.add('on');
+  clearTimeout(GPAD.toastT); GPAD.toastT = setTimeout(() => el.classList.remove('on'), 2600);
+}
+function GPAD_setOn(v) {
+  if (GPAD.on === v) return; GPAD.on = v; document.body.classList.toggle('gpadOn', v);
+  if (!v) { GPAD_releaseAll(); GPAD_focus(null); }
+}
+function GPAD_releaseAll() { for (const k of GPAD_HOLD) if (GPAD.held[k]) { keys[k] = false; GPAD.held[k] = false; } }
+// one-shot key: same path as a real key press (window keydown chain, PLUG.keys, document listeners)
+function GPAD_key(code, tgt) {
+  const o = { code, key: GPAD_KEYN[code] || (code.startsWith('Key') ? code.slice(3).toLowerCase() : code), bubbles: true, cancelable: true };
+  try { (tgt || document).dispatchEvent(new KeyboardEvent('keydown', o)); (tgt || document).dispatchEvent(new KeyboardEvent('keyup', o)); } catch (e) { console.error('gpad key', e); }
+}
+function GPAD_keyHold(code, down) { try { document.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code, key: GPAD_KEYN[code] || code, bubbles: true, cancelable: true })); } catch (e) { } }
+function GPAD_rumble(strong, weak, ms) {
+  if (!GPAD.cfg.vib || GPAD.idx < 0 || !GPAD.on || state.soundMode === 2) return;
+  const t = performance.now(); if (t - GPAD.rumT < 60) return; GPAD.rumT = t;
+  try {
+    const gp = navigator.getGamepads()[GPAD.idx]; if (!gp) return;
+    const va = gp.vibrationActuator;
+    if (va && va.playEffect) { const p = va.playEffect(va.type || 'dual-rumble', { startDelay: 0, duration: Math.round(ms), weakMagnitude: clamp(weak, 0, 1), strongMagnitude: clamp(strong, 0, 1) }); if (p && p.catch) p.catch(() => { }); }
+    else if (gp.hapticActuators && gp.hapticActuators[0]) gp.hapticActuators[0].pulse(clamp(strong, 0, 1), ms);
+  } catch (e) { }
+}
+function GPAD_dz(x, y) {   // radial dead zone, rescaled to 0..1, slight curve for fine aiming
+  const l = Math.hypot(x, y), d = GPAD.cfg.dz; if (l < d) return 0;
+  const k = Math.min(1, (l - d) / (1 - d)); return k / l;
+}
+function GPAD_visible(el) {
+  if (!el || !el.isConnected || el.disabled) return false;
+  const r = el.getBoundingClientRect(); if (r.width < 3 || r.height < 3) return false;
+  if (r.bottom < -40 || r.top > innerHeight + 2000 || r.right < 0 || r.left > innerWidth) return false;
+  const cs = getComputedStyle(el); return cs.visibility !== 'hidden' && cs.display !== 'none' && +cs.opacity > 0.05 && cs.pointerEvents !== 'none';
+}
+function GPAD_vis(el) { if (!el) return false; const cs = getComputedStyle(el); if (cs.display === 'none' || cs.visibility === 'hidden' || +cs.opacity < 0.05) return false; const r = el.getBoundingClientRect(); return r.width > 10 && r.height > 10; }
+// which UI owns the pad right now: 'menu' (+ GPAD.root), 'dlg' (dialog / photo), 'keys' (keyboard minigames) or 'play'
+function GPAD_modeOf() {
+  GPAD.root = null;
+  if (!document.body.classList.contains('playing')) { const ap = $('authPanel'); GPAD.root = ap && GPAD_vis(ap) ? ap : $('start'); return 'menu'; }
+  if (state.dialog || state.photo) return 'dlg';
+  if (ARC.on || CAS.game || AR_.open || YKA.open || state.kitchen || HOMEX.instKey) return 'keys';
+  if (state.phoneOpen) { GPAD.root = $('phone'); return 'menu'; }
+  if (state.shopOpen) { GPAD.root = $('shop'); return 'menu'; }
+  if (GMAP.open && $('gmap')) { GPAD.root = $('gmap'); return 'menu'; }
+  if (WEB.open && $('webUI')) { GPAD.root = $('webUI'); return 'menu'; }
+  if (HUDX && HUDX.ed && HUDX.root) { GPAD.root = HUDX.root; return 'menu'; }
+  const now = performance.now();
+  if (now - GPAD.scanT > 300) { GPAD.scanT = now; GPAD.scanRoot = GPAD_scan(); }
+  if (GPAD.scanRoot && GPAD.scanRoot.isConnected) { GPAD.root = GPAD.scanRoot; return 'menu'; }
+  return 'play';
+}
+function GPAD_scan() {   // any other big modal overlay with buttons (casino tables, wardrobe, editors …)
+  const A = innerWidth * innerHeight * 0.12; let best = null, bz = -1e9;
+  for (const el of document.body.children) {
+    if (GPAD_EXC.has(el.id) || /^(CANVAS|SCRIPT|STYLE|LINK)$/.test(el.tagName)) continue;
+    const r = el.getBoundingClientRect(); if (r.width * r.height < A) continue;
+    const cs = getComputedStyle(el); if (cs.display === 'none' || cs.visibility === 'hidden' || +cs.opacity < 0.1 || cs.pointerEvents === 'none' || (cs.position !== 'fixed' && cs.position !== 'absolute')) continue;
+    let ok = false; for (const b of el.querySelectorAll(GPAD_SEL)) if (GPAD_visible(b)) { ok = true; break; }
+    if (!ok) continue;
+    const z = +cs.zIndex || 0; if (z > bz) { bz = z; best = el; }
+  }
+  return best;
+}
+function GPAD_cands(root) { const out = []; for (const el of root.querySelectorAll(GPAD_SEL)) if (GPAD_visible(el) && !(el.closest('[data-gpskip]'))) out.push(el); return out; }
+function GPAD_focus(el) {
+  if (GPAD.foc && GPAD.foc !== el) GPAD.foc.classList.remove('gpadF');
+  GPAD.foc = el;
+  if (el) { el.classList.add('gpadF'); const r = el.getBoundingClientRect(); GPAD.focR = [r.left + r.width / 2, r.top + r.height / 2]; try { el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (e) { } }
+}
+function GPAD_ensureFocus(root) {
+  if (GPAD.foc && GPAD.foc.isConnected && root.contains(GPAD.foc) && GPAD_visible(GPAD.foc)) { GPAD.foc.classList.add('gpadF'); return; }
+  const c = GPAD_cands(root); if (!c.length) { GPAD_focus(null); return; }
+  let pick = null;
+  if (root.id === 'start') pick = c.find(e => e.id === 'playBtn') || null;
+  if (!pick && GPAD.focR && GPAD.foc) { let bd = 1e9; for (const e of c) { const r = e.getBoundingClientRect(), d = Math.hypot(r.left + r.width / 2 - GPAD.focR[0], r.top + r.height / 2 - GPAD.focR[1]); if (d < bd) { bd = d; pick = e; } } }
+  if (!pick && root.id === 'phone') pick = c.find(e => e.classList.contains('phApp')) || c.find(e => !e.classList.contains('phBack') && e.id !== 'phClose') || null;
+  GPAD_focus(pick || c[0]);
+}
+function GPAD_move(root, dx, dy) {
+  GPAD_ensureFocus(root); const f = GPAD.foc; if (!f) return;
+  const r0 = f.getBoundingClientRect(), cx = r0.left + r0.width / 2, cy = r0.top + r0.height / 2;
+  let best = null, bs = 1e9;
+  for (const e of GPAD_cands(root)) {
+    if (e === f || e.contains(f) || f.contains(e)) continue;
+    const r = e.getBoundingClientRect(), ex = r.left + r.width / 2, ey = r.top + r.height / 2;
+    // distance along the direction, measured edge-to-edge so long rows still line up
+    const along = dx ? (dx > 0 ? r.left - r0.right : r0.left - r.right) : (dy > 0 ? r.top - r0.bottom : r0.top - r.bottom);
+    const cAlong = dx ? (ex - cx) * dx : (ey - cy) * dy; if (cAlong <= 2) continue;
+    const ortho = dx ? Math.max(0, Math.abs(ey - cy) - (r.height + r0.height) / 4) : Math.max(0, Math.abs(ex - cx) - (r.width + r0.width) / 4);
+    const s = Math.max(0, along) * 1.4 + cAlong * 0.1 + ortho * 1.3;
+    if (s < bs) { bs = s; best = e; }
+  }
+  if (best) { GPAD_focus(best); try { AudioSys.tone(900, 0.02, 0.04, 'sine'); } catch (e) { } }
+}
+function GPAD_activate(root) {
+  GPAD_ensureFocus(root); const f = GPAD.foc; if (!f) return;
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(f.tagName) && !/^(checkbox|radio|button|submit|range)$/.test(f.type)) { f.focus(); return; }
+  f.click();
+}
+function GPAD_back(root) {
+  if (state.phoneOpen) { const a = state.phoneApp; if (a === 'gpadMap') renderPhone('gpadApp'); else if (a === 'gpadApp') renderPhone('settings'); else if (a && a !== 'home') renderPhone('home'); else closePhone(); return; }
+  if (state.shopOpen) { GPAD_key('Escape'); return; }
+  if (root && root.id === 'start') { const lb = $('lobby'), mb = $('mpBack'); if (lb && GPAD_vis(lb) && mb) mb.click(); return; }
+  if (root && root === GPAD.scanRoot) {   // generic overlay: a visible close / back button, else Escape
+    for (const b of GPAD_cands(root)) { const t = (b.textContent || '').trim(); if (/^(✕|×|✖|X|‹.*|Kapat|Geri|KAPAT|GERİ)$/.test(t) || /close|kapat/i.test(b.id + ' ' + b.className)) { b.click(); GPAD.scanT = 0; return; } }
+  }
+  GPAD_key('Escape', root || document); GPAD.scanT = 0;
+}
+function GPAD_scroll(root, v, dt) {
+  let el = GPAD.foc && root.contains(GPAD.foc) ? GPAD.foc : root.querySelector('.phBody') || root;
+  while (el && el !== document.body) { const cs = getComputedStyle(el); if (el.scrollHeight > el.clientHeight + 4 && /(auto|scroll)/.test(cs.overflowY)) { el.scrollTop += v * 900 * dt; return; } el = el.parentElement; }
+}
+function GPAD_read(gp) {
+  const B = gp.buttons, c = GPAD.cur;
+  for (let i = 0; i < 17; i++) { const b = B[i]; c[i] = b && (b.pressed || b.value > 0.5) ? 1 : 0; }
+  const A = gp.axes;
+  let lx = A[0] || 0, ly = A[1] || 0, rx = A[2] || 0, ry = A[3] || 0;
+  let k = GPAD_dz(lx, ly); GPAD.lx = lx * k; GPAD.ly = ly * k;
+  k = GPAD_dz(rx, ry); GPAD.rx = rx * k; GPAD.ry = ry * k;
+  GPAD.lt = B[6] ? (B[6].value || (B[6].pressed ? 1 : 0)) : 0; GPAD.rt = B[7] ? (B[7].value || (B[7].pressed ? 1 : 0)) : 0;
+  if (GPAD.lt < 0.06) GPAD.lt = 0; if (GPAD.rt < 0.06) GPAD.rt = 0;
+}
+function GPAD_poll() {
+  requestAnimationFrame(GPAD_poll);
+  const now = performance.now(), dt = Math.min(0.1, (now - (GPAD.lastT || now)) / 1000); GPAD.lastT = now;
+  let pads; try { pads = navigator.getGamepads ? navigator.getGamepads() : null; } catch (e) { pads = null; }
+  let gp = pads && GPAD.idx >= 0 ? pads[GPAD.idx] : null;
+  if (!gp || !gp.connected) { gp = null; if (pads) for (let i = 0; i < pads.length; i++) if (pads[i] && pads[i].connected) { gp = pads[i]; break; } }
+  if (!gp) {
+    if (GPAD.idx >= 0) { GPAD.idx = -1; GPAD_setOn(false); GPAD.cur.fill(0); GPAD.prev.fill(0); GPAD_toast('🎮 Kol ayrıldı'); }
+    return;
+  }
+  if (gp.index !== GPAD.idx || gp.id !== GPAD.id) {
+    GPAD.idx = gp.index; GPAD.id = gp.id; GPAD.ps = !/xbox|045e/i.test(gp.id) && /054c|playstation|dualsense|dualshock|^wireless controller|\bps[345]\b/i.test(gp.id);
+    GPAD_toast('🎮 Kol bağlandı', gp.id.replace(/\s*\(.*$/, '').slice(0, 48)); GPAD_setOn(true); GPAD.prev.fill(1);   // ignore the button that woke the pad
+  }
+  GPAD_read(gp);
+  const c = GPAD.cur, p = GPAD.prev, blk = GPAD.blk;
+  let any = false; for (let i = 0; i < 17; i++) if (c[i]) { any = true; break; }
+  if (any || Math.abs(GPAD.lx) + Math.abs(GPAD.ly) + Math.abs(GPAD.rx) + Math.abs(GPAD.ry) > 0.25 || GPAD.rt > 0.3 || GPAD.lt > 0.3) GPAD_setOn(true);
+  if (!GPAD.on) { p.set(c); return; }
+  let mode; try { mode = GPAD_modeOf(); } catch (e) { mode = 'play'; }
+  if (mode !== GPAD.mode) { if (GPAD.mode === 'keys') for (const k of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space']) if (GPAD.held['K' + k]) { GPAD_keyHold(k, false); GPAD.held['K' + k] = false; } GPAD.mode = mode; if (mode !== 'play') GPAD_releaseAll(); if (mode !== 'menu') GPAD_focus(null); }
+  const pr = i => c[i] && !p[i];
+  for (let i = 0; i < 17; i++) if (!c[i]) blk[i] = 0;
+  if (mode === 'menu') {
+    const root = GPAD.root; if (!root) { p.set(c); return; }
+    for (let i = 0; i < 17; i++) if (pr(i)) blk[i] = 1;
+    GPAD_ensureFocus(root);
+    let dir = c[12] ? 0 : c[13] ? 1 : c[14] ? 2 : c[15] ? 3 : -1;
+    if (dir < 0) { const ax = GPAD.lx, ay = GPAD.ly; if (Math.max(Math.abs(ax), Math.abs(ay)) > 0.6) dir = Math.abs(ax) > Math.abs(ay) ? (ax > 0 ? 3 : 2) : (ay > 0 ? 1 : 0); }
+    if (dir < 0) GPAD.repDir = -1;
+    else if (dir !== GPAD.repDir || now > GPAD.rep) { GPAD.rep = now + (dir === GPAD.repDir ? 120 : 380); GPAD.repDir = dir; GPAD_move(root, dir === 3 ? 1 : dir === 2 ? -1 : 0, dir === 1 ? 1 : dir === 0 ? -1 : 0); }
+    if (Math.abs(GPAD.ry) > 0.2) GPAD_scroll(root, GPAD.ry, dt);
+    if (pr(0)) GPAD_activate(root);
+    else if (pr(1)) GPAD_back(root);
+    else if (pr(9)) { if (state.phoneOpen) closePhone(); else if (state.shopOpen) GPAD_key('Escape'); else if (root.id === 'start') GPAD_activate(root); }
+    else if (pr(8) && GMAP.open) closeGMap();
+    p.set(c); return;
+  }
+  if (mode === 'dlg') {
+    for (let i = 0; i < 17; i++) if (pr(i)) blk[i] = 1;
+    if (pr(0) || pr(2)) GPAD_key('Space'); else if (pr(1)) GPAD_key('Escape');
+    p.set(c); return;
+  }
+  if (mode === 'keys') {   // keyboard-owned minigames: D-pad / stick = arrows, A = Space, B = Esc, X = E, Y = Enter
+    for (let i = 0; i < 17; i++) if (pr(i)) blk[i] = 1;
+    const ax = GPAD.lx, ay = GPAD.ly, D = { ArrowUp: c[12] || ay < -0.5, ArrowDown: c[13] || ay > 0.5, ArrowLeft: c[14] || ax < -0.5, ArrowRight: c[15] || ax > 0.5, Space: c[0] || c[7] };
+    for (const k in D) { const w = !!D[k]; if (w !== !!GPAD.held['K' + k]) { GPAD.held['K' + k] = w; GPAD_keyHold(k, w); } }
+    if (pr(1)) GPAD_key('Escape'); else if (pr(2)) GPAD_key('KeyE'); else if (pr(3)) GPAD_key('Enter'); else if (pr(4)) GPAD_key('KeyQ');
+    p.set(c); return;
+  }
+  // ---- gameplay
+  const car = state.inCar, horse = HRS.ride, cab = RAIL.drive, W = GPAD.want, ok = i => c[i] && !blk[i], tap = i => pr(i) && !blk[i];
+  for (const k of GPAD_HOLD) W[k] = false;
+  if (cab) { W.RailUp = GPAD.rt > 0.3; W.RailDn = GPAD.lt > 0.3; }
+  else if (car) {
+    const s = car.spec;
+    W.TFire = !!ok(5);
+    if (s.heli) { W.TUp = GPAD.rt > 0.3 || !!ok(0); W.TDown = GPAD.lt > 0.3 || !!ok(1); }
+    else if (s.plane) { W.TGas = GPAD.rt > 0.3; W.TBrake = GPAD.lt > 0.3; W.TGear = !!ok(0); }
+    else { W.THand = !!ok(0); W.TNitro = !!ok(10); }
+  } else if (horse) { W.TJump = !!ok(0); }
+  else { W.TFire = GPAD.rt > 0.45 && !blk[7]; W.TJump = !!ok(0); W.TDive = !!ok(1); }
+  for (const k of GPAD_HOLD) if (W[k] !== !!GPAD.held[k]) { keys[k] = W[k]; GPAD.held[k] = W[k]; }
+  const call = CALL.cur;
+  if (tap(9)) GPAD_key('KeyP');
+  else if (tap(8)) GPAD_key('KeyM');
+  if (tap(3)) GPAD_key('KeyF');
+  if (tap(2)) GPAD_key(RAIL.ride ? 'KeyX' : 'KeyE');
+  if (tap(0) && (MG.on || DEC.on)) GPAD_key('Space');
+  if (tap(12)) GPAD_key(call ? 'KeyY' : 'KeyH');
+  if (tap(13)) GPAD_key(call ? 'KeyU' : 'KeyV');
+  if (tap(14)) GPAD_key('KeyB');
+  if (tap(15)) GPAD_key('KeyR');
+  if (car) {
+    if (tap(1) && now > GPAD.hornT) { GPAD.hornT = now + 450; try { doEmote('honk'); } catch (e) { honkSound(1); } }
+    if (tap(4)) GPAD_key('KeyR');
+  } else {
+    if (tap(4)) { nextWeapon(-1); if (DEC.on) GPAD_key('KeyQ'); }
+    if (tap(5)) nextWeapon(1);
+    if (tap(10)) { GPAD.sprint = !GPAD.sprint; }
+  }
+  if (Math.hypot(GPAD.lx, GPAD.ly) < 0.2) GPAD.sprint = false;
+  if (tap(11)) { camYaw = (car ? car.h : horse ? horse.yaw : player.yaw) + Math.PI; camPitch = 0.25; }
+  // vibration on hits: any health drop
+  const hp = state.health; if (hp < GPAD.lastHp - 1.5 && !state.dead) { const d = GPAD.lastHp - hp; GPAD_rumble(Math.min(1, d / 35), Math.min(1, d / 20), 120 + Math.min(320, d * 6)); } GPAD.lastHp = hp;
+  p.set(c);
+}
+// analog part, applied right after readInput() so every mode (foot, swim, horse, hover, car, heli, plane, boat, train cab, photo) reads it
+function GPAD_apply() {
+  if (!GPAD.on || GPAD.idx < 0 || state.phoneOpen || (GPAD.mode !== 'play' && !state.photo)) return;
+  const car = state.inCar, dt = state.realDt || 0.016, lx = GPAD.lx, ly = -GPAD.ly;
+  let mx = input.mx + lx, my = input.my;
+  if (car && !car.spec.heli && !car.spec.plane) my += GPAD.rt - GPAD.lt;   // cars, bikes, boats: triggers = analog gas / brake-reverse
+  else my += ly;
+  input.mx = clamp(mx, -1, 1); input.my = clamp(my, -1, 1);
+  const aim = !car && !HRS.ride && !RAIL.drive && GPAD.lt > 0.4 && !GPAD.blk[6];
+  const rx = GPAD.rx, ry = GPAD.ry, s = GPAD.cfg.sens * (aim ? 0.55 : 1);
+  if (rx || ry) {
+    const cx = Math.sign(rx) * Math.pow(Math.abs(rx), 1.6), cy = Math.sign(ry) * Math.pow(Math.abs(ry), 1.6);
+    input.lookDX += cx * 2.9 * s * dt; input.lookDY += cy * 1.9 * s * dt * (GPAD.cfg.inv ? -1 : 1);
+  }
+  if (GPAD.sprint || (HRS.ride && (GPAD.lt > 0.4 || GPAD.rt > 0.4))) input.sprint = true;
+  if (aim && !state.swim) { player.aimT = Math.max(player.aimT || 0, 0.12); player.yaw = wrapA(camYaw + Math.PI); }
+}
+// readInput / haptic / renderPhone / updateHUD wrappers (same pattern as spawnPoint above)
+readInput = (f => function () { f(); try { GPAD_apply(); } catch (e) { console.error('gpad', e); } })(readInput);
+haptic = (f => function (p) { f(p); if (GPAD.on) { const ms = Array.isArray(p) ? p.reduce((a, b) => a + b, 0) : (+p || 30); GPAD_rumble(Math.min(1, ms / 130), Math.min(1, ms / 60), Math.min(400, ms * 2.2)); } })(haptic);
+updateHUD = (f => function (dt) {
+  f(dt);
+  if (!GPAD.on) return;
+  const pr = $('prompt'), ia = state.interact;
+  if (ia && ia.fn) { pr.style.display = 'block'; pr.textContent = GPAD_g('X') + ' — ' + ia.label; }
+  else if (pr.style.display === 'block' && pr.textContent.startsWith('F — ')) pr.textContent = GPAD_g('Y') + ' — Araca bin';
+})(updateHUD);
+renderPhone = (f => function (app) {
+  f(app);
+  if (app !== 'settings') return;
+  const body = $('phScreen').querySelector('.phBody'); if (!body) return;
+  const row = document.createElement('div'); row.className = 'phRow';
+  row.innerHTML = `<div><b>🎮 Oyun kolu</b><small>${GPAD.idx >= 0 ? 'Bağlı' : 'Bağlı değil'} · hassasiyet, ters eksen, titreşim, tuş haritası</small></div><button class="phBtn" data-app="gpadApp">AYARLA</button>`;
+  body.insertBefore(row, body.querySelector('.phSec'));
+})(renderPhone);
+PLUG.apps.gpadApp = {
+  html: head => {
+    const C = GPAD.cfg, on = GPAD.idx >= 0, tg = (k, l, d) => `<div class="phRow"><div><b>${l}</b><small>${d}</small></div><button class="phBtn ${C[k] ? '' : 'off'}" data-gpad="${k}">${C[k] ? 'AÇIK' : 'KAPALI'}</button></div>`;
+    return head('🎮 Oyun kolu', '#3a4a9a') + `<div class="phBody">
+      <div class="phRow"><div><b>${on ? '🟢 Kol bağlı' : '⚪ Kol bağlı değil'}</b><small>${on ? `<span data-noi18n>${esc(GPAD.id.slice(0, 60))}</span>` : 'Bluetooth ya da USB kolu bağla, sonra herhangi bir tuşa bas'}</small></div></div>
+      <div class="phRow"><div><b>Kamera hassasiyeti</b><small>${C.sens.toFixed(1)}x · sağ çubuk</small></div><button class="phBtn" data-gpad="s-">−</button><button class="phBtn" data-gpad="s+">+</button></div>
+      ${tg('inv', 'Dikey ekseni ters çevir', 'Sağ çubuk yukarı = kamera aşağı')}
+      ${tg('vib', 'Kol titreşimi', 'Hasar, çarpışma ve ateş ederken')}
+      <div class="phRow"><div><b>Ölü bölge</b><small>%${Math.round(C.dz * 100)} · çubuk kayıyorsa artır</small></div><button class="phBtn" data-gpad="d-">−</button><button class="phBtn" data-gpad="d+">+</button></div>
+      <div class="phRow"><div><b>Tuş simgeleri</b><small>${C.gl === 'auto' ? 'Otomatik' : C.gl === 'ps' ? 'PlayStation' : 'Xbox'} · ${GPAD_g('A')} ${GPAD_g('B')} ${GPAD_g('X')} ${GPAD_g('Y')}</small></div><button class="phBtn" data-gpad="gl">DEĞİŞTİR</button></div>
+      <div class="phRow"><div><b>Titreşimi dene</b><small>Kolun destekliyorsa kısa bir titreşim</small></div><button class="phBtn" data-gpad="test">DENE</button></div>
+      <button class="phBig" data-app="gpadMap">🗺 Tuş haritası</button>
+      <button class="phBig" data-app="settings">‹ Ayarlar</button></div>`;
+  },
+  click: d => {
+    if (!d.gpad) return false;
+    const C = GPAD.cfg, v = d.gpad;
+    if (v === 's-' || v === 's+') C.sens = clamp(Math.round((C.sens + (v === 's+' ? 0.1 : -0.1)) * 10) / 10, 0.3, 3);
+    else if (v === 'd-' || v === 'd+') C.dz = clamp(Math.round((C.dz + (v === 'd+' ? 0.02 : -0.02)) * 100) / 100, 0.06, 0.4);
+    else if (v === 'gl') C.gl = C.gl === 'auto' ? 'xb' : C.gl === 'xb' ? 'ps' : 'auto';
+    else if (v === 'test') { const vb = C.vib; C.vib = true; GPAD.rumT = 0; GPAD_rumble(0.8, 0.6, 300); C.vib = vb; }
+    else if (v in C) C[v] = !C[v];
+    GPAD_save(); renderPhone('gpadApp'); return true;
+  }
+};
+PLUG.apps.gpadMap = {
+  html: head => {
+    const g = GPAD_g, row = (k, t) => `<div class="phRow"><div><b>${k}</b><small>${t}</small></div></div>`;
+    return head('🎮 Tuş haritası', '#3a4a9a') + `<div class="phBody gpadMap">
+      <div class="phSec">Yürürken</div>${row(g('LS'), 'Yürü · sonuna kadar it = koş')}${row(g('L3'), 'Koşmayı aç / kapat')}${row(g('RS'), 'Kamera')}${row(g('R3'), 'Kamerayı arkaya al')}${row(g('RT') + ' · ' + g('LT'), 'Ateş · nişan al')}${row(g('A') + ' · ' + g('B'), 'Zıpla · dal (yüzerken)')}${row(g('X'), 'Etkileşim (mağaza, kapı, görev)')}${row(g('Y'), 'Araca / ata bin, in')}${row(g('LB') + ' · ' + g('RB'), 'Önceki / sonraki silah')}
+      <div class="phSec">Araçta</div>${row(g('RT') + ' · ' + g('LT'), 'Gaz · fren / geri')}${row(g('LS'), 'Direksiyon')}${row(g('A') + ' · ' + g('B'), 'El freni · korna')}${row(g('L3') + ' · ' + g('RB'), 'Nitro · ateş')}${row(g('LB'), 'Radyo · rallide aracı kurtar')}
+      <div class="phSec">Helikopter / uçak</div>${row(g('LS'), 'Yön · burun (uçak)')}${row(g('RT') + ' · ' + g('LT'), 'Yüksel / alçal · uçakta gaz / fren')}${row(g('A'), 'Uçakta iniş takımı')}
+      <div class="phSec">At ve tren</div>${row(g('LT') + ' / ' + g('RT'), 'Atla dörtnala')}${row(g('A') + ' · ' + g('DU'), 'Atla zıpla · ıslıkla çağır')}${row(g('RT') + ' · ' + g('LT'), 'Tren kabininde gaz · fren')}${row(g('X'), 'Kabinden in · yolculukta atla')}
+      <div class="phSec">Diğer</div>${row(g('ST') + ' · ' + g('BK'), 'Telefon · harita')}${row(g('DL') + ' · ' + g('DR'), 'Poşet · radyo / yeniden dene')}${row(g('DD'), 'Karavan menüsü')}${row(g('DU') + ' · ' + g('DD'), 'Gelen aramayı aç · reddet')}
+      <div class="phSec">Menüler</div>${row('✚ · ' + g('LS'), 'Düğmeler arasında gez')}${row(g('A') + ' · ' + g('B'), 'Seç · geri / kapat')}${row(g('RS'), 'Listeyi kaydır')}
+      <button class="phBig" data-app="gpadApp">‹ Oyun kolu</button></div>`;
+  }
+};
+try { GPAD_css(); } catch (e) { }
+addEventListener('touchstart', () => { if (GPAD.on) GPAD_setOn(false); }, { capture: true, passive: true });
+requestAnimationFrame(GPAD_poll);
+
+
 function polMapDots(dot) { const E = PCR.call; if (!E || state.interior) return; const w = state.waypoint; if (w && w.pol) dot(w.x, w.z, Math.sin(state.now * 8) > 0 ? '#3a7aff' : '#ff3040', 10, true); }
 // ---------------- station: rank, vehicles by rank, dispatch toggle
 { const _si = stationItems;
@@ -34846,6 +35166,7 @@ addEventListener('beforeunload', () => { if (MP.on) mpLeave(true); });
 
 // start screen: the menu is live now (index.html shows a loading note and catches load errors until this point)
 window.VB_MAIN_READY = true; document.documentElement.classList.remove('vbLoading'); { const m = $('vbLoadMsg'); if (m) m.className = ''; }
+
 
 
 

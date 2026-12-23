@@ -639,6 +639,19 @@ Yeni aşama türleri: görev içi telefon araması, fark edilmeden takip, sürel
 - Görev çubuğu ile aynı yerdeki tren / ralli / at / uçak panelleri görev yazısı görünürken otomatik olarak onun altına kayar.
 - Test: 640×360, 740×360, 800×360, 844×390, 915×412 yatay, 360×740, 390×844 dikey; yürürken, araçta, rallide, uçakta, atta, tren yolculuğunda ve makinistken → düğme çakışması 394 → **0**; masaüstü 1000×600 değişmedi.
 
+## 🎮 Oyun kolu (gamepad) desteği
+
+- **Bluetooth / USB kollar**: Android telefonda (Chrome, Samsung Internet) ve bilgisayarda Gamepad API ile çalışır. Kolu bağla, herhangi bir tuşa bas → üstte "🎮 Kol bağlandı" bildirimi çıkar; dokunmatik düğmeler gizlenir (ekrana dokununca geri gelir). Kol ayrılınca "🎮 Kol ayrıldı".
+- **Standart düzen** (Xbox / PlayStation simgeleri otomatik seçilir):
+  - Yürürken: sol çubuk yürü (sonuna kadar it = koş, L3 koşmayı aç/kapat) · sağ çubuk kamera (R3 kamerayı arkaya al) · RT ateş · LT nişan al · A zıpla · B dal · X etkileşim · Y araca / ata bin · LB/RB silah değiştir.
+  - Araçta: RT gaz, LT fren/geri (analog) · sol çubuk direksiyon · A el freni · B korna · L3 nitro · RB ateş · LB radyo / rallide aracı kurtar · Y in.
+  - Helikopter: RT yüksel, LT alçal · Uçak: RT/LT gaz/fren, sol çubuk burun ve yatış, A iniş takımı. Tekne ve bisikletler araba gibi.
+  - At: sol çubuk yön, LT/RT dörtnala, A zıpla, ✚▲ ıslıkla çağır · Tren kabini: RT gaz, LT fren, X kabinden in.
+  - ☰ Menu telefon · ⧉ View harita · ✚◀ poşet · ✚▶ radyo / yeniden dene · ✚▼ karavan menüsü · gelen aramada ✚▲ aç / ✚▼ reddet.
+- **Menüler**: başlangıç ekranı, telefon, mağazalar, büyük harita, internet, HUD düzenleyici ve diğer açılır pencerelerde ✚ / sol çubuk ile sarı odak halkası gezer, A seçer, B geri / kapatır, sağ çubuk listeyi kaydırır. Diyaloglarda A devam eder.
+- **Ayarlar**: Telefon → ⚙ Ayarlar → "🎮 Oyun kolu": kamera hassasiyeti, dikey ekseni ters çevir, kol titreşimi (hasar, çarpışma, ateş), ölü bölge, tuş simgeleri (Otomatik / Xbox / PlayStation), titreşimi dene ve 🗺 Tuş haritası sayfası.
+- Etkileşim yazılarında klavye harfi yerine kol simgesi gösterilir (örn. "Ⓧ — Mağazayı aç").
+
 ## 🎨 Görsel iyileştirmeler (3D modeller)
 - 🔫 Silahlar artık sınıfına göre farklı görünüyor: tabanca, UZI tipi hafif makineli, dürbünlü taramalı tüfek, ahşap kundaklı pompalı, omuz roketatarı ve parlayan bobinli lazer — elindeki silah seçtiğin silaha göre anında değişiyor (kaplamalar/altın skin aynen çalışıyor).
 - 🧍 Silah artık eldeki avuca oturuyor ve nişan alırken namlu ileri bakıyor (eskiden hazır karakterlerde kolun içinde kayboluyordu); NPC'ler, polisler ve çeteciler de tabanca/UZI/pompalı taşıyor.
