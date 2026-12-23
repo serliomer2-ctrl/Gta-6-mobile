@@ -14271,7 +14271,7 @@ function throwSnowball(x, y, z, vx, vy, vz, mine, from) {
   SEASON.balls.push({ m, vx, vy, vz, mine, from, t: 0 });
 }
 function playerThrow() {
-  if (!isWinter() || state.inCar || state.interior || state.dead || SEASON.throwCd > 0) return;
+  if (!(isWinter() || wfxOn()) || state.inCar || state.interior || state.dead || SEASON.throwCd > 0) return;
   if (!(state.snowballs > 0)) { state.snowballs = 3; SEASON.throwCd = 0.8; floatText('❄ 3 kar topu yaptın · G / ❄ ile at'); AudioSys.tone(300, 0.15, 0.05, 'triangle'); return; }
   state.snowballs--; SEASON.throwCd = 0.45;
   const a = camYaw + Math.PI, p = Math.max(-0.2, Math.min(0.6, camPitch * 0.6)), s = 19, x = player.pos.x + Math.sin(a) * 0.5, z = player.pos.z + Math.cos(a) * 0.5, y = player.pos.y + 1.5;
@@ -14292,8 +14292,9 @@ function updateSnowballs(dt) {
     const B = SEASON.balls[i], p = B.m.position; B.t += dt; B.vy -= 9.8 * dt;
     p.x += B.vx * dt; p.y += B.vy * dt; p.z += B.vz * dt;
     let hit = p.y < groundY(p.x, p.z) || B.t > 4 || insideBuilding(p.x, p.y, p.z);
+    if (!hit && !B.mine && B.from !== 'kid') hit = wfxRemoteHit(p);
     if (!hit && B.mine) {
-      for (const q of peds) { if (q.dead || !q.h || !q.h.g.visible) continue; if (Math.hypot(q.x - p.x, q.z - p.z) < 0.6 && p.y < groundY(q.x, q.z) + 2) { hit = true; q.fleeT = 3; L8().snowHits++; floatText('❄ İsabet!'); break; } }
+      for (const q of peds) { if (q.dead || !q.h || !q.h.g.visible) continue; if (Math.hypot(q.x - p.x, q.z - p.z) < 0.6 && p.y < groundY(q.x, q.z) + 2) { hit = true; q.fleeT = 3; wfxPedHit(q, true); L8().snowHits++; floatText('❄ İsabet!'); break; } }
       if (!hit && SEASON.fight) for (const k of SEASON.fight.kids) if (!k.down && Math.hypot(k.x - p.x, k.z - p.z) < 0.75 && p.y < k.y + 1.7) { hit = true; k.down = 1.2; SEASON.fight.score++; AudioSys.tone(880, 0.08, 0.08, 'sine'); break; }
       if (!hit && MP.on) for (const r of MP.remotes.values()) if (Math.hypot(r.x - p.x, r.z - p.z) < 0.6 && p.y < (r.y || 0) + 2) { hit = true; mpSend({ t: 'snowhit', to: r.id }); L8().snowHits++; if (SEASON.fight) SEASON.fight.score++; floatText(`❄ ${r.info.name} vuruldu!`); break; }
     }
@@ -14434,7 +14435,7 @@ function updateM35(dt) {
   updateSurfRace(dt);
   updateSnowballs(dt);
   if (keys.KeyG && !SEASON.gDown) playerThrow(); SEASON.gDown = !!keys.KeyG;
-  const sb = $('bSnow'); if (sb) sb.style.display = winter && !state.inCar && !inside && isTouch ? 'flex' : 'none';
+  const sb = $('bSnow'); if (sb) sb.style.display = (winter || wfxOn()) && !state.inCar && !inside && isTouch ? 'flex' : 'none';
 }
 function handleSeason(d) {
   const r = MP.remotes.get(d.id);
@@ -16794,6 +16795,7 @@ function buildStudio() {
 }
 // new hat shapes for the costumes (shared with remote players through the look)
 function costumeHatParts(look, C) {
+  if (look.hat === 'wfx') return wfxHatParts(look, C);
   if (look.hat === 'cowboy') return [C(new THREE.CylinderGeometry(0.27, 0.27, 0.014, 20).scale(1, 1, 0.85).translate(0, 1.865, -0.005), look.hatColor), C(new THREE.CylinderGeometry(0.1, 0.122, 0.14, 14).translate(0, 1.93, -0.005), look.hatColor), C(new THREE.CylinderGeometry(0.123, 0.123, 0.03, 14).translate(0, 1.875, -0.005), '#2a1a0e')];
   if (look.hat === 'space') return [C(new THREE.SphereGeometry(0.205, 18, 12).translate(0, 1.76, -0.01), look.hatColor), C(new THREE.SphereGeometry(0.17, 16, 10, -Math.PI * 0.32, Math.PI * 0.64, Math.PI * 0.3, Math.PI * 0.32).translate(0, 1.76, 0.05), '#d8a020'), C(new THREE.CylinderGeometry(0.2, 0.22, 0.08, 16).translate(0, 1.56, -0.01), '#c8c8c8')];
   if (look.hat === 'knight') return [C(new THREE.CylinderGeometry(0.145, 0.15, 0.27, 14).translate(0, 1.77, -0.005), look.hatColor), C(new THREE.SphereGeometry(0.146, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 1.9, -0.005), look.hatColor), C(new THREE.BoxGeometry(0.2, 0.025, 0.02).translate(0, 1.8, 0.145), '#101010'), C(new THREE.BoxGeometry(0.04, 0.16, 0.2).translate(0, 2.06, -0.03), '#c81e2a')];
@@ -32120,6 +32122,392 @@ function ambRowHtml() {
   };
   sc.addEventListener('input', inp); sc.addEventListener('change', inp);
 })();
+
+// ============================================================ ❄️ WFX · KIŞ FESTİVALİ — seasonal winter festival (prefix wfx / WFX · save key life44 · MP packet 'wfx')
+//   Active from Dec 15 to Jan 6 by the device date, or forced in phone ⚙ Ayarlar → "❄️ Kış Festivali" (settings.wfx = 'auto' | 'on' | 'off').
+//   Re-uses the season system instead of duplicating it: the winter snowfall Points (SEASON.snowPts, light density, fewer flakes on low),
+//   the central-park Christmas tree (buildXmasTree → SEASON.props.xmas, kept while the festival runs even outside the game's winter) and
+//   the ❄ snowball toy (G / ❄ button, already synced with 'snowball' packets) — patch.py only opens those to the festival and adds a
+//   fun, non-lethal hit reaction on pedestrians (hop / shiver / spin / laugh & run / throw one back + speech bubble), also for remote balls.
+//   New, built only while the festival is active and disposed afterwards (≈0.4 MB GPU geometry, one 384×72 sign texture):
+//   • light strings across 3 downtown streets + 8 garlands from the tree top (one InstancedMesh of bulbs, twinkle in the vertex shader,
+//     no per-frame CPU work) and wires (one LineSegments) · festival sign at the park.
+//   • snow on the north region's ground: the terrain material's existing snow-cover term reads WFX.snowU instead of the global SNOWU.amt.
+//   • 🎁 gift hunt: 24 boxes (10 on city sidewalks, 14 along the REGIONS roads), positions seeded by the festival year and stored in the
+//     save; spotted ones (≤45 m) appear on the minimap and in Vista Haritalar (REGIONS entry 'wfx' with live pois). Money per gift,
+//     🧢 "Kar Tanesi Beresi" (pom-pom beanie + scarf, look.hat = 'wfx', visible online) at 12, +$3.000 bonus at 24.
+//   • 📱 Festival phone app (only while active): progress, nearest-gift compass hint (📍 rough area), hat on/off, mode.
+//   Save: state.life44 = { yr, p: [[x, z]…], f: found bitmask, s: spotted bitmask, hat, comp, tot, hits, paid }.
+//   Packets: { t: 'wfx', k: 'g', n } (someone found a gift → chat feed) · { t: 'wfx', k: 'all' } (completed the hunt).
+//   Test / admin: wfxForce('on' | 'off' | 'auto'), WFX (state), wfxGifts().
+const WFX = { on: false, chk: 0, t: 0, built: null, gm: null, snowU: { value: 0 }, north: 0, terr: false, react: [], bub: [], ann: false, tU: { value: 0 }, kU: { value: 1 }, ownTree: false, v: null, dm: null };
+const WFX_N = 24, WFX_HAT_AT = 12, WFX_ICE = '#8fd3ff';
+const WFX_L = () => { const L = state.life44 || (state.life44 = { yr: 0, p: null, f: 0, s: 0, hat: 0, comp: 0, tot: 0, hits: 0, paid: 0 }); return L; };
+const wfxMode = () => (settings.wfx === 'on' || settings.wfx === 'off') ? settings.wfx : 'auto';
+const wfxDateOn = (d = new Date()) => (d.getMonth() === 11 && d.getDate() >= 15) || (d.getMonth() === 0 && d.getDate() <= 6);
+const wfxWant = () => wfxMode() === 'on' || (wfxMode() === 'auto' && wfxDateOn());
+const wfxYear = (d = new Date()) => d.getMonth() === 11 ? d.getFullYear() : d.getFullYear() - 1;
+function wfxOn() { return WFX.on; }
+const wfxBit = (m, i) => ((m >>> i) & 1) === 1;
+const wfxCount = m => { let n = 0; for (let i = 0; i < WFX_N; i++) if (wfxBit(m, i)) n++; return n; };
+const WFX_REG = { id: 'wfx', b: { x0: -45, x1: -45, z0: -45, z1: -45 }, pois: [] };   // no name/ground/roads: only lends its pois to Vista Haritalar
+REGIONS.push(WFX_REG);
+PLUG.save.push('life44');
+
+// ---------------- gift positions (seeded by festival year, kept in the save once made)
+function wfxPlace(yr) {
+  const r = mulberry32(yr * 7919 + 44), out = [], far = (x, z, d) => out.every(g => Math.hypot(g[0] - x, g[1] - z) > d);
+  const dry = (x, z) => { const y = groundY(x, z); if (!isFinite(y) || y < waterY(x, z) + 0.1) return false;
+    if (typeof RGN_lakeRho === 'function' && x > RGN_B.x0 && x < RGN_B.x1 && z > RGN_B.z0 && z < RGN_B.z1 && (RGN_lakeRho(x, z) < 1.2 || Math.hypot(x - RGN_BRIDGE[0], z - RGN_BRIDGE[1]) < 30)) return false;
+    if (typeof rgSRiverE === 'function' && typeof RGS !== 'undefined' && x >= RGS.b.x0 && x <= RGS.b.x1 && z >= RGS.b.z0 && z <= RGS.b.z1 && rgSRiverE(x, z) < 8) return false;
+    return !insideBuilding(x, y + 0.6, z); };
+  // 10 on city sidewalks (any block, along its edge)
+  for (let k = 0, tries = 0; k < 10 && tries < 400; tries++) {
+    const i = Math.floor(r() * N), j = Math.floor(r() * N), b = blocks[i] && blocks[i][j]; if (!b) continue;
+    const e = BLOCK / 2 - 2, a = (r() - 0.5) * (BLOCK - 14), s = Math.floor(r() * 4);
+    const x = b.cx + (s === 0 ? e : s === 1 ? -e : a), z = b.cz + (s === 2 ? e : s === 3 ? -e : a);
+    if (x > SHORE_X - 4 || !far(x, z, 90) || !dry(x, z)) continue;
+    out.push([Math.round(x * 10) / 10, Math.round(z * 10) / 10, 'Şehir']); k++;
+  }
+  // 14 along the region roads (beside the road, never on it)
+  const regs = REGIONS.filter(R => R.name && R.ground && R.roads && R.roads.some(q => q.pts && q.pts.length > 1));
+  for (let k = 0, tries = 0; out.length < WFX_N && tries < 1500; tries++) {
+    const R = regs.length ? regs[k % regs.length] : null;
+    if (!R) break;
+    const rd = R.roads[Math.floor(r() * R.roads.length)], P = rd.pts; if (!P || P.length < 2) continue;
+    const si = Math.floor(r() * (P.length - 1)), t = r(), [ax, az] = P[si], [bx, bz] = P[si + 1], L = Math.hypot(bx - ax, bz - az) || 1;
+    const sd = r() < 0.5 ? -1 : 1, off = (rd.w || 8) / 2 + 2.5 + r() * 3;
+    const x = ax + (bx - ax) * t - (bz - az) / L * off * sd, z = az + (bz - az) * t + (bx - ax) / L * off * sd, b = R.b;
+    if (x < b.x0 + 10 || x > b.x1 - 10 || z < b.z0 + 10 || z > b.z1 - 10 || x > SHORE_X - 4 || !far(x, z, 120) || !dry(x, z)) continue;
+    out.push([Math.round(x * 10) / 10, Math.round(z * 10) / 10, R.name]); k++;
+  }
+  // fallback (very unlikely): city sidewalks without the spacing rule
+  for (let tries = 0; out.length < WFX_N && tries < 500; tries++) { const i = Math.floor(r() * N), j = Math.floor(r() * N), b = blocks[i][j], x = b.cx + BLOCK / 2 - 2, z = b.cz + (r() - 0.5) * 50; if (x < SHORE_X - 4 && far(x, z, 30) && dry(x, z)) out.push([Math.round(x * 10) / 10, Math.round(z * 10) / 10, 'Şehir']); }
+  return out;
+}
+function wfxGifts() {
+  const L = WFX_L(), yr = wfxYear();
+  if (L.yr !== yr) { L.yr = yr; L.f = 0; L.s = 0; L.paid = 0; L.p = null; }
+  if (!Array.isArray(L.p) || L.p.length !== WFX_N || L.p.some(q => !Array.isArray(q) || !isFinite(q[0]) || !isFinite(q[1]))) { L.p = wfxPlace(yr); while (L.p.length < WFX_N) L.p.push([nodeP(4) + ROAD / 2 + 2, nodeP(3) + ROAD / 2 + 4 + L.p.length * 3, 'Şehir']); }
+  return L.p;
+}
+const wfxPrize = i => 100 + ((i * 37 + 11) % 9) * 25;   // $100–$300 per gift
+
+// ---------------- meshes (built on activation, disposed on deactivation)
+function wfxBulbMat() {
+  const m = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  m.onBeforeCompile = sh => {
+    sh.uniforms.uWT = WFX.tU; sh.uniforms.uWK = WFX.kU;
+    sh.vertexShader = 'uniform float uWT; uniform float uWK;\n' + sh.vertexShader.replace('#include <color_vertex>',
+      '#include <color_vertex>\n#ifdef USE_INSTANCING_COLOR\n  { float ph = float(gl_InstanceID); vColor.xyz *= uWK * (0.35 + 0.65 * (0.5 + 0.5 * sin(uWT * 2.7 - ph * 0.75)) * (0.75 + 0.25 * sin(uWT * 7.1 + ph * 2.3))); }\n#endif');
+  };
+  m.customProgramCacheKey = () => 'wfxbulb1';
+  return m;
+}
+function wfxBuildDecor() {
+  const lo = QUALITY === 'low', g = new THREE.Group(); g.name = 'wfxDecor';
+  const bulbs = [], wire = [], PAL = ['#ff3a3a', '#ffd23a', '#3aff7a', '#3aa8ff', '#ff7ae0', '#ffffff'];
+  const str = (ax, ay, az, bx, by, bz, n, sag) => {
+    let px = 0, py = 0, pz = 0;
+    for (let k = 0; k <= n; k++) {
+      const t = k / n, x = ax + (bx - ax) * t, z = az + (bz - az) * t, y = ay + (by - ay) * t - Math.sin(t * Math.PI) * sag;
+      if (k) wire.push(px, py, pz, x, y, z);
+      if (k > 0 && k < n) bulbs.push(x, y - 0.13, z);
+      px = x; py = y; pz = z;
+    }
+  };
+  // across the streets: N-S avenue x = nodeP(4), E-W avenues z = nodeP(4) and z = nodeP(3) (park edge), downtown stretch nodeP(2)…nodeP(6)
+  for (const [kind, c] of [['x', nodeP(4)], ['z', nodeP(4)], ['z', nodeP(3)]])
+    for (let s = nodeP(2); s < nodeP(6) - 1; s += CELL)
+      for (let o = 14; o <= CELL - 14; o += lo ? 20 : 12) {
+        const a = s + o, h = 7.3;
+        if (kind === 'x') { const y = groundY(c, a); str(c - ROAD / 2 - 0.6, y + h, a, c + ROAD / 2 + 0.6, y + h, a, 13, 1.1); }
+        else { const y = groundY(a, c); str(a, y + h, c - ROAD / 2 - 0.6, a, y + h, c + ROAD / 2 + 0.6, 13, 1.1); }
+      }
+  // garlands from the festival tree's top to 8 posts around it + the festival sign at the park's south edge
+  const b = parkC(), tx = b.cx - 18, tz = b.cz + 16, ty = groundY(tx, tz), posts = [];
+  for (let i = 0; i < 8; i++) {
+    const a = i / 8 * Math.PI * 2 + 0.2, px = tx + Math.cos(a) * 9.5, pz = tz + Math.sin(a) * 9.5, py = groundY(px, pz);
+    str(tx + Math.cos(a) * 0.3, ty + 16.3, tz + Math.sin(a) * 0.3, px, py + 1.75, pz, lo ? 12 : 18, 0.5);
+    posts.push(colorize(new THREE.CylinderGeometry(0.06, 0.08, 1.8, 6).translate(px, py + 0.9, pz), '#2a2d33'), colorize(new THREE.SphereGeometry(0.12, 6, 4).translate(px, py + 1.82, pz), '#e8c050'));
+  }
+  const sx = b.cx - 18, sz = b.cz + BLOCK / 2 - 2.2, sy = groundY(sx, sz);
+  for (const d of [-3.3, 3.3]) posts.push(colorize(new THREE.CylinderGeometry(0.1, 0.12, 4.6, 8).translate(sx + d, sy + 2.3, sz), '#e8eef8'), colorize(new THREE.ConeGeometry(0.22, 0.4, 8).translate(sx + d, sy + 4.8, sz), '#d8202a'));
+  str(sx - 3.3, sy + 4.4, sz, sx + 3.3, sy + 4.4, sz, 14, 0.15);
+  const pm = new THREE.Mesh(merge(posts), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 })); g.add(pm);
+  const sg = new THREE.Mesh(new THREE.PlaneGeometry(6.2, 1.16), new THREE.MeshBasicMaterial({ map: signTexM(384, 72, '#1a4a8a', '#ffffff', '❄ KIŞ FESTİVALİ', '🎁 24 hediyeyi bul · 15 Aralık – 6 Ocak'), side: THREE.DoubleSide }));
+  sg.position.set(sx, sy + 3.5, sz); g.add(sg);
+  // bulbs (one InstancedMesh, colours fixed, twinkle in the shader) + wires
+  const nb = bulbs.length / 3, im = new THREE.InstancedMesh(new THREE.SphereGeometry(0.11, 6, 4), wfxBulbMat(), nb), m4 = new THREE.Matrix4(), col = new THREE.Color();
+  for (let i = 0; i < nb; i++) { m4.makeTranslation(bulbs[i * 3], bulbs[i * 3 + 1], bulbs[i * 3 + 2]); im.setMatrixAt(i, m4); im.setColorAt(i, col.set(PAL[(i * 7 + (i >> 3)) % PAL.length])); }
+  im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); g.add(im);
+  const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(wire, 3)); wg.computeBoundingSphere();
+  g.add(new THREE.LineSegments(wg, new THREE.LineBasicMaterial({ color: 0x1a1c20 })));
+  scene.add(g);
+  return { g, bulbs: im, nb };
+}
+function wfxBuildGifts() {
+  const P = wfxGifts(), n = P.length;
+  const body = new THREE.InstancedMesh(new THREE.BoxGeometry(0.72, 0.62, 0.72), new THREE.MeshStandardMaterial({ roughness: 0.45, emissive: 0x2a2a2a }), n);
+  const rib = merge([colorize(new THREE.BoxGeometry(0.75, 0.64, 0.13), '#ffd23a'), colorize(new THREE.BoxGeometry(0.13, 0.64, 0.75), '#ffd23a'),
+    colorize(new THREE.TorusGeometry(0.11, 0.035, 5, 10).rotateY(0.7).translate(-0.08, 0.4, 0), '#ffd23a'), colorize(new THREE.TorusGeometry(0.11, 0.035, 5, 10).rotateY(-0.7).translate(0.08, 0.4, 0), '#ffd23a')]);
+  const ribbon = new THREE.InstancedMesh(rib, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.4, emissive: 0x3a2a00 }), n);
+  const c = new THREE.Color(), COLS = ['#d8202a', '#1f6ad8', '#2aa84a', '#8a3ad8', '#e05a1a', '#d81f7a'];
+  for (let i = 0; i < n; i++) body.setColorAt(i, c.set(COLS[i % COLS.length]));
+  for (const m of [body, ribbon]) { m.frustumCulled = false; m.castShadow = QUALITY !== 'low'; scene.add(m); }
+  return { body, ribbon, P, y: P.map(q => groundY(q[0], q[1])), d: new THREE.Object3D() };
+}
+function wfxDispose(o) {
+  if (!o) return; if (o.parent) o.parent.remove(o);
+  o.traverse(n => { if (n.geometry) n.geometry.dispose(); if (n.material) for (const m of (Array.isArray(n.material) ? n.material : [n.material])) { if (m.map) m.map.dispose(); m.dispose(); } });
+}
+// north region ground: the terrain material's snow-cover term (patchSceneForSnow) reads WFX.snowU = max(global snow, festival snow)
+function wfxTerrain() {
+  if (WFX.terr) return; WFX.terr = true;
+  const seen = new Set();
+  for (const m of CHUNK_MESHES) {
+    const mt = m.material, bs = m.geometry && m.geometry.boundingSphere; if (!mt || seen.has(mt) || !mt.isMeshStandardMaterial || !mt.vertexColors || !mt.map || mt.roughness !== 0.95 || !bs) continue;
+    if (bs.center.x < RGN_B.x0 || bs.center.x > RGN_B.x1 || bs.center.z < RGN_B.z0 || bs.center.z > RGN_B.z1 || bs.radius < 120) continue;
+    seen.add(mt); if (!mt.userData.snowPatched) snowPatch(mt, 1); if (!mt.userData.snowPatched) continue;
+    const prev = mt.onBeforeCompile, pk = mt.customProgramCacheKey;
+    mt.onBeforeCompile = (sh, r) => { prev.call(mt, sh, r); sh.uniforms.uSnow = WFX.snowU; };
+    mt.customProgramCacheKey = () => 'wfx|' + pk.call(mt); mt.needsUpdate = true;
+  }
+  WFX.terrN = seen.size;
+}
+
+// ---------------- on / off
+function wfxActivate() {
+  WFX.on = true; const L = WFX_L(), newYr = L.yr !== wfxYear();
+  if (!WFX.built) WFX.built = wfxBuildDecor();
+  if (!WFX.gm) WFX.gm = wfxBuildGifts();
+  wfxTerrain(); wfxTree(); wfxPois(); wfxApp(true);
+  if (newYr) try { breakingNews('❄ Kış Festivali başladı! Merkez parkta dev yılbaşı ağacı, sokaklarda ışıklar ve şehre saklanmış 24 hediye.', false); } catch (e) { }
+  if (state.now > 3 && !WFX.ann) { WFX.ann = true; showBig('❄ KIŞ FESTİVALİ', '#bfe4ff', 4, `Sokaklarda ışıklar yandı · 🎁 ${wfxCount(L.f)}/${WFX_N} hediye · ${isTouch ? '❄ düğmesiyle kar topu at' : 'G ile kar topu at'}`); }
+}
+function wfxDeactivate() {
+  WFX.on = false;
+  if (WFX.built) { wfxDispose(WFX.built.g); WFX.built = null; }
+  if (WFX.gm) { wfxDispose(WFX.gm.body); wfxDispose(WFX.gm.ribbon); WFX.gm = null; }
+  wfxTree(); wfxPois(); wfxApp(false);
+}
+function wfxTree() {
+  const P = SEASON.props;
+  if (WFX.on && !P.xmas) { P.xmas = buildXmasTree(); WFX.ownTree = true; }
+  else if (!WFX.on && P.xmas && WFX.ownTree && !isWinter()) { const g = P.xmas.g; P.xmas.dispose(); wfxDispose(g); P.xmas = null; WFX.ownTree = false; }
+  if (isWinter() && P.xmas) WFX.ownTree = false;   // the season owns it again
+}
+function wfxForce(m) { settings.wfx = m === 'on' || m === 'off' ? m : 'auto'; saveSettings(); wfxCheck(); }
+function wfxCheck() {
+  const w = wfxWant();
+  if (w && !WFX.on) wfxActivate(); else if (!w && WFX.on) wfxDeactivate();
+  if (WFX.on) wfxTree();
+}
+// phone app icon only while the festival runs
+function wfxApp(on) {
+  const i = APPS.findIndex(a => a[0] === 'wfx');
+  if (on && i < 0) APPS.splice(Math.max(0, APPS.findIndex(a => a[0] === 'settings')), 0, ['wfx', '❄', 'Festival', '#2a6ad8']);
+  else if (!on && i >= 0) APPS.splice(i, 1);
+  if (state.phoneOpen && state.phoneApp === 'home') try { renderPhone('home'); } catch (e) { }
+}
+function wfxPois() {
+  const L = WFX_L(), out = WFX_REG.pois; out.length = 0;
+  if (!WFX.on || !WFX.gm) return;
+  WFX.gm.P.forEach((q, i) => { if (wfxBit(L.s, i) && !wfxBit(L.f, i)) out.push({ n: '🎁 Festival hediyesi', sub: 'Kış Festivali · ' + q[2], cat: 'gorev', ic: '🎁', x: q[0], z: q[1] }); });
+}
+
+// ---------------- gift pickup
+function wfxFound(i) {
+  const L = WFX_L(); if (wfxBit(L.f, i)) return;
+  L.f = (L.f | (1 << i)) >>> 0; L.s = (L.s | (1 << i)) >>> 0; L.tot = (L.tot || 0) + 1;
+  const n = wfxCount(L.f), pr = wfxPrize(i), [x, z] = WFX.gm.P[i], y = WFX.gm.y[i] + 0.6;
+  earn(pr, '🎁 Kış Festivali hediyesi');
+  for (let k = 0; k < 36; k++) { const c = new THREE.Color().setHSL(Math.random(), 1, 0.6); FX.add.spawn(x, y, z, MR(-3, 3), MR(2, 6), MR(-3, 3), MR(0.7, 1.2), 0.35, 0, c.r * 1.4, c.g * 1.4, c.b * 1.4, 1, 5); }
+  try { AudioSys.pickup(); AudioSys.tone(784, 0.1, 0.08, 'triangle'); AudioSys.tone(1046, 0.16, 0.08, 'triangle', 0, 0.1); haptic([30, 30, 60]); } catch (e) { }
+  showBig(`🎁 HEDİYE ${n}/${WFX_N}`, '#ffd23a', 2.6, `+$${pr}${n < WFX_HAT_AT ? ` · ${WFX_HAT_AT} hediyede festival beresi` : n < WFX_N ? ' · hepsini bul: +$3.000' : ''}`);
+  if (n >= WFX_HAT_AT && !L.hat) {
+    L.hat = 1; const Lk = state.look; Lk.hat = 'wfx'; Lk.hatColor = WFX_ICE; Lk.cap = null; try { applyLook(); } catch (e) { }
+    setTimeout(() => showBig('🧢 KAR TANESİ BERESİ', WFX_ICE, 4.5, 'Festivale özel ponponlu bere + atkı · 📱 Festival uygulamasından çıkarabilirsin'), 2700);
+  }
+  if (n >= WFX_N && !L.paid) {
+    L.paid = 1; L.comp = (L.comp || 0) + 1; earn(3000, '🎁 Kış Festivali · tüm hediyeler'); try { addRep(10, 'festival'); } catch (e) { }
+    setTimeout(() => { showBig('🏆 TÜM HEDİYELER!', '#ffd23a', 5, '24/24 · +$3.000 bonus · Mutlu yıllar Vista Bay!'); for (let k = 0; k < 4; k++) spawnFirework(x + MR(-30, 30), y + MR(35, 50), z + MR(-30, 30), true); }, 5200);
+    if (MP.on) mpSend({ t: 'wfx', k: 'all' });
+  }
+  if (MP.on) mpSend({ t: 'wfx', k: 'g', n });
+  wfxPois(); saveGame();
+}
+function wfxGiftTick(dt) {
+  const G = WFX.gm; if (!G) return; const L = WFX_L(), t = WFX.t, d = G.d, p = player.pos;
+  const inside = state.interior || state.metro || onMoon();
+  for (let i = 0; i < G.P.length; i++) {
+    const [x, z] = G.P[i], got = wfxBit(L.f, i);
+    if (got) d.scale.setScalar(0); else d.scale.setScalar(1);
+    d.position.set(x, G.y[i] + 0.42 + Math.sin(t * 2 + i) * 0.1, z); d.rotation.set(0, t * 0.8 + i, 0); d.updateMatrix();
+    G.body.setMatrixAt(i, d.matrix); G.ribbon.setMatrixAt(i, d.matrix);
+    if (got || inside || state.dead) continue;
+    const dx = p.x - x, dz = p.z - z, dd = Math.hypot(dx, dz);
+    if (dd < 45 && !wfxBit(L.s, i)) { L.s = (L.s | (1 << i)) >>> 0; wfxPois(); floatText('🎁 Yakında bir hediye var! Haritada işaretlendi'); try { AudioSys.tone(1318, 0.08, 0.05, 'sine'); } catch (e) { } }
+    if (dd < (state.inCar ? 3.6 : 1.9) && Math.abs(p.y - G.y[i]) < 3) wfxFound(i);
+  }
+  G.body.instanceMatrix.needsUpdate = G.ribbon.instanceMatrix.needsUpdate = true;
+}
+function wfxNearest() {
+  const G = WFX.gm; if (!G) return null; const L = WFX_L(); let best = null;
+  G.P.forEach((q, i) => { if (wfxBit(L.f, i)) return; const d = Math.hypot(q[0] - player.pos.x, q[1] - player.pos.z); if (!best || d < best.d) best = { i, d, q }; });
+  return best;
+}
+const WFX_DIR = ['Kuzey', 'Kuzeydoğu', 'Doğu', 'Güneydoğu', 'Güney', 'Güneybatı', 'Batı', 'Kuzeybatı'];
+const wfxDirOf = (dx, dz) => WFX_DIR[((Math.round(Math.atan2(dx, -dz) / (Math.PI / 4)) % 8) + 8) % 8];
+
+// ---------------- ❄ snowball hit reactions (called from updateSnowballs via patch.py)
+const WFX_SAY = ['Hey! 😆', 'Brrr! ❄', 'Ay, buz gibi!', 'Yakalarım seni!', 'Rövanş istiyorum!', 'İyi atıştı! 👏', 'Kafama geldi! 😵', 'Kartopu savaşı! ⛄', 'Hiç adil değil! 😂', 'Mutlu yıllar! 🎄'];
+function wfxPedHit(q, mine) {
+  if (!q || !q.h || q.dead) return;
+  const r = Math.random(); let k = r < 0.3 ? 'hop' : r < 0.5 ? 'spin' : r < 0.75 ? 'run' : 'back';
+  if (!mine && k === 'back') k = 'hop'; if (k === 'run' && (q.net || q.npc)) k = 'hop';
+  WFX.react = WFX.react.filter(o => o.q !== q); WFX.react.push({ q, k, t: 0, d: k === 'spin' ? 1.1 : k === 'back' ? 1.6 : 1.3, done: false });
+  if (WFX.react.length > 8) { const o = WFX.react.shift(); if (o.q.h) o.q.h.g.rotation.x = o.q.h.g.rotation.z = 0; }
+  if (k === 'run') { q.panic = 2.4; q.fleeX = q.x - player.pos.x + MR(-1, 1); q.fleeZ = q.z - player.pos.z + MR(-1, 1); }
+  wfxSay(q, k === 'back' ? 'Al sana! ❄' : pick(WFX_SAY));
+  if (mine) WFX_L().hits = (WFX_L().hits || 0) + 1;
+}
+function wfxRemoteHit(p) {   // snowballs thrown by other players: visual reaction only (counting stays with the thrower)
+  for (const q of peds) { if (q.dead || !q.h || !q.h.g.visible) continue; if (Math.hypot(q.x - p.x, q.z - p.z) < 0.6 && p.y < groundY(q.x, q.z) + 2) { wfxPedHit(q, false); return true; } }
+  return false;
+}
+function wfxSay(q, text) {
+  let box = $('wfxBubs'); if (!box) { box = document.createElement('div'); box.id = 'wfxBubs'; $('hud').appendChild(box); }
+  while (WFX.bub.length >= 4) WFX.bub.shift().el.remove();
+  const el = document.createElement('div'); el.className = 'wfxBub'; el.textContent = text; box.appendChild(el);
+  WFX.bub.push({ q, el, t: 0 });
+}
+function wfxReactTick(dt) {
+  for (let i = WFX.react.length - 1; i >= 0; i--) {
+    const o = WFX.react[i], q = o.q, g = q.h && q.h.g; o.t += dt;
+    if (!g || q.dead || o.t > o.d) { if (g) { g.rotation.x = 0; g.rotation.z = 0; } WFX.react.splice(i, 1); continue; }
+    const f = 1 - o.t / o.d;
+    if (o.k === 'hop' || o.k === 'run') { g.position.y += Math.abs(Math.sin(o.t * 9)) * 0.32 * f; g.rotation.z = Math.sin(o.t * 34) * 0.09 * f; }
+    else if (o.k === 'spin') { const e = smooth(0, 1, o.t / o.d); g.rotation.y += e * Math.PI * 2; g.position.y += Math.sin(e * Math.PI) * 0.25; }
+    else if (o.k === 'back') {
+      g.rotation.y = Math.atan2(player.pos.x - q.x, player.pos.z - q.z);
+      g.rotation.x = o.t < 0.5 ? -0.35 * smooth(0, 0.5, o.t) : -0.35 * (1 - smooth(0.5, 0.8, o.t));   // bends down to scoop snow
+      if (!o.done && o.t > 0.75) {
+        o.done = true; const y0 = groundY(q.x, q.z) + 1.5, tx = player.pos.x - q.x, tz = player.pos.z - q.z, D = Math.hypot(tx, tz);
+        if (D < 24 && !state.inCar && !state.dead) { const T = D / 14 + 0.12, err = MR(-0.8, 0.8); throwSnowball(q.x, y0, q.z, (tx + err) / T, (player.pos.y + 1.2 - y0) / T + 4.9 * T, (tz + err) / T, false, 'kid'); try { AudioSys.tone(420, 0.07, 0.04, 'triangle'); } catch (e) { } }
+      }
+    }
+  }
+  // speech bubbles follow the head on screen
+  if (WFX.bub.length) {
+    const v = WFX.v || (WFX.v = new THREE.Vector3()), W = innerWidth, H = innerHeight;
+    for (let i = WFX.bub.length - 1; i >= 0; i--) {
+      const B = WFX.bub[i], q = B.q; B.t += dt;
+      if (B.t > 2 || !q.h || q.dead) { B.el.remove(); WFX.bub.splice(i, 1); continue; }
+      v.set(q.x, (q.h.g.position.y || groundY(q.x, q.z)) + 2.25 + B.t * 0.15, q.z).project(camera);
+      const vis = v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1;
+      B.el.style.display = vis ? '' : 'none';
+      if (vis) { B.el.style.transform = `translate(${((v.x * 0.5 + 0.5) * W).toFixed(0)}px,${((-v.y * 0.5 + 0.5) * H).toFixed(0)}px) translate(-50%,-100%)`; B.el.style.opacity = B.t > 1.6 ? (2 - B.t) / 0.4 : 1; }
+    }
+  }
+}
+
+// ---------------- 🧢 festival hat (+ scarf): look.hat = 'wfx' (costumeHatParts → wfxHatParts via patch.py, so remote players see it too)
+function wfxHatParts(look, C) {
+  const c = look.hatColor || WFX_ICE, w = '#f4f8ff', red = '#c8202a';
+  return [C(new THREE.SphereGeometry(0.133, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.55).scale(1, 1.18, 1.05).translate(0, 1.8, -0.01), c),
+    C(new THREE.CylinderGeometry(0.136, 0.136, 0.05, 14).translate(0, 1.8, -0.01), w),
+    C(new THREE.CylinderGeometry(0.128, 0.128, 0.018, 14).translate(0, 1.875, -0.01), w),
+    C(new THREE.SphereGeometry(0.052, 8, 6).translate(0, 1.965, -0.01), w),
+    C(new THREE.TorusGeometry(0.085, 0.032, 6, 14).rotateX(Math.PI / 2).scale(1, 1, 0.85).translate(0, 1.6, 0.0), red),
+    C(new THREE.BoxGeometry(0.07, 0.24, 0.025).rotateZ(0.12).translate(0.06, 1.47, 0.1), red),
+    C(new THREE.BoxGeometry(0.072, 0.03, 0.027).rotateZ(0.12).translate(0.047, 1.37, 0.1), w)];
+}
+function wfxHatToggle() {
+  const L = WFX_L(), Lk = state.look; if (!L.hat) return;
+  if (Lk.hat === 'wfx') { Lk.hat = null; floatText('🧢 Festival beresini çıkardın'); } else { Lk.hat = 'wfx'; Lk.hatColor = WFX_ICE; Lk.cap = null; floatText('🧢 Kar Tanesi Beresi giyildi'); }
+  try { applyLook(); } catch (e) { } saveGame();
+}
+
+// ---------------- 📱 phone: Festival app + ⚙ Ayarlar row
+const WFX_MODES = { auto: 'OTOMATİK', on: 'AÇIK', off: 'KAPALI' };
+function wfxRowHtml() {
+  const m = wfxMode();
+  return `<div class="phRow" data-wfxrow><div><b>❄️ Kış Festivali</b><small>${m === 'auto' ? '15 Aralık – 6 Ocak arası kendiliğinden açılır' : m === 'on' ? 'Tarihten bağımsız hep açık' : 'Festival kapalı'}${WFX.on ? '<span> · şu an aktif</span>' : ''}</small></div><button class="phBtn ${m === 'off' ? 'off' : ''}" data-wfxset="1">${WFX_MODES[m]}</button></div>`;
+}
+function wfxAppHtml(head) {
+  const L = WFX_L(), n = wfxCount(L.f), G = WFX.gm, near = wfxNearest();
+  let h = head('❄ Kış Festivali', '#2a6ad8') + `<div class="phBody"><div class="wfxBan"><span>🎄</span><div><b>❄ Kış Festivali</b><small>15 Aralık – 6 Ocak · <span>${WFX.on ? 'şu an aktif' : 'şu an kapalı'}</span></small></div><em>${n}/${WFX_N}</em></div>
+    <div class="wfxBar"><span style="width:${Math.round(n / WFX_N * 100)}%"></span></div>`;
+  if (G) {
+    if (near) h += `<div class="phRow"><div><b>🧭 En yakın hediye</b><small>~${Math.max(10, Math.round(near.d / 10) * 10)} m · <span>${wfxDirOf(near.q[0] - player.pos.x, near.q[1] - player.pos.z)}</span> · <span>${near.q[2]}</span></small></div><button class="phBtn" data-wfxgo="${near.i}">📍 BÖLGE</button></div>`;
+    else h += `<div class="phRow"><div><b>🏆 Tüm hediyeler bulundu!</b><small>Mutlu yıllar Vista Bay!</small></div></div>`;
+    const by = {}; G.P.forEach((q, i) => { const o = by[q[2]] || (by[q[2]] = [0, 0]); o[1]++; if (wfxBit(L.f, i)) o[0]++; });
+    h += `<div class="phSec">🎁 Hediye avı</div>` + Object.entries(by).map(([k, [a, b]]) => `<div class="phRow"><div><b>${k}</b></div><span class="wfxCnt">${a}/${b}</span></div>`).join('');
+  }
+  h += `<div class="phSec">Ödüller</div><div class="phRow"><div><b>🧢 Kar Tanesi Beresi</b><small>${L.hat ? 'Ponponlu bere + atkı · online herkes görür' : `${WFX_HAT_AT} hediye bul · festivale özel`}</small></div>${L.hat ? `<button class="phBtn ${state.look.hat === 'wfx' ? '' : 'off'}" data-wfxhat="1">${state.look.hat === 'wfx' ? 'ÇIKAR' : 'GİY'}</button>` : `<span class="wfxCnt">🔒 ${Math.min(n, WFX_HAT_AT)}/${WFX_HAT_AT}</span>`}</div>
+    <div class="phRow"><div><b>💰 Hediye başına $100–$300</b><small>24/24: +$3.000 bonus${L.paid ? '<span> · alındı ✓</span>' : ''}</small></div></div>
+    <div class="phSec">❄ Kar topu</div><div class="phRow"><div><b>${isTouch ? '❄ düğmesi: kar topu yap / at' : 'G tuşu: kar topu yap / at'}</b><small>Yayalar zıplar, döner, gülerek kaçar ya da karşılık verir · <span>🎯 ${L.hits || 0} isabet</span></small></div></div>
+    ${wfxRowHtml()}</div>`;
+  return h;
+}
+PLUG.apps.wfx = {
+  html: wfxAppHtml,
+  click: d => {
+    if (d.wfxset) { const m = wfxMode(); settings.wfx = m === 'auto' ? 'on' : m === 'on' ? 'off' : 'auto'; saveSettings(); wfxCheck(); floatText({ auto: '❄️ Kış Festivali: Otomatik', on: '❄️ Kış Festivali: Açık', off: '❄️ Kış Festivali: Kapalı' }[settings.wfx]); renderPhone(state.phoneApp === 'wfx' && !WFX.on ? 'settings' : state.phoneApp || 'settings'); return true; }
+    if (d.wfxhat) { wfxHatToggle(); renderPhone('wfx'); return true; }
+    if (d.wfxgo != null && WFX.gm) { const q = WFX.gm.P[+d.wfxgo]; if (!q) return true; const h = mulberry32(+d.wfxgo * 131 + WFX_L().yr), a = h() * 6.28, r = 15 + h() * 25;
+      state.waypoint = { x: q[0] + Math.cos(a) * r, z: q[1] + Math.sin(a) * r, label: '🎁 Hediye bölgesi (yaklaşık)' }; floatText('📍 Hediye bölgesi işaretlendi · ~40 m içinde ara'); closePhone(); return true; }
+    return false;
+  },
+};
+(function wfxPhoneHook() {
+  const sc = $('phScreen'); if (!sc) return;
+  new MutationObserver(() => {
+    if (state.phoneApp !== 'settings' || sc.querySelector('[data-wfxrow]')) return;
+    const body = sc.querySelector('.phBody'); if (!body) return;
+    const sec = body.querySelector('.phSec'); if (sec) sec.insertAdjacentHTML('beforebegin', wfxRowHtml()); else body.insertAdjacentHTML('beforeend', wfxRowHtml());
+  }).observe(sc, { childList: true });
+})();
+
+// ---------------- hooks
+PLUG.build.push(() => {
+  document.head.insertAdjacentHTML('beforeend', `<style>
+#wfxBubs{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:5}
+.wfxBub{position:absolute;left:0;top:0;padding:4px 10px;border-radius:12px;background:#ffffffee;color:#1a2a4a;font:700 14px 'Barlow Semi Condensed','Noto Emoji',sans-serif;white-space:nowrap;box-shadow:0 2px 6px #0006;will-change:transform}
+.wfxBub::after{content:'';position:absolute;left:50%;bottom:-6px;margin-left:-6px;border:6px solid transparent;border-top-color:#ffffffee;border-bottom:0}
+.wfxBan{display:flex;align-items:center;gap:10px;margin:8px 4px 4px;padding:10px 12px;border-radius:14px;background:linear-gradient(135deg,#2a6ad8,#1a1d26 85%);box-shadow:0 3px 10px #0006}
+.wfxBan>span{font-size:30px}.wfxBan>div{flex:1;min-width:0}.wfxBan b{display:block;font-size:17px}.wfxBan small{color:#ffffffcc;font-size:12px}
+.wfxBan em{font:400 34px 'Big Shoulders Display','Noto Emoji',sans-serif;font-style:normal;color:#fff;text-shadow:0 2px 6px #0008}
+.wfxBar{height:8px;border-radius:4px;background:#ffffff1e;overflow:hidden;margin:4px 4px 8px}.wfxBar span{display:block;height:100%;border-radius:4px;background:linear-gradient(90deg,#8fd3ff,#ffd23a)}
+.wfxCnt{font-weight:700;color:#bfe4ff;min-width:44px;text-align:right}
+</style>`);
+  ACHIEVEMENTS.push({ id: 'wfx_all', name: 'Hediye Avcısı', desc: 'Kış Festivali\'nde 24 hediyenin hepsini bul', reward: 1000, test: () => !!(state.life44 && state.life44.comp > 0) },
+    { id: 'wfx_snow', name: 'Kartopu Neşesi', desc: 'Festivalde 25 yayaya kar topu isabet ettir', reward: 250, test: () => !!(state.life44 && state.life44.hits >= 25) });
+});
+PLUG.update.push(dt => {
+  WFX.chk -= dt; if (WFX.chk <= 0) { WFX.chk = 1; try { wfxCheck(); } catch (e) { console.warn('wfx', e); } }
+  const target = WFX.on ? 0.62 : 0; WFX.north = damp(WFX.north, target, 0.5, dt); WFX.snowU.value = Math.max(SNOWU.amt.value, WFX.north);
+  if (WFX.react.length || WFX.bub.length) wfxReactTick(dt);
+  if (!WFX.on) return;
+  WFX.t += dt; WFX.tU.value = WFX.t; WFX.kU.value = (state.time > 18 || state.time < 7) ? 1.5 : 1.05;
+  const inside = state.interior || state.metro || onMoon();
+  // light snowfall on top of the season system (in the game's winter updateM35 already runs its own, heavier snowfall)
+  const P = SEASON.snowPts;
+  if (P && !isWinter() && !inside) { const n = Math.floor(P.userData.n * (QUALITY === 'low' ? 0.25 : 0.3)); P.visible = true; stepFall(P, dt, 1.6, 1.0, n); }
+  if (WFX.built) WFX.built.g.visible = !inside;
+  if (frame % 2 === 0) wfxGiftTick(dt * 2);
+});
+PLUG.dots.push(dot => {
+  if (!WFX.on || !WFX.gm) return; const L = WFX_L();
+  WFX.gm.P.forEach((q, i) => { if (wfxBit(L.s, i) && !wfxBit(L.f, i)) dot(q[0], q[1], '#ffd23a', 6, false); });
+});
+PLUG.packets.push(d => {
+  if (d.t !== 'wfx') return false;
+  if (d.k === 'g') mpFeed(`🎁 <b>${esc(nameOf(d.id))}</b> <span>bir festival hediyesi buldu</span> (${Math.max(0, Math.min(WFX_N, d.n | 0))}/${WFX_N})`);
+  else if (d.k === 'all') mpFeed(`🏆 <b>${esc(nameOf(d.id))}</b> <span>Kış Festivali'nin 24 hediyesinin hepsini buldu!</span>`);
+  return true;
+});
 
 function polMapDots(dot) { const E = PCR.call; if (!E || state.interior) return; const w = state.waypoint; if (w && w.pol) dot(w.x, w.z, Math.sin(state.now * 8) > 0 ? '#3a7aff' : '#ff3040', 10, true); }
 // ---------------- station: rank, vehicles by rank, dispatch toggle
