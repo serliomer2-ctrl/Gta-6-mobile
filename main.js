@@ -1305,7 +1305,7 @@ function init() {
   mdLitPatchSky(sky.material); mdLitSkyU = u;
   envScene = new THREE.Scene(); const envSky = new Sky(); envSky.scale.setScalar(500); mdLitPatchSky(envSky.material);
   envSky.material.uniforms = mdLitEnvU = Object.assign({}, u, { uEnv: { value: 1 }, uGround: { value: new THREE.Color(0.05, 0.045, 0.04) }, uCity: { value: new THREE.Color(0, 0, 0) } }); envScene.add(envSky);
-  pmrem = new THREE.PMREMGenerator(renderer);
+  pmrem = new THREE.PMREMGenerator(renderer); MEM3_pmrem(pmrem);
   // stars
   const sp = [], scol = []; for (let i = 0; i < 1800; i++) { const th = Math.random() * Math.PI * 2, ph = Math.random() * Math.PI * 0.48; sp.push(Math.cos(th) * Math.sin(ph + 0.05) * 3500, Math.cos(ph) * 3500, Math.sin(th) * Math.sin(ph + 0.05) * 3500);
     const b = 0.25 + 0.75 * Math.pow(Math.random(), 3), t = Math.random(); scol.push(b * (t < 0.15 ? 1 : t > 0.85 ? 0.8 : 0.92), b * 0.93, b * (t < 0.15 ? 0.78 : 1)); }   // mdLit: varied brightness + slight blue/yellow tint
@@ -5136,7 +5136,7 @@ function drawMinimap() {
   g.scale(zoom, zoom);
   if (RGMAP.far) rgMapMiniUnder(g, zoom);
   g.drawImage(mapBase, -MAP.X(player.pos.x), -MAP.Z(player.pos.z));
-  if (turfLayer) g.drawImage(turfLayer, -MAP.X(player.pos.x), -MAP.Z(player.pos.z));
+  if (turfLayer) MEM3_turfDraw(g);
   g.restore();
   const toMap = (x, z) => {
     const dx = (x - player.pos.x) * MAP.k * zoom, dz = (z - player.pos.z) * MAP.k * zoom;
@@ -9864,15 +9864,8 @@ const turfCount = () => TURFS.filter(t => turfOwned(t.id)).length;
 const turfIncome = () => TURFS.reduce((a, t) => a + (turfOwned(t.id) ? t.income : 0), 0);
 function turfAt(x, z) { const i = Math.floor((x - OFF) / CELL), j = Math.floor((z - OFF) / CELL); return TURFS.find(t => i >= t.i0 && i <= t.i1 && j >= t.j0 && j <= t.j1) || null; }
 let turfLayer = null;
-function drawTurfLayer() {
-  if (!turfLayer) { turfLayer = document.createElement('canvas'); turfLayer.width = turfLayer.height = MAP.S; }
-  const g = turfLayer.getContext('2d'); g.clearRect(0, 0, MAP.S, MAP.S);
-  for (const t of TURFS) {
-    const x0 = MAP.X(nodeP(t.i0)), x1 = MAP.X(nodeP(t.i1 + 1)), z0 = MAP.Z(nodeP(t.j0)), z1 = MAP.Z(nodeP(t.j1 + 1)), col = turfOwned(t.id) ? PLAYER_TURF : t.color;
-    g.globalAlpha = 0.24; g.fillStyle = col; g.fillRect(x0, z0, x1 - x0, z1 - z0);
-    g.globalAlpha = 0.85; g.strokeStyle = col; g.lineWidth = 3; g.strokeRect(x0 + 2, z0 + 2, x1 - x0 - 4, z1 - z0 - 4);
-  }
-  g.globalAlpha = 1;
+function drawTurfLayer() {   // MEM3: the minimap draws the turf rectangles itself (MEM3_turfDraw) — no map-sized overlay canvas
+  turfLayer = true;
 }
 function buildTurfs() {
   const poleM = new THREE.MeshStandardMaterial({ color: 0x8a8d92, metalness: 0.7, roughness: 0.4 });
@@ -16024,7 +16017,7 @@ paintingTex = function (c) {
   if (typeof c === 'string' && c.startsWith('art:')) {
     if (PAINT_TEX[c]) return PAINT_TEX[c];
     const P = (state.paintings || []).find(p => 'art:' + p.id === c), tex = PAINT_TEX[c] = canvasTex(256, 176, g => { g.fillStyle = '#eeeeee'; g.fillRect(0, 0, 256, 176); });
-    if (P) { const img = new Image(); img.onload = () => { tex.image.getContext('2d').drawImage(img, 0, 0, 256, 176); tex.needsUpdate = true; }; img.src = P.data; }
+    if (P) { const img = new Image(); img.onload = () => { const cv = tex.image; if (cv.width !== 256 || cv.height !== 176) { cv.width = 256; cv.height = 176; } cv.getContext('2d').drawImage(img, 0, 0, 256, 176); tex.needsUpdate = true; }; img.src = P.data; }
     return tex;
   }
   return _paintingTex(c);
@@ -20924,6 +20917,7 @@ function kesifBuildMeshes() {
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 2.7), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.92, polygonOffset: true, polygonOffsetFactor: -2 }));
     mesh.position.set(M.x, M.y + 2.15, M.z); mesh.rotation.y = Math.atan2(M.nx, M.nz); scene.add(mesh); M.mesh = mesh; M.tex = tex;
   }
+  MEM3_muralSetup();
 }
 // ---------------- jingles: every record is its own short generated tune
 function kesifJingle(o) {
@@ -21071,7 +21065,7 @@ function kesifDots(dot) {
 // ---------------- phone app
 function kesifMuralThumb(M) {
   if (KESIF.muralThumb[M.id]) return KESIF.muralThumb[M.id];
-  const c = document.createElement('canvas'); c.width = 160; c.height = 94; c.getContext('2d').drawImage(M.tex.image, 0, 0, 160, 94);
+  const c = document.createElement('canvas'); c.width = 160; c.height = 94; c.getContext('2d').drawImage(MEM3_muralCanvas(M), 0, 0, 160, 94);
   return (KESIF.muralThumb[M.id] = c.toDataURL('image/jpeg', 0.7));
 }
 function kesifAppHtml(head) {
@@ -28684,6 +28678,7 @@ function PERF_scanGeo() {
 const PERF_CTX_FN = ['clearRect', 'fillRect', 'strokeRect', 'fillText', 'strokeText', 'drawImage', 'putImageData', 'getImageData', 'fill', 'stroke', 'beginPath', 'rect', 'arc', 'moveTo', 'save', 'translate', 'rotate', 'scale', 'setTransform'];
 const PERF_CTX_ST = ['fillStyle', 'strokeStyle', 'font', 'textAlign', 'textBaseline', 'lineWidth', 'lineCap', 'lineJoin', 'globalAlpha', 'globalCompositeOperation', 'shadowColor', 'shadowBlur', 'shadowOffsetX', 'shadowOffsetY', 'imageSmoothingEnabled', 'filter', 'letterSpacing'];
 function PERF_cvRestore(cv) {
+  MEM3_reattach(cv);
   const g = cv.__pfG, R = cv.__pfR; if (!R) return; cv.__pfR = null; PERF_.cvB -= R.w * R.h * 4;
   const st = {}; for (const k of PERF_CTX_ST) st[k] = g[k]; const tf = g.getTransform();
   cv.width = R.w; cv.height = R.h; for (const k of PERF_CTX_ST) { try { if (st[k] !== undefined) g[k] = st[k]; } catch (e) { } } g.setTransform(tf);
@@ -28696,6 +28691,7 @@ function PERF_texUp(t) {
   cv.__pfG = g; cv.__pfR = { w: cv.__m2W || cv.width, h: cv.__m2H || cv.height }; PERF_.cvB += cv.__pfR.w * cv.__pfR.h * 4; PERF_.cvN++;
   for (const fn of PERF_CTX_FN) { const f = g[fn]; g[fn] = function () { cv.__pfDyn = 1; PERF_cvRestore(cv); return f.apply(g, arguments); }; }
   cv.width = 1; cv.height = 1;
+  MEM3_detach(t, cv);
 }
 function PERF_scanTex() {
   const users = new Map();
@@ -32507,6 +32503,146 @@ PLUG.packets.push(d => {
   if (d.k === 'g') mpFeed(`🎁 <b>${esc(nameOf(d.id))}</b> <span>bir festival hediyesi buldu</span> (${Math.max(0, Math.min(WFX_N, d.n | 0))}/${WFX_N})`);
   else if (d.k === 'all') mpFeed(`🏆 <b>${esc(nameOf(d.id))}</b> <span>Kış Festivali'nin 24 hediyesinin hepsini buldu!</span>`);
   return true;
+});
+
+// ============================================================ 🧠 MEM3 — third memory + load-time pass for weak phones (prefix MEM3 / MEM3_)
+//   • minimap gang-turf overlay: 4 vector rectangles drawn straight into the minimap instead of a map-sized transparent canvas
+//     (1400² = 7.5 MB on Düşük, 1978² = 15.6 MB on Orta phones, 2600² = 27 MB on PC). Same pixels (source-over is associative).
+//   • Düşük: the reflection environment (PMREM) uses 128 px cube faces instead of 256 → its half-float targets shrink 4× (15 → 3.8 MB)
+//   • Keşif street murals on Düşük / Orta: a 64 px copy while the camera is far, the full 512 px canvas only once the mural covers
+//     more than ~48 screen pixels (below that the GPU samples the same mip level anyway). The album thumbnail is painted afresh.
+//   • static canvas textures whose pixels PERF already released: the texture keeps a fresh 1×1 placeholder, so the original canvas and its
+//     2D context (text-shape / font caches, ~25 KB each × ~400) can be garbage-collected. Drawing on the old canvas again re-attaches it.
+//   • WebGL context lost (Android frees GPU memory of a tab under pressure): game saved + a message with reload buttons, not a frozen screen
+//   • tab in the background for 5 s: environment map, shadow map, post-processing targets and close murals are freed; rebuilt on return
+const MEM3 = { on: true, murLod: false, murT: 0, murOn: 0, murMk: 0, murB: 0, detN: 0, detB: 0, env: 256, bgT: 0, bg: false, bgN: 0, bgB: 0, lost: false, lostN: 0 };
+
+// ---------------- turf overlay (drawTurfLayer only sets the flag now; drawMinimap calls this inside its rotated / scaled transform)
+function MEM3_turfDraw(g) {
+  const ox = -MAP.X(player.pos.x), oz = -MAP.Z(player.pos.z), a0 = g.globalAlpha;
+  for (const t of TURFS) {
+    const x0 = ox + MAP.X(nodeP(t.i0)), x1 = ox + MAP.X(nodeP(t.i1 + 1)), z0 = oz + MAP.Z(nodeP(t.j0)), z1 = oz + MAP.Z(nodeP(t.j1 + 1)), col = turfOwned(t.id) ? PLAYER_TURF : t.color;
+    g.globalAlpha = a0 * 0.24; g.fillStyle = col; g.fillRect(x0, z0, x1 - x0, z1 - z0);
+    g.globalAlpha = a0 * 0.85; g.strokeStyle = col; g.lineWidth = 3; g.strokeRect(x0 + 2, z0 + 2, x1 - x0 - 4, z1 - z0 - 4);
+  }
+  g.globalAlpha = a0;
+}
+
+// ---------------- Düşük: smaller PMREM cube
+function MEM3_pmrem(p) {
+  if (!MEM3.on || QUALITY !== 'low' || !p || typeof p._setSize !== 'function') return;
+  const f = p._setSize; MEM3.env = 128;
+  p._setSize = function (s) { return f.call(this, Math.min(s, MEM3.env)); };
+}
+
+// ---------------- street murals: distance LOD
+const MEM3_MW = 512, MEM3_MH = 300, MEM3_SW = 64, MEM3_SH = 38;
+function MEM3_muralCanvas(M) {   // a freshly painted full-size mural (thumbnails, full texture)
+  const c = document.createElement('canvas'); c.width = MEM3_MW; c.height = MEM3_MH; kesifDrawMural(c.getContext('2d'), MEM3_MW, MEM3_MH, M); return c;
+}
+function MEM3_muralSetup() {   // end of kesifBuildMeshes: swap every mural to its small copy (nothing is uploaded yet)
+  MEM3.murLod = MEM3.on && QUALITY !== 'high';
+  if (!MEM3.murLod) return;
+  for (const M of KESIF.murals) {
+    const full = M.tex; if (!full || !M.mesh || !full.image || !full.image.getContext) continue;
+    const sm = canvasTex(MEM3_SW, MEM3_SH, g => { g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(full.image, 0, 0, MEM3_SW, MEM3_SH); });
+    sm.wrapS = sm.wrapT = THREE.ClampToEdgeWrapping;
+    M.m3sm = sm; M.m3full = null; M.mesh.material.map = sm; M.tex = sm;
+    full.dispose(); full.image.width = full.image.height = 1;
+    MEM3.murB += (MEM3_MW * MEM3_MH - MEM3_SW * MEM3_SH) * 4 * 4 / 3;
+  }
+}
+function MEM3_murOn(M) {
+  const cv = MEM3_muralCanvas(M), t = new THREE.CanvasTexture(cv);
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.colorSpace = M.m3sm.colorSpace; t.anisotropy = M.m3sm.anisotropy;
+  t.onUpdate = () => { t.onUpdate = null; cv.width = cv.height = 1; };   // pixels live on the GPU now (rebuilt from the seed when needed again)
+  M.m3full = t; M.mesh.material.map = t; M.tex = t; MEM3.murOn++; MEM3.murMk++;
+}
+function MEM3_murOff(M) {
+  const t = M.m3full; if (!t) return;
+  M.m3full = null; M.mesh.material.map = M.m3sm; M.tex = M.m3sm; t.dispose(); MEM3.murOn--;
+}
+function MEM3_murUpdate(dt) {
+  if (!MEM3.murLod || MEM3.bg || (MEM3.murT += dt) < 0.25) return; MEM3.murT = 0;
+  // distance at which a 4.6 m wide mural spans 48 px of the drawing buffer (the full texture would sample its 64 px mip there)
+  const H = renderer.domElement.height || innerHeight, near = 4.6 * (camera.zoom || 1) * H / (2 * Math.tan(camera.fov * Math.PI / 360) * 48), far = near * 1.4 + 10;
+  const c = camera.position; let made = 0;
+  for (const M of KESIF.murals) {
+    if (!M.m3sm) continue;
+    const d = Math.hypot(M.x - c.x, M.y + 2.15 - c.y, M.z - c.z);
+    if (!M.m3full) { if (d < near && made < 2 && !state.interior) { MEM3_murOn(M); made++; } }
+    else if (d > far || state.interior) MEM3_murOff(M);
+  }
+}
+PLUG.update.push(MEM3_murUpdate);
+
+// ---------------- released canvases: detach from the texture (called by PERF_texUp after the pixels went; PERF_cvRestore re-attaches)
+function MEM3_detach(t, cv) {
+  if (!MEM3.on || !t.source || t.source.data !== cv) return;
+  const ph = document.createElement('canvas'); ph.width = ph.height = 1; ph.__m3ph = true;
+  t.source.data = ph; cv.__m3T = t; MEM3.detN++; MEM3.detB += (cv.__pfR ? cv.__pfR.w * cv.__pfR.h : 0) * 4;
+}
+function MEM3_reattach(cv) {
+  const t = cv.__m3T; if (!t) return; cv.__m3T = null;
+  if (t.source && t.source.data && t.source.data.__m3ph) { t.source.data = cv; MEM3.detN--; }
+}
+
+// ---------------- WebGL context lost → message + reload
+function MEM3_lostUI(show) {
+  let el = document.getElementById('mem3Lost');
+  if (!show) { if (el) el.style.display = 'none'; return; }
+  if (!el) {
+    el = document.createElement('div'); el.id = 'mem3Lost';
+    el.style.cssText = 'position:fixed;inset:0;z-index:100000;display:flex;align-items:center;justify-content:center;background:rgba(6,8,14,0.92);color:#fff;font:16px "Barlow Semi Condensed",sans-serif;text-align:center;padding:20px;box-sizing:border-box';
+    el.innerHTML = '<div style="max-width:440px"><div style="font-size:40px">⚠</div><b style="display:block;font-size:22px;margin:6px 0 10px">Grafik bağlantısı koptu</b>'
+      + '<div style="opacity:.85;margin-bottom:16px">Tarayıcı oyunun ekran kartı belleğini geri aldı. Bu çoğunlukla telefonun belleği dolunca olur. İlerlemen kaydedildi.</div>'
+      + '<button id="mem3Reload" style="font:inherit;font-weight:700;padding:10px 18px;margin:4px;border:0;border-radius:10px;background:#ffd23a;color:#111">🔄 Yeniden yükle</button>'
+      + (QUALITY !== 'low' ? '<button id="mem3ReloadLow" style="font:inherit;font-weight:700;padding:10px 18px;margin:4px;border:0;border-radius:10px;background:#3a4050;color:#fff">🐢 Düşük kalitede yeniden yükle</button>' : '') + '</div>';
+    document.body.appendChild(el);
+    el.querySelector('#mem3Reload').onclick = () => location.reload();
+    const lo = el.querySelector('#mem3ReloadLow'); if (lo) lo.onclick = () => { settings.quality = 'low'; settings.qUser = 1; saveSettings(); location.reload(); };
+  }
+  el.style.display = 'flex';
+}
+function MEM3_onLost() {
+  MEM3.lost = true; MEM3.lostN++;
+  try { saveGame(); } catch (e) { }
+  try { if (AudioSys.ctx) AudioSys.ctx.suspend(); } catch (e) { }
+  MEM3_lostUI(true);
+}
+function MEM3_onRestored() {   // PERF's own handler reloads when CPU copies were released (always the case after the first frame)
+  if (PERF_.freedB || PERF_.cvB) return;
+  MEM3.lost = false; MEM3_lostUI(false); lastT = performance.now();
+  try { if (AudioSys.ctx && !document.hidden) AudioSys.ctx.resume(); } catch (e) { }
+}
+PLUG.build.push(() => { const cv = renderer.domElement; cv.addEventListener('webglcontextlost', MEM3_onLost, false); cv.addEventListener('webglcontextrestored', MEM3_onRestored, false); });
+
+// ---------------- background: free what is cheap to rebuild
+function MEM3_rts() {   // every render target owned by the composer and its passes
+  const out = new Set(), add = v => { if (v && v.isWebGLRenderTarget) out.add(v); else if (Array.isArray(v)) for (const x of v) if (x && x.isWebGLRenderTarget) out.add(x); };
+  if (composer) { add(composer.renderTarget1); add(composer.renderTarget2); for (const p of composer.passes) for (const k in p) add(p[k]); }
+  return out;
+}
+function MEM3_bgFree() {
+  MEM3.bgT = 0;
+  if (!MEM3.on || !document.hidden || MEM3.bg || MEM3.lost || !renderer || !scene) return;
+  MEM3.bg = true; MEM3.bgN++; let b = 0;
+  const sz = rt => rt.width * rt.height * (rt.texture && rt.texture.type === THREE.HalfFloatType ? 8 : 4);
+  try { if (envRT) { b += sz(envRT); envRT.dispose(); } const pp = pmrem && pmrem._pingPongRenderTarget; if (pp) { b += sz(pp); pp.dispose(); } } catch (e) { }
+  try { const sh = sunLight && sunLight.shadow; if (sh && sh.map) { b += sz(sh.map) * 2; sh.map.dispose(); sh.map = null; } } catch (e) { }
+  try { for (const rt of MEM3_rts()) { b += sz(rt); rt.dispose(); } } catch (e) { }
+  try { for (const M of KESIF.murals) if (M.m3full) MEM3_murOff(M); } catch (e) { }
+  try { renderer.renderLists.dispose(); } catch (e) { }
+  MEM3.bgB = b;
+}
+function MEM3_bgBack() {
+  if (!MEM3.bg) return; MEM3.bg = false;
+  try { if (pmrem && envScene) { envRT = pmrem.fromScene(envScene, 0.02); scene.environment = envRT.texture; envTimer = 0; } } catch (e) { console.warn('MEM3 env', e); }
+  try { renderer.shadowMap.needsUpdate = true; } catch (e) { }
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { if (!MEM3.bgT && !MEM3.bg) MEM3.bgT = setTimeout(MEM3_bgFree, 5000); }
+  else { if (MEM3.bgT) { clearTimeout(MEM3.bgT); MEM3.bgT = 0; } MEM3_bgBack(); }
 });
 
 function polMapDots(dot) { const E = PCR.call; if (!E || state.interior) return; const w = state.waypoint; if (w && w.pol) dot(w.x, w.z, Math.sin(state.now * 8) > 0 ? '#3a7aff' : '#ff3040', 10, true); }
@@ -36533,7 +36669,7 @@ function loop(now) {
   requestAnimationFrame(loop);
   let dt = clamp((now - lastT) / 1000, 0, 0.05); lastT = now;
   state.realDt = dt; state.timeScale = damp(state.timeScale, state.timeTarget, 6, dt); dt *= state.timeScale;
-  if (state.hidden) return;
+  if (state.hidden || MEM3.lost) return;
   updatePerf(state.realDt);
   mpUpdate(state.realDt);
   if (state.shopOpen || state.dialog) { updateGlbAll(0); if (composer) composer.render(); else renderer.render(scene, camera); return; }

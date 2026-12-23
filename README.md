@@ -704,6 +704,34 @@ Yeni aşama türleri: görev içi telefon araması, fark edilmeden takip, sürel
 - **Bellek:** eklenen GPU geometrisi + instance verisi düşükte **0,14 MB**, ortada **0,18 MB** (ağaç dahil), tek yeni doku 384×72 tabela. Kapalıyken hiçbir şey kurulmaz. Düşük kalite masaüstü doğuşta JS heap 75,9 MB (modülsüz) → 75,8–76,2 MB (festival açık), çizim çağrısı değişmedi.
 - **Teknik:** önek `wfx` / `WFX`, kayıt anahtarı `life44` (`yr`, `p` hediye konumları, `f` bulunan / `s` görülen bit maskesi, `hat`, `comp`, `tot`, `hits`, `paid`). `patch.py` 5 küçük değişiklik: kar topu ve ❄ düğmesi festivalde de açık, yaya isabet tepkisi, uzak oyuncu topu tepkisi, `costumeHatParts` içinde `look.hat === 'wfx'`. Test: `wfxForce('on' | 'off' | 'auto')`, `wfxFound(i)`.
 
+## 🧠 Bellek turu 3 (MEM3) · zayıf Android telefonlar
+
+3–4 GB RAM'li telefonlarda (Samsung Internet / Chrome) "sekme çöktü" hatasına karşı üçüncü bellek turu. Önlek eki `MEM3`.
+
+- **Mini harita çete bölgeleri:** Mini haritadaki 4 renkli çete bölgesi için harita büyüklüğünde ayrı bir saydam canvas tutuluyordu. Bu canvas Düşük'te 1400², Orta ve PC'de 1978² boyutundaydı, yani 7,5–15,6 MB. Artık bu dikdörtgenler doğrudan mini haritaya çiziliyor. Görüntü aynı.
+- **Düşük · yansıma ortamı:** Yansıma ortamı (PMREM) Düşük'te 256 yerine 128 piksellik küp yüzeyleriyle hesaplanıyor. Bu render hedefleri 15 MB'tan 3,8 MB'a indi.
+- **Keşif duvar resimleri (Düşük / Orta):** 20 duvar resmi ekran kartında 512×300 boyutunda duruyordu ve toplam 15,6 MB tutuyordu. Kamera uzaktayken artık 64 piksellik bir kopya gösteriliyor. Resim ekranda yaklaşık 48 pikselden büyük görünecek kadar yaklaşınca tam boyutlu resim aynı tohumdan yeniden çiziliyor. O mesafenin ötesinde ekran kartı zaten aynı küçük mip seviyesini kullandığı için fark görünmüyor. Kamera uzaklaşınca tam resim bırakılıyor. Ultra kalitede değişiklik yok.
+- **Albüm küçük resmi:** Telefondaki Keşif → Albüm ekranında, fotoğraflanan duvar resimlerinin küçük resmi artık yeniden çiziliyor. Daha önce piksel verisi bırakılmış 1×1 canvas'tan alındığı için düz bir renk çıkıyordu.
+- **Bırakılmış canvas dokuları:** PERF'in piksellerini bıraktığı yaklaşık 280 statik canvas'ın yerine dokuda boş bir 1×1 canvas kalıyor. Böylece eski canvas'lar ve 2D bağlamları bellekten temizlenebiliyor. Bu bağlamların yazı biçimlendirme ve font önbellekleri yaklaşık 11 MB yer tutuyordu. Oyun kodu eski canvas'a yeniden çizerse doku ona geri bağlanıyor. Ev ve işyeri tabelalarının yeniden çizimi denendi.
+- **Grafik bağlantısı koparsa:** Android, bellek sıkışınca sekmenin WebGL bağlamını kapatabiliyor. Eskiden ekran donuk ya da siyah kalıyordu. Artık oyun kaydediliyor ve ekranda "Grafik bağlantısı koptu" mesajı çıkıyor. Mesajda iki düğme var: "🔄 Yeniden yükle" ve Düşük kalitede değilsen "🐢 Düşük kalitede yeniden yükle". Bağlantı geri gelirse sayfa eskisi gibi yenileniyor.
+- **Arka plan:** Sekme 5 saniyeden uzun süre arka planda kalırsa şunlar boşaltılıyor:
+  - yansıma ortamı,
+  - gölge haritası,
+  - efekt (composer, bloom, GTAO) render hedefleri,
+  - yakındaki tam boyutlu duvar resimleri.
+  
+  Sekmeye dönünce hepsi bir karede yeniden kuruluyor. Bu Düşük'te yaklaşık 3 MB, PC Ultra'da yaklaşık 60 MB bellek boşaltıyor. Multiplayer bağlantısı açık kalıyor.
+- **Değişmeyenler:**
+  - Düşük'te çözünürlük sınırı (0,8) ve gölgelerin kapalı olması zaten vardı.
+  - Shader varyantları incelendi. 54 program gerçekten farklı özellik kombinasyonlarına karşılık geliyor (vertex rengi, instancing, çift yüz, flat shading, doku). Bunları birleştirmek görüntüyü değiştireceği için dokunulmadı.
+- **Ölçüm** (844×390 yatay telefon, dokunmatik, Düşük, GC sonrası, doğuşta):
+  - **Toplam:** 246,6 → 213,3 MB (−%13,5). Toplam = JS heap + GPU geometri + GPU doku + render hedefleri + canvas belleği. Türkçe arayüzde 246,5 → 208,2 MB. Orta kalitedeki telefonda 419,5 → 387,9 MB.
+  - **GPU doku:** 80,4 → 64,7 MB.
+  - **Render hedefleri:** 15 → 3,8 MB.
+  - **Canvas belleği:** 23,4 → 16,1 MB.
+  - **Blink yazı önbellekleri:** 14,4 → 3,5 MB.
+  - Ayrıntılar `perf.txt` dosyasında.
+
 ## 🎨 Görsel iyileştirmeler (3D modeller)
 - 🔫 Silahlar artık sınıfına göre farklı görünüyor: tabanca, UZI tipi hafif makineli, dürbünlü taramalı tüfek, ahşap kundaklı pompalı, omuz roketatarı ve parlayan bobinli lazer — elindeki silah seçtiğin silaha göre anında değişiyor (kaplamalar/altın skin aynen çalışıyor).
 - 🧍 Silah artık eldeki avuca oturuyor ve nişan alırken namlu ileri bakıyor (eskiden hazır karakterlerde kolun içinde kayboluyordu); NPC'ler, polisler ve çeteciler de tabanca/UZI/pompalı taşıyor.
