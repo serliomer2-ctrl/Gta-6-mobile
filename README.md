@@ -732,6 +732,39 @@ Yeni aşama türleri: görev içi telefon araması, fark edilmeden takip, sürel
   - **Blink yazı önbellekleri:** 14,4 → 3,5 MB.
   - Ayrıntılar `perf.txt` dosyasında.
 
+## 📸 Doğa Fotoğrafçılığı (yaban hayatı fotoğrafı)
+
+- **16 yaban türü:** 🌲 Kuzey Ormanları'nda kızıl geyik, kızıl tilki, boz ayı (uzakta, çok nadir), kaya kartalı, puhu baykuşu; 🏜 Batı Çölü'nde çöl kertenkelesi, kızıl akbaba, çöl çakalı, yol koşucusu; 🌾 Güney Kırsalı'nda yaban tavşanı, beyaz leylek, kirpi, altın sülün; 🌊 şehir dışındaki sahillerde liman foku, şişe burunlu yunus ve boz pelikan. Ormandaki geyikler ve çöldeki akbabalar zaten oyunda olan hayvanlardır. Bunlar yeniden kullanıldı, sadece fotoğraflanabilir hale getirildi.
+- **Davranış:** Hayvanlar yalnızca oyuncunun yakınında, kendi yaşam alanında ve kendi saatlerinde çıkar. Baykuş, çakal ve kirpi gece hayvanıdır. Tilki akşamdan sabaha görülür. Her türün kendi hareketi var:
+  - Tilki, çakal ve tavşan otlar, gezinir, yaklaşınca kaçar. Tavşan zıplayarak koşar.
+  - Ayı uzaklaşır, çok yaklaşırsan uyarı verir.
+  - Kartal süzülür. Pelikan sahil boyunca süzülür ve balık için suya dalar.
+  - Baykuş yere konar ve alçaktan uçar. Leylek tarlada yürür, ürkünce süzülerek uçar. Sülün pır diye havalanır.
+  - Kirpi ürkünce top olur. Kertenkele kayalarda kısa koşular yapar.
+  - Fok kumsalda güneşlenir, ürkünce denize kaçar. Yunuslar açıkta sürü halinde yüzer ve zıplar.
+- **Doğa kamerası:** Telefondaki **📸 Doğa Albümü** uygulamasından, **Z** tuşuyla ya da doğal alanlarda ekranda çıkan **📸** düğmesiyle açılır. Kamera birinci şahıs vizördür ve 1–8x zoom yapar. Kamera açıkken yerinde durursun ve hayvanlar daha az ürker.
+  - **PC:** fareyi sürükle ya da WASD/oklarla bak. Tekerlek, + − ya da R/F ile zoom yap. Space, Enter, E ya da tıklama ile çek. Z ya da Esc ile kapat.
+  - **Mobil:** sürükleyerek bak. İki parmakla, ＋/－ düğmeleriyle ya da kaydırıcıyla zoom yap. Büyük deklanşör düğmesiyle çek.
+  - Kamera açıkken silah ateş etmez.
+- **Puan (0–100):**
+  - Kadraj, yani hayvan ortada mı: 25
+  - Boyut ve mesafe, yani hayvan kareyi dolduruyor ama taşmıyor mu: 30
+  - Nadirlik: 5–25
+  - Hareket, yani koşarken, uçarken ya da zıplarken çekmek: 15
+  - Göz teması: 5
+  - Sürü bonusu
+  - Arada tepe olan, sisin içinde kalan ya da çok küçük görünen hayvan sayılmaz. Vizörün üstünde hedefteki tür, uzaklık ve tahmini puan görünür.
+- **Albüm:** Her türün sadece en iyi puanı ve bilgileri saklanır: mesafe, hareket, saat, tarih ve zoom. Kayıt anahtarı `life46`. Görüntü kaydedilmez. İsteğe bağlı 128×72 küçük resimler (~2 KB) kayda girmez. Bunlar en fazla 16 tane olarak cihazın `localStorage`'ında (`vistabay_wph_th`) tutulur. İlk kez çekilen her tür para (+$250–650) ve itibar verir. Her türün 📍 düğmesi yaşam alanını GPS'e işaretler.
+- **📰 Vista Doğa Dergisi (haftalık yarışma):** Her hafta (pazartesi başlar) dergi bir tür ister. O türün bu hafta çektiğin en iyi karesini haftada bir kez gönderirsin. En az 35 puan gerekir.
+  - Rakipler 3 kurgusal fotoğrafçıdır, puanları haftaya göre sabittir. Online'da odadaki oyuncuların gönderimleri de sıralamaya girer (`wph_sub` paketi, sohbet akışına duyuru).
+  - Ödüller: 1. olan kapak olur ve $2.500 + puan×25 alır. 2. olan $1.200 + puan×15, 3. olan $600 + puan×10 alır. Diğerleri okur köşesine girer ve $200 + puan×4 alır. Her sıranın itibar ödülü de var.
+  - Nadir türün ilk fotoğrafı (kartal, yunus, ayı) odaya duyurulur (`wph_rare`).
+- **8 başarım:** İlk Kare, Doğa Gözlemcisi (8 tür), Vahşi Yaşam Ustası (16 tür), Altın Objektif (90+), Gece Fotoğrafçısı, Nadir Anlar (ayı + kartal + yunus), Kapak Yıldızı, Beş Yıldızlı Albüm (16 türde de 75+).
+- **Teknik:** Önek `wph`/`WPH`. Modelleri birleştirilmiş düşük poligonlu kutulardan oluşur. Her türün tek bir `InstancedMesh`'i var, kuşların kanatları ise aynalanmış ikinci bir instanced mesh.
+  - Bir bölgenin geometrisi oyuncu o bölgeye ilk yaklaştığında kurulur. Dört bölge için toplam ~150 KB GPU geometrisi kullanılır, doku yoktur. Boş meshler gizlidir ve draw call üretmez. Düşük kalitede daha az hayvan çıkar ve gölge kapalıdır.
+  - Uzaktaki hayvanlar 2–3 karede bir güncellenir.
+  - `patch.py` tek bir satırı değiştirir: kamera açıkken `fire()` çağrılmaz. Kamera `updateCamera`, küçük resim `cineAfterRender` sarmalanarak eklenir.
+
 ## 🎨 Görsel iyileştirmeler (3D modeller)
 - 🔫 Silahlar artık sınıfına göre farklı görünüyor: tabanca, UZI tipi hafif makineli, dürbünlü taramalı tüfek, ahşap kundaklı pompalı, omuz roketatarı ve parlayan bobinli lazer — elindeki silah seçtiğin silaha göre anında değişiyor (kaplamalar/altın skin aynen çalışıyor).
 - 🧍 Silah artık eldeki avuca oturuyor ve nişan alırken namlu ileri bakıyor (eskiden hazır karakterlerde kolun içinde kayboluyordu); NPC'ler, polisler ve çeteciler de tabanca/UZI/pompalı taşıyor.

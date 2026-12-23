@@ -32645,6 +32645,547 @@ document.addEventListener('visibilitychange', () => {
   else { if (MEM3.bgT) { clearTimeout(MEM3.bgT); MEM3.bgT = 0; } MEM3_bgBack(); }
 });
 
+// ============================================================ 📸 DOĞA FOTOĞRAFÇILIĞI (WPH): wildlife photography in the wild regions
+// 14 new low-poly wild species (one InstancedMesh each, wings as a 2nd instanced mesh) + the existing forest deer (RGN.deer) and
+// desert vultures (RGW.birdS) as photo subjects. Animals spawn only near the player, inside their habitat and active hours (some nocturnal),
+// wander / flee / fly / swim with tiny state machines. Camera mode (phone "📸 Doğa Albümü", Z key, 📸 touch button): first person viewfinder,
+// zoom 1–8x, shutter, photo score (framing, distance/size, rarity, action, eye contact). Album keeps only best score + metadata per species
+// (save key life46); optional 128x72 JPEG thumbnails live in localStorage 'vistabay_wph_th' (max 16), never in the save.
+// Weekly "Vista Doğa Dergisi" contest vs. seeded NPC photographers + online room submissions (packet wph_sub). Prefix wph / WPH.
+const WPH = { cam: false, built: {}, mat: null, matW: null, sp: {}, list: [], tick: 0, zone: null, zoneT: 0, a: 0, p: 0, fov: 55, zoom: 1, pos0: null, el: null, btn: null,
+  aimT: 0, aim: null, cap: null, cd: 0, card: null, cardT: 0, room: new Map(), drag: null, pinch: null, ptr: new Map() };
+const WPH_L = () => { const L = state.life46 || (state.life46 = {}); L.v = 1; L.al = L.al || {}; L.seen = L.seen || {}; L.n = L.n || 0; L.cov = L.cov || 0; L.subs = L.subs || 0; L.earn = L.earn || 0; if (!L.wk || L.wk.w !== wphWeek()) L.wk = { w: wphWeek(), best: 0, bd: null, sub: false, pl: 0, pay: 0 }; return L; };
+const WPH_TH = 'vistabay_wph_th', WPH_MAXTH = 16, WPH_ZMAX = 8;
+const wphWeek = () => Math.floor((Date.now() / 864e5 + 3) / 7);   // weeks start on Monday (UTC)
+const wphActive = (S, h) => !S.act || (S.act[0] < S.act[1] ? h >= S.act[0] && h < S.act[1] : h >= S.act[0] || h < S.act[1]);
+const WPH_REG = { n: ['🌲', 'Kuzey Ormanları'], w: ['🏜', 'Batı Çölü'], s: ['🌾', 'Güney Kırsalı'], c: ['🌊', 'Sahil & deniz'] };
+const WPH_ACT = ['dinleniyor', 'yürüyor', 'koşuyor', 'uçuyor', 'zıplıyor', 'top oldu', 'yüzüyor'];
+const WPH_RIVALS = ['Ece Yaprak', 'Kaan Objektif', 'Deniz Martı'];
+// ---------------- habitats
+function wphInN(x, z) { return x > -580 && x < 340 && z > -2380 && z < -800 && RGN_lakeRho(x, z) > 1.15; }
+function wphInW(x, z) { return x > -2180 && x < -470 && z > -680 && z < 830; }
+function wphInS(x, z) { if (!(x > -2180 && x < 290 && z > 890 && z < 2380)) return false; const k = rgSSpecial(x, z); return k !== 'town' && k !== 'farm' && k !== 'moto' && k !== 'station' && (!RGS.rl || rgSRiverE(x, z) > 3); }
+function wphBeach(x, z) { return x > 432 && x < WATERLINE - 4 && Math.abs(z) > 480 && z > -2300 && z < 2300; }
+function wphSea(x, z) { return x > WATERLINE + 25 && x < WATERLINE + 280 && z > -2400 && z < 2400 && !islandAt(x, z, 35); }
+// ---------------- species
+// kind: walk | fly (soar / dive) | owl | wader (walk, flee by flying) | flush (walk, flee by a short low flight) | seal | dolphin | ext (existing animals)
+const WPH_SPECIES = [
+  { id: 'geyik', n: 'Kızıl Geyik', ic: '🦌', reg: 'n', rar: 1, sz: 1.9, cy: 1.2, kind: 'ext', ext: 'deer', hab: [-150, -1250], hint: 'Orman çayırlarında otlar · yaklaşınca kaçar' },
+  { id: 'tilki', n: 'Kızıl Tilki', ic: '🦊', reg: 'n', rar: 2, sz: 0.9, cy: 0.45, kind: 'walk', act: [16, 10], fd: 15, fsp: 8, wsp: 1.6, max: [2, 3], d: [40, 120], hab: [0, -1000], hint: 'Orman kenarları · akşamdan sabaha' },
+  { id: 'ayi', n: 'Boz Ayı', ic: '🐻', reg: 'n', rar: 5, sz: 1.9, cy: 0.95, kind: 'walk', bear: true, act: [6, 21], fd: 35, fsp: 2.6, wsp: 1.1, max: [1, 1], d: [75, 170], p: 0.12, hab: [-380, -2150], hint: 'Kuzeybatı sırtları · uzaktan, zoomla çek' },
+  { id: 'kartal', n: 'Kaya Kartalı', ic: '🦅', reg: 'n', rar: 4, sz: 2.1, cy: 0, kind: 'fly', act: [7, 19], max: [1, 2], d: [60, 160], alt: [38, 70], p: 0.3, span: 2.1, chord: 0.5, wc: '#3a2818', flap: 0.25, hab: [-20, -2050], hint: 'Kartal Tepesi üstünde süzülür · gündüz' },
+  { id: 'baykus', n: 'Puhu Baykuşu', ic: '🦉', reg: 'n', rar: 3, sz: 0.6, cy: 0.3, kind: 'owl', act: [19.5, 5.5], fd: 9, max: [1, 2], d: [30, 90], alt: [5, 9], span: 1.1, chord: 0.32, wc: '#7a6448', flap: 1, hab: [100, -1150], hint: 'Ormanda alçaktan uçar · sadece gece' },
+  { id: 'kertenkele', n: 'Çöl Kertenkelesi', ic: '🦎', reg: 'w', rar: 2, sz: 0.5, cy: 0.06, kind: 'walk', lizard: true, act: [8, 18.5], fd: 5, fsp: 5, wsp: 1.2, max: [2, 4], d: [18, 55], hab: [-1300, 300], hint: 'Kayaların üstünde güneşlenir · yakından çek' },
+  { id: 'akbaba', n: 'Kızıl Akbaba', ic: '🪶', reg: 'w', rar: 2, sz: 2.4, cy: 0, kind: 'ext', ext: 'vult', hab: [-1500, 430], hint: 'Kanyon ve hayalet kasabanın üstünde daire çizer' },
+  { id: 'cakal', n: 'Çöl Çakalı', ic: '🐺', reg: 'w', rar: 3, sz: 1.1, cy: 0.5, kind: 'walk', act: [18, 7], fd: 22, fsp: 8.5, wsp: 1.8, max: [1, 3], d: [45, 130], hab: [-1700, 0], hint: 'Gece ovada dolaşır · uzaktan uluması duyulur' },
+  { id: 'kosucu', n: 'Yol Koşucusu', ic: '🐦', reg: 'w', rar: 3, sz: 0.65, cy: 0.28, kind: 'walk', act: [7, 19], fd: 14, fsp: 9.5, wsp: 2.6, max: [1, 2], d: [30, 90], hab: [-900, 200], hint: 'Otoyol kenarında hızla koşar · gündüz' },
+  { id: 'tavsan', n: 'Yaban Tavşanı', ic: '🐇', reg: 's', rar: 1, sz: 0.45, cy: 0.2, kind: 'walk', hop: true, act: [5, 21.5], fd: 11, fsp: 7.5, wsp: 1.4, max: [2, 4], d: [25, 80], hab: [-700, 1600], hint: 'Tarlalarda ve çayırlarda · sabah ve akşam' },
+  { id: 'leylek', n: 'Beyaz Leylek', ic: '🪿', reg: 's', rar: 2, sz: 1.2, cy: 0.75, kind: 'wader', act: [6, 20], fd: 18, fsp: 3, wsp: 0.8, max: [2, 3], d: [35, 110], alt: [14, 24], span: 1.9, chord: 0.45, wc: '#f2f0ea', tip: '#1a1a1a', flap: 0.6, hab: [-1200, 1300], hint: 'Tarlalarda yürür, ürkünce süzülerek uçar' },
+  { id: 'kirpi', n: 'Kirpi', ic: '🦔', reg: 's', rar: 3, sz: 0.35, cy: 0.12, kind: 'walk', curl: true, act: [20, 5], fd: 6, wsp: 0.5, max: [1, 2], d: [20, 60], hab: [-400, 1500], hint: 'Bağ ve bahçe kenarlarında · gece' },
+  { id: 'sulun', n: 'Altın Sülün', ic: '🐓', reg: 's', rar: 2, sz: 0.9, cy: 0.3, kind: 'flush', act: [6, 19], fd: 12, fsp: 6, wsp: 1.0, max: [1, 3], d: [30, 90], span: 0.9, chord: 0.3, wc: '#8a4a1a', flap: 2.2, hab: [-1600, 1800], hint: 'Koruluk kenarı · ürkünce pır diye havalanır' },
+  { id: 'fok', n: 'Liman Foku', ic: '🦭', reg: 'c', rar: 3, sz: 1.6, cy: 0.3, kind: 'seal', act: [7, 19], fd: 13, max: [2, 3], d: [30, 100], hab: [455, 1400], hint: 'Şehir dışındaki kumsallarda güneşlenir' },
+  { id: 'yunus', n: 'Şişe Burunlu Yunus', ic: '🐬', reg: 'c', rar: 4, sz: 2.3, cy: 0, kind: 'dolphin', act: [6, 21], max: [2, 4], d: [40, 140], p: 0.35, hab: [640, 1200], hint: 'Kıyıdan açıkta sürü halinde zıplar · tekneyle git' },
+  { id: 'pelikan', n: 'Boz Pelikan', ic: '🐧', reg: 'c', rar: 2, sz: 2.4, cy: 0, kind: 'fly', dive: true, act: [6, 20], max: [1, 3], d: [40, 120], alt: [9, 20], span: 2.4, chord: 0.5, wc: '#d8d4cc', tip: '#3a3a3a', flap: 0.5, hab: [490, -900], hint: 'Sahil boyunca süzülür, balık için dalar' },
+];
+WPH_SPECIES.forEach((S, i) => { S.i = i; WPH.sp[S.id] = S; });
+const WPH_NIGHT = WPH_SPECIES.filter(S => S.act && S.act[0] > S.act[1] && S.act[0] >= 18).map(S => S.id);   // tilki is crepuscular → baykuş, çakal, kirpi
+// ---------------- geometry (merged colored boxes; built lazily per region)
+function wphGeo(S) {
+  const P = [], B = (w, h, d, col, x, y, z, rx = 0, ry = 0, rz = 0) => P.push(colorize(new THREE.BoxGeometry(w, h, d).rotateX(rx).rotateY(ry).rotateZ(rz).translate(x, y, z), col));
+  const legs = (w, h, col, xs, zs, y0 = 0) => { for (const x of [-xs, xs]) for (const z of [-zs, zs]) B(w, h, w, col, x, y0 + h / 2, z); };
+  switch (S.id) {
+    case 'tilki': B(0.28, 0.28, 0.66, '#c8622a', 0, 0.45, 0); B(0.22, 0.12, 0.5, '#efe6d8', 0, 0.33, 0.02); B(0.24, 0.22, 0.26, '#c8622a', 0, 0.62, 0.42); B(0.1, 0.1, 0.18, '#e8dccb', 0, 0.56, 0.6); B(0.05, 0.05, 0.04, '#141414', 0, 0.59, 0.69);
+      B(0.06, 0.13, 0.04, '#3a2214', -0.07, 0.78, 0.4); B(0.06, 0.13, 0.04, '#3a2214', 0.07, 0.78, 0.4); B(0.13, 0.13, 0.46, '#c8622a', 0, 0.45, -0.52, 0.45); B(0.1, 0.1, 0.12, '#f4f0e8', 0, 0.3, -0.74, 0.45); legs(0.07, 0.33, '#2a1a10', 0.09, 0.22); break;
+    case 'ayi': B(0.86, 0.86, 1.6, '#4a3424', 0, 1.0, 0); B(0.8, 0.5, 0.5, '#4a3424', 0, 1.35, 0.4); B(0.52, 0.48, 0.48, '#4a3424', 0, 1.15, 0.98); B(0.26, 0.22, 0.26, '#7a5a3e', 0, 1.05, 1.28); B(0.1, 0.08, 0.06, '#141414', 0, 1.1, 1.42);
+      B(0.12, 0.12, 0.08, '#3a281a', -0.18, 1.44, 0.95); B(0.12, 0.12, 0.08, '#3a281a', 0.18, 1.44, 0.95); legs(0.28, 0.62, '#3a281a', 0.27, 0.55); break;
+    case 'kartal': B(0.24, 0.24, 0.78, '#4a3220', 0, 0, 0); B(0.2, 0.2, 0.22, '#f0eee6', 0, 0.04, 0.46); B(0.07, 0.07, 0.12, '#e8b020', 0, 0.0, 0.6); B(0.34, 0.05, 0.32, '#f0eee6', 0, 0, -0.5); break;
+    case 'baykus': B(0.34, 0.46, 0.3, '#8a7458', 0, 0.25, 0); B(0.24, 0.3, 0.06, '#c8b898', 0, 0.22, 0.15); B(0.32, 0.28, 0.28, '#8a7458', 0, 0.6, 0.02); B(0.08, 0.08, 0.03, '#ffc820', -0.08, 0.64, 0.16); B(0.08, 0.08, 0.03, '#ffc820', 0.08, 0.64, 0.16);
+      B(0.04, 0.06, 0.04, '#3a3020', 0, 0.56, 0.18); B(0.06, 0.12, 0.05, '#5a4a34', -0.11, 0.79, 0.0); B(0.06, 0.12, 0.05, '#5a4a34', 0.11, 0.79, 0.0); break;
+    case 'kertenkele': B(0.12, 0.06, 0.24, '#b0a060', 0, 0.06, 0); B(0.09, 0.05, 0.1, '#a08e50', 0, 0.06, 0.16); B(0.05, 0.035, 0.3, '#9a8a4a', 0, 0.04, -0.26, 0, 0.15);
+      for (const [x, z] of [[-0.09, 0.08], [0.09, 0.08], [-0.09, -0.07], [0.09, -0.07]]) B(0.08, 0.025, 0.03, '#8a7a40', x, 0.02, z); break;
+    case 'cakal': B(0.32, 0.36, 0.86, '#a08868', 0, 0.62, 0); B(0.22, 0.14, 0.6, '#d8ccb4', 0, 0.48, 0.02); B(0.26, 0.24, 0.3, '#a08868', 0, 0.82, 0.52); B(0.12, 0.11, 0.2, '#c8b898', 0, 0.76, 0.74); B(0.05, 0.05, 0.04, '#141414', 0, 0.79, 0.84);
+      B(0.07, 0.16, 0.05, '#6a5640', -0.08, 1.0, 0.48); B(0.07, 0.16, 0.05, '#6a5640', 0.08, 1.0, 0.48); B(0.13, 0.13, 0.45, '#8a7458', 0, 0.55, -0.6, 0.6); legs(0.08, 0.46, '#6a5640', 0.11, 0.3); break;
+    case 'kosucu': B(0.15, 0.17, 0.34, '#6a5a40', 0, 0.36, 0); B(0.1, 0.06, 0.26, '#d8ccb0', 0, 0.3, 0.02); B(0.11, 0.12, 0.14, '#5a4a32', 0, 0.48, 0.2); B(0.04, 0.04, 0.12, '#2a2a2a', 0, 0.47, 0.32); B(0.04, 0.1, 0.1, '#2a3a5a', 0, 0.57, 0.16);
+      B(0.05, 0.05, 0.36, '#3a3226', 0, 0.44, -0.3, -0.45); B(0.03, 0.3, 0.03, '#8a8a7a', -0.04, 0.15, 0); B(0.03, 0.3, 0.03, '#8a8a7a', 0.04, 0.15, 0); break;
+    case 'tavsan': B(0.2, 0.2, 0.3, '#9a8672', 0, 0.16, 0); B(0.16, 0.15, 0.16, '#9a8672', 0, 0.28, 0.17); B(0.04, 0.18, 0.03, '#8a7662', -0.04, 0.44, 0.14, -0.2); B(0.04, 0.18, 0.03, '#8a7662', 0.04, 0.44, 0.14, -0.2);
+      B(0.08, 0.08, 0.05, '#f4f0e8', 0, 0.2, -0.17); B(0.04, 0.04, 0.02, '#141414', -0.07, 0.31, 0.24); break;
+    case 'leylek': B(0.28, 0.28, 0.52, '#f2f0ea', 0, 0.82, 0); B(0.3, 0.14, 0.3, '#1a1a1a', 0, 0.86, -0.22); B(0.07, 0.36, 0.07, '#f2f0ea', 0, 1.1, 0.26, 0.35); B(0.11, 0.11, 0.14, '#f2f0ea', 0, 1.27, 0.34); B(0.04, 0.04, 0.26, '#d8301a', 0, 1.25, 0.52);
+      B(0.03, 0.66, 0.03, '#d8301a', -0.06, 0.34, 0); B(0.03, 0.66, 0.03, '#d8301a', 0.06, 0.34, 0); break;
+    case 'kirpi': P.push(colorize(new THREE.IcosahedronGeometry(0.17, 0).scale(1, 0.72, 1.2).translate(0, 0.12, -0.02), '#5a4a3a')); B(0.1, 0.09, 0.12, '#c8a888', 0, 0.08, 0.17); B(0.03, 0.03, 0.03, '#141414', 0, 0.08, 0.24); break;
+    case 'sulun': B(0.2, 0.2, 0.36, '#b8521a', 0, 0.3, 0); B(0.1, 0.18, 0.1, '#1a5a3a', 0, 0.45, 0.17); B(0.06, 0.06, 0.06, '#d82020', 0, 0.48, 0.23); B(0.03, 0.03, 0.07, '#e8d8a0', 0, 0.45, 0.26);
+      B(0.06, 0.03, 0.62, '#8a5a2a', 0, 0.36, -0.44, -0.25); B(0.03, 0.2, 0.03, '#8a8070', -0.04, 0.1, 0); B(0.03, 0.2, 0.03, '#8a8070', 0.04, 0.1, 0); break;
+    case 'fok': B(0.5, 0.42, 1.0, '#6e6a68', 0, 0.22, 0); B(0.36, 0.3, 0.5, '#6e6a68', 0, 0.18, -0.7); B(0.36, 0.34, 0.34, '#7a7672', 0, 0.42, 0.56); B(0.18, 0.14, 0.14, '#8a8682', 0, 0.36, 0.76); B(0.05, 0.05, 0.03, '#141414', 0, 0.4, 0.84);
+      B(0.5, 0.05, 0.22, '#5a5654', 0, 0.12, -1.02); B(0.2, 0.05, 0.26, '#5a5654', -0.3, 0.05, 0.3, 0, 0.4); B(0.2, 0.05, 0.26, '#5a5654', 0.3, 0.05, 0.3, 0, -0.4); break;
+    case 'yunus': B(0.5, 0.48, 1.5, '#6a7a8c', 0, 0, 0); B(0.4, 0.14, 1.3, '#d8dce0', 0, -0.2, 0.05); B(0.36, 0.36, 0.5, '#6a7a8c', 0, 0.02, 0.98); B(0.14, 0.12, 0.3, '#7a8a9a', 0, -0.06, 1.36);
+      B(0.3, 0.3, 0.5, '#6a7a8c', 0, 0.02, -0.98); B(0.05, 0.34, 0.3, '#5a6a7c', 0, 0.38, -0.1, -0.5); B(0.7, 0.05, 0.24, '#5a6a7c', 0, 0.02, -1.32); B(0.24, 0.04, 0.2, '#5a6a7c', -0.3, -0.18, 0.4, 0, 0, -0.5); B(0.24, 0.04, 0.2, '#5a6a7c', 0.3, -0.18, 0.4, 0, 0, 0.5); break;
+    case 'pelikan': B(0.38, 0.36, 0.78, '#d8d4cc', 0, 0, 0); B(0.14, 0.14, 0.3, '#e8e6e0', 0, 0.12, 0.46, -0.6); B(0.2, 0.2, 0.22, '#f0eee6', 0, 0.26, 0.6); B(0.1, 0.09, 0.5, '#e8a838', 0, 0.2, 0.92); B(0.32, 0.05, 0.3, '#9a9690', 0, 0, -0.5); break;
+  }
+  const g = merge(P); g.deleteAttribute('uv'); return g;
+}
+function wphWingGeo(S) {   // one wing from the body axis (x = 0) outwards; the right wing is the mirrored instance
+  const P = [], h = S.span / 2, tipW = S.tip ? h * 0.35 : 0;
+  P.push(colorize(new THREE.BoxGeometry(h - tipW, 0.04, S.chord).translate((h - tipW) / 2, 0, 0), S.wc));
+  if (tipW) P.push(colorize(new THREE.BoxGeometry(tipW, 0.035, S.chord * 0.8).translate(h - tipW / 2, 0, -0.03), S.tip));
+  const g = merge(P); g.deleteAttribute('uv'); return g;
+}
+function wphBuildReg(reg) {
+  if (WPH.built[reg]) return; WPH.built[reg] = true;
+  if (!WPH.mat) { WPH.mat = new THREE.MeshLambertMaterial({ vertexColors: true }); WPH.matW = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); }
+  const lo = QUALITY === 'low';
+  for (const S of WPH_SPECIES) {
+    if (S.reg !== reg || S.kind === 'ext') continue;
+    const n = S.max[lo ? 0 : 1];
+    S.mesh = new THREE.InstancedMesh(wphGeo(S), WPH.mat, n); S.mesh.count = 0; S.mesh.visible = false; S.mesh.frustumCulled = false; S.mesh.castShadow = !lo && S.sz > 1; S.mesh.name = 'wph_' + S.id; scene.add(S.mesh);
+    if (S.span) { S.wing = new THREE.InstancedMesh(wphWingGeo(S), WPH.matW, n * 2); S.wing.count = 0; S.wing.visible = false; S.wing.frustumCulled = false; S.wing.name = 'wph_w_' + S.id; scene.add(S.wing); }
+    S.cap = n; S.live = []; S.spT = Math.random() * 2;
+  }
+}
+// ---------------- spawning
+function wphRegNear(reg, px, pz) {
+  if (reg === 'n') return pz < -620 && px < 520 && px > -760;
+  if (reg === 'w') return px < -300 && px > -2380 && pz > -860 && pz < 1000;
+  if (reg === 's') return pz > 720 && px < 600 && px > -2380;
+  return px > 230 && Math.abs(pz) < 2500;
+}
+function wphHabOk(S, x, z) {
+  if (S.reg === 'n') return wphInN(x, z);
+  if (S.reg === 'w') return wphInW(x, z);
+  if (S.reg === 's') return wphInS(x, z);
+  if (S.kind === 'seal') return wphBeach(x, z);
+  if (S.kind === 'dolphin') return wphSea(x, z);
+  return x > 380 && x < WATERLINE + 160 && Math.abs(z) > 420 && Math.abs(z) < 2400;   // pelicans: over the beach and the shallows outside the city
+}
+function wphSpawn(S) {
+  const px = player.pos.x, pz = player.pos.z, lead = S.kind === 'dolphin' && S.live.length ? S.live[0] : null;
+  for (let k = 0; k < 10; k++) {
+    let x, z;
+    if (lead && Math.random() < 0.8) { x = lead.x + MR(-12, 12); z = lead.z + MR(-12, 12); }
+    else { const a = Math.random() * 6.283, r = MR(S.d[0], S.d[1]); x = px + Math.sin(a) * r; z = pz + Math.cos(a) * r; }
+    if (S.kind === 'seal') x = MR(440, WATERLINE - 6);
+    if (!wphHabOk(S, x, z)) continue;
+    const gy = S.kind === 'dolphin' || (S.kind === 'fly' && S.dive) ? 0 : groundY(x, z);
+    if (S.kind === 'seal' && gy > 1.2) continue;
+    if (S.lizard === undefined && S.reg === 'w' && S.kind !== 'fly' && gy - rgwHF(x, z) > 1.5) continue;   // walkers stay off the mesas (lizards may bask on top)
+    const A = { S, x, z, y: gy, gy, h: Math.random() * 6.283, mode: 0, t: MR(1, 5), tx: x, tz: z, v: 0, ph: Math.random() * 6.28, cx: x, cz: z, r: MR(18, 45), w: (Math.random() < 0.5 ? -1 : 1) * MR(0.12, 0.25), alt: S.alt ? MR(S.alt[0], S.alt[1]) : 0, ang: Math.random() * 6.28, jt: MR(2, 6), u: 0 };
+    if (S.kind === 'fly') { A.mode = 3; A.r = MR(25, 70); }
+    if (S.kind === 'dolphin') { A.mode = 6; A.y = -0.45; }
+    if (S.kind === 'owl' && Math.random() < 0.5) { A.mode = 3; A.t = MR(8, 14); A.alt = MR(S.alt[0], S.alt[1]); }
+    S.live.push(A); return A;
+  }
+  return null;
+}
+// ---------------- per-species behaviour
+const _wM = new THREE.Matrix4(), _wM2 = new THREE.Matrix4(), _wF = new THREE.Matrix4(), _wMir = new THREE.Matrix4().makeScale(-1, 1, 1), _wQ = new THREE.Quaternion(), _wE = new THREE.Euler(0, 0, 0, 'YXZ'), _wV = new THREE.Vector3(), _wS = new THREE.Vector3(1, 1, 1);
+function wphStartle(A, px, pz) {
+  const S = A.S, a = Math.atan2(A.x - px, A.z - pz);
+  if (S.curl) { A.mode = 5; A.t = MR(5, 8); return; }
+  if (S.kind === 'wader' || S.kind === 'owl') { A.mode = 3; A.t = MR(10, 16); A.cx = A.x + Math.sin(a) * 25; A.cz = A.z + Math.cos(a) * 25; A.r = MR(18, 32); A.ang = Math.atan2(A.x - A.cx, A.z - A.cz); A.alt = MR(S.alt[0], S.alt[1]); A.u = 0; return; }
+  if (S.kind === 'flush') { A.mode = 3; A.t = 2.6; A.h = a; A.u = 0; return; }
+  if (S.kind === 'seal') { A.mode = 2; A.t = 14; A.tx = WATERLINE + MR(12, 25); A.tz = A.z + MR(-6, 6); return; }
+  A.mode = 2; A.t = S.bear ? 9 : MR(4, 6); A.tx = A.x + Math.sin(a + MR(-0.4, 0.4)) * 60; A.tz = A.z + Math.cos(a + MR(-0.4, 0.4)) * 60;
+}
+function wphMove(A, sp, dt) {   // walk toward the target, stay inside the habitat, follow the ground
+  const dx = A.tx - A.x, dz = A.tz - A.z, dl = Math.hypot(dx, dz);
+  if (dl < 0.6) return false;
+  A.h += wrapA(Math.atan2(dx, dz) - A.h) * Math.min(1, dt * 5);
+  const nx = A.x + Math.sin(A.h) * sp * dt, nz = A.z + Math.cos(A.h) * sp * dt;
+  if (A.S.kind !== 'seal' && !wphHabOk(A.S, nx, nz)) { A.tx = A.x - dx; A.tz = A.z - dz; A.t = Math.min(A.t, 1.5); return true; }
+  const ny = groundY(nx, nz);
+  if (A.S.kind !== 'seal' && Math.abs(ny - A.gy) > Math.max(0.6, sp * dt * 2.5) && !A.S.lizard) { A.tx = A.x - dx; A.tz = A.z - dz; A.t = Math.min(A.t, 1.5); return true; }
+  A.x = nx; A.z = nz; A.gy = ny; return true;
+}
+function wphStep(A, dt, px, pz, dp, t) {
+  const S = A.S, stealth = WPH.cam ? 0.6 : (state.inCar ? 1.6 : input.sprint ? 1.4 : 1);
+  A.t -= dt; A.ph += dt;
+  const scare = S.fd && dp < S.fd * stealth;
+  switch (S.kind) {
+    case 'walk': case 'wader': case 'flush': {
+      if (A.mode === 3) {   // flying (stork glides in circles, pheasant flushes low and straight)
+        if (S.kind === 'flush') { A.u += dt; A.x += Math.sin(A.h) * 11 * dt; A.z += Math.cos(A.h) * 11 * dt; A.gy = groundY(A.x, A.z); A.y = A.gy + Math.sin(Math.min(1, A.u / 2.6) * Math.PI) * 3.2;
+          if (A.t <= 0 || !wphHabOk(S, A.x, A.z)) { A.mode = 2; A.t = 2; A.tx = A.x + Math.sin(A.h) * 15; A.tz = A.z + Math.cos(A.h) * 15; A.y = A.gy; } return; }
+        A.u = Math.min(1, A.u + dt * 0.4); A.ang += 0.5 * dt; A.x = A.cx + Math.sin(A.ang) * A.r; A.z = A.cz + Math.cos(A.ang) * A.r; A.h = A.ang + Math.PI / 2;
+        A.gy = groundY(A.x, A.z); A.y = A.gy + A.alt * Math.sin(A.u * Math.PI / 2);
+        if (A.t <= 0 && wphHabOk(S, A.x, A.z)) { A.u = Math.max(0, A.u - dt * 0.9); if (A.u <= 0.02) { A.mode = 0; A.t = MR(4, 8); A.y = A.gy; } }
+        return;
+      }
+      if (scare && A.mode !== 2 && A.mode !== 5) wphStartle(A, px, pz);
+      if (S.bear && dp < 18 && !A.warn) { A.warn = true; floatText('🐻 Ayıya çok yaklaştın · sessizce uzaklaş'); AudioSys.tone(70, 0.6, 0.2, 'sawtooth', 0.6); }
+      if (A.t <= 0) {
+        if (A.mode === 0) { A.mode = 1; A.t = MR(3, 7); const a = Math.random() * 6.28, r = MR(4, S.lizard ? 6 : 25); A.tx = A.x + Math.sin(a) * r; A.tz = A.z + Math.cos(a) * r; }
+        else { A.mode = 0; A.t = MR(3, 8); }
+      }
+      const sp = A.mode === 2 ? S.fsp : A.mode === 1 ? S.wsp * (S.lizard ? 2.5 : 1) : 0;
+      if (sp && !wphMove(A, sp, dt) && A.mode === 2) { A.mode = 0; A.t = 2; }
+      const hop = S.hop && sp ? Math.abs(Math.sin(A.ph * (A.mode === 2 ? 11 : 7))) * (A.mode === 2 ? 0.35 : 0.18) : sp > 4 ? Math.abs(Math.sin(A.ph * 10)) * 0.12 * S.sz : 0;
+      A.y = A.gy + hop; return;
+    }
+    case 'owl': {
+      if (A.mode === 3) { A.ang += (A.w > 0 ? 0.55 : -0.55) * dt; A.x = A.cx + Math.sin(A.ang) * A.r; A.z = A.cz + Math.cos(A.ang) * A.r; A.h = A.ang + (A.w > 0 ? Math.PI / 2 : -Math.PI / 2); A.gy = groundY(A.x, A.z); A.y = A.gy + A.alt;
+        if (A.t <= 0 && wphHabOk(S, A.x, A.z)) { A.mode = 0; A.t = MR(6, 12); A.y = A.gy; } return; }
+      if (scare || A.t <= 0) { if (scare) wphStartle(A, px, pz); else { A.mode = 3; A.t = MR(8, 14); A.cx = A.x + MR(-15, 15); A.cz = A.z + MR(-15, 15); A.r = MR(10, 22); A.ang = Math.atan2(A.x - A.cx, A.z - A.cz); A.alt = MR(S.alt[0], S.alt[1]); } }
+      A.h += Math.sin(t * 0.7 + A.ph) * dt * 0.6; return;
+    }
+    case 'fly': {
+      A.ang += A.w * dt; A.x = A.cx + Math.cos(A.ang) * A.r; A.z = A.cz + Math.sin(A.ang) * A.r; A.h = Math.atan2(-Math.sin(A.ang) * Math.sign(A.w), Math.cos(A.ang) * Math.sign(A.w));
+      if (A.gyT === undefined || (A.gyT -= dt) < 0) { A.gyT = 1; A.gy = S.dive ? 0 : Math.max(groundY(A.x, A.z), groundY(A.cx, A.cz)); }
+      let y = A.gy + A.alt + Math.sin(t * 0.4 + A.ph) * 2;
+      if (S.dive) { A.jt -= dt; if (A.mode === 3 && A.jt <= 0) { A.mode = 4; A.u = 0; } if (A.mode === 4) { A.u += dt / 2.4; y = A.gy + 0.4 + (A.alt - 0.4) * Math.abs(Math.cos(Math.min(1, A.u) * Math.PI)); if (A.u >= 1) { A.mode = 3; A.jt = MR(8, 16); } } }
+      A.y = y; return;
+    }
+    case 'seal': {
+      if (scare && A.mode < 2) wphStartle(A, px, pz);
+      if (A.mode === 6) { A.x += Math.sin(A.h) * 1.2 * dt; A.z += Math.cos(A.h) * 1.2 * dt; A.h += Math.sin(t * 0.3 + A.ph) * dt * 0.4; if (A.x < WATERLINE + 6) A.h = Math.PI / 2; A.y = -0.32 + Math.sin(t * 1.5 + A.ph) * 0.05; return; }
+      if (A.t <= 0 && A.mode < 2) { if (A.mode === 0) { A.mode = 1; A.t = MR(3, 6); A.tx = clamp(A.x + MR(-5, 5), 440, WATERLINE - 3); A.tz = A.z + MR(-6, 6); } else { A.mode = 0; A.t = MR(5, 10); } }
+      if (A.mode === 2 && A.t <= 0) { A.mode = 6; A.h = Math.PI / 2 + MR(-0.6, 0.6); }
+      const sp = A.mode === 2 ? 2.4 : A.mode === 1 ? 0.35 : 0;
+      if (sp) { if (!wphMove(A, sp, dt) && A.mode === 2) { A.mode = 6; A.h = Math.PI / 2; } }
+      A.y = A.x > WATERLINE + 2 ? -0.32 : A.gy + (sp ? Math.abs(Math.sin(A.ph * 6)) * 0.06 : 0); return;
+    }
+    case 'dolphin': {
+      const sp = A.mode === 4 ? 7 : 4.2;
+      A.h += (Math.sin(t * 0.21 + A.ph) * 0.25) * dt;
+      if (A.x < WATERLINE + 30) A.h += wrapA(Math.PI / 2 - A.h) * dt * 0.8; if (A.x > WATERLINE + 260) A.h += wrapA(-Math.PI / 2 - A.h) * dt * 0.8;
+      if (islandAt(A.x + Math.sin(A.h) * 20, A.z + Math.cos(A.h) * 20, 30)) A.h += dt * 1.5;
+      A.x += Math.sin(A.h) * sp * dt; A.z += Math.cos(A.h) * sp * dt;
+      if (A.mode === 6) { A.jt -= dt; A.y = -0.5 + Math.sin(t * 1.3 + A.ph) * 0.12; if (A.jt <= 0) { A.mode = 4; A.u = 0; } }
+      else { A.u += dt / 1.3; A.y = -0.5 + Math.sin(Math.min(1, A.u) * Math.PI) * 2.3; if (A.u >= 1) { A.mode = 6; A.jt = MR(3, 7); } }
+      return;
+    }
+  }
+}
+function wphDraw(S, t) {
+  const L = S.live, m = S.mesh; m.count = L.length; m.visible = true; if (S.wing) S.wing.visible = true;
+  for (let i = 0; i < L.length; i++) {
+    const A = L[i]; let pitch = 0, roll = 0, sy = 1;
+    if (S.kind === 'dolphin' && A.mode === 4) pitch = -Math.cos(Math.min(1, A.u) * Math.PI) * 0.9;
+    else if (S.kind === 'fly') { roll = A.w > 0 ? -0.3 : 0.3; if (A.mode === 4) pitch = Math.sin(Math.min(1, A.u) * Math.PI) * 0.9 * (A.u < 0.5 ? 1 : -0.6); }
+    else if (S.curl && A.mode === 5) sy = 0.75;
+    else if (A.mode === 0 && S.kind === 'walk' && !S.lizard && !S.bear) pitch = Math.max(0, Math.sin(t * 0.7 + A.ph)) * 0.12;
+    _wE.set(pitch, A.h, roll); _wQ.setFromEuler(_wE); _wM.compose(_wV.set(A.x, A.y, A.z), _wQ, _wS.set(1, sy, 1)); m.setMatrixAt(i, _wM);
+    if (S.wing) {
+      const fly = A.mode === 3 || A.mode === 4, fl = !fly ? 1.35 : S.kind === 'fly' && A.mode === 3 ? 0.12 + Math.sin(t * 2 + A.ph) * S.flap * 0.3 : Math.sin(t * (S.kind === 'flush' ? 22 : S.kind === 'owl' ? 7 : 5) + A.ph) * S.flap * 0.7;
+      const yo = S.id === 'leylek' ? 0.88 : S.kind === 'owl' ? 0.42 : S.kind === 'flush' ? 0.36 : 0.08;
+      _wM2.makeTranslation(0, yo, fly ? 0 : -0.05); _wM.multiply(_wM2);
+      if (fly) _wF.makeRotationZ(fl); else { _wF.makeRotationY(fl); _wF.scale(_wV.set(0.5, 1, 1)); }
+      _wM2.copy(_wM).multiply(_wF); S.wing.setMatrixAt(i * 2, _wM2);
+      _wM2.copy(_wM).multiply(_wMir).multiply(_wF); S.wing.setMatrixAt(i * 2 + 1, _wM2);
+    }
+  }
+  m.instanceMatrix.needsUpdate = true; if (S.wing) { S.wing.count = L.length * 2; S.wing.instanceMatrix.needsUpdate = true; }
+}
+function wphUpdateAnimals(dt) {
+  const px = player.pos.x, pz = player.pos.z, h = state.time, t = state.now, out = !!state.interior || player.pos.z < -8000;
+  WPH.tick -= dt; const tick = WPH.tick <= 0; if (tick) WPH.tick = 0.5;
+  for (const reg of ['n', 'w', 's', 'c']) {
+    const near = !out && wphRegNear(reg, px, pz);
+    if (near && !WPH.built[reg]) wphBuildReg(reg);
+    if (!WPH.built[reg]) continue;
+    for (const S of WPH_SPECIES) {
+      if (S.reg !== reg || !S.mesh) continue;
+      const L = S.live, act = wphActive(S, h);
+      if (tick) {
+        for (let i = L.length - 1; i >= 0; i--) { const A = L[i], d = Math.hypot(A.x - px, A.z - pz); if (!near || d > 280 || (!act && d > 80) || (S.kind === 'seal' && A.mode === 6 && d > 120)) L.splice(i, 1); }
+        if (near && act && L.length < S.cap && (S.p == null || Math.random() < S.p)) wphSpawn(S);
+      }
+      if (!L.length) { if (S.mesh.visible) { S.mesh.count = 0; S.mesh.visible = false; if (S.wing) { S.wing.count = 0; S.wing.visible = false; } } continue; }
+      for (let k = 0; k < L.length; k++) { const A = L[k], dp = Math.hypot(A.x - px, A.z - pz), sk = WPH.cam && dp < 200 ? 1 : dp > 160 ? 3 : dp > 60 ? 2 : 1; if ((frame + S.i + k) % sk) continue; wphStep(A, dt * sk, px, pz, dp, t); }
+      wphDraw(S, t);
+    }
+  }
+}
+// ---------------- subjects (own animals + reused deer / vultures)
+function wphSubjects(out) {
+  out.length = 0;
+  for (const S of WPH_SPECIES) if (S.live) for (const A of S.live) out.push({ S, x: A.x, y: A.y + S.cy, z: A.z, h: A.h, mode: A.mode, A });
+  if (typeof RGN !== 'undefined' && RGN.deerMesh && RGN.deerMesh.visible && RGN.deer) { const S = WPH.sp.geyik; for (const d of RGN.deer) { const dp = Math.hypot(d.x - player.pos.x, d.z - player.pos.z); if (dp < 330) out.push({ S, x: d.x, y: RGN_grid(d.x, d.z) + S.cy, z: d.z, h: d.h, mode: d.mode === 2 ? 2 : d.mode === 1 ? 1 : 0 }); } }
+  if (typeof RGW !== 'undefined' && RGW.birdS && RGW.birds && RGW.birds.visible !== false && player.pos.x < -300) { const S = WPH.sp.akbaba, t = state.now; RGW.birdS.forEach((B, i) => { const x = B.cx + Math.cos(B.a) * B.r, z = B.cz + Math.sin(B.a) * B.r; if (Math.hypot(x - player.pos.x, z - player.pos.z) < 400) out.push({ S, x, y: B.h + Math.sin(t * 0.5 + i) * 3, z, h: Math.atan2(-Math.sin(B.a) * Math.sign(B.w), Math.cos(B.a) * Math.sign(B.w)), mode: 3 }); }); }
+  return out;
+}
+const _wP = new THREE.Vector3(), _wSubs = [];
+function wphRate(o, cam, fovR) {   // → null (not in frame / hidden) or score parts
+  _wP.set(o.x, o.y, o.z); const dist = cam.position.distanceTo(_wP); if (dist > 330 || dist < 0.8) return null;
+  _wP.project(cam); if (_wP.z > 1 || Math.abs(_wP.x) > 0.98 || Math.abs(_wP.y) > 0.98) return null;
+  const cx = cam.position.x, cy = cam.position.y, cz = cam.position.z;
+  for (let k = 1; k < 10; k++) { const f = k / 10, x = cx + (o.x - cx) * f, y = cy + (o.y - cy) * f, z = cz + (o.z - cz) * f; if (groundY(x, z) > y + 0.4) return null; }
+  const S = o.S, frac = S.sz / dist / (2 * Math.tan(fovR / 2));
+  if (frac < 0.012 || (scene.fog && scene.fog.far && dist > scene.fog.far * 0.8)) return { o, dist, far: true };
+  const r = Math.hypot(_wP.x, _wP.y), pc = Math.round(25 * Math.pow(1 - Math.min(1, r / 0.95), 1.3));
+  const pd = Math.round(frac < 0.2 ? 30 * Math.min(1, (frac - 0.012) / 0.188) : frac <= 0.6 ? 30 : frac < 1.1 ? 30 - 20 * (frac - 0.6) / 0.5 : 6);
+  const pr = S.rar * 5, pa = o.mode === 2 || o.mode === 3 || o.mode === 4 ? 15 : o.mode === 1 || o.mode === 6 ? 6 : o.mode === 5 ? 8 : 0;
+  const toCam = Math.atan2(cx - o.x, cz - o.z), face = Math.cos(wrapA(toCam - o.h)) > 0.45 ? 5 : 0;
+  return { o, dist, frac, r, pc, pd, pr, pa, face, s: pc + pd + pr + pa + face };
+}
+function wphBest(cam) {
+  const fovR = cam.fov * Math.PI / 180, subs = wphSubjects(_wSubs); let best = null, far = null; const cnt = {};
+  for (const o of subs) { const R = wphRate(o, cam, fovR); if (!R) continue; if (R.far) { if (!far || R.dist < far.dist) far = R; continue; } cnt[o.S.id] = (cnt[o.S.id] || 0) + 1; if (!best || R.s > best.s) best = R; }
+  if (best) { const herd = Math.min(6, (cnt[best.o.S.id] - 1) * 3); best.herd = herd; best.s = Math.min(100, best.s + herd); }
+  return best || (far ? { far: true, o: far.o, dist: far.dist } : null);
+}
+const wphStars = s => s >= 90 ? 5 : s >= 75 ? 4 : s >= 60 ? 3 : s >= 40 ? 2 : 1;
+const wphGrade = s => s >= 90 ? 'Efsane kare' : s >= 75 ? 'Harika kare' : s >= 60 ? 'İyi kare' : s >= 40 ? 'Fena değil' : 'Zayıf kare';
+const wphStarStr = s => '★'.repeat(wphStars(s)) + '☆'.repeat(5 - wphStars(s));
+// ---------------- camera mode
+function wphCanOpen() {
+  if (state.inCar) return 'Doğa kamerası için araçtan in';
+  if (state.interior) return 'Doğa kamerası dışarıda kullanılır';
+  if (state.dead || state.swim || state.photo || (typeof CINE !== 'undefined' && CINE.on) || (typeof HRS !== 'undefined' && HRS.ride) || state.sky || state.drone || state.towerView || (typeof RST !== 'undefined' && RST.bino)) return 'Şu an doğa kamerası açılamaz';
+  return null;
+}
+function wphOpen() {
+  if (WPH.cam) return; const why = wphCanOpen(); if (why) { floatText('📸 ' + why); return; }
+  if (state.phoneOpen) closePhone();
+  try { if (document.pointerLockElement) document.exitPointerLock(); } catch (e) { }
+  const d = new THREE.Vector3(); camera.getWorldDirection(d);
+  WPH.a = Math.atan2(d.x, d.z); WPH.p = clamp(Math.asin(clamp(d.y, -1, 1)), -0.6, 1.2); WPH.zoom = 1; WPH.cam = true; WPH.pos0 = player.pos.clone(); WPH.aim = null; WPH.aimT = 0;
+  wphUI(); WPH.el.style.display = 'block'; document.body.classList.add('photo', 'wphcam');
+  if (player.human) player.human.g.visible = false;
+  AudioSys.tone(900, 0.05, 0.05, 'triangle'); AudioSys.tone(1300, 0.05, 0.04, 'triangle', 0, 0.06);
+  const L = WPH_L(); if (!L.tip) { L.tip = 1; showBig('📸 DOĞA KAMERASI', '#9ae07a', 3.5, isTouch ? 'Sürükle: bak · iki parmak / ± : zoom · deklanşör: çek' : 'Fare sürükle / WASD: bak · tekerlek / + − : zoom · Space / tık: çek · Z / Esc: kapat'); }
+}
+function wphClose() {
+  if (!WPH.cam) return; WPH.cam = false; WPH.drag = WPH.pinch = null; WPH.ptr.clear();
+  if (WPH.el) WPH.el.style.display = 'none'; document.body.classList.remove('wphcam'); if (!state.photo) document.body.classList.remove('photo');
+  if (player.human) player.human.g.visible = true; camera.fov = 60; camera.updateProjectionMatrix();
+}
+function wphZoom(k) { WPH.zoom = clamp(WPH.zoom * k, 1, WPH_ZMAX); const z = $('wphZv'); if (z) z.value = Math.round(Math.log(WPH.zoom) / Math.log(WPH_ZMAX) * 100); }
+function wphShutter() {
+  if (!WPH.cam || WPH.cd > 0) return; WPH.cd = 0.7;
+  AudioSys.burst(0.08, 4000, 0.4, 'highpass'); AudioSys.tone(2400, 0.03, 0.05, 'square'); haptic(20);
+  const f = $('wphFlash'); if (f) { f.style.transition = 'none'; f.style.opacity = 0.75; requestAnimationFrame(() => { f.style.transition = 'opacity .45s'; f.style.opacity = 0; }); }
+  const L = WPH_L(); L.n++;
+  const R = wphBest(camera);
+  if (!R) return wphCard('📷 Kadrajda hayvan yok', 'Bir hayvanı ortala, gerekirse yakınlaştır', '#a0a0a8');
+  if (R.far) return wphCard(`📷 ${R.o.S.ic} çok uzakta · ${Math.round(R.dist)} m`, 'Yakınlaştır (zoom) ya da sessizce yaklaş', '#ffd040');
+  const S = R.o.S, s = Math.max(1, Math.min(100, Math.round(R.s))), prev = L.al[S.id], hr = Math.floor(state.time);
+  const ent = { s, d: Math.round(R.dist), a: R.o.mode, h: hr, t: Date.now(), z: Math.round(WPH.zoom * 10) / 10 };
+  const lines = [`Kadraj +${R.pc}`, `Boyut/mesafe +${R.pd}`, `Nadirlik +${R.pr}`];
+  if (R.pa) lines.push(`${WPH_ACT[R.o.mode] || ''} +${R.pa}`); if (R.face) lines.push(`Göz teması +${R.face}`); if (R.herd) lines.push(`Sürü bonusu +${R.herd}`);
+  let extra = '';
+  if (!prev) { const pay = 150 + S.rar * 100; earn(pay, '📸 Yeni tür: ' + S.n); L.earn += pay; addRep(2, 'doğa fotoğrafı'); extra = ` · 🆕 yeni tür +$${pay}`; showBig('📸 YENİ TÜR!', '#9ae07a', 3, `${S.ic} ${S.n} · Albüm ${Object.keys(L.al).length + 1}/${WPH_SPECIES.length}`); }
+  else if (s > prev.s) extra = ` · 🏅 yeni rekor (önceki rekor ${prev.s})`;
+  if (!prev || s > prev.s) { L.al[S.id] = ent; WPH.cap = { id: S.id, s }; }
+  if (L.wk.w === wphWeek() && S.id === wphTarget().id && s > L.wk.best && !L.wk.sub) { L.wk.best = s; L.wk.bd = ent; extra += ' · 📰 dergi adayı'; }
+  if (S.rar >= 4 && !prev && MP.on) mpSend({ t: 'wph_rare', sp: S.id, s, nm: MP.name });
+  wphCard(`${S.ic} ${S.n} · ${s} puan ${wphStarStr(s)}`, `${wphGrade(s)} · ${Math.round(R.dist)} m · ${lines.join(' · ')}${extra}`, s >= 75 ? '#7dff9a' : s >= 50 ? '#ffd040' : '#ffffff');
+  saveGame();
+}
+function wphCard(a, b, col) {
+  const c = $('wphCard'); if (!c) return; c.firstChild.textContent = a; c.firstChild.style.color = col || '#fff'; c.lastChild.textContent = b; c.style.opacity = 1; WPH.cardT = 4.5;
+}
+function wphUI() {
+  if (WPH.el) return;
+  document.head.insertAdjacentHTML('beforeend', `<style>
+#wphCam{position:fixed;inset:0;z-index:80;display:none;touch-action:none;user-select:none;-webkit-user-select:none;font:700 14px 'Barlow Semi Condensed','Noto Emoji',sans-serif;color:#fff;cursor:crosshair}
+#wphCam .wc{position:absolute;width:42px;height:42px;border:3px solid #ffffffd0;pointer-events:none}
+#wphCam .wtl{left:7%;top:12%;border-right:0;border-bottom:0}#wphCam .wtr{right:7%;top:12%;border-left:0;border-bottom:0}#wphCam .wbl{left:7%;bottom:12%;border-right:0;border-top:0}#wphCam .wbr{right:7%;bottom:12%;border-left:0;border-top:0}
+#wphFocus{position:absolute;left:50%;top:50%;width:64px;height:64px;margin:-32px 0 0 -32px;border:2px solid #ffffffa0;border-radius:6px;pointer-events:none;transition:border-color .15s,transform .15s}
+#wphFocus.on{border-color:#7dff9a;transform:scale(.88)}#wphFocus i{position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:#fff}
+#wphTop{position:absolute;left:50%;top:calc(8px + env(safe-area-inset-top,0px));transform:translateX(-50%);background:#000a;border-radius:10px;padding:5px 12px;white-space:nowrap;max-width:62vw;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+#wphInfo{position:absolute;left:calc(10px + env(safe-area-inset-left,0px));top:calc(8px + env(safe-area-inset-top,0px));background:#000a;border-radius:10px;padding:5px 10px;pointer-events:none;line-height:1.25}#wphInfo small{display:block;font-size:12px;opacity:.8}
+#wphCam button{font:800 15px 'Barlow Semi Condensed','Noto Emoji',sans-serif;color:#fff;border-radius:12px;border:2px solid #fff6;background:#000b;cursor:pointer;padding:0}
+#wphX{position:absolute;right:calc(10px + env(safe-area-inset-right,0px));top:calc(8px + env(safe-area-inset-top,0px));width:44px;height:40px}
+#wphRight{position:absolute;right:calc(14px + env(safe-area-inset-right,0px));top:50%;transform:translateY(-50%);display:flex;flex-direction:column;align-items:center;gap:10px}
+#wphRight .wz{width:46px;height:42px;font-size:22px}
+#wphShot{width:70px;height:70px;border-radius:50%!important;border:4px solid #fff!important;background:#ffffff30!important;font-size:26px!important}
+#wphShot:active{background:#ffffff80!important}
+#wphBot{position:absolute;left:50%;bottom:calc(10px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);display:flex;align-items:center;gap:8px;background:#000a;border-radius:12px;padding:4px 12px}
+#wphZv{width:min(34vw,220px);accent-color:#9ae07a}
+#wphCard{position:absolute;left:50%;bottom:calc(58px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);max-width:min(78vw,640px);background:#0c1a10e8;border:1px solid #9ae07a90;border-radius:12px;padding:7px 14px;text-align:center;opacity:0;transition:opacity .3s;pointer-events:none}
+#wphCard b{display:block;font-size:17px}#wphCard small{display:block;font-size:12.5px;opacity:.9;margin-top:2px;white-space:normal}
+#wphFlash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
+@media (max-height:420px){#wphShot{width:60px;height:60px}#wphRight{gap:6px}#wphRight .wz{width:42px;height:36px}#wphCard{bottom:calc(50px + env(safe-area-inset-bottom,0px))}#wphCam .wc{width:30px;height:30px}}
+body.wphcam #photoUI{display:none!important}
+#bWph{display:none;position:fixed;z-index:22;left:calc(212px + env(safe-area-inset-left,0px));top:calc(208px + env(safe-area-inset-top,0px));width:34px;height:34px;border-radius:10px;background:#14161bc0;border:1.5px solid #9ae07a90;color:#fff;font-size:17px;padding:0;cursor:pointer}
+@media (max-height:420px){#bWph{left:calc(180px + env(safe-area-inset-left,0px));top:calc(174px + env(safe-area-inset-top,0px))}}
+body.photo #bWph,body.decor #bWph,body.cinemode #bWph,body.talking #bWph{display:none!important}
+.wphGrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:4px 2px}.wphPc{position:relative;background:#ffffff0d;border-radius:10px;overflow:hidden;min-width:0}
+.wphPc img,.wphNo{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;background:#16261c}.wphNo{display:flex;align-items:center;justify-content:center;font-size:34px}
+.wphPc.lock .wphNo{filter:grayscale(1) brightness(.45)}.wphPc b{display:block;font-size:12.5px;padding:4px 6px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wphPc small{display:block;font-size:11px;color:#ffffff99;padding:0 6px 6px;line-height:1.25}.wphPc .wphSc{position:absolute;left:4px;top:4px;background:#000b;border-radius:6px;padding:1px 6px;font-size:12px;color:#ffd040}
+.wphPc .phBtn{position:absolute;right:4px;top:4px;min-width:30px;height:28px;padding:0 6px;font-size:13px}
+.wphTabs{display:flex;gap:6px;margin:6px 0 8px}.wphTabs .phBtn{flex:1;min-width:0;padding:0 4px;font-size:13px}.wphTabs .phBtn.on{background:#2a7a4a;color:#fff}
+.wphBar{height:7px;border-radius:5px;background:#ffffff18;overflow:hidden;margin:4px 0 3px}.wphBar i{display:block;height:100%;border-radius:5px;background:#9ae07a}
+</style>`);
+  const el = WPH.el = document.createElement('div'); el.id = 'wphCam';
+  el.innerHTML = `<div id="wphFlash"></div><div class="wc wtl"></div><div class="wc wtr"></div><div class="wc wbl"></div><div class="wc wbr"></div><div id="wphFocus"><i></i></div>
+<div id="wphInfo"><b>📸 Doğa Kamerası</b><small id="wphZl">1.0x</small><small id="wphAl"></small></div><div id="wphTop">Bir hayvan ara…</div>
+<button id="wphX" data-wb="x">✖</button>
+<div id="wphRight"><button class="wz" data-wb="zi">＋</button><button id="wphShot" data-wb="shot">📸</button><button class="wz" data-wb="zo">－</button></div>
+<div id="wphBot"><span>🔍</span><input id="wphZv" type="range" min="0" max="100" value="0"><span id="wphAlb">📖</span></div>
+<div id="wphCard"><b></b><small></small></div>`;
+  const stop = e => e.stopPropagation();
+  el.addEventListener('pointerdown', e => {
+    stop(e); const b = e.target.closest('button'); if (b) { e.preventDefault(); const k = b.dataset.wb; if (k === 'x') wphClose(); else if (k === 'shot') wphShutter(); else if (k === 'zi') wphZoom(1.35); else if (k === 'zo') wphZoom(1 / 1.35); return; }
+    if (e.target.id === 'wphZv') return;
+    WPH.ptr.set(e.pointerId, [e.clientX, e.clientY, e.clientX, e.clientY, performance.now()]); try { el.setPointerCapture(e.pointerId); } catch (er) { }
+    if (WPH.ptr.size === 2) { const [p, q] = [...WPH.ptr.values()]; WPH.pinch = { d: Math.hypot(p[0] - q[0], p[1] - q[1]) || 1, z: WPH.zoom }; }
+  });
+  el.addEventListener('pointermove', e => {
+    const P = WPH.ptr.get(e.pointerId); if (!P || !WPH.cam) return;
+    const dx = e.clientX - P[0], dy = e.clientY - P[1]; P[0] = e.clientX; P[1] = e.clientY;
+    if (WPH.ptr.size >= 2 && WPH.pinch) { const [p, q] = [...WPH.ptr.values()]; WPH.zoom = clamp(WPH.pinch.z * Math.hypot(p[0] - q[0], p[1] - q[1]) / WPH.pinch.d, 1, WPH_ZMAX); wphZoom(1); return; }
+    const k = 0.0045 * settings.sens / WPH.zoom; WPH.a -= dx * k; WPH.p = clamp(WPH.p - dy * k, -0.6, 1.3);
+  });
+  const up = e => { const P = WPH.ptr.get(e.pointerId); WPH.ptr.delete(e.pointerId); if (WPH.ptr.size < 2) WPH.pinch = null;
+    if (P && !isTouch && e.type === 'pointerup' && Math.hypot(e.clientX - P[2], e.clientY - P[3]) < 6 && performance.now() - P[4] < 400 && e.target.id !== 'wphZv') wphShutter(); };
+  el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+  el.addEventListener('wheel', e => { e.preventDefault(); e.stopPropagation(); wphZoom(e.deltaY < 0 ? 1.15 : 1 / 1.15); }, { passive: false });
+  for (const ev of ['touchstart', 'touchmove', 'touchend', 'click', 'mousedown', 'contextmenu']) el.addEventListener(ev, stop, { passive: true });
+  el.querySelector('#wphZv').addEventListener('input', e => { WPH.zoom = Math.pow(WPH_ZMAX, +e.target.value / 100); });
+  document.body.appendChild(el);
+}
+function wphCamUpdate(dt) {
+  if (!WPH.cam) return;
+  if (state.inCar || state.dead || state.interior || state.swim || (typeof HRS !== 'undefined' && HRS.ride)) { wphClose(); return; }
+  player.pos.copy(WPH.pos0); player.vy = 0; if (player.human) player.human.g.visible = false;
+  const kx = (keys.KeyA || keys.ArrowLeft ? 1 : 0) - (keys.KeyD || keys.ArrowRight ? 1 : 0), ky = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0), ks = (keys.ShiftLeft || keys.ShiftRight ? 2.2 : 1) / WPH.zoom;
+  WPH.a += kx * dt * 0.9 * ks; WPH.p = clamp(WPH.p + ky * dt * 0.6 * ks, -0.6, 1.3);
+  if (input.lookDX || input.lookDY) { WPH.a -= input.lookDX * settings.sens / WPH.zoom; WPH.p = clamp(WPH.p + input.lookDY * settings.sens / WPH.zoom, -0.6, 1.3); input.lookDX = input.lookDY = 0; }
+  if (WPH.cd > 0) WPH.cd -= dt;
+  if (WPH.cardT > 0) { WPH.cardT -= dt; if (WPH.cardT <= 0) $('wphCard').style.opacity = 0; }
+  WPH.aimT -= dt;
+  if (WPH.aimT <= 0) {
+    WPH.aimT = 0.2; const R = wphBest(camera), L = WPH_L(); WPH.aim = R;
+    const top = $('wphTop'), txt = !R ? 'Bir hayvan ara…' : R.far ? `${R.o.S.ic} ${R.o.S.n} · ${Math.round(R.dist)} m · çok uzak, zoom yap` : `${R.o.S.ic} ${R.o.S.n} · ${Math.round(R.dist)} m · ~${Math.round(R.s)} puan${L.al[R.o.S.id] ? ' · rekor ' + L.al[R.o.S.id].s : ' · 🆕'}`;
+    if (top && !PERF_same(top, txt)) top.textContent = txt;
+    if (R && !R.far && !L.seen[R.o.S.id]) L.seen[R.o.S.id] = 1;
+    const fc = $('wphFocus'); if (fc) fc.classList.toggle('on', !!(R && !R.far && R.r < 0.25));
+    const zl = $('wphZl'), zt = `${WPH.zoom.toFixed(1)}x · ${clockStr()}${nightF > 0.5 ? ' 🌙' : ''}`; if (zl && !PERF_same(zl, zt)) zl.textContent = zt;
+    const al = $('wphAl'), at = `Albüm ${Object.keys(L.al).length}/${WPH_SPECIES.length}`; if (al && !PERF_same(al, at)) al.textContent = at;
+    const zv = $('wphZv'); if (zv && document.activeElement !== zv) zv.value = Math.round(Math.log(WPH.zoom) / Math.log(WPH_ZMAX) * 100);
+  }
+}
+{ const _uc = updateCamera; updateCamera = function (dt) {
+  if (!WPH.cam) return _uc(dt);
+  input.lookDX = input.lookDY = 0;
+  const ex = player.pos.x, ey = player.pos.y + 1.62, ez = player.pos.z, cp = Math.cos(WPH.p);
+  camera.position.set(ex + Math.sin(WPH.a) * 0.25, ey, ez + Math.cos(WPH.a) * 0.25); camera.lookAt(camera.position.x + Math.sin(WPH.a) * cp, ey + Math.sin(WPH.p), camera.position.z + Math.cos(WPH.a) * cp);
+  WPH.fov = damp(WPH.fov, 55 / WPH.zoom, 10, dt); camera.fov = WPH.fov; camera.updateProjectionMatrix();
+}; }
+{ const _ar = cineAfterRender; cineAfterRender = function () { _ar(); if (WPH.cap) { const c = WPH.cap; WPH.cap = null; wphThumb(c.id); } }; }
+function wphThumb(id) {   // 128x72 JPEG of the frame just rendered, kept in localStorage (max 16 entries), never in the save
+  try {
+    const cv = document.createElement('canvas'); cv.width = 128; cv.height = 72; const g = cv.getContext('2d'), src = renderer.domElement;
+    const sw = src.width, sh = src.height, a = 16 / 9, w = Math.min(sw, sh * a), h = w / a; g.drawImage(src, (sw - w) / 2, (sh - h) / 2, w, h, 0, 0, 128, 72);
+    const url = cv.toDataURL('image/jpeg', 0.62); let T = {}; try { T = JSON.parse(localStorage.getItem(WPH_TH) || '{}') || {}; } catch (e) { T = {}; }
+    T[id] = url; const L = WPH_L(), ks = Object.keys(T).filter(k => WPH.sp[k]);
+    for (const k of Object.keys(T)) if (!WPH.sp[k]) delete T[k];
+    if (ks.length > WPH_MAXTH) { ks.sort((p, q) => ((L.al[p] || {}).s || 0) - ((L.al[q] || {}).s || 0)); for (const k of ks.slice(0, ks.length - WPH_MAXTH)) if (k !== id) delete T[k]; }
+    localStorage.setItem(WPH_TH, JSON.stringify(T));
+  } catch (e) { }
+}
+// ---------------- weekly magazine contest
+function wphTarget(w = wphWeek()) { return WPH_SPECIES[((w * 7 + 3) % WPH_SPECIES.length + WPH_SPECIES.length) % WPH_SPECIES.length]; }
+function wphRivals(w = wphWeek()) { return WPH_RIVALS.map((n, i) => ({ n, s: 52 + ((w * 31 + i * 17 + i * i * 5) % 37), npc: true })); }
+function wphBoard() {
+  const L = WPH_L(), w = wphWeek(), B = wphRivals(w);
+  for (const [id, r] of WPH.room) if (r.w === w) B.push({ n: r.n, s: r.s, room: true });
+  if (L.wk.sub) B.push({ n: 'Sen', s: L.wk.best, me: true });
+  return B.sort((a, b) => b.s - a.s);
+}
+function wphSubmit() {
+  const L = WPH_L(), T = wphTarget();
+  if (L.wk.sub) { floatText('📰 Bu hafta zaten fotoğraf gönderdin'); return; }
+  if (!L.wk.best) { floatText(`📰 Önce bu hafta şu türü çek: ${T.ic} ${T.n}`); return; }
+  if (L.wk.best < 35) { floatText('📰 Editör: daha net bir kare lazım (en az 35 puan)'); AudioSys.fail && AudioSys.fail(); return; }
+  L.wk.sub = true; const B = wphBoard(), pl = B.findIndex(r => r.me) + 1, s = L.wk.best;
+  const pay = pl === 1 ? 2500 + s * 25 : pl === 2 ? 1200 + s * 15 : pl === 3 ? 600 + s * 10 : 200 + s * 4, rep = pl === 1 ? 20 : pl === 2 ? 10 : pl === 3 ? 6 : 2;
+  L.wk.pl = pl; L.wk.pay = pay; L.subs++; if (pl === 1) L.cov++; L.earn += pay;
+  earn(pay, '📰 Vista Doğa Dergisi'); addRep(rep, 'doğa dergisi');
+  showBig(pl === 1 ? '📰 KAPAK FOTOĞRAFI!' : `📰 DERGİDE ${pl}. OLDUN`, pl === 1 ? '#ffd23a' : '#9ae07a', 4, `${T.ic} ${T.n} · ${s} puan · +$${pay.toLocaleString('tr-TR')}`); AudioSys.success(); haptic([30, 30, 60]);
+  if (MP.on) mpSend({ t: 'wph_sub', w: wphWeek(), sp: T.id, s, nm: MP.name });
+  saveGame();
+}
+function wphPacket(d) {
+  if (d.t === 'wph_sub') { const w = +d.w | 0, s = Math.max(0, Math.min(100, +d.s | 0)); if (w !== wphWeek() || !d.id) return true; WPH.room.set(d.id, { n: String(d.nm || nameOf(d.id)).slice(0, 24), s, w });
+    const T = wphTarget(w); mpFeed(`📰 <b data-noi18n>${esc(nameOf(d.id))}</b> Vista Doğa Dergisi'ne fotoğraf gönderdi: ${T.ic} ${esc(T.n)} · ${s} puan`); if (state.phoneOpen && state.phoneApp === 'wph') renderPhone('wph'); return true; }
+  if (d.t === 'wph_rare') { const S = WPH.sp[d.sp]; if (S) mpFeed(`📸 <b data-noi18n>${esc(nameOf(d.id))}</b> nadir bir tür fotoğrafladı: ${S.ic} ${esc(S.n)} · ${Math.max(0, Math.min(100, +d.s | 0))} puan`); return true; }
+  return false;
+}
+// ---------------- phone app
+WPH.tab = 'al';
+function wphAppHtml(head) {
+  const L = WPH_L(), n = Object.keys(L.al).length, T = wphTarget(), tab = WPH.tab;
+  let h = head('📸 Doğa Albümü', 'linear-gradient(90deg,#1f5a3a,#3a8a4a)') + `<div class="phBody">`;
+  h += `<button class="phBig" data-wphcam="1">📸 Doğa kamerasını aç${isTouch ? '' : ' · Z'}</button>`;
+  h += `<div class="wphTabs">${[['al', '📖 Albüm'], ['mag', '📰 Dergi'], ['how', '❔ İpuçları']].map(([k, t]) => `<button class="phBtn${tab === k ? ' on' : ''}" data-wphtab="${k}">${t}</button>`).join('')}</div>`;
+  if (tab === 'al') {
+    h += `<div class="phRow"><div><b>${n}/${WPH_SPECIES.length} tür</b><small>${L.n} kare çekildi · $${L.earn.toLocaleString('tr-TR')} kazanıldı</small></div></div><div class="wphBar"><i style="width:${n / WPH_SPECIES.length * 100}%"></i></div>`;
+    let th = {}; try { th = JSON.parse(localStorage.getItem(WPH_TH) || '{}') || {}; } catch (e) { th = {}; }
+    for (const rk of ['n', 'w', 's', 'c']) {
+      h += `<div class="phSec">${WPH_REG[rk][0]} ${WPH_REG[rk][1]}</div><div class="wphGrid">`;
+      for (const S of WPH_SPECIES.filter(q => q.reg === rk)) {
+        const e = L.al[S.id], night = S.act && WPH_NIGHT.includes(S.id), time = !S.act ? 'her saat aktif' : night ? '🌙 gece aktif' : S.id === 'tilki' ? '🌅 akşam-sabah aktif' : '☀ gündüz aktif';
+        h += `<div class="wphPc${e ? '' : ' lock'}">${e && th[S.id] && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(th[S.id]) ? `<img src="${th[S.id]}" alt="">` : `<div class="wphNo">${S.ic}</div>`}${e ? `<span class="wphSc">${e.s} ${wphStarStr(e.s)}</span>` : ''}<button class="phBtn" data-wphgps="${S.id}">📍</button>
+          <b>${S.ic} ${S.n}</b><small>${e ? `${e.d} m · ${WPH_ACT[e.a] || ''} · ${String(e.h).padStart(2, '0')}:00 · ${new Date(e.t).toLocaleDateString()}` : `${'★'.repeat(S.rar)} nadirlik · ${time}<br>${S.hint}`}</small></div>`;
+      }
+      h += '</div>';
+    }
+  } else if (tab === 'mag') {
+    const ms = ((wphWeek() + 1) * 7 - 3) * 864e5 - Date.now(), dd = Math.floor(ms / 864e5), hh = Math.floor(ms % 864e5 / 36e5);
+    h += `<div class="phRow"><div><b>📰 Vista Doğa Dergisi · Haftanın konusu</b><small>Kalan süre: ${dd} gün ${hh} saat</small></div></div>`;
+    h += `<div class="phRow"><div><b>${T.ic} ${T.n}</b><small>${WPH_REG[T.reg][0]} ${WPH_REG[T.reg][1]} · ${T.hint}</small></div><button class="phBtn" data-wphgps="${T.id}">📍</button></div>`;
+    h += `<div class="phRow"><div><b>${L.wk.best ? `Bu haftaki en iyi karen: ${L.wk.best} puan ${wphStarStr(L.wk.best)}` : 'Bu hafta henüz uygun kare yok'}</b><small>${L.wk.sub ? `Gönderildi · ${L.wk.pl}. sıra · +$${L.wk.pay.toLocaleString('tr-TR')}` : 'Bu hafta çektiğin en iyi kare gönderilir · haftada bir hak'}</small></div>${L.wk.sub ? '' : `<button class="phBtn" data-wphsub="1">📨 GÖNDER</button>`}</div>`;
+    h += `<div class="phSec">🏆 Bu haftanın sıralaması</div>`;
+    wphBoard().forEach((r, i) => { h += `<div class="phRow"><div><b>${i + 1}. ${r.me ? '⭐ ' : r.room ? '🌐 ' : ''}<span${r.me ? '' : ' data-noi18n'}>${esc(r.n)}</span></b><small>${r.s} puan${i === 0 ? ' · dergi kapağı' : ''}</small></div></div>`; });
+    h += `<p class="phNote">Ödüller: 1. kapak $2.500 + puan×25 · 2. $1.200 + puan×15 · 3. $600 + puan×10 · diğerleri okur köşesi $200 + puan×4, artı itibar. En az 35 puan gerekir. Online odadaki gönderimler sıralamaya girer.</p>`;
+    h += `<div class="phRow"><div><b>📚 Dergi geçmişi</b><small>${L.subs} gönderim · ${L.cov} kapak</small></div></div>`;
+  } else {
+    h += `<p class="phNote">🌲 Kuzey Ormanları, 🏜 Batı Çölü, 🌾 Güney Kırsalı ve 🌊 şehir dışı sahillerde yaban hayvanları yaşar. Sadece yakınında ve kendi saatlerinde ortaya çıkarlar: bazıları gececidir (🌙).</p>
+<p class="phNote">📸 Kamerayı aç (telefon, Z tuşu ya da ekrandaki 📸 düğmesi). Kamera açıkken yerinde durursun ve hayvanlar daha az ürker; koşmak ve araç onları kaçırır.</p>
+<p class="phNote">🎯 Puan: kadraj (hayvanı ortala) 25 · boyut/mesafe (kareyi doldursun ama taşmasın) 30 · nadirlik 25 · hareket (koşarken, uçarken, zıplarken) 15 · göz teması 5 · sürü bonusu.</p>
+<p class="phNote">📖 Albüm her türün en iyi karesini saklar. İlk kez çektiğin her tür para ve itibar kazandırır. 📰 Her hafta dergi bir tür ister: o türün bu hafta çektiğin en iyi karesini gönder.</p>`;
+  }
+  return h + '</div>';
+}
+function wphAppClick(d) {
+  if (d.wphtab) { WPH.tab = d.wphtab; renderPhone('wph'); return true; }
+  if (d.wphcam) { closePhone(); setTimeout(wphOpen, 60); return true; }
+  if (d.wphsub) { wphSubmit(); renderPhone('wph'); return true; }
+  if (d.wphgps) { const S = WPH.sp[d.wphgps]; if (S) { state.waypoint = { x: S.hab[0], z: S.hab[1], label: `${S.ic} ${S.n} · yaşam alanı` }; floatText(`📍 ${S.n} yaşam alanı işaretlendi`); closePhone(); } return true; }
+  return false;
+}
+// ---------------- zone button, keys, update
+function wphZoneNow() { const x = player.pos.x, z = player.pos.z; return wphInN(x, z) || wphInW(x, z) || (z > 890 && z < 2380 && x > -2180 && x < 300) || (x > 380 && Math.abs(z) > 470 && Math.abs(z) < 2400) || (state.inCar && state.inCar.spec && state.inCar.spec.boat && x > WATERLINE); }
+function wphKey(e) {
+  if (WPH.cam) {
+    if (/^(Key[WASD]|Arrow(Up|Down|Left|Right)|Shift(Left|Right))$/.test(e.code)) return false;
+    if (e.code === 'Escape' || e.code === 'KeyZ') wphClose();
+    else if (e.code === 'Space' || e.code === 'Enter' || e.code === 'KeyE') { e.preventDefault(); wphShutter(); }
+    else if (e.code === 'Equal' || e.code === 'NumpadAdd' || e.code === 'PageUp' || e.code === 'KeyR') wphZoom(1.35);
+    else if (e.code === 'Minus' || e.code === 'NumpadSubtract' || e.code === 'PageDown' || e.code === 'KeyF') wphZoom(1 / 1.35);
+    else if (e.code === 'KeyP' || e.code === 'Tab') { e.preventDefault(); wphClose(); return false; }
+    return true;
+  }
+  if (e.code === 'KeyZ' && !state.shopOpen && !state.phoneOpen && !state.dialog && document.body.classList.contains('playing')) { wphOpen(); return true; }
+  return false;
+}
+function wphUpdate(dt) {
+  wphUpdateAnimals(dt); wphCamUpdate(dt);
+  WPH.zoneT -= dt; if (WPH.zoneT <= 0 && WPH.btn) { WPH.zoneT = 0.5; const on = !WPH.cam && !state.inCar && !state.interior && !state.dead && wphZoneNow(); if (on !== WPH.zone) { WPH.zone = on; WPH.btn.style.display = on ? 'block' : 'none'; } }
+}
+PLUG.save.push('life46');
+PLUG.apps.wph = { html: wphAppHtml, click: wphAppClick };
+{ const i = APPS.findIndex(a => a[0] === 'settings'); APPS.splice(i < 0 ? APPS.length : i, 0, ['wph', '📸', 'Doğa Albümü', '#2a7a4a']); }
+PLUG.build.push(() => {
+  wphUI();
+  const b = WPH.btn = document.createElement('button'); b.id = 'bWph'; b.title = 'Doğa kamerası (Z)'; b.textContent = '📸';
+  b.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); wphOpen(); });
+  b.addEventListener('touchstart', e => e.stopPropagation(), { passive: true }); document.body.appendChild(b);
+  try { ACHIEVEMENTS.push(
+    { id: 'wphFirst', name: 'İlk Kare', desc: 'Bir yaban hayvanı fotoğrafla', reward: 300, test: () => Object.keys(WPH_L().al).length >= 1 },
+    { id: 'wph8', name: 'Doğa Gözlemcisi', desc: 'Doğa Albümü\'nde 8 tür topla', reward: 1500, test: () => Object.keys(WPH_L().al).length >= 8 },
+    { id: 'wphAll', name: 'Vahşi Yaşam Ustası', desc: 'Doğa Albümü\'ndeki 16 türün hepsini fotoğrafla', reward: 8000, test: () => WPH_SPECIES.every(S => WPH_L().al[S.id]) },
+    { id: 'wph90', name: 'Altın Objektif', desc: '90 puan ya da üstü bir doğa fotoğrafı çek', reward: 2000, test: () => Object.values(WPH_L().al).some(e => e.s >= 90) },
+    { id: 'wphNight', name: 'Gece Fotoğrafçısı', desc: 'Gece hayvanlarının hepsini fotoğrafla (baykuş, çakal, kirpi)', reward: 2000, test: () => WPH_NIGHT.every(k => WPH_L().al[k]) },
+    { id: 'wphRare', name: 'Nadir Anlar', desc: 'Boz ayı, kaya kartalı ve yunusu fotoğrafla', reward: 3000, test: () => ['ayi', 'kartal', 'yunus'].every(k => WPH_L().al[k]) },
+    { id: 'wphCover', name: 'Kapak Yıldızı', desc: 'Vista Doğa Dergisi\'nde kapak fotoğrafı ol', reward: 2500, test: () => WPH_L().cov >= 1 },
+    { id: 'wphStars', name: 'Beş Yıldızlı Albüm', desc: 'Albümdeki 16 türün hepsinde 75+ puan', reward: 10000, test: () => WPH_SPECIES.every(S => (WPH_L().al[S.id] || {}).s >= 75) }); } catch (e) { }
+});
+PLUG.update.push(wphUpdate);
+PLUG.packets.push(wphPacket);
+PLUG.keys.push(wphKey);
+
 function polMapDots(dot) { const E = PCR.call; if (!E || state.interior) return; const w = state.waypoint; if (w && w.pol) dot(w.x, w.z, Math.sin(state.now * 8) > 0 ? '#3a7aff' : '#ff3040', 10, true); }
 // ---------------- station: rank, vehicles by rank, dispatch toggle
 { const _si = stationItems;
@@ -36681,7 +37222,7 @@ function loop(now) {
   if (state.dead) { state.deadTimer -= dt; if (state.deadTimer <= 0) respawn(); }
   else {
     if (state.fly && !state.inCar && isAdmin()) updateFly(dt); else if (state.cabin && !state.cabin.jumped) updateCabin(dt); else if (state.sky) updateSkydive(dt); else if (state.passenger) updatePassenger(dt); else if (state.ferris) updateFerrisPlayer(dt); else if (state.coaster) updateCoasterPlayer(dt); else if (state.drone) updateDronePilot(dt); else if (CABLE.ride) updateCableRider(dt); else if (state.towerView) { } else if (FERRY.ride) updateFerryRider(dt); else if (SPACE.flight) updateFlight(dt); else if (state.metro) updateMetroPlayer(dt); else if (state.inCar) updatePlayerCar(dt); else updatePlayerFoot(dt);
-    if (input.fire) fire();
+    if (input.fire && !WPH.cam) fire();
   }
   if (state.fireCd > 0) state.fireCd -= dt;
   for (const c of cars) {
