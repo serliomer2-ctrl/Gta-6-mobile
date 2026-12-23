@@ -855,6 +855,31 @@ Mevcut **💼 Meslekler → 🚒 İtfaiyeci** mesleğinin büyütülmüş hâli:
   - Herhangi bir yangının 30 m yakınında ATEŞ silah yerine yangın tüpü sıkar. Orman yangınında bu alan 200 m'lik ızgaranın tamamı ve çevresidir.
   - Kanvasa yazılmış 3D tabelalar (Ada Hattı, festival tabelası) oyun açılırken seçili dilde çizilir. Dil değişince yeniden çizilmez.
 
+## ⛷ Karlıtepe Kayak Merkezi (kayak & snowboard)
+
+- **Nerede:** Kuzey Ormanları'nın hemen kuzeyinde yeni bir dağ (x −600…372, z −2990…−2400). Dağ, orman bölgesinin kuzey sırtından kesintisiz yükselir; zirve **~263 m**. Mevsim ne olursa olsun burası hep karlıdır (kendi kar zemini, hafif kar yağışı). Ulaşım: Kartal Tepesi Yolu'nun kuzey kıvrımından ayrılan **Karlıtepe Patikası** (GPS'te yol olarak görünür; patikanın üstündeki orman ağaçları kaldırıldı) ya da araçla sırttan.
+- **Dağ Evi** (taban meydanı, ahşap dağ evi; geceleri pencereler yanar): batı cephesindeki tezgâhta E → **⛷ DAĞ EVİ** dükkânı (`PLUG.shops.skiShop`).
+  - Kiralık **kayak** $40 / **snowboard** $45. Kiralık takım merkezden 700 m uzaklaşınca kendiliğinden iade edilir.
+  - Satın alma: **Karlıtepe Pro kayak** $650, **Freeride snowboard** $750. İkisi de varsa aralarında geçiş yapılabilir.
+  - **Skipass**: 10 biniş $30 ya da **sezonluk** $400. Kafe: sıcak çikolata, mercimek çorbası.
+- **🚡 Karlıtepe Telesiyej:** tabandan zirveye sabit kıskaçlı, 24 sandalyeli telesiyej (5 direk, iki istasyon). Sandalyeler gerçek saate göre döner, bu yüzden online'da herkes aynı sandalyeleri görür. Halkada E: sıraya girersin, sıradaki sandalye gelince **oturarak** binersin (tek biniş $5, skipass ya da sezonluk geçerli). Zirvede kendiliğinden inersin; takımın varsa kayaklar ayağına geçer. Zirveden aşağı iniş ücretsiz.
+- **Kayak / snowboard fiziği (yaya):** **I** ya da 🎿 düğmesi takımı giyer / çıkarır, **F** çıkarır (durmuşken). Sol/sağ ile oyarak dönüş (hızlanınca dönüş açılır), **W / Shift / joystick yukarı** tuck (daha az hava direnci), **S / joystick aşağı** fren (kar püskürtür), **Boşluk / ZIPLA** sıçrama. Eğim, sürtünme, hava direnci ve kenar tutuşu hesaplanır; pist dışında kar daha yavaş, kar bitince takım durur. Her rampa ya da dik kırılma havalanmaya yol açar.
+  - **Havada:** A/D (joystick sol/sağ) dönüş, W/S (yukarı/aşağı) ön / ters takla; **Q** ya da **🌀** tam 360, **R** ya da **🤸** ters takla (rampadan hemen önce basılırsa kalkışta başlar). İnişte hareket puanlanır: 180'lik dönüşler, taklalar, uçuş süresi; dönüş + takla birlikteyse ×1,5. İsimler "540 Backflip" gibi görünür.
+  - **Düşmeler:** dönüş ya da takla yarım kalırsa, yan inersen ya da çok sert inersen (eğime göre dikey hız) **💥 DÜŞTÜN!** — kayarak durursun, can azalır. Ağaçlara ve direklere hızlı çarpmak da düşürür.
+  - Kamera kayarken arkandan takip eder; kendi görünüşün korunur, kayak + batonlar ya da snowboard üstüne takılır.
+- **⏱ Zaman denemeleri (3 pist, slalom kapıları):** zirvede her pistin start kapısında E. 3-2-1 sayılır, kırmızı/mavi kapıların arasından geçmelisin; kaçan her kapı **+2 sn**. Madalyalar (altın / gümüş / bronz):
+  - 🟢 **Tavşan Yolu** (yeşil, 686 m, 10 kapı): 30 / 35 / 42 sn
+  - 🔴 **Kartal Kanyonu** (kırmızı, 439 m, 10 kapı): 22,5 / 26 / 31 sn
+  - ⚫ **Şeytan Duvarı** (siyah, 307 m, 9 kapı): 16 / 19 / 23 sn
+  - Yeni madalya ödülü bronz $150, gümüş $300, altın $600. Kayıtta en iyi süreler ve madalyalar tutulur.
+- **🤸 Freestyle Parkı:** doğudaki park şeridinde 4 rampa (küçükten büyüğe). Park startında E → **Freestyle yarışması**: finişe kadar topladığın hareket puanı; bronz 1.000, gümüş 2.500, altın 4.500.
+- **🌐 Online:** Kayak pozun (çömelme, eğilme, takla, düşme, telesiyejde oturma) normal oyuncu durum paketinde (`o.sk`) gider; diğer oyuncular seni kayakla ya da snowboardla kayarken, havada takla atarken görür. Merkezde başka oyuncu varken start kapısında yarış başlatırsan **10 sn'lik lobi** açılır (`{ t: 'ski', k: 'rc' }`), diğerleri aynı start kapısında **🏁 YARIŞA KATIL** ile katılır ve aynı anda başlar. Bitiren herkesin süresi (`k: 'fin'`) sıralama listesinde ve sohbet akışında görünür; büyük hareketler (800+) ve park madalyaları da akışa düşer.
+- **Harita:** mini harita / büyük harita dağı, eş yükselti çizgilerini, renkli pist çizgilerini, parkı, telesiyej hattını ve dağ evini çizer. Vista Haritalar'da 4 yer (Dağ Evi, Telesiyej, Freestyle Parkı, Zirve); yarışta bir sonraki kapı mini haritada yanıp söner.
+- **📱 Karlıtepe uygulaması:** takımın, skipass, pist rekorları ve madalyalar, park rekoru, en iyi hareket, kontroller, Dağ Evi için GPS.
+- **Başarımlar:** Kar Kartalı (üç pistte altın, $1.500), Freestyle Kralı (parkta altın, $1.000).
+- **Bellek:** ağır içerik `MEM2.zone('ski')` ile yalnızca yaklaşınca kurulur, uzaklaşınca boşaltılır (kayarken / telesiyejdeyken / sıradayken tutulur). Zemin yüksekliği, harita, GPS ve telesiyej saati bölge kurulmadan da çalışır. Arazi tek mesh (düşükte 8 m, diğerlerinde 6 m hücre), ağaçlar / kapılar / direkler / sandalyeler InstancedMesh; yeni dokular yalnızca küçük tabelalar (~0,8 MB). Eklenen GPU geometrisi: düşükte **0,83 MB**, ortada **1,43 MB** (+0,03–0,05 MB instance verisi); pist maskesi 178 KB. Ölçüm (1000×600 masaüstü ve 844×390 telefon, Düşük, GC sonrası, doğuşta): JS heap 75,2–75,6 → 76,1–76,6 MB (masaüstü), 76,2–76,4 → 76,8–78,2 MB (telefon); doğuşta çizim çağrısı değişmedi. Düşük kalite dokunmatikte kar yağışı yok, ağaç sayısı 260 (orta 520, yüksek 820).
+- **Teknik:** önek `SKI` / `SKI_`, kayıt anahtarı `life48`. `patch.py` 5 küçük değişiklik: `enterCar` başında `SKI_enter()` (telesiyejde / kayakla F), oyuncu güncelleme zincirine `SKI.ride → SKI_rider` ve `SKI.on → SKI_foot`, `myState()` içine `o.sk`, kayak / telesiyej kamera mesafesi.
+
 ## 🎨 Görsel iyileştirmeler (3D modeller)
 - 🔫 Silahlar artık sınıfına göre farklı görünüyor: tabanca, UZI tipi hafif makineli, dürbünlü taramalı tüfek, ahşap kundaklı pompalı, omuz roketatarı ve parlayan bobinli lazer — elindeki silah seçtiğin silaha göre anında değişiyor (kaplamalar/altın skin aynen çalışıyor).
 - 🧍 Silah artık eldeki avuca oturuyor ve nişan alırken namlu ileri bakıyor (eskiden hazır karakterlerde kolun içinde kayboluyordu); NPC'ler, polisler ve çeteciler de tabanca/UZI/pompalı taşıyor.
