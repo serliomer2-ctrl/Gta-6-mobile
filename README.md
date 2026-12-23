@@ -568,6 +568,29 @@ Yeni aşama türleri: görev içi telefon araması, fark edilmeden takip, sürel
 
   FPS 52'nin üzerine çıkınca adımlar kademeli olarak geri alınıyor. Her adımda ekranda kısa bir bildirim çıkıyor. Ayar kapatılınca her şey hemen eski haline dönüyor.
 
+## 🏜 Off-Road Araçlar & 🏁 Toz Kupası Rallisi
+- **5 yeni araç** (mevcut araç sistemine yeni tür olarak eklendi, fizik çatallanmadı): 🛞 Kum Faresi ATV, 🏍 Toprak Keçisi 250 (arazi motoru), 🏎 Akrep Kum Buggy (açık kasa, takla kafesi), 🚙 Bozkurt 4x4 (yükseltilmiş, şnorkel, port bagaj), 🏁 Toz Kupası Ralli (numaralı livery, tavan hava girişi, çamurluk lastikleri, ışık kiti).
+- **Zemin modeli:** asfalt / toprak yol / çayır / kum / çamur. Normal araçlar kumda ve yokuşta zorlanır (çekiş sınırı, yuvarlanma direnci, eğim), off-road araçlar arazide tutuşunu korur ve tepelere tırmanır.
+- **Uzun süspansiyon:** gövde yaylanır, her teker zemine uzanır; havada tekerler sarkar. Arka tekerlerden **toz / çamur** fışkırır (tek havuzlanmış parçacık sistemi).
+- **Çamur:** dere yataklarından geçince gövdenin alt kısmı çamurlanır; zamanla (yağmurda hızlı) kurur, kulüpte 🧽 araç yıkama.
+- **🏜 Off-Road Kulübü** — Batı Çölü, Kaktüs Kavşağı (motelin arkası): beş aracı vitrinde gör, **satın al** ya da **10 dakika kirala**. Ayrıca tüm bölgelerde toprak pistlerin yanında park hâlinde off-road araçlar var (Toz Pisti, Rüzgâr Sırtı, Çam Kampı, kereste sahası, Kartal Tepesi eteği, motokros pisti, Altınbaşak Çiftliği).
+- **🏁 Toz Kupası** — 4 etaplı ralli: Kızıl Kanyon (kanyon + dere yatağı), Kum Tepeleri (kumullar + Rüzgâr Sırtı), Kartal Tepesi Tırmanışı (orman çakıl yolu), Altınbaşak Tarla Yolları (tarlalar + dere geçişi, eski istasyonda finiş).
+  - Haritada başlangıç işaretleri, telefonda **🏁 Toz Kupası** uygulaması (puan durumu, etaplar, 📍 Git / ▶ Başla).
+  - Kapılardan geç, **yardımcı pilot** virajları önceden okur ("Sağa 3 · uzun · atlama!", 1 = en keskin … 6 = en yumuşak), sesli okuma açılıp kapatılabilir.
+  - 3 rakibe karşı ara süreler, madalya (🥇/🥈/🥉), etap ödülü, puan tablosu; 4 etabı bitirip lider olursan **şampiyonluk +$25.000**.
+  - Takılırsan ⟲ (PC'de R) son kapıya döndürür (+5 sn).
+- Ralli paneli ve yardımcı pilot notu **Arayüz düzenleyicide** taşınabilir / gizlenebilir.
+
+## 🚐 Karavan hayatı (camper van life)
+- **Karavan Galerisi:** Sahil Yolu üzerinde, havalimanı ile Yeşilköy arasında (yola paralel asfalt saha, ofis kulübesi, tabela, satılık karavanlar). Büyük haritada 🚐 “Karavan Galerisi” (Araç kategorisi); halkada E / eylem düğmesi.
+- **İki özgün araç:** *Kumru Retro Van* ($36.000 · kompakt, krem şeritli iki renk, açılır tavan) ve *Bozkır Motokaravan* ($88.000 · alkovlu, geniş yaşam kutusu, duş kabini). Tek aktif karavan; diğerine galeriden geçilir. Gece pencerelerde sıcak iç ışık (gerçek ışık yok).
+- **Kamp modu:** Şehir dışında herhangi bir yerde karavanın yanında E / dokunmatikte “⛺ KAMP KUR”: tente açılır, açılır tavan kalkar, katlanır sandalyeler, masa, fener, mangal, kilim ve gece yanan dizi ışıklar. Karavan hareket edince kamp kendiliğinden toplanır. **V** (PC) / **🚐** yan düğmesi: karavan menüsü (kamp kur/topla, içeri gir, buzdolabı, pişir, bisiklet, su).
+- **İçeride:** Yatak (sabaha kadar uyu / 2 saat şekerleme · oyunu kaydeder · karavan doğuş noktası olur — yeniden açılışta ve bayılınca karavanın yanında başlarsın), mini buzdolabı (açlık sistemi, poşetten diz), ocak + kamptaki mangal (8 tarif: menemen, köfte ekmek, ızgara tavuk…), gardırop (kıyafet), musluk/duş (su deposu).
+- **Kamp avantajları:** Doğada uyuyunca **🌿 Dinlenmiş** (15–20 dk: açlık/susuzluk yarı hızda, can kendini toplar). 8 manzaralı kamp noktası (Ayna Göl, Şelale Çayırı, Kartal Tepesi, Kızıl Kanyon Ağzı, Rüzgâr Sırtı, Gölcük, Martı Yarı, Gündoğumu Kumsalı): her biri kartpostal + $300, orada kamp +$150, hepsi +$5.000; göl/kumsal noktalarında su deposu dolar.
+- **Donanım:** ☀ güneş paneli (akü gündüz dolar, ışıklar iki kat uzun yanar), 💧 büyük su deposu (20→80 L, duş), 🚲 bisiklet taşıyıcı (kampta bisikleti indir/tak), 🧊 kompresörlü buzdolabı (×3), 8 boya.
+- **Telefon 🚐 Karavan:** durum (akü, su, buzdolabı, dinlenmiş), 📍 bul, 📞 yanıma getir ($150), donanım & boya, kartpostal albümü. Mini/büyük haritada karavanın (turuncu), galeri ve kamp noktaları.
+- **Online:** Park halindeki karavanın diğer oyunculara görünür (kendi aracınla sürerken normal araç senkronu); kamp eşyaları yereldir.
+
 ## 🎨 Görsel iyileştirmeler (3D modeller)
 - 🔫 Silahlar artık sınıfına göre farklı görünüyor: tabanca, UZI tipi hafif makineli, dürbünlü taramalı tüfek, ahşap kundaklı pompalı, omuz roketatarı ve parlayan bobinli lazer — elindeki silah seçtiğin silaha göre anında değişiyor (kaplamalar/altın skin aynen çalışıyor).
 - 🧍 Silah artık eldeki avuca oturuyor ve nişan alırken namlu ileri bakıyor (eskiden hazır karakterlerde kolun içinde kayboluyordu); NPC'ler, polisler ve çeteciler de tabanca/UZI/pompalı taşıyor.

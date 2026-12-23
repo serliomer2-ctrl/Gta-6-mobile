@@ -3357,6 +3357,7 @@ function plateGeo(cell) {
   return (PLATE.geo[cell] = gq);
 }
 function createCar(kind, color, x, z, h, mode) {
+  if (CAR_SPECS[kind] && CAR_SPECS[kind].orx) return orxCreate(kind, color, x, z, h, mode);
   if (kind === 'bike') return createBike(color, x, z, h, mode);
   if (kind === 'kart') return createKart(color, x, z, h, mode);
   if (kind === 'bicycle') return createBicycle(color, x, z, h, mode);
@@ -3504,18 +3505,20 @@ function carPhysics(c, dt, throttle, steerIn, hand) {
   let vF = c.vx * sin + c.vz * cos, vL = c.vx * -cos + c.vz * sin;
   const grounded = !c.air;
   if (grounded) {
+    const oxV = vF;
     if (throttle > 0) { vF += (vF < -0.5 ? 30 * brk : sAcc * (1 - Math.max(0, vF) / sMax * 0.85)) * throttle * dt; }
     else if (throttle < 0) { vF += (vF > 0.5 ? -32 * brk : -9 * (vF > -12 ? 1 : 0)) * -throttle * dt; }
     else vF -= Math.sign(vF) * Math.min(Math.abs(vF), (c.mode === 'player' ? 2.5 : 7) * dt);
     vF -= vF * Math.abs(vF) * 0.0011 * dt * 60 * 0.06;
     if (hand) vF -= Math.sign(vF) * Math.min(Math.abs(vF), 9 * dt);
+    vF = orxApply(c, oxV, vF, throttle, dt);
     vF = clamp(vF, -14, sMax);
     const maxSteer = (s.bike ? 0.7 : 0.62) / (1 + Math.abs(vF) / (s.bike ? 20 : 16));
     c.steer = damp(c.steer, steerIn * maxSteer, 8, dt);
     const yawRate = -vF / 2.7 * Math.tan(c.steer) * (hand ? 1.35 : 1);
     c.h += yawRate * dt;
     const grip = (hand ? 1.6 : (c.mode === 'player' ? (s.bike ? 9 : 6.5) * brk : 10)) * (1 - 0.35 * state.rain) * iceGrip(c);
-    vL *= Math.exp(-grip * dt);
+    vL *= Math.exp(-grip * (c.orxG || 1) * dt);
     c.drift = Math.abs(vL);
   } else { c.steer = damp(c.steer, 0, 2, dt); c.drift = 0; }
   const s2 = Math.sin(c.h), c2 = Math.cos(c.h);
@@ -28761,6 +28764,1641 @@ PLUG.update.push(dt => {
 });
 
 
+// ============================================================ 🏜 ORX · OFF-ROAD ARAÇLAR & TOZ KUPASI RALLİSİ
+//   New vehicle kinds on the shared car system (createCar → orxCreate, carPhysics → orxApply): ATV, dune buggy, rally car, lifted 4x4, dirt bike.
+//   Surface model (paved / gravel / grass / sand / mud) with traction, rolling drag and slope power per kind; off-road kinds keep their grip on terrain,
+//   normal cars struggle on dunes and hills. Long-travel suspension (body bob + per-wheel travel), pooled dust / mud particles (one Points draw),
+//   mud splatter shell that builds up in riverbeds and washes off slowly. Off-Road Kulübü at Kaktüs Kavşağı (buy / rent), parked vehicles near dirt tracks.
+//   Toz Kupası: 4 point-to-point rally stages with gates (time-trial gate style), co-driver pacenotes from the route curvature, splits vs 3 AI rivals,
+//   medals, championship standings and prize money. Phone app 🏁 Toz Kupası, start markers on the map. Save key life41.
+const ORX_KINDS = ['orxquad', 'orxdirt', 'orxbuggy', 'orx4x4', 'orxrally'];
+// orx: n name, ic icon, price / rent, grip on [paved, gravel, grass, sand, mud], slope (share of gravity felt uphill), trav suspension travel (m), seat / pose for open vehicles
+CAR_SPECS.orxquad = { W: 1.25, wr: 0.33, wx: 0.62, max: 30, acc: 21, kart: true, cr: 0.8, co: 0.62, orx: { n: 'Kum Faresi ATV', ic: '🛞', price: 9500, rent: 400, hp: 75, grip: [0.9, 1, 0.98, 0.94, 0.88], slope: 0.28, trav: 0.13, seat: [0, 0.4, -0.22], pose: 'straddle', desc: 'Dört tekerli, çevik, tepeleri sever' } };
+CAR_SPECS.orxdirt = { W: 0.7, wr: 0.36, wx: 0.74, max: 40, acc: 27, bike: true, cr: 0.55, co: 0.62, orx: { n: 'Toprak Keçisi 250', ic: '🏍', price: 8000, rent: 350, hp: 60, grip: [0.88, 1, 0.97, 0.92, 0.85], slope: 0.3, trav: 0.12, seat: [0, 0.58, -0.22], pose: 'bike', desc: 'Arazi motoru, uzun süspansiyon' } };
+CAR_SPECS.orxbuggy = { W: 1.9, wr: 0.42, wx: 1.22, max: 43, acc: 22, kart: true, cr: 1.0, co: 1.1, orx: { n: 'Akrep Kum Buggy', ic: '🏎', price: 26000, rent: 900, hp: 100, grip: [0.92, 1, 0.98, 0.96, 0.88], slope: 0.25, trav: 0.18, seat: [0.3, 0.1, -0.22], pose: 'seat', desc: 'Açık kasa, takla kafesi, kumul canavarı' } };
+CAR_SPECS.orx4x4 = { W: 2.1, wr: 0.52, wx: 1.5, max: 38, acc: 15, cr: 1.15, co: 1.4, orx: { n: 'Bozkurt 4x4', ic: '🚙', price: 38000, rent: 1200, hp: 150, grip: [0.95, 1, 1, 0.97, 0.95], slope: 0.2, trav: 0.16, desc: 'Yükseltilmiş, çeker kilitli, her yere çıkar' } };
+CAR_SPECS.orxrally = { W: 1.86, wr: 0.36, wx: 1.32, max: 52, acc: 24, cr: 1.05, co: 1.25, orx: { n: 'Toz Kupası Ralli', ic: '🏁', price: 48000, rent: 1500, hp: 110, grip: [1, 1, 0.96, 0.9, 0.84], slope: 0.32, trav: 0.12, desc: 'Ralli hazırlıklı, numaralı yarış aracı' } };
+const ORX_SURF = ['Asfalt', 'Toprak yol', 'Çayır', 'Kum', 'Çamur'];
+// normal cars: traction cap (m/s²), rolling drag (1/s) and grip per surface; off-road kinds use their own grip and a light drag
+const ORX_CAP = [99, 9.5, 6.5, 4.3, 3.6], ORX_DRAG = [0, 0.06, 0.16, 0.26, 0.34], ORX_GRIPN = [1, 0.8, 0.68, 0.52, 0.45];
+const ORX_DRAGO = [0, 0, 0.02, 0.04, 0.09];
+const ORX_DUST = ['#b8b8b4', '#d2b894', '#b8a882', '#f6e8cc', '#6a4a2a'];
+const ORX = { built: false, roadL: null, roadT: [], geo: {}, mats: {}, parked: [], pts: null, pN: 0, pI: 0, pLife: null, pVel: null, pMax: null, club: { x: -648, z: -20 },
+  stages: [], starts: [], gates: [], run: null, res: null, resT: 0, hud: null, note: null, hudKey: '', noteKey: '', updT: 0, dustT: 0, rentT: 1, sc: 0, liv: {}, frame: 0 };
+PLUG.save.push('life41');
+const ORX_L = () => { const L = state.life41 || (state.life41 = { v: 1 }); L.best = L.best || {}; L.pos = L.pos || {}; L.med = L.med || {}; L.paid = L.paid || {}; L.runs = L.runs || 0; L.champ = L.champ || 0; if (L.voice === undefined) L.voice = 1; L.bought = L.bought || 0; return L; };
+const orxIs = c => !!(c && c.spec && c.spec.orx);
+try { HUDX_REG.push(hudxR('orxHud', '🏁 Ralli paneli', 'hud', 't')); HUDX_BY.orxHud = HUDX_REG[HUDX_REG.length - 1]; HUDX_REG.push(hudxR('orxNote', '🗣 Yardımcı pilot notu', 'hud', 't')); HUDX_BY.orxNote = HUDX_REG[HUDX_REG.length - 1]; } catch (e) { }
+
+// ---------------- vehicle models (procedural, cached per kind, merged per material)
+function orxArch(body, axles, r, y0) {   // profile points with circular wheel-arch cut-outs along the bottom edge (rear → front)
+  const R = r * 1.15 + 0.05, out = [body[0]];
+  for (const x of axles) { const a0 = Math.asin(clamp((y0 - r) / R, -0.9, 0.9)); for (let k = 0; k <= 10; k++) { const a = (Math.PI - a0) + (2 * a0 - Math.PI) * k / 10; out.push([x + R * Math.cos(a), r + R * Math.sin(a)]); } }
+  return [...out, ...body.slice(1)];
+}
+function orxExt(pts, depth, bev, t, hi) {   // side profile (forward, up) extruded across → z forward, x across
+  const g = new THREE.ExtrudeGeometry(roundedShape(pts, t), { depth, bevelEnabled: true, bevelThickness: bev, bevelSize: bev, bevelSegments: hi ? 3 : 1, curveSegments: hi ? 5 : 3 });
+  g.translate(0, 0, -depth / 2); g.rotateY(-Math.PI / 2); g.deleteAttribute('uv'); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); g.computeVertexNormals(); return g;
+}
+// mud strips along the lower sides, skipping the wheel arches; plus front / rear panels
+function orxMudSides(L, z0, z1, y0, y1, hw, wz, ar, ends = true) {
+  const cuts = [z0]; for (const w of [...wz].sort((a, b) => a - b)) { cuts.push(w - ar, w + ar); } cuts.push(z1);
+  for (let i = 0; i < cuts.length; i += 2) { const a = cuts[i], b = cuts[i + 1]; if (b - a < 0.15) continue; for (const s of [-1, 1]) L.push(new THREE.PlaneGeometry(b - a, y1 - y0).rotateY(s * Math.PI / 2).translate(s * hw, (y0 + y1) / 2, (a + b) / 2)); }
+  if (ends) { L.push(new THREE.PlaneGeometry(hw * 1.8, (y1 - y0) * 0.8).translate(0, y0 + (y1 - y0) * 0.4, z1 + 0.01)); L.push(new THREE.PlaneGeometry(hw * 1.8, (y1 - y0) * 0.8).rotateY(Math.PI).translate(0, y0 + (y1 - y0) * 0.4, z0 - 0.01)); }
+}
+function orxGeos(kind) {
+  if (ORX.geo[kind]) return ORX.geo[kind];
+  const s = CAR_SPECS[kind], hi = QUALITY !== 'low', RB = mdCarRB, C = colorize, r = s.wr;
+  const T = (a, b, rr, c, seg = hi ? 6 : 4) => colorize(mdCarTube(a, b, rr, seg), c), P = (a, b, rr, seg = hi ? 6 : 4) => mdCarTube(a, b, rr, seg);
+  const paint = [], trim = [], glass = [], lights = [], mud = [], livery = [], wheels = [];
+  const head = (x, y, z, rr = 0.09) => lights.push(C(new THREE.CylinderGeometry(rr, rr, 0.05, hi ? 14 : 8).rotateX(Math.PI / 2).translate(x, y, z), '#fff4dd'));
+  const tail = (x, y, z, w = 0.16, h = 0.06) => lights.push(C(RB(w, h, 0.04, 0.015), '#ff1a10').translate(x, y, z));
+  const spring = (a, b) => { trim.push(T(a, b, 0.05, '#e0a020', 6)); if (hi) trim.push(T(a, b, 0.022, '#c8ccd2', 4)); };
+  let wheelGeo, bike = false, mudOn = true;
+  if (kind === 'orxquad') {
+    const wx = 0.5, wz = s.wx;
+    paint.push(RB(1.02, 0.18, 0.62, 0.08).translate(0, 0.7, 0.56), RB(1.06, 0.18, 0.66, 0.08).translate(0, 0.74, -0.52),          // front / rear fenders
+      RB(0.42, 0.22, 0.48, 0.1).translate(0, 0.84, 0.12), RB(0.5, 0.14, 0.2, 0.06).rotateX(-0.3).translate(0, 0.66, 0.88),            // tank, headlight nose
+      RB(0.07, 0.2, 0.52, 0.03).translate(0.27, 0.62, 0.06), RB(0.07, 0.2, 0.52, 0.03).translate(-0.27, 0.62, 0.06));               // side panels
+    trim.push(C(RB(0.34, 0.11, 0.66, 0.05), '#1a1a1a').translate(0, 0.92, -0.26), C(RB(0.36, 0.32, 0.44, 0.06), '#45484e').translate(0, 0.46, -0.02),
+      C(RB(0.24, 0.05, 0.46, 0.02), '#2a2c30').translate(0.38, 0.4, 0.0), C(RB(0.24, 0.05, 0.46, 0.02), '#2a2c30').translate(-0.38, 0.4, 0.0),   // foot boards
+      T([-0.36, 1.06, 0.4], [0.36, 1.06, 0.4], 0.022, '#18181a'), T([0, 0.8, 0.3], [0, 1.06, 0.4], 0.03, '#2a2c30'),                         // handlebar + column
+      C(new THREE.CylinderGeometry(0.035, 0.035, 0.1, 8).rotateZ(Math.PI / 2), '#111').translate(0.38, 1.06, 0.4), C(new THREE.CylinderGeometry(0.035, 0.035, 0.1, 8).rotateZ(Math.PI / 2), '#111').translate(-0.38, 1.06, 0.4),
+      T([-0.42, 0.84, 0.82], [0.42, 0.84, 0.82], 0.022, '#2a2c30'), T([-0.42, 0.84, 0.36], [0.42, 0.84, 0.36], 0.022, '#2a2c30'),            // front rack
+      T([0.42, 0.84, 0.36], [0.42, 0.84, 0.82], 0.022, '#2a2c30'), T([-0.42, 0.84, 0.36], [-0.42, 0.84, 0.82], 0.022, '#2a2c30'),
+      T([-0.44, 0.88, -0.3], [0.44, 0.88, -0.3], 0.022, '#2a2c30'), T([-0.44, 0.88, -0.8], [0.44, 0.88, -0.8], 0.022, '#2a2c30'),            // rear rack
+      T([0.44, 0.88, -0.3], [0.44, 0.88, -0.8], 0.022, '#2a2c30'), T([-0.44, 0.88, -0.3], [-0.44, 0.88, -0.8], 0.022, '#2a2c30'),
+      T([-0.32, 0.42, 1.0], [0.32, 0.42, 1.0], 0.035, '#2a2c30'), T([-0.32, 0.42, 1.0], [-0.2, 0.62, 0.92], 0.03, '#2a2c30'), T([0.32, 0.42, 1.0], [0.2, 0.62, 0.92], 0.03, '#2a2c30'),   // bumper
+      C(new THREE.CylinderGeometry(0.05, 0.06, 0.36, 8).rotateX(Math.PI / 2), '#b8bcc4').translate(0.2, 0.62, -0.84));                       // exhaust
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) { trim.push(T([sx * 0.16, 0.4, sz * 0.5], [sx * (wx - 0.06), r, sz * wz], 0.025, '#33363b')); spring([sx * 0.2, 0.72, sz * 0.42], [sx * (wx - 0.1), r + 0.08, sz * wz]); wheels.push([sx * wx, sz * wz, sz > 0]); }
+    head(0.12, 0.68, 0.98); head(-0.12, 0.68, 0.98); tail(0, 0.76, -0.86, 0.22);
+    mud.push(RB(1.06, 0.1, 0.66, 0.05).translate(0, 0.64, 0.56), RB(1.1, 0.1, 0.7, 0.05).translate(0, 0.68, -0.52), RB(0.09, 0.14, 0.54, 0.03).translate(0.28, 0.58, 0.06), RB(0.09, 0.14, 0.54, 0.03).translate(-0.28, 0.58, 0.06));
+    wheelGeo = mdCarWheel(r, 0.13, 'off', hi);
+  } else if (kind === 'orxbuggy') {
+    const wx = 0.86, wz = s.wx;
+    paint.push(RB(1.1, 0.26, 0.95, 0.1).rotateX(0.16).translate(0, 0.74, 1.22), RB(0.24, 0.34, 1.5, 0.08).translate(0.62, 0.6, -0.05), RB(0.24, 0.34, 1.5, 0.08).translate(-0.62, 0.6, -0.05),   // nose + side pods
+      RB(1.06, 0.36, 0.8, 0.1).translate(0, 0.86, -0.98));                                                                                    // engine cover
+    for (const sx of [-1, 1]) paint.push(new THREE.TorusGeometry(r + 0.1, 0.05, 4, hi ? 12 : 8, Math.PI * 0.75).rotateZ(Math.PI * 0.12).rotateY(Math.PI / 2).scale(4, 1, 1).translate(sx * wx, r, wz));   // front fenders
+    const cg = '#2a2c30', cw = 0.032;
+    trim.push(C(RB(1.24, 0.07, 2.6, 0.03), '#232528').translate(0, 0.42, 0.0),                                                             // floor pan
+      C(RB(0.42, 0.5, 0.12, 0.06).rotateX(-0.15), '#151515').translate(0.3, 0.75, -0.42), C(RB(0.42, 0.1, 0.46, 0.05), '#151515').translate(0.3, 0.52, -0.2),   // seats
+      C(RB(0.42, 0.5, 0.12, 0.06).rotateX(-0.15), '#151515').translate(-0.3, 0.75, -0.42), C(RB(0.42, 0.1, 0.46, 0.05), '#151515').translate(-0.3, 0.52, -0.2),
+      C(new THREE.TorusGeometry(0.16, 0.025, 6, hi ? 16 : 10).rotateX(-1.0).translate(0.3, 0.95, 0.35), '#18181a'), T([0.3, 0.95, 0.35], [0.3, 0.7, 0.75], 0.02, '#555'),
+      C(RB(0.6, 0.3, 0.5, 0.06), '#55585e').translate(0, 0.72, -1.05), T([0.24, 0.7, -1.3], [0.3, 0.95, -1.55], 0.045, '#b8bcc4'), T([-0.24, 0.7, -1.3], [-0.3, 0.95, -1.55], 0.045, '#b8bcc4'),
+      C(new THREE.TorusGeometry(0.34, 0.12, 6, hi ? 16 : 10), '#151515').translate(0, 1.18, -1.42));                                        // spare tyre
+    // roll cage: front hoop, main hoop, roof rails, rear stays, X brace
+    for (const sx of [-1, 1]) trim.push(T([sx * 0.62, 0.48, 0.55], [sx * 0.52, 1.5, 0.12], cw, cg), T([sx * 0.62, 0.48, -0.55], [sx * 0.56, 1.56, -0.5], cw, cg), T([sx * 0.52, 1.5, 0.12], [sx * 0.56, 1.56, -0.5], cw, cg),
+      T([sx * 0.56, 1.56, -0.5], [sx * 0.5, 0.9, -1.35], cw, cg), T([sx * 0.62, 0.6, 0.55], [sx * 0.5, 0.62, 1.55], cw, cg));
+    trim.push(T([-0.52, 1.5, 0.12], [0.52, 1.5, 0.12], cw, cg), T([-0.56, 1.56, -0.5], [0.56, 1.56, -0.5], cw, cg), T([-0.56, 1.56, -0.5], [0.56, 0.6, -0.55], cw, cg), T([0.56, 1.56, -0.5], [-0.56, 0.6, -0.55], cw, cg),
+      T([-0.5, 0.62, 1.55], [0.5, 0.62, 1.55], 0.04, cg), C(RB(0.9, 0.1, 0.12, 0.03), '#18181a').translate(0, 1.58, 0.1));                   // front bumper tube, light bar
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) { trim.push(T([sx * 0.4, 0.5, sz * (wz - 0.15)], [sx * (wx - 0.08), r, sz * wz], 0.03, '#33363b'), T([sx * 0.4, 0.62, sz * (wz + 0.12)], [sx * (wx - 0.08), r + 0.05, sz * wz], 0.025, '#33363b')); spring([sx * 0.45, 0.95, sz * (wz - 0.05)], [sx * (wx - 0.12), r + 0.1, sz * wz]); wheels.push([sx * wx, sz * wz, sz > 0]); }
+    for (let k = -1.5; k <= 1.5; k++) lights.push(C(new THREE.CylinderGeometry(0.06, 0.06, 0.04, hi ? 12 : 8).rotateX(Math.PI / 2).translate(k * 0.2, 1.58, 0.17), '#fff4dd'));
+    head(0.32, 0.78, 1.68, 0.08); head(-0.32, 0.78, 1.68, 0.08); tail(0.36, 0.86, -1.39); tail(-0.36, 0.86, -1.39);
+    mud.push(RB(0.26, 0.2, 1.52, 0.06).translate(0.62, 0.52, -0.05), RB(0.26, 0.2, 1.52, 0.06).translate(-0.62, 0.52, -0.05), RB(1.12, 0.14, 0.97, 0.06).rotateX(0.16).translate(0, 0.67, 1.22), RB(1.08, 0.2, 0.82, 0.06).translate(0, 0.78, -0.98));
+    wheelGeo = mdCarWheel(r, 0.17, 'off', hi);
+  } else if (kind === 'orxrally') {
+    const W = 1.76, body = [[-2.05, 0.32], [2.0, 0.32], [2.1, 0.58], [1.98, 0.8], [0.85, 0.94], [-1.7, 1.0], [-2.04, 0.92], [-2.12, 0.6]];
+    const fz = s.wx, rz = -s.wx + 0.05, wx = 0.78;
+    paint.push(orxExt(orxArch(body, [rz, fz], r, 0.32), W - 0.2, 0.1, 0.26, hi));
+    glass.push(orxExt([[0.9, 0.92], [0.22, 1.36], [-1.2, 1.38], [-1.82, 0.98]], W - 0.5, 0.07, 0.2, hi));
+    for (const sx of [-1, 1]) for (const z of [fz, rz]) paint.push(new THREE.TorusGeometry(r + 0.13, 0.07, 4, hi ? 12 : 8, Math.PI).rotateY(Math.PI / 2).scale(1.6, 1, 1).translate(sx * (W / 2 - 0.02), r, z));   // box flares
+    paint.push(RB(0.36, 0.1, 0.42, 0.04).translate(0, 1.42, 0.0), RB(0.34, 0.05, 0.06, 0.02).translate(0, 1.43, 0.22));                     // roof scoop
+    trim.push(C(RB(0.08, 0.1, 0.36, 0.03), '#0c0c0e').translate(0, 1.4, 0.2),                                                               // scoop mouth
+      C(RB(1.72, 0.05, 0.32, 0.02), '#18181a').translate(0, 1.32, -1.92), C(RB(0.05, 0.28, 0.2, 0.02), '#18181a').translate(0.7, 1.16, -1.9), C(RB(0.05, 0.28, 0.2, 0.02), '#18181a').translate(-0.7, 1.16, -1.9),   // wing
+      C(RB(1.8, 0.16, 0.18, 0.06), '#202226').translate(0, 0.4, 2.08), C(RB(1.8, 0.16, 0.18, 0.06), '#202226').translate(0, 0.42, -2.12),   // bumpers
+      C(RB(1.2, 0.04, 0.8, 0.02), '#a8acb4').translate(0, 0.26, 1.6),                                                                       // skid plate
+      C(RB(0.7, 0.2, 0.06, 0.03), '#111').translate(0, 0.6, 2.13));                                                                         // grille
+    for (const sx of [-1, 1]) for (const z of [fz - 0.48, rz - 0.48]) trim.push(C(RB(0.3, 0.34, 0.02, 0.01), '#151515').translate(sx * 0.7, 0.3, z), C(RB(0.2, 0.05, 0.021, 0.01), '#d83a2e').translate(sx * 0.7, 0.4, z - 0.001));   // mud flaps
+    for (const sx of [-1, 1]) trim.push(C(RB(0.05, 0.08, 0.2, 0.02), '#111').translate(sx * 0.86, 1.0, 0.72));                             // mirrors
+    for (let k = 0; k < 4; k++) { const x = -0.48 + k * 0.32; trim.push(C(new THREE.CylinderGeometry(0.11, 0.11, 0.08, hi ? 14 : 8).rotateX(Math.PI / 2).translate(x, 0.86, 1.95), '#111')); lights.push(C(new THREE.CylinderGeometry(0.085, 0.085, 0.02, hi ? 14 : 8).rotateX(Math.PI / 2).translate(x, 0.86, 2.0), '#fffbe8')); }   // light pod
+    head(0.62, 0.66, 2.08, 0.1); head(-0.62, 0.66, 2.08, 0.1); tail(0.66, 0.78, -2.13, 0.26, 0.1); tail(-0.66, 0.78, -2.13, 0.26, 0.1);
+    // livery: door roundels + stripes and the roof number
+    for (const sx of [-1, 1]) livery.push(new THREE.PlaneGeometry(2.1, 0.5).rotateY(sx * Math.PI / 2).translate(sx * (W / 2 + 0.012), 0.6, -0.1));
+    livery.push((() => { const g = new THREE.PlaneGeometry(0.7, 0.7).rotateX(-Math.PI / 2).translate(0, 1.395, -0.55); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.015 + uv.getX(i) * 0.22, 0.03 + uv.getY(i) * 0.44); return g; })());
+    for (const z of [fz, rz]) for (const sx of [-1, 1]) wheels.push([sx * wx, z, z > 0]);
+    orxMudSides(mud, -2.1, 2.08, 0.3, 0.68, W / 2 + 0.015, [fz, rz], r * 1.15 + 0.08);
+    wheelGeo = mdCarWheel(r, 0.15, 'spoke5', hi);
+  } else if (kind === 'orx4x4') {
+    const W = 2.0, body = [[-2.25, 0.88], [2.2, 0.88], [2.3, 1.15], [2.2, 1.45], [1.2, 1.56], [-2.2, 1.6], [-2.3, 1.52], [-2.32, 1.16]];
+    const fz = s.wx, rz = -s.wx + 0.05, wx = 0.86;
+    paint.push(orxExt(orxArch(body, [rz, fz], r, 0.88), W - 0.2, 0.1, 0.18, hi));
+    glass.push(orxExt([[1.15, 1.52], [0.72, 2.18], [-2.05, 2.2], [-2.18, 1.58]], W - 0.42, 0.06, 0.12, hi));
+    paint.push(RB(W - 0.36, 0.06, 2.9, 0.03).translate(0, 2.27, -0.7));                                                                     // roof skin
+    const dk = '#1c1d20';
+    for (const sx of [-1, 1]) for (const z of [fz, rz]) trim.push(C(new THREE.TorusGeometry(r + 0.17, 0.09, 4, hi ? 12 : 8, Math.PI).rotateY(Math.PI / 2).scale(1.7, 1, 1).translate(sx * (W / 2 - 0.0), r + 0.02, z), dk));   // flares
+    trim.push(C(RB(0.12, 0.16, 3.8, 0.04), '#26282c').translate(0.45, 0.62, 0), C(RB(0.12, 0.16, 3.8, 0.04), '#26282c').translate(-0.45, 0.62, 0),   // ladder frame
+      T([-wx + 0.1, r, fz], [wx - 0.1, r, fz], 0.06, '#2c2e33'), T([-wx + 0.1, r, rz], [wx - 0.1, r, rz], 0.06, '#2c2e33'),                 // solid axles
+      C(new THREE.SphereGeometry(0.17, hi ? 10 : 6, hi ? 8 : 5), '#3a3c40').translate(0.1, r, fz), C(new THREE.SphereGeometry(0.19, hi ? 10 : 6, hi ? 8 : 5), '#3a3c40').translate(0.1, r, rz),   // diffs
+      T([0.1, r, rz + 0.1], [0.1, 0.62, fz - 0.15], 0.04, '#55585e'),                                                                        // prop shaft
+      C(RB(2.04, 0.18, 0.2, 0.05), dk).translate(0, 0.98, 2.3), T([-0.8, 1.15, 2.42], [0.8, 1.15, 2.42], 0.045, dk), T([-0.55, 0.98, 2.42], [-0.55, 1.5, 2.3], 0.04, dk), T([0.55, 0.98, 2.42], [0.55, 1.5, 2.3], 0.04, dk), T([-0.55, 1.5, 2.3], [0.55, 1.5, 2.3], 0.04, dk),   // bull bar
+      C(RB(2.04, 0.2, 0.2, 0.05), dk).translate(0, 1.0, -2.35),
+      T([-0.98, 1.1, 1.05], [-0.98, 2.2, 0.75], 0.06, '#111'), C(RB(0.2, 0.12, 0.2, 0.04), '#111').translate(-0.98, 2.24, 0.75),              // snorkel
+      C(RB(1.5, 0.06, 2.3, 0.03), '#2a2c30').translate(0, 2.36, -0.7), C(RB(0.5, 0.36, 0.3, 0.05), '#3a5a2a').translate(0.4, 2.56, -1.4), C(RB(0.5, 0.36, 0.3, 0.05), '#3a5a2a').translate(-0.2, 2.56, -1.4),   // roof rack + jerry cans
+      C(new THREE.TorusGeometry(0.4, 0.15, 6, hi ? 16 : 10), '#151515').translate(0, 1.42, -2.42), C(RB(1.5, 0.12, 0.14, 0.03), '#18181a').translate(0, 2.4, 0.38));   // spare wheel, light bar
+    for (const sx of [-1, 1]) trim.push(C(RB(0.14, 0.12, 2.0, 0.03), '#3a3c40').translate(sx * 0.98, 0.8, -0.1), C(RB(0.06, 0.12, 0.22, 0.02), '#111').translate(sx * 1.08, 1.62, 1.08));   // rock sliders, mirrors
+    for (const sx of [-1, 1]) for (const z of [fz, rz]) { spring([sx * 0.45, 0.9, z + 0.25], [sx * 0.5, r + 0.05, z + 0.12]); wheels.push([sx * wx, z, z > 0]); }
+    for (let k = -2; k <= 2; k++) lights.push(C(new THREE.CylinderGeometry(0.055, 0.055, 0.03, 10).rotateX(Math.PI / 2).translate(k * 0.28, 2.4, 0.46), '#fffbe8'));
+    head(0.7, 1.3, 2.27, 0.12); head(-0.7, 1.3, 2.27, 0.12); tail(0.9, 1.3, -2.33, 0.12, 0.3); tail(-0.9, 1.3, -2.33, 0.12, 0.3);
+    orxMudSides(mud, -2.3, 2.25, 0.88, 1.3, W / 2 + 0.015, [fz, rz], r * 1.15 + 0.08);
+    wheelGeo = mdCarWheel(r, 0.2, 'off', hi);
+  } else {   // orxdirt
+    bike = true; const fz = s.wx, rz = -0.72;
+    paint.push(RB(0.16, 0.05, 0.55, 0.02).rotateX(-0.1).translate(0, 0.86, fz + 0.06),                                                     // high front fender
+      RB(0.38, 0.24, 0.42, 0.08).translate(0, 0.98, 0.26), RB(0.06, 0.26, 0.4, 0.02).translate(0.2, 0.92, 0.3), RB(0.06, 0.26, 0.4, 0.02).translate(-0.2, 0.92, 0.3),   // tank + shrouds
+      RB(0.22, 0.05, 0.7, 0.02).rotateX(0.18).translate(0, 1.06, -0.62),                                                                     // rear fender
+      RB(0.3, 0.26, 0.04, 0.02).rotateX(-0.35).translate(0, 1.02, 0.66),                                                                     // number plate
+      RB(0.05, 0.2, 0.32, 0.02).translate(0.16, 0.92, -0.42), RB(0.05, 0.2, 0.32, 0.02).translate(-0.16, 0.92, -0.42));
+    trim.push(C(RB(0.24, 0.1, 0.9, 0.04), '#18181a').translate(0, 1.12, -0.24), C(RB(0.28, 0.28, 0.32, 0.05), '#45484e').translate(0, 0.6, 0.02),
+      T([0, 1.08, 0.5], [0, 0.6, -0.1], 0.035, '#26282c'), T([0, 1.04, 0.4], [0, 0.98, -0.6], 0.03, '#26282c'), T([0, 0.6, -0.1], [0, 0.98, -0.6], 0.03, '#26282c'),   // frame
+      T([0.09, 1.2, 0.62], [0.09, r, fz], 0.035, '#d8b030'), T([-0.09, 1.2, 0.62], [-0.09, r, fz], 0.035, '#d8b030'),                     // long forks
+      C(RB(0.24, 0.06, 0.1, 0.02), '#2a2c30').translate(0, 1.2, 0.6), T([-0.42, 1.28, 0.56], [0.42, 1.28, 0.56], 0.022, '#18181a'), T([-0.2, 1.31, 0.56], [0.2, 1.31, 0.56], 0.016, '#18181a'),   // handlebar + cross bar
+      C(new THREE.CylinderGeometry(0.035, 0.035, 0.12, 8).rotateZ(Math.PI / 2), '#e05a1a').translate(0.44, 1.28, 0.56), C(new THREE.CylinderGeometry(0.035, 0.035, 0.12, 8).rotateZ(Math.PI / 2), '#e05a1a').translate(-0.44, 1.28, 0.56),
+      T([0.1, 0.55, -0.05], [0.1, r, rz], 0.03, '#a8acb4'), T([-0.1, 0.55, -0.05], [-0.1, r, rz], 0.03, '#a8acb4'),                       // swing arm
+      T([0.16, 0.6, 0.12], [0.2, 0.95, -0.3], 0.03, '#b8bcc4'), T([0.2, 0.95, -0.3], [0.2, 1.02, -0.7], 0.045, '#9aa0a8'),                 // high exhaust
+      C(RB(0.08, 0.04, 0.06, 0.015), '#222').translate(0.2, 0.5, -0.16), C(RB(0.08, 0.04, 0.06, 0.015), '#222').translate(-0.2, 0.5, -0.16));
+    spring([0, 0.62, -0.18], [0, 1.0, -0.42]);
+    head(0, 1.02, 0.69, 0.06); tail(0, 1.04, -0.98, 0.1, 0.04);
+    mud.push(RB(0.18, 0.06, 0.57, 0.02).rotateX(-0.1).translate(0, 0.835, fz + 0.06), RB(0.24, 0.06, 0.72, 0.02).rotateX(0.18).translate(0, 1.035, -0.62), RB(0.07, 0.22, 0.34, 0.02).translate(0.165, 0.92, -0.42), RB(0.07, 0.22, 0.34, 0.02).translate(-0.165, 0.92, -0.42));
+    // knobby spoked wheel (axle along x)
+    const w = 0.07, L = [C(new THREE.LatheGeometry([[r * 0.78, -w], [r * 0.92, -w * 1.1], [r, -w * 0.6], [r, w * 0.6], [r * 0.92, w * 1.1], [r * 0.78, w]].map(([a, b]) => new THREE.Vector2(a, b)), hi ? 18 : 12).rotateZ(Math.PI / 2), '#141414'),
+      C(new THREE.TorusGeometry(r * 0.78, 0.016, 4, hi ? 18 : 12).rotateY(Math.PI / 2), '#2a2c30'), C(new THREE.CylinderGeometry(r * 0.1, r * 0.1, 0.16, 8).rotateZ(Math.PI / 2), '#a8acb4')];
+    if (hi) { for (let k = 0; k < 16; k++) L.push(C(new THREE.BoxGeometry(0.16, 0.03, 0.05).translate(0, r, 0).rotateX(k / 16 * Math.PI * 2), '#1c1c1e')); for (let k = 0; k < 12; k++) L.push(C(new THREE.BoxGeometry(0.006, r * 0.68, 0.006).translate(0, r * 0.39, 0).rotateX(k / 12 * Math.PI * 2), '#c8ccd2')); }
+    wheelGeo = merge(L);
+    wheels.push([0, fz, true], [0, rz, false]);
+  }
+  const G = { paint: merge(paint), trim: merge(trim), glass: glass.length ? merge(glass) : null, lights: merge(lights), mud: mudOn && mud.length ? merge(mud) : null, livery: livery.length ? merge(livery) : null, wheel: wheelGeo, wheels, bike };
+  return (ORX.geo[kind] = G);
+}
+function orxMudTex() {
+  if (ORX.mudTex) return ORX.mudTex;
+  const R = mulberry32(0x6d0d);
+  return (ORX.mudTex = canvasTex(256, 256, g => {
+    g.clearRect(0, 0, 256, 256);
+    for (let i = 0; i < 150; i++) { const x = R() * 256, y = R() * 256, rr = 2 + R() * R() * 22, a = 0.45 + R() * 0.5; g.fillStyle = `rgba(${90 + R() * 30 | 0},${62 + R() * 20 | 0},${34 + R() * 14 | 0},${a})`; g.beginPath(); g.ellipse(x, y, rr * (0.6 + R()), rr, R() * 3, 0, 7); g.fill();
+      if (rr > 10) for (let k = 0; k < 5; k++) { const a2 = R() * 6.28, d = rr * (1.2 + R() * 1.4); g.beginPath(); g.arc(x + Math.cos(a2) * d, y + Math.sin(a2) * d, 1 + R() * 3, 0, 7); g.fill(); } }
+  }));
+}
+function orxLiveryTex(num, acc) {
+  const key = num + acc; if (ORX.liv[key]) return ORX.liv[key];
+  return (ORX.liv[key] = canvasTex(512, 256, g => {
+    g.clearRect(0, 0, 512, 256);
+    // door band (top half of the atlas): two slanted stripes, a white roundel with the number and the cup name
+    g.fillStyle = acc; g.beginPath(); g.moveTo(150, 0); g.lineTo(230, 0); g.lineTo(150, 128); g.lineTo(70, 128); g.fill();
+    g.fillStyle = '#111'; g.beginPath(); g.moveTo(250, 0); g.lineTo(285, 0); g.lineTo(205, 128); g.lineTo(170, 128); g.fill();
+    g.fillStyle = '#fff'; g.beginPath(); g.arc(330, 64, 52, 0, 7); g.fill(); g.strokeStyle = '#111'; g.lineWidth = 5; g.stroke();
+    g.fillStyle = '#111'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = 'bold 64px Arial, sans-serif'; g.fillText(String(num), 330, 68);
+    g.font = 'bold 22px Arial, sans-serif'; g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.lineWidth = 4; g.strokeText('TOZ KUPASI', 450, 100); g.fillText('TOZ KUPASI', 450, 100);
+    // roof roundel (bottom-left quarter)
+    g.fillStyle = '#fff'; g.beginPath(); g.arc(64, 192, 56, 0, 7); g.fill(); g.strokeStyle = acc; g.lineWidth = 8; g.stroke();
+    g.fillStyle = '#111'; g.font = 'bold 66px Arial, sans-serif'; g.fillText(String(num), 64, 196);
+  }));
+}
+// door decal UVs: the door planes use the top half of the atlas
+function orxFixLiveryUV(geo) {
+  if (geo.userData.orxuv) return geo; geo.userData.orxuv = 1;
+  const uv = geo.attributes.uv, n = uv.count;   // last plane (6 verts after non-indexing) is the roof roundel: already remapped
+  const per = n / 3; for (let i = 0; i < per * 2; i++) uv.setY(i, 0.5 + uv.getY(i) * 0.5);
+  return geo;
+}
+function orxCreate(kind, color, x, z, h, mode) {
+  const s = CAR_SPECS[kind], o = s.orx, G = orxGeos(kind), hi = QUALITY !== 'low', sh = hi;
+  const group = new THREE.Group(); group.rotation.order = 'YXZ';
+  const inner = new THREE.Group(); group.add(inner);
+  const body = new THREE.Group(); inner.add(body);
+  const paintM = paintMat(color), paint = new THREE.Mesh(G.paint, paintM); paint.castShadow = sh;
+  const trim = new THREE.Mesh(G.trim, M.trim); trim.castShadow = sh && !G.bike;
+  body.add(paint, trim, new THREE.Mesh(G.lights, M.carLight));
+  if (G.glass) body.add(new THREE.Mesh(G.glass, M.carGlass));
+  let num = 0;
+  if (G.livery) {
+    num = 2 + Math.floor(Math.random() * 97); const acc = pick(['#ff6a1a', '#1fa8e0', '#e0c020', '#20c060', '#e02a5a']);
+    if (!ORX.liveryGeo) ORX.liveryGeo = orxFixLiveryUV(G.livery);
+    body.add(new THREE.Mesh(ORX.liveryGeo, new THREE.MeshStandardMaterial({ map: orxLiveryTex(num, acc), transparent: true, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -2, depthWrite: false })));
+  }
+  let mudMesh = null;
+  if (G.mud) { mudMesh = new THREE.Mesh(G.mud, new THREE.MeshStandardMaterial({ map: orxMudTex(), color: 0x8a6238, transparent: true, opacity: 0, roughness: 1, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, side: THREE.DoubleSide })); mudMesh.visible = false; body.add(mudMesh); }
+  const spinners = [], fronts = [], pivs = [];
+  for (const [wx, wz, front] of G.wheels) {
+    const piv = new THREE.Group(); piv.position.set(wx, s.wr, wz); inner.add(piv);
+    if (G.bike) { const sp = new THREE.Group(); piv.add(sp); const wm = new THREE.Mesh(G.wheel, M.wheel); wm.castShadow = sh; sp.add(wm); spinners.push(sp); }
+    else { const turn = new THREE.Group(); turn.rotation.y = Math.PI / 2; piv.add(turn); const sp = new THREE.Group(); turn.add(sp); const wm = new THREE.Mesh(G.wheel, M.wheel); if (wx < 0) wm.scale.z = -1; sp.add(wm); spinners.push(sp); }
+    if (front) fronts.push(piv); pivs.push(piv);
+  }
+  const blob = new THREE.Mesh(new THREE.PlaneGeometry(G.bike ? 1.1 : s.W + 0.6, G.bike ? 2.6 : (kind === 'orxquad' ? 2.4 : 5)).rotateX(-Math.PI / 2), M.blob); blob.position.y = 0.04; group.add(blob);
+  group.position.set(x, groundY(x, z), z); group.rotation.y = h; scene.add(group);
+  const car = { group, inner, paint, paintM, spinners, fronts, siren: null, kind, spec: s, h, vx: 0, vz: 0, y: group.position.y, vy: 0, air: false, steer: 0, spin: 0, mode, health: o.hp, driver: mode !== 'free', active: true, ai: null, stuck: 0, reverseT: 0, smokeT: 0, police: false, pathT: 0, path: null, shootT: 2, idleT: 0, dead: false, honk: 0,
+    orxBody: body, orxPivs: pivs, orxMudM: mudMesh, orxMud: 0, orxBy: 0, orxBv: 0, orxPvy: 0, orxPvf: 0, orxNum: num, orxG: 1 };
+  cars.push(initCar(car)); return car;
+}
+
+// ---------------- surfaces, traction, slope power (called from carPhysics for every car; only the player's vehicle is affected)
+function orxRoadsBuild() {
+  if (ORX.roadL) return;
+  const polys = [], T = ORX.roadT = [];
+  const add = (pts, w, t) => { if (pts && pts.length > 1) { polys.push(pts); T.push({ w, t }); } };
+  try { add(rgwHwyPts(10), 16, 0); for (const p of RGW.dirt) add(p.pts, p.w, 1); } catch (e) { }
+  try { for (const r of RGS_ROADS) add(r.sp, r.w, 0); add(RGS.trackPts, 10, 1); } catch (e) { }
+  try { if (typeof RGN_prep === 'function') RGN_prep(); for (const r of RGN.roads || []) add(r.pts, r.w, r.kind === 'asph' ? 0 : 1); } catch (e) { }
+  ORX.roadL = rgSLines(polys, 12, 64);
+}
+function orxMudAt(x, z) {
+  try {
+    if (x >= RGW.b.x0 && x <= RGW.b.x1 && z >= RGW.b.z0 && z <= RGW.b.z1) return rgwRiver(x, z) > 0.45;
+    if (x >= RGS.b.x0 && x <= RGS.b.x1 && z >= RGS.b.z0 && z <= RGS.b.z1) return rgSRiverE(x, z) < 1.5;
+    if (x >= RGN_B.x0 && x <= RGN_B.x1 && z >= RGN_B.z0 && z <= RGN_B.z1 && z > -1830 && z < -1560 && x < -120 && x > -280) return RGN_segD(RGN_RIVER, x, z) < 7;
+  } catch (e) { }
+  return false;
+}
+function orxSurf(x, z) {
+  if (Math.abs(x) < HALF + 14 && Math.abs(z) < HALF + 14) return 0;
+  if (x > -430 && x < 350 && z > 452 && z < 830) return 0;
+  if (ORX.roadL) { const d = rgSNear(ORX.roadL, x, z); if (d < 1e8 && RGS_Q.sg) { const R = ORX.roadT[RGS_Q.sg.p]; if (R && d < R.w / 2 + 1.2) return R.t; } }
+  if (orxMudAt(x, z)) return 4;
+  if (x >= RGW.b.x0 && x <= RGW.b.x1 && z >= RGW.b.z0 && z <= RGW.b.z1) return 3;
+  if (x > SHORE_X && x < WATERLINE) return 3;
+  return 2;
+}
+function orxApply(c, v0, vF, throttle, dt) {
+  if (c.mode !== 'player' || c.spec.boat || c.spec.plane || c.spec.heli) { c.orxG = 1; return vF; }
+  const p = c.group.position, o = c.spec.orx;
+  c.orxST = (c.orxST || 0) - dt;
+  if (c.orxST <= 0) {
+    c.orxST = 0.12; c.orxS = orxSurf(p.x, p.z);
+    const sn = Math.sin(c.h), cs = Math.cos(c.h); c.orxGr = clamp((groundY(p.x + sn * 2.2, p.z + cs * 2.2) - groundY(p.x - sn * 2.2, p.z - cs * 2.2)) / 4.4, -0.8, 0.8);
+  }
+  const k = c.orxS || 0;
+  if (k > 0) {
+    if (o) { const cap = 13 + 4 * (o.grip[k] || 1), dv = vF - v0; if (throttle > 0 && dv > cap * dt) vF = v0 + cap * dt; vF -= vF * ORX_DRAGO[k] * dt; }
+    else { const dv = vF - v0; if (throttle > 0 && dv > ORX_CAP[k] * dt) vF = v0 + ORX_CAP[k] * dt; vF -= vF * ORX_DRAG[k] * dt; }
+    vF -= 9.8 * (c.orxGr || 0) * (o ? o.slope : 0.9) * dt;
+  } else if (Math.abs(c.orxGr || 0) > 0.14) vF -= 9.8 * c.orxGr * (o ? o.slope : 0.5) * dt;
+  c.orxG = o ? o.grip[k] : ORX_GRIPN[k];
+  return vF;
+}
+
+// ---------------- dust / mud particles: one pooled Points mesh
+function orxDustBuild() {
+  const N = ORX.pN = QUALITY === 'low' ? 96 : QUALITY === 'high' ? 260 : 180;
+  const geo = new THREE.BufferGeometry(), pos = new Float32Array(N * 3), col = new Float32Array(N * 3), al = new Float32Array(N), sz = new Float32Array(N);
+  for (let i = 0; i < N; i++) pos[i * 3 + 1] = -999;
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage)); geo.setAttribute('aC', new THREE.BufferAttribute(col, 3).setUsage(THREE.DynamicDrawUsage));
+  geo.setAttribute('aA', new THREE.BufferAttribute(al, 1).setUsage(THREE.DynamicDrawUsage)); geo.setAttribute('aS', new THREE.BufferAttribute(sz, 1).setUsage(THREE.DynamicDrawUsage));
+  const mat = new THREE.ShaderMaterial({ uniforms: { uScale: { value: 400 } }, transparent: true, depthWrite: false,
+    vertexShader: 'attribute float aA; attribute float aS; attribute vec3 aC; varying float vA; varying vec3 vC; uniform float uScale; void main(){ vA = aA; vC = aC; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_PointSize = aS * uScale / max(0.5, -mv.z); gl_Position = projectionMatrix * mv; }',
+    fragmentShader: 'varying float vA; varying vec3 vC; void main(){ vec2 d = gl_PointCoord - 0.5; float r = dot(d, d) * 4.0; if (r > 1.0) discard; gl_FragColor = vec4(vC, vA * (1.0 - r) * (1.0 - r)); }' });
+  const pts = ORX.pts = new THREE.Points(geo, mat); pts.frustumCulled = false; pts.renderOrder = 3; scene.add(pts);
+  ORX.pLife = new Float32Array(N); ORX.pMax = new Float32Array(N); ORX.pVel = new Float32Array(N * 3); ORX.pSz = new Float32Array(N);
+  ORX.pCol = new THREE.Color();
+}
+function orxEmit(x, y, z, vx, vy, vz, hex, size, life) {
+  const i = ORX.pI; ORX.pI = (i + 1) % ORX.pN;
+  const a = ORX.pts.geometry.attributes, P = a.position.array, Cc = a.aC.array;
+  P[i * 3] = x; P[i * 3 + 1] = y; P[i * 3 + 2] = z; ORX.pVel[i * 3] = vx; ORX.pVel[i * 3 + 1] = vy; ORX.pVel[i * 3 + 2] = vz;
+  ORX.pCol.set(hex); const l = 1 - 0.45 * nightF; Cc[i * 3] = ORX.pCol.r * l; Cc[i * 3 + 1] = ORX.pCol.g * l; Cc[i * 3 + 2] = ORX.pCol.b * l;
+  ORX.pLife[i] = life; ORX.pMax[i] = life; ORX.pSz[i] = size;
+}
+function orxDustStep(dt) {
+  if (!ORX.pts) return;
+  const a = ORX.pts.geometry.attributes, P = a.position.array, A = a.aA.array, S = a.aS.array, N = ORX.pN; let live = 0;
+  ORX.pts.material.uniforms.uScale.value = renderer.domElement.height * 0.5;
+  for (let i = 0; i < N; i++) {
+    if (ORX.pLife[i] <= 0) { if (A[i] !== 0) { A[i] = 0; S[i] = 0; } continue; }
+    live++; ORX.pLife[i] -= dt; const f = Math.max(0, ORX.pLife[i] / ORX.pMax[i]), k = i * 3;
+    ORX.pVel[k] *= 1 - 1.6 * dt; ORX.pVel[k + 2] *= 1 - 1.6 * dt; ORX.pVel[k + 1] = ORX.pVel[k + 1] * (1 - 1.2 * dt) - (ORX.pSz[i] < 0.6 ? 6 : 0.2) * dt;
+    P[k] += ORX.pVel[k] * dt; P[k + 1] += ORX.pVel[k + 1] * dt; P[k + 2] += ORX.pVel[k + 2] * dt;
+    A[i] = (ORX.pSz[i] < 0.6 ? 0.9 : 0.6) * Math.min(1, (1 - f) * 8) * Math.sqrt(f); S[i] = ORX.pSz[i] * (ORX.pSz[i] < 0.6 ? 1 : 1 + (1 - f) * 2.2);
+  }
+  a.position.needsUpdate = a.aA.needsUpdate = a.aS.needsUpdate = a.aC.needsUpdate = true;
+  ORX.pts.visible = live > 0;
+}
+// kick up dust behind the rear wheels of the player's vehicle when it rolls on a loose surface
+function orxDustCar(c, dt) {
+  if (!ORX.pts || c.air || c.spec.boat || c.spec.plane || c.spec.heli) return;
+  const k = c.orxS || 0, v = Math.abs(carFwd(c)); if (k === 0 || v < 3) return;
+  c.orxDA = (c.orxDA || 0) + dt * Math.min(36, v * 1.3) * (QUALITY === 'low' ? 0.45 : 1) * (state.rain > 0.5 && k < 4 ? 0.4 : 1);
+  if (c.orxDA < 1) return;
+  const p = c.group.position, sn = Math.sin(c.h), cs = Math.cos(c.h), bk = c.spec.bike ? 0.75 : c.spec.wx || 1.3, half = c.spec.bike ? 0 : (c.spec.W || 1.8) / 2 - 0.15;
+  while (c.orxDA >= 1) {
+    c.orxDA -= 1; const sd = Math.random() < 0.5 ? -1 : 1, wx = p.x - sn * bk + cs * half * sd, wz = p.z - cs * bk - sn * half * sd, j = Math.random();
+    const vb = -v * (0.15 + j * 0.2);
+    orxEmit(wx, p.y + 0.25, wz, sn * vb + (Math.random() - 0.5) * 2, 0.8 + j * 1.6, cs * vb + (Math.random() - 0.5) * 2, ORX_DUST[k], k === 4 ? 0.9 : 1.1 + j * 0.9, k === 4 ? 0.8 : 1.1 + j * 0.8);
+    if (k === 4 && Math.random() < 0.6) orxEmit(wx, p.y + 0.3, wz, sn * vb * 0.4 + (Math.random() - 0.5) * 3, 3 + j * 3, cs * vb * 0.4 + (Math.random() - 0.5) * 3, '#3e2a16', 0.35, 0.7);
+  }
+}
+
+// ---------------- per-frame vehicle visuals: suspension travel, body bob, mud, rider pose
+function orxSuspension(c, dt, full) {
+  const o = c.spec.orx, B = c.orxBody; if (!B) return;
+  const fwd = carFwd(c), a = (c.vy - c.orxPvy) / Math.max(dt, 1e-3), af = (fwd - c.orxPvf) / Math.max(dt, 1e-3); c.orxPvy = c.vy; c.orxPvf = fwd;
+  let f = -clamp(a, -60, 60) * 0.022;
+  if (!c.air && (c.orxS || 0) > 0 && Math.abs(fwd) > 3 && Math.random() < dt * 9) c.orxBv += (Math.random() - 0.5) * Math.min(1.6, Math.abs(fwd) * 0.07) * (c.orxS === 3 ? 0.6 : 1);
+  c.orxBv += (f - 110 * c.orxBy - 7 * c.orxBv) * dt; c.orxBy = clamp(c.orxBy + c.orxBv * dt, -o.trav, o.trav * 0.7);
+  if (c.air) c.orxBy = damp(c.orxBy, o.trav * 0.5, 4, dt);   // wheels hang out in the air
+  B.position.y = c.orxBy;
+  B.rotation.x = damp(B.rotation.x, clamp(-af * 0.004, -0.06, 0.06), 6, dt);
+  B.rotation.z = damp(B.rotation.z, c.spec.bike ? 0 : clamp(-c.steer * fwd * 0.004, -0.05, 0.05), 6, dt);
+  if (!full || c.spec.bike) return;
+  // per-wheel travel: each wheel reaches for the ground below it (player's vehicle only)
+  const p = c.group.position, sn = Math.sin(c.h), cs = Math.cos(c.h), r = c.spec.wr;
+  for (const pv of c.orxPivs) {
+    const lx = pv.position.x, lz = pv.position.z, wx = p.x + sn * lz + cs * lx, wz = p.z + cs * lz - sn * lx;
+    const t = c.air ? -o.trav : clamp(groundY(wx, wz) - c.y, -o.trav, o.trav);
+    pv.position.y = damp(pv.position.y, r + t, 14, dt);
+  }
+}
+function orxMudStep(c, dt) {
+  if ((c.orxS || 0) === 4 && Math.abs(carFwd(c)) > 2.5 && state.inCar === c) c.orxMud = Math.min(1, c.orxMud + dt * 1.3);
+  else c.orxMud = Math.max(0, c.orxMud - dt * (state.rain > 0.3 ? 1 / 40 : 1 / 300));
+  const m = c.orxMudM; if (!m) return;
+  const on = c.orxMud > 0.02; if (m.visible !== on) m.visible = on;
+  if (on) m.material.opacity = Math.min(0.95, c.orxMud * 1.1);
+}
+function orxRider(c) {
+  const o = c.spec.orx, h = player.human; if (!h || h.g.parent !== c.group || !o.seat) return;
+  h.g.position.set(o.seat[0], o.seat[1] + c.orxBy, o.seat[2]);
+  if (o.pose === 'straddle' || o.pose === 'bike') { h.g.rotation.set(0.22, 0, 0); h.legL.rotation.x = h.legR.rotation.x = -1.05; h.kneeL.rotation.x = h.kneeR.rotation.x = 1.25; h.legL.rotation.z = 0.32; h.legR.rotation.z = -0.32; h.armL.rotation.x = h.armR.rotation.x = -1.2; h.elbowL.rotation.x = h.elbowR.rotation.x = -0.25; }
+  else { h.g.rotation.set(0, 0, 0); h.legL.rotation.x = h.legR.rotation.x = -1.4; h.kneeL.rotation.x = h.kneeR.rotation.x = 0.5; h.legL.rotation.z = h.legR.rotation.z = 0; h.armL.rotation.x = h.armR.rotation.x = -1.0; h.elbowL.rotation.x = h.elbowR.rotation.x = -0.4; }
+}
+
+// ---------------- Off-Road Kulübü (Kaktüs Kavşağı) + parked vehicles near dirt tracks
+const ORX_PARK = [
+  ['orxquad', -1744, 178, 0.4, '#e0a020'], ['orxdirt', -1773, 182, -0.3, '#e05a1a'], ['orx4x4', -1745, -52, 3.1, '#3a5a2a'], ['orxbuggy', -1640, 118, 1.2, '#c8302a'],   // Toz Pisti / Rüzgâr Sırtı
+  ['orxquad', -498, -1398, 1.6, '#2a6ad8'], ['orx4x4', -372, -1676, 2.6, '#7a2a1a'], ['orxrally', -86, -1600, 2.9, '#f2f2f2'],                                         // north: camp, logging yard, spiral foot
+  ['orxdirt', -1750, 1628, 0.5, '#1fa8e0'], ['orxbuggy', -1736, 1640, 0.8, '#e0c020'], ['orx4x4', -1320, 1064, 0.0, '#8a6a3a'],                                       // south: motocross, farm
+];
+function orxSpot(k) { return [-684 + (k % 6) * 7.2, 12 + Math.floor(k / 6) % 2 * 7]; }
+function orxClubBuild() {
+  const { x: cx, z: cz } = ORX.club, y = groundY(cx, cz), L = [], Lc = [];
+  const box = (w, h, d, x, yy, z, col, ry = 0) => { const g = new THREE.BoxGeometry(w, h, d); if (ry) g.rotateY(ry); L.push(colorize(g.translate(x, yy, z), col)); };
+  // open-front workshop shed: back + side walls, slanted tin roof, tool wall, tyre stacks, ramp
+  box(26, 5.2, 0.4, cx, y + 2.6, cz - 6, '#b9774a'); box(0.4, 5.2, 12, cx - 13, y + 2.6, cz, '#b9774a'); box(0.4, 5.2, 12, cx + 13, y + 2.6, cz, '#b9774a');
+  box(26, 0.1, 12, cx, y + 0.03, cz, '#8a8478');
+  { const g = new THREE.BoxGeometry(27.4, 0.22, 13.6); g.rotateX(-0.12); L.push(colorize(g.translate(cx, y + 5.5, cz + 0.2), '#8c949c')); }
+  for (let i = -6; i <= 6; i++) box(0.12, 0.08, 13.4, cx + i * 2.1, y + 5.65 - 0.0, cz + 0.2, '#6c747c');
+  box(26.2, 0.9, 0.3, cx, y + 5.0, cz + 6.1, '#2a2c30');
+  for (const sx of [-12.6, 12.6]) box(0.4, 5, 0.4, cx + sx, y + 2.5, cz + 6, '#3a3c40');
+  box(8, 2.2, 0.15, cx - 6, y + 2.2, cz - 5.7, '#5a6068'); for (let i = 0; i < 6; i++) box(0.2, 0.6 + (i % 3) * 0.2, 0.1, cx - 9 + i * 1.2, y + 2.4, cz - 5.6, '#d8302a');
+  box(2.4, 1.0, 0.8, cx + 8, y + 0.5, cz - 5.2, '#c8302a'); box(2.4, 0.08, 0.82, cx + 8, y + 1.04, cz - 5.2, '#8a8e94');
+  for (const [tx, tz, n] of [[cx + 11, cz - 3, 4], [cx + 11, cz - 0.8, 3], [cx - 11, cz - 3, 5]]) for (let k = 0; k < n; k++) { const g = new THREE.TorusGeometry(0.42, 0.17, 6, 12).rotateX(Math.PI / 2).translate(tx, y + 0.17 + k * 0.32, tz); L.push(colorize(g, '#141414')); }
+  { const g = new THREE.BoxGeometry(3, 0.3, 6); g.rotateX(0.18); L.push(colorize(g.translate(cx + 2, y + 0.45, cz - 1), '#6a6e74')); }
+  // yard: fenced sand lot with flags, a small dirt mound for testing
+  for (let i = 0; i <= 12; i++) { box(0.14, 1.1, 0.14, cx - 42 + i * 7, y + 0.55, cz - 8, '#6a4a2a'); }
+  box(84, 0.1, 0.06, cx - 0, y + 0.9, cz - 8, '#6a4a2a'); box(84, 0.1, 0.06, cx - 0, y + 0.5, cz - 8, '#6a4a2a');
+  for (const [fx, fc] of [[-30, '#ff6a1a'], [-22, '#1fa8e0'], [22, '#e0c020'], [30, '#20c060']]) { box(0.1, 6, 0.1, cx + fx, y + 3, cz + 22, '#c8ccd2'); box(0.05, 1.2, 1.8, cx + fx, y + 5.3, cz + 22 + 0.9, fc); }
+  const mesh = new THREE.Mesh(merge(L), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.1 })); mesh.castShadow = QUALITY !== 'low'; mesh.receiveShadow = true; scene.add(mesh);
+  addSolidBox(cx, cz - 6, 26, 0.6, y + 5.4, 'bld'); addSolidBox(cx - 13, cz, 0.6, 12, y + 5.4, 'bld'); addSolidBox(cx + 13, cz, 0.6, 12, y + 5.4, 'bld');
+  // sign board over the shed: canvas sign from the shared helper
+  const tex = canvasTex(512, 128, g => { g.fillStyle = '#2a1a0c'; g.fillRect(0, 0, 512, 128); g.strokeStyle = '#ffb040'; g.lineWidth = 6; g.strokeRect(8, 8, 496, 112); g.fillStyle = '#ffb040'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = 'bold 50px Arial, sans-serif'; g.fillText('OFF-ROAD KULÜBÜ', 256, 52); g.font = 'bold 26px Arial, sans-serif'; g.fillStyle = '#f4e6cc'; g.fillText('ATV · BUGGY · 4x4 · RALLİ · ARAZİ MOTORU', 256, 96); });
+  const sm = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.35 });
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(10, 2.5), sm); sign.position.set(cx, y + 6.9, cz + 6.2); scene.add(sign); ORX.signM = sm;
+  { const g = merge([new THREE.BoxGeometry(0.2, 1.5, 0.2).translate(-4, 6.1, 0), new THREE.BoxGeometry(0.2, 1.5, 0.2).translate(4, 6.1, 0)]); const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0x2a2c30 })); m.position.set(cx, y, cz + 6.1); scene.add(m); }
+  // shop zone (on foot)
+  makeZone('orxclub', cx - 2, cz + 9, 'OFF-ROAD KULÜBÜ', '🏜', '#2a1a0c', '#ffb040', 0xff9a30, { glow: true, signY: 3.4, ringR: 1.8, ringOff: 2.2, label: '🏜 KULÜBE GİR' });
+  // display line-up in front of the shed
+  ORX_KINDS.filter((k, i) => QUALITY !== 'low' || i % 2 === 0).forEach((k, i) => { const c = createCar(k, ['#e0a020', '#e05a1a', '#c8302a', '#3a5a2a', '#f2f2f2'][i], cx - 9.5 + i * 4.8, cz - 1.5, 0, 'free'); c.display = true; c.driver = false; c.orxShow = true; });
+}
+function orxParkedBuild() {
+  const n = QUALITY === 'low' ? 6 : ORX_PARK.length;
+  for (const [k, x, z, h, col] of ORX_PARK.slice(0, n)) {
+    let px = x, pz = z; const r = collide(px, pz, 2, groundY(px, pz) + 0.5); if (r.hit) { px = r.x; pz = r.z; }
+    const c = createCar(k, col, px, pz, h, 'free'); c.driver = false; c.home = [px, pz, h]; c.orxPark = true; ORX.parked.push(c);
+  }
+}
+function orxClubItems() {
+  const L = ORX_L(), out = [{ sec: '🏜 OFF-ROAD KULÜBÜ · satın al (galerinin değil kulübün önüne teslim) ya da 10 dakikalığına kirala' }];
+  for (const k of ORX_KINDS) {
+    const s = CAR_SPECS[k], o = s.orx;
+    const stars = n => '▮'.repeat(n) + '▯'.repeat(5 - n), off = Math.round(((o.grip[3] + o.grip[2]) / 2) * 5 - (o.slope * 4)), spd = Math.min(5, Math.round(s.max / 11));
+    out.push({ name: `${o.ic} ${o.n}`, price: o.price, desc: `${o.desc} · azami ${Math.round(s.max * 3.6)} km/s · arazi ${'★'.repeat(clamp(off, 1, 5))}`, buy: () => orxBuy(k, false), close: true });
+    out.push({ name: `🔑 ${o.n} · kirala`, price: o.rent, desc: '10 dakika · süre bitince kulübe geri döner', buy: () => orxBuy(k, true), close: true });
+  }
+  out.push({ sec: '🏁 TOZ KUPASI · 4 etaplı ralli şampiyonası · telefondaki 🏁 uygulamasından etaplara git' });
+  out.push({ name: '🧽 Araç yıkama', price: 40, desc: 'Çamuru temizler (yakındaki araçların)', buy: () => { let n = 0; for (const c of cars) if (c.orxMud > 0 && Math.hypot(c.group.position.x - ORX.club.x, c.group.position.z - ORX.club.z) < 60) { c.orxMud = 0; n++; } floatText(n ? '🧽 Araç tertemiz' : '🧽 Yakında çamurlu araç yok'); } });
+  return out;
+}
+function orxBuy(kind, rent) {
+  const L = ORX_L(), o = CAR_SPECS[kind].orx;
+  let k = 0; for (const c of cars) if ((c.owned || c.orxRent) && c.spec.orx && Math.hypot(c.group.position.x - ORX.club.x, c.group.position.z - ORX.club.z) < 70) k++;
+  const [x, z] = orxSpot(k), cols = { orxquad: ['#e0a020', '#2a6ad8', '#20a050'], orxdirt: ['#e05a1a', '#1fa8e0', '#f2f2f2'], orxbuggy: ['#c8302a', '#e0c020', '#1a1a1e'], orx4x4: ['#3a5a2a', '#8a6a3a', '#f2f2f2'], orxrally: ['#f2f2f2', '#1a3a8a', '#e05a1a'] }[kind];
+  const c = createCar(kind, pick(cols), x, z, Math.PI, 'free'); c.driver = false;
+  if (rent) { c.orxRent = 600; floatText(`🔑 ${o.n} 10 dakikalığına senin`); showBig('KİRALANDI', '#ffb040', 2.4, `${o.n} kulübün önünde · 10 dk`); }
+  else { c.owned = true; L.bought++; showBig('YENİ ARACIN HAZIR', '#7dff9a', 3, `${o.n} Off-Road Kulübü'nün önünde seni bekliyor`); }
+  state.waypoint = { x, z, label: o.n };
+}
+function orxRentStep(dt) {
+  for (let i = cars.length - 1; i >= 0; i--) {
+    const c = cars[i]; if (!c.orxRent) continue;
+    if (state.inCar === c && ORX.run) continue;
+    c.orxRent -= dt;
+    if (c.orxRent <= 60 && !c.orxWarn && state.inCar === c) { c.orxWarn = 1; floatText('🔑 Kiralık aracın süresi 1 dakika içinde doluyor'); }
+    if (c.orxRent <= 0) {
+      if (state.inCar === c) { if (c.orxRent < -0.5 && !c.orxOver) { c.orxOver = 1; floatText('🔑 Kiralama bitti · indiğinde araç kulübe döner'); } continue; }
+      scene.remove(c.group); cars.splice(i, 1); floatText('🔑 Kiralık off-road aracı kulübe döndü');
+    }
+  }
+}
+
+// ---------------- 🏁 TOZ KUPASI: stages, gates, co-driver notes, AI rivals
+const ORX_AI = [['Selin "Kumru" Aydın', 1.0, '#ff6a1a'], ['Bora Çakıl', 0.88, '#1fa8e0'], ['Deniz Toprakçı', 0.72, '#20c060']];
+const ORX_PTS = [25, 18, 15, 12], ORX_PRIZE = [5000, 3000, 1800, 600];
+const ORX_MED = [['—', '#8a8f98'], ['🥉 Bronz', '#d0884a'], ['🥈 Gümüş', '#c8d0da'], ['🥇 Altın', '#ffd23a']];
+const ORX_STAGE_DEF = [
+  { id: 'kanyon', n: 'Kızıl Kanyon', sub: 'Çöl kanyonu · dere yatağı geçişi', ic: '🏜', reg: 'Batı Çölü', v: 31, col: '#ff7a30',
+    pts: [[-905, 330], [-960, 372], [-1040, 392], [-1100, 360], [-1135, 318], [-1210, 309], [-1300, 307], [-1390, 309], [-1475, 316], [-1545, 352], [-1590, 382], [-1632, 396]] },
+  { id: 'kumul', n: 'Kum Tepeleri', sub: 'Kumullar ve Rüzgâr Sırtı', ic: '🌵', reg: 'Batı Çölü', v: 37.5, col: '#ffc040',
+    pts: [[-1762, -60], [-1790, -120], [-1850, -150], [-1900, -210], [-1890, -280], [-1940, -330], [-1972, -390], [-2010, -450], [-1985, -520], [-2005, -580], [-1930, -615], [-1850, -590], [-1780, -615], [-1715, -560], [-1690, -490], [-1640, -440], [-1655, -380], [-1630, -310], [-1660, -250], [-1640, -200]] },
+  { id: 'kartal', n: 'Kartal Tepesi Tırmanışı', sub: 'Orman çakıl yolu · zirveye', ic: '🌲', reg: 'Kuzey Ormanları', v: 37.5, col: '#7dff9a', spiral: true },
+  { id: 'tarla', n: 'Altınbaşak Tarla Yolları', sub: 'Tarlalar, dere geçişi, eski istasyon', ic: '🌾', reg: 'Güney Kırsalı', v: 35, col: '#e0d040',
+    pts: [[-1290, 1130], [-1240, 1190], [-1200, 1262], [-1172, 1340], [-1120, 1400], [-1050, 1450], [-990, 1520], [-950, 1600], [-960, 1660], [-985, 1715], [-1000, 1745]] },
+];
+function orxStagePrep(D) {
+  let ctrl = D.pts;
+  if (D.spiral) { ctrl = RGN_SPIR.slice(); ctrl.unshift([-70, -1560]); }
+  const P = rgSSmooth(ctrl, 6), s = [0];
+  for (let i = 1; i < P.length; i++) s.push(s[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
+  const len = s[s.length - 1], H = P.map((p, i) => { const q = P[Math.min(i + 1, P.length - 1)], r0 = P[Math.max(i - 1, 0)]; return Math.atan2(q[0] - r0[0], q[1] - r0[1]); });
+  // gates every ~150 m along the line (last = finish)
+  const n = Math.max(4, Math.round(len / 150)), gates = [];
+  for (let g = 1; g <= n; g++) { const tgt = len * g / n; let i = 0; while (i < s.length - 1 && s[i] < tgt) i++; gates.push({ x: P[i][0], z: P[i][1], h: H[Math.min(i, H.length - 1)], s: s[i], last: g === n }); }
+  const S = { ...D, P, s, H, len, gates, sx: P[0][0], sz: P[0][1], sh: H[0] };
+  S.notes = orxPaceNotes(S);
+  S.ai = ORX_AI.map(([n, sk, col]) => ({ n, col, t: Math.round(len / (D.v * sk) * 10) / 10 }));
+  return S;
+}
+// pacenotes from curvature: corners graded 1 (hairpin) … 6 (flat), "uzun" for long corners, crests / jumps and water from the height profile
+function orxPaceNotes(S) {
+  const { P, s, H } = S, n = P.length, notes = [], curv = new Float32Array(n), Y = new Float32Array(n);
+  for (let i = 0; i < n; i++) Y[i] = groundY(P[i][0], P[i][1]);
+  for (let i = 2; i < n - 2; i++) { const ds = s[i + 2] - s[i - 2] || 1; curv[i] = wrapA(H[i + 2] - H[i - 2]) / ds; }
+  let i = 3;
+  while (i < n - 3) {
+    if (Math.abs(curv[i]) < 0.0062) { i++; continue; }
+    const sg = Math.sign(curv[i]); let j = i, mx = 0, tot = 0;
+    while (j < n - 3 && Math.sign(curv[j]) === sg && Math.abs(curv[j]) > 0.004) { mx = Math.max(mx, Math.abs(curv[j])); tot += curv[j] * (s[j + 1] - s[j]); j++; }
+    const len = s[j] - s[i];
+    if (Math.abs(tot) > 0.22) {
+      // long sweepers are called again every ~140 m with their local grade
+      for (let a = i, first = true; a < j; first = false) {
+        let b = a, m2 = 0; while (b < j && s[b] - s[a] < 140) { m2 = Math.max(m2, Math.abs(curv[b])); b++; }
+        const R = 1 / Math.max(m2, 1e-4), g = R < 14 ? 1 : R < 24 ? 2 : R < 38 ? 3 : R < 58 ? 4 : R < 90 ? 5 : 6;
+        notes.push({ s: s[a], kind: 'c', dir: sg > 0 ? 'Sola' : 'Sağa', g, long: first && len > 55, cont: !first });
+        a = b;
+      }
+    }
+    i = j + 1;
+  }
+  // crests: height above the chord of ±16 m, with a climb before it
+  for (let k = 4; k < n - 4; k++) {
+    const a = Math.max(0, k - 3), b = Math.min(n - 1, k + 3), bump = Y[k] - (Y[a] + Y[b]) / 2;
+    if (bump > 0.55 && Y[k] - Y[a] > 0.35 && !notes.some(o => Math.abs(o.s - s[k]) < 35 && o.kind === 'j')) notes.push({ s: s[k], kind: 'j', big: bump > 1.1 });
+  }
+  for (let k = 0; k < n; k += 2) if (orxMudAt(P[k][0], P[k][1]) && !notes.some(o => o.kind === 'w' && Math.abs(o.s - s[k]) < 80)) notes.push({ s: Math.max(0, s[k] - 10), kind: 'w' });
+  notes.sort((a, b) => a.s - b.s);
+  // merge jumps / water into the corner just before, build the spoken text
+  const out = [];
+  for (const o of notes) {
+    const prev = out[out.length - 1];
+    if (prev && o.kind !== 'c' && o.s - prev.s < 40) { const ex = o.kind === 'j' ? (o.big ? 'atlama!' : 'tepe') : 'su geçişi!'; if (prev.kind === o.kind || (prev.extra || []).includes(ex)) continue; prev.extra = (prev.extra || []).concat(ex); continue; }
+    out.push(o);
+  }
+  for (let k = 0; k < out.length; k++) {
+    const o = out[k], nx = out[k + 1];
+    let t = o.kind === 'c' ? `${o.dir} ${o.g}` : o.kind === 'j' ? (o.big ? 'Atlama!' : 'Tepe') : 'Su geçişi!';
+    if (o.kind === 'c' && o.long) t += ' · uzun';
+    if (o.cont) t += ' · devam';
+    if (o.kind === 'c' && o.g <= 2) t += ' · dikkat';
+    if (o.extra) t += ' · ' + o.extra.join(' · ');
+    if (nx && nx.s - o.s < 45 && nx.kind === 'c') t += ' · hemen ' + nx.dir.toLowerCase() + ' ' + nx.g;
+    o.t = t; o.ic = o.kind === 'c' ? (o.dir === 'Sağa' ? (o.g <= 2 ? '⤵' : '↱') : (o.g <= 2 ? '⤴' : '↰')) : o.kind === 'j' ? '⛰' : '🌊';
+  }
+  out.push({ s: S.len - 60, kind: 'f', t: 'Finişe kadar gaz!', ic: '🏁' });
+  return out;
+}
+function orxStagesBuild() {
+  ORX.stages = ORX_STAGE_DEF.map(orxStagePrep);
+  for (const S of ORX.stages) {
+    const g = new THREE.Group(), col = new THREE.Color(S.col), y = groundY(S.sx, S.sz) + 0.08, R = 8;
+    const ring = new THREE.Mesh(new THREE.RingGeometry(R - 1.2, R, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide }));
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(R - 0.6, R - 0.6, 14, 32, 1, true).translate(0, 7, 0), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide }));
+    const tag = ttSprite([`🏁 ${S.n}`, 'Toz Kupası · etap ' + (ORX.stages.indexOf(S) + 1)], S.col, 9); tag.position.y = 8.5;
+    // start arch: two posts + banner
+    const arch = new THREE.Mesh(merge([colorize(new THREE.BoxGeometry(0.4, 6, 0.4).translate(-7, 3, 0), '#2a2c30'), colorize(new THREE.BoxGeometry(0.4, 6, 0.4).translate(7, 3, 0), '#2a2c30'), colorize(new THREE.BoxGeometry(14.4, 1.2, 0.2).translate(0, 5.6, 0), S.col)]), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }));
+    arch.rotation.y = S.sh; arch.position.set(Math.sin(S.sh) * 9, 0, Math.cos(S.sh) * 9);
+    g.add(ring, beam, tag, arch); g.position.set(S.sx, y, S.sz); scene.add(g);
+    ORX.starts.push({ S, g, ring, beam, tag, key: '' });
+  }
+  ORX.gates = [ttGate(10), ttGate(10)];
+}
+const orxStage = id => ORX.stages.find(S => S.id === id);
+function orxCanStart(c) {
+  if (!c) return '🏁 Önce bir kara aracına bin';
+  if (!ttClsOk(c, 'land')) return '🏁 Bu araçla ralliye girilmez';
+  if (state.mission || state.dead || state.interior || (TT.run && TT.run.phase !== 'done') || (typeof SEV !== 'undefined' && SEV.me && !SEV.me.done)) return '🏁 Şu an etap başlatılamaz';
+  return '';
+}
+function orxPlaceStart(c, S) { const bx = S.sx - Math.sin(S.sh) * 6, bz = S.sz - Math.cos(S.sh) * 6; ttPlace(c, bx, bz, S.sh); return [bx, bz]; }
+function orxStart(id) {
+  const S = orxStage(id), c = state.inCar, why = orxCanStart(c);
+  if (!S) return false; if (why) { floatText(why); return false; }
+  orxClear(); ORX.res = null; ORX.resT = 0;
+  const [bx, bz] = orxPlaceStart(c, S);
+  const jit = ORX_AI.map(() => 1 + (Math.random() - 0.5) * 0.03);
+  ORX.run = { S, car: c, i: 0, t: 0, phase: 'count', ct: 3, lastCt: 4, lx: bx, lz: bz, si: 0, ps: 0, note: 0, noteT: 0, noteTxt: '', off: 0, splits: [], pen: 0, ai: S.ai.map((a, k) => ({ ...a, t: Math.round(a.t * jit[k] * 10) / 10 })), delta: '', deltaT: 0, deltaNeg: false };
+  if (!orxIs(c)) floatText('🏁 İpucu: off-road araçlar arazide çok daha hızlı');
+  showBig(`${S.ic} ${S.n.toUpperCase()}`, S.col, 1.4, `Toz Kupası · ${(S.len / 1000).toFixed(1)} km · ${S.gates.length} kapı · rakip ${ttFmt(ORX.run.ai[0].t)}`);
+  AudioSys.tone(520, 0.12, 0.2, 'square'); haptic(30); ORX.hudKey = '';
+  return true;
+}
+function orxClear() { ORX.run = null; for (const g of ORX.gates) g.visible = false; ORX.hudKey = ''; ORX.noteKey = ''; if (ORX.note) ORX.note.style.display = 'none'; }
+function orxCancel(msg) { if (!ORX.run) return; orxClear(); if (msg) floatText('🏁 ' + msg); AudioSys.fail(); }
+function orxRecover() {
+  const R = ORX.run; if (!R || R.phase !== 'go') return false;
+  const S = R.S, A = R.i ? S.gates[R.i - 1] : { x: S.sx, z: S.sz, h: S.sh };
+  const c = R.car, x = A.x - Math.sin(A.h) * 4, z = A.z - Math.cos(A.h) * 4; ttPlace(c, x, z, A.h); R.lx = x; R.lz = z; R.pen += 5; R.t += 5; R.off = 0;
+  floatText('⟲ Son kapıya dönüldü · +5 sn ceza'); AudioSys.tone(300, 0.1, 0.15); return true;
+}
+function orxProgress(R, p) {   // arc-length position along the route (local forward search)
+  const S = R.S, P = S.P; let best = R.si, bd = 1e9;
+  for (let i = Math.max(0, R.si - 5); i < Math.min(P.length, R.si + 40); i++) { const d = (P[i][0] - p.x) ** 2 + (P[i][1] - p.z) ** 2; if (d < bd) { bd = d; best = i; } }
+  R.si = best; R.ps = S.s[best]; return Math.sqrt(bd);
+}
+function orxUpdateRun(dt) {
+  const R = ORX.run, S = R.S, c = state.inCar;
+  if (R.phase === 'done') return;
+  if (state.dead) return orxCancel('Etap iptal');
+  if (c !== R.car) return orxCancel('Araçtan indin · etap iptal');
+  if (state.interior || state.mission) return orxCancel('Etap iptal');
+  if (R.phase === 'count') {
+    orxPlaceStart(c, S); R.ct -= dt; const n = Math.ceil(R.ct);
+    if (n !== R.lastCt && n > 0) { R.lastCt = n; showBig(String(n), '#ffe040', 0.8); AudioSys.tone(440, 0.15, 0.25, 'square'); haptic(20); }
+    if (R.ct <= 0) { R.phase = 'go'; R.t = 0; const p = c.group.position; R.lx = p.x; R.lz = p.z; showBig('BAŞLA!', '#7dff9a', 0.9); AudioSys.tone(880, 0.3, 0.3, 'square'); haptic(60); }
+    orxPaintGates(R); return;
+  }
+  R.t += dt;
+  const p = c.group.position, G = S.gates[R.i];
+  const sx = p.x - R.lx, sz = p.z - R.lz, sl = sx * sx + sz * sz, u = sl > 1e-6 ? clamp(((G.x - R.lx) * sx + (G.z - R.lz) * sz) / sl, 0, 1) : 1;
+  const dg = Math.hypot(R.lx + sx * u - G.x, R.lz + sz * u - G.z); R.lx = p.x; R.lz = p.z;
+  if (dg < 11.5) orxHitGate(R, G);
+  if (!ORX.run || R.phase !== 'go') return;
+  const off = orxProgress(R, p);
+  if (off > 70) { R.off += dt; if (R.off > 1 && Math.floor(R.off * 2) !== Math.floor((R.off - dt) * 2)) floatText('⚠ Parkura dön!'); if (R.off > 7) return orxCancel('Parkurdan çok uzaklaştın · etap iptal'); } else R.off = 0;
+  if (R.t > R.ai[2].t * 3 + 90) return orxCancel('Süre doldu · etap iptal');
+  orxNotes(R, c);
+  orxPaintGates(R);
+}
+function orxNotes(R, c) {
+  const S = R.S, v = Math.abs(carFwd(c)), ahead = Math.max(45, v * 2.8);
+  R.noteT = Math.max(0, R.noteT - state.realDt);
+  while (R.note < S.notes.length && S.notes[R.note].s < R.ps + ahead) {
+    const o = S.notes[R.note++]; if (o.s < R.ps - 20) continue;
+    R.noteTxt = o.t; R.noteIc = o.ic; R.noteS = o.s; R.noteT = 3.2;
+    if (ORX_L().voice) speak(o.t.replace(/ · /g, ', '));
+    break;
+  }
+}
+function orxHitGate(R, G) {
+  const S = R.S, i = R.i; R.splits[i] = R.t; AudioSys.pickup(); haptic(25);
+  const lead = R.ai[0].t * G.s / S.len, d = R.t - lead; R.delta = (d < 0 ? '−' : '+') + Math.abs(d).toFixed(1); R.deltaNeg = d < 0; R.deltaT = 3;
+  R.i++;
+  if (G.last) orxFinish(R);
+}
+function orxPlace(R, t) { return 1 + R.ai.filter(a => a.t < t).length; }
+function orxFinish(R) {
+  const S = R.S, L = ORX_L(), T = Math.round(R.t * 100) / 100, pos = orxPlace(R, T), med = pos <= 3 ? 4 - pos : 0, prev = L.best[S.id], prevPos = L.pos[S.id] || 5;
+  L.runs++;
+  const rec = !prev || T < prev;
+  if (rec) { L.best[S.id] = T; L.ait = L.ait || {}; L.ait[S.id] = R.ai.map(a => a.t); }
+  if (pos < prevPos) L.pos[S.id] = pos;
+  if (med > (L.med[S.id] || 0)) L.med[S.id] = med;
+  // prize: full purse for a better finishing place than before, a quarter for repeats
+  const purse = ORX_PRIZE[pos - 1], paidBefore = L.paid[S.id] || 0, pay = pos < prevPos ? Math.max(purse - paidBefore, Math.round(purse * 0.25)) : Math.round(purse * 0.25);
+  if (pos < prevPos) L.paid[S.id] = Math.max(paidBefore, purse);
+  earn(pay, `🏁 Toz Kupası · ${S.n}`);
+  let champ = '';
+  const st = orxStandings();
+  if (st.done === ORX.stages.length && st.rows[0].me && !L.champ) { L.champ = 1; earn(25000, '🏆 Toz Kupası şampiyonluğu'); champ = '🏆 TOZ KUPASI ŞAMPİYONU! +$25.000'; try { addRep(10, 'ralli'); } catch (e) { } }
+  R.phase = 'done'; for (const g of ORX.gates) g.visible = false;
+  ORX.res = { S, T, pos, med, pay, rec, prev, ai: R.ai, champ, pen: R.pen }; ORX.resT = 12; ORX.hudKey = '';
+  showBig(pos === 1 ? '🏆 ETAP BİRİNCİSİ!' : `🏁 ${pos}. OLDUN`, ORX_MED[med][1], 3, `${ttFmt(T)} · ${ORX_MED[med][0]} · +$${pay.toLocaleString('tr-TR')}${champ ? ' · ' + champ : ''}`);
+  if (ORX_L().voice) speak(pos === 1 ? 'Harika sürüş! Etap birinciliği bizim!' : `Finiş! ${pos}. sıradayız.`);
+  AudioSys.success(); AudioSys.cash(); haptic([40, 60, 40]); saveGame();
+  ORX.run = null; if (ORX.note) ORX.note.style.display = 'none';
+}
+// championship: points per stage from the player's best time vs the AI times of that run
+function orxStandings() {
+  const L = ORX_L(), rows = [{ n: 'Sen', me: true, p: 0, t: 0 }, ...ORX_AI.map(([n]) => ({ n, p: 0, t: 0 }))]; let done = 0;
+  ORX.stages.forEach(S => {
+    const ai = (L.ait && L.ait[S.id]) || S.ai.map(a => a.t), mine = L.best[S.id];
+    const field = [{ r: rows[0], t: mine ?? Infinity }, ...ai.map((t, k) => ({ r: rows[k + 1], t }))].sort((a, b) => a.t - b.t);
+    if (mine != null) done++;
+    field.forEach((f, k) => { if (f.t === Infinity) return; f.r.p += ORX_PTS[k]; f.r.t += f.t; });
+  });
+  rows.sort((a, b) => b.p - a.p || a.t - b.t);
+  return { rows, done };
+}
+function orxPaintGates(R) {
+  const S = R.S, n = S.gates.length, pulse = 1 + Math.sin(state.now * 6) * 0.04;
+  for (let k = 0; k < 2; k++) {
+    const Gm = ORX.gates[k], g = S.gates[R.i + k];
+    if (!g) { Gm.visible = false; continue; }
+    Gm.visible = true; Gm.position.set(g.x, groundY(g.x, g.z), g.z); Gm.rotation.set(0, g.h, 0); Gm.scale.setScalar(k ? 0.92 : pulse); ttPaintGate(Gm, g, R.i + k, n, k === 0);
+  }
+}
+
+// ---------------- HUD (time-trial panel style) + co-driver note pill
+const ORX_CSS = `
+#orxHud{position:fixed;left:50%;top:calc(10px + env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:23;display:none;pointer-events:none;
+  background:linear-gradient(180deg,#1a1208f4,#140e06e6);border:1px solid #ffffff22;border-top:3px solid var(--oc,#ff9a30);border-radius:12px;padding:6px 12px 8px;min-width:240px;max-width:94vw;
+  color:#fff;font-family:'Barlow Semi Condensed','Noto Emoji',sans-serif;text-align:center;box-shadow:0 6px 22px #0008}
+#orxHud .oN{display:flex;justify-content:space-between;gap:10px;font-weight:700;font-size:14px;color:#ffffffcc;white-space:nowrap}
+#orxHud .oN span:last-child{color:var(--oc,#ff9a30)}
+#orxHud .oT{font:400 42px/1 'Big Shoulders Display','Noto Emoji',sans-serif;letter-spacing:2px;margin:2px 0;font-variant-numeric:tabular-nums;text-shadow:0 0 12px #000}
+#orxHud .oR{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px;font-weight:600;color:#ffffffb0;white-space:nowrap}
+#orxHud .oD{font:700 17px 'Barlow Semi Condensed',sans-serif;padding:1px 8px;border-radius:6px;min-width:58px}
+#orxHud .oD.g{background:#1f9a4a;color:#eaffef}#orxHud .oD.r{background:#c8283a;color:#ffecec}#orxHud .oD.n{background:#ffffff14;color:#ffffff60}
+#orxHud .oB{display:flex;gap:6px;justify-content:center;margin-top:6px}
+#orxHud button{pointer-events:auto;min-width:44px;min-height:34px;border:0;border-radius:9px;background:#ffffff1c;color:#fff;font:700 15px 'Barlow Semi Condensed','Noto Emoji',sans-serif;cursor:pointer;padding:0 10px;white-space:nowrap}
+#orxHud button:active{background:#ffffff40}#orxHud button.off{opacity:.45}
+#orxHud .oM{font-size:13px;margin-top:2px;color:#ffffff99}
+#orxHud .oRes{border-top:1px solid #ffffff22;margin-top:6px;padding-top:6px;font-size:14px}
+#orxHud .oRes b{display:block;font:400 28px 'Big Shoulders Display','Noto Emoji',sans-serif;letter-spacing:1px}
+#orxHud .oRes small{display:block;color:#ffffffb0;font-size:13px}
+#orxHud table{margin:4px auto 0;border-collapse:collapse;font-size:13px}#orxHud td{padding:0 6px;text-align:left;white-space:nowrap}#orxHud tr.me td{color:#ffd23a;font-weight:700}
+#orxNote{position:fixed;left:50%;top:calc(186px + env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:22;display:none;pointer-events:none;
+  background:#000000b8;border:2px solid #ffb040;border-radius:12px;padding:4px 14px;color:#fff;font:400 30px 'Big Shoulders Display','Noto Emoji',sans-serif;letter-spacing:1px;white-space:nowrap;max-width:94vw;overflow:hidden;text-overflow:ellipsis;text-shadow:0 2px 0 #000}
+#orxNote i{font-style:normal;color:#ffb040;margin-right:8px}#orxNote small{font:700 14px 'Barlow Semi Condensed',sans-serif;color:#ffffffa0;margin-left:8px}
+.orxStand td{padding:1px 6px;font-size:13px}.orxStand tr.me td{color:#ffd23a;font-weight:700}
+@media (max-width:640px){#orxHud{top:calc(190px + env(safe-area-inset-top,0px));min-width:200px;padding:4px 10px 6px}#orxHud .oT{font-size:34px}#orxNote{top:calc(348px + env(safe-area-inset-top,0px));font-size:24px}}
+@media (max-height:460px){#orxHud{top:calc(4px + env(safe-area-inset-top,0px));padding:3px 10px 5px;min-width:210px}#orxHud .oT{font-size:28px;margin:0}#orxHud .oM{display:none}#orxHud .oN,#orxHud .oR{font-size:12px}#orxHud button{min-height:26px;font-size:13px}#orxHud .oRes b{font-size:20px}#orxHud .oRes small,#orxHud td{font-size:11px}#orxNote{top:calc(118px + env(safe-area-inset-top,0px));font-size:20px;padding:2px 10px}}
+`;
+function orxHudBuild() {
+  document.head.insertAdjacentHTML('beforeend', '<style>' + ORX_CSS + '</style>');
+  const el = ORX.hud = document.createElement('div'); el.id = 'orxHud'; document.body.appendChild(el);
+  const nt = ORX.note = document.createElement('div'); nt.id = 'orxNote'; document.body.appendChild(nt);
+  const act = e => {
+    const b = e.target.closest('button[data-ox]'); if (!b) return; e.preventDefault(); e.stopPropagation();
+    const k = b.dataset.ox, R = ORX.run;
+    if (k === 'r') { const S = R ? R.S : ORX.res && ORX.res.S; if (S) orxStart(S.id); }
+    else if (k === 'p') orxRecover();
+    else if (k === 'v') { const L = ORX_L(); L.voice = L.voice ? 0 : 1; floatText(L.voice ? '🗣 Yardımcı pilot sesi açık' : '🗣 Yardımcı pilot sesi kapalı'); ORX.hudKey = ''; }
+    else if (k === 'x') { if (R) orxCancel('Etap iptal edildi'); else { ORX.res = null; ORX.resT = 0; } ORX.hudKey = ''; }
+  };
+  el.addEventListener('click', act);
+  el.addEventListener('touchstart', e => { if (e.target.closest('button[data-ox]')) act(e); }, { passive: false });
+}
+function orxHudUpdate(dt) {
+  const el = ORX.hud; if (!el) return;
+  if (ORX.resT > 0) { ORX.resT -= dt; if (ORX.resT <= 0) { ORX.res = null; ORX.hudKey = ''; } }
+  const R = ORX.run, res = ORX.res;
+  if (!R && !res) { if (el.style.display !== 'none') el.style.display = 'none'; ORX.hudKey = ''; return; }
+  const S = R ? R.S : res.S, L = ORX_L(), n = S.gates.length;
+  if (R) R.deltaT = Math.max(0, R.deltaT - dt);
+  const t = R ? (R.phase === 'count' ? 0 : R.t) : res.T;
+  let h = `<div class="oN"><span>${S.ic} ${esc(S.n)}</span><span>${R && R.phase === 'count' ? 'HAZIR' : `Kapı ${R ? Math.min(R.i, n) : n}/${n}`}</span></div><div class="oT">${ttFmt(t)}</div>`;
+  if (R) {
+    const pos = R.phase === 'go' ? 1 + R.ai.filter(a => a.t * Math.max(0.001, R.ps) / S.len < R.t).length : 1;
+    const dl = R.deltaT > 0 && R.delta ? `<span class="oD ${R.deltaNeg ? 'g' : 'r'}">${R.delta}</span>` : '<span class="oD n">±0.0</span>';
+    h += `<div class="oR"><span>🏆 ${L.best[S.id] ? ttFmt(L.best[S.id]) : '—'}</span>${dl}<span>${pos}. sıra</span></div>`
+      + `<div class="oM">Lider ${esc(R.ai[0].n)} ${ttFmt(R.ai[0].t)}${R.pen ? ` · ceza +${R.pen} sn` : ''}</div>`;
+  } else {
+    const md = ORX_MED[res.med], all = [{ n: 'Sen', t: res.T, me: 1 }, ...res.ai].sort((a, b) => a.t - b.t);
+    h += `<div class="oRes"><b style="color:${md[1]}">${res.pos}. SIRA · ${md[0]}</b>`
+      + `<table>${all.map((a, k) => `<tr class="${a.me ? 'me' : ''}"><td>${k + 1}.</td><td>${esc(a.n)}</td><td>${ttFmt(a.t)}</td><td>${k ? '+' + (a.t - all[0].t).toFixed(1) : ''}</td></tr>`).join('')}</table>`
+      + (res.prev ? `<small>Önceki en iyi ${ttFmt(res.prev)}${res.rec ? ' · <span style="color:#7dff9a">yeni rekor!</span>' : ''}</small>` : '<small>İlk derecen kaydedildi</small>')
+      + `<small style="color:#7dff9a">Ödül +$${res.pay.toLocaleString('tr-TR')}</small>${res.champ ? `<small style="color:#ffd23a">${res.champ}</small>` : ''}</div>`;
+  }
+  h += `<div class="oB"><button data-ox="r">↻ ${res && !R ? 'Tekrar' : 'Yeniden'}</button>${R && R.phase === 'go' ? `<button data-ox="p">⟲ Kapı${isTouch ? '' : ' (R)'}</button>` : ''}<button data-ox="v" class="${L.voice ? '' : 'off'}">🗣</button><button data-ox="x">✕</button></div>`;
+  if (h !== ORX.hudKey) { ORX.hudKey = h; el.innerHTML = h; el.style.setProperty('--oc', S.col); }
+  if (el.style.display !== 'block') el.style.display = 'block';
+  // note pill
+  const nt = ORX.note;
+  if (R && R.noteT > 0 && R.noteTxt) {
+    const dist = Math.max(0, Math.round((R.noteS - R.ps) / 10) * 10), k = R.noteTxt + dist;
+    if (k !== ORX.noteKey) { ORX.noteKey = k; nt.innerHTML = `<i>${R.noteIc || ''}</i>${esc(R.noteTxt)}${dist > 0 ? `<small>${dist} m</small>` : ''}`; }
+    if (nt.style.display !== 'block') nt.style.display = 'block';
+  } else if (nt.style.display !== 'none') nt.style.display = 'none';
+}
+function orxUpdateStarts() {
+  const p = player.pos, c = state.inCar, busy = !!ORX.run;
+  for (const St of ORX.starts) {
+    const S = St.S, d = Math.hypot(p.x - S.sx, p.z - S.sz);
+    St.g.visible = !busy && d < 450 && !state.interior;
+    if (!St.g.visible) continue;
+    St.ring.material.opacity = 0.55 + Math.sin(state.now * 4) * 0.25; St.beam.material.opacity = 0.08 + Math.sin(state.now * 3) * 0.04;
+    const L = ORX_L(), best = L.best[S.id], key = best ? best + '|' + (L.med[S.id] || 0) : '';
+    if (key !== St.key) { St.key = key; ttSetSprite(St.tag, [`🏁 ${S.n}`, best ? `🏆 ${ttFmt(best)} · ${ORX_MED[L.med[S.id] || 0][0]}` : `Toz Kupası · lider ${ttFmt(S.ai[0].t)}`], S.col); }
+    if (d < 10 && !state.interact && !busy) {
+      const why = orxCanStart(c);
+      state.interact = why ? { label: `🏁 ${S.n} · ${c ? why.replace('🏁 ', '') : 'araçla gel'}`, fn: null } : { label: `🏁 ${S.n.toUpperCase()} · ETABA BAŞLA`, fn: () => orxStart(S.id) };
+    }
+  }
+}
+
+// ---------------- phone app
+function orxPhoneHtml(head) {
+  const L = ORX_L(), st = orxStandings(), meds = [0, 0, 0, 0]; for (const S of ORX.stages) meds[L.med[S.id] || 0]++;
+  let h = head('🏁 Toz Kupası', '#b8641a') + '<div class="phBody">';
+  h += `<div class="phRow"><div><b>${meds[3]} 🥇 · ${meds[2]} 🥈 · ${meds[1]} 🥉 · ${st.done}/${ORX.stages.length} etap</b><small>${L.champ ? '🏆 Toz Kupası şampiyonusun!' : 'Her etapta 3 rakibin süresini geç · 4 etabı bitir, şampiyonluk +$25.000'}</small></div><button class="phBtn ${L.voice ? '' : 'off'}" data-orxvoice="1">🗣 ${L.voice ? 'Sesli' : 'Sessiz'}</button></div>`;
+  h += `<div class="phSec">Puan durumu</div><div class="phRow"><table class="orxStand">${st.rows.map((r, k) => `<tr class="${r.me ? 'me' : ''}"><td>${k + 1}.</td><td>${esc(r.n)}</td><td>${r.p} puan</td><td>${r.t ? ttFmt(r.t) : '—'}</td></tr>`).join('')}</table></div>`;
+  h += '<div class="phSec">Etaplar</div>';
+  ORX.stages.forEach((S, i) => {
+    const best = L.best[S.id], m = L.med[S.id] || 0, near = Math.hypot(player.pos.x - S.sx, player.pos.z - S.sz) < 60, ok = !orxCanStart(state.inCar);
+    h += `<div class="phCard"><div><b>${S.ic} ${i + 1}. ${esc(S.n)}</b><small>${esc(S.reg)} · ${esc(S.sub)} · ${(S.len / 1000).toFixed(1)} km · ${S.gates.length} kapı</small>`
+      + `<div class="ttMeds">${S.ai.map((a, k) => `<i class="${best && best < a.t ? 'on' : ''}">${['🥇', '🥈', '🥉'][k]} ${esc(a.n.split(' ')[0])} ${ttFmt(a.t)}</i>`).join('')}</div>`
+      + `<small>${best ? `🏆 ${ttFmt(best)} · ${ORX_MED[m][0]} · en iyi ${L.pos[S.id]}. sıra` : 'Henüz derece yok'}</small></div>`
+      + `<div class="phCardR"><button class="phBtn" data-orxgo="${S.id}">📍 Git</button>${near && ok ? `<button class="phBtn" data-orxstart="${S.id}" style="background:#1a9a50">▶ Başla</button>` : ''}</div></div>`;
+  });
+  h += `<div class="phRow"><div><b>🏜 Off-Road Kulübü</b><small>Kaktüs Kavşağı · ATV, buggy, 4x4, ralli aracı ve arazi motoru · satın al ya da kirala</small></div><button class="phBtn" data-orxclub="1">📍 Git</button></div>`;
+  h += `<div class="phRow"><div><small>Başlangıç halkasına bir kara aracıyla gir, E / eylem tuşu ile başlat. Yardımcı pilot virajları önceden okur: 1 en keskin, 6 en yumuşak viraj.</small><small>${isTouch ? 'Takılırsan ⟲ düğmesi son kapıya döndürür (+5 sn).' : 'Takılırsan R tuşu son kapıya döndürür (+5 sn).'}</small></div></div>`;
+  return h + '</div>';
+}
+function orxPhoneClick(d) {
+  if (d.orxgo) { const S = orxStage(d.orxgo); if (S) { state.waypoint = { x: S.sx, z: S.sz, label: '🏁 ' + S.n }; floatText(`📍 ${S.n} başlangıcı işaretlendi`); } closePhone(); return true; }
+  if (d.orxstart) { closePhone(); orxStart(d.orxstart); return true; }
+  if (d.orxclub) { state.waypoint = { x: ORX.club.x, z: ORX.club.z + 10, label: '🏜 Off-Road Kulübü' }; floatText('📍 Off-Road Kulübü işaretlendi'); closePhone(); return true; }
+  if (d.orxvoice) { const L = ORX_L(); L.voice = L.voice ? 0 : 1; renderPhone('orxapp'); return true; }
+  return false;
+}
+APPS.splice(APPS.findIndex(a => a[0] === 'settings'), 0, ['orxapp', '🏁', 'Toz Kupası', '#b8641a']);
+PLUG.apps.orxapp = { html: orxPhoneHtml, click: orxPhoneClick };
+PLUG.shops.orxclub = { title: '🏜 OFF-ROAD KULÜBÜ', items: orxClubItems };
+// map: places for search (a point-size helper region: no ground, no roads, no name)
+REGIONS.push({ id: 'orx', b: { x0: -648, x1: -648, z0: -10, z1: -10 }, pois: [
+  { n: 'Off-Road Kulübü', sub: 'ATV · buggy · 4x4 · ralli · arazi motoru (satış / kiralama)', cat: 'eglence', ic: '🏜', x: -648, z: -10 },
+  ...ORX_STAGE_DEF.map((D, i) => ({ n: `Toz Kupası ${i + 1}: ${D.n}`, sub: D.sub, cat: 'eglence', ic: '🏁', x: D.spiral ? -70 : D.pts[0][0], z: D.spiral ? -1560 : D.pts[0][1] })),
+] });
+PLUG.dots.push(dot => {
+  if (!ORX.built) return;
+  dot(ORX.club.x, ORX.club.z + 8, '#ff9a30', 7);
+  if (ORX.run) { const g = ORX.run.S.gates[ORX.run.i]; if (g) dot(g.x, g.z, '#ffd23a', 8, true); return; }
+  for (const S of ORX.stages) dot(S.sx, S.sz, S.col, 6);
+});
+PLUG.keys.push(e => {
+  if (e.code === 'KeyR' && ORX.run && ORX.run.phase === 'go' && !state.phoneOpen && !state.shopOpen) { orxRecover(); return true; }
+  return false;
+});
+PLUG.build.push(() => {
+  orxRoadsBuild(); orxDustBuild(); orxClubBuild(); orxParkedBuild(); orxStagesBuild(); orxHudBuild(); ORX_L();
+  ORX.built = true;
+});
+PLUG.update.push(dt => {
+  if (!ORX.built) return;
+  ORX.frame++;
+  const c = state.inCar;
+  if (c && !c.spec.boat && !c.spec.plane && !c.spec.heli) {
+    orxDustCar(c, dt);
+    if (orxIs(c)) { orxSuspension(c, dt, true); orxMudStep(c, dt); orxRider(c); }
+    else if ((c.orxS || 0) > 0 && (c.orxS !== ORX.lastS) && Math.abs(carFwd(c)) > 6 && (ORX.surfT = (ORX.surfT || 0) - dt) <= 0 && ((c.orxS === 3 && Math.abs(carFwd(c)) < 12) || (c.orxGr || 0) > 0.2)) { ORX.surfT = 40; floatText('🏜 Normal araç arazide zorlanıyor · Off-Road Kulübü\'ne uğra'); }
+    ORX.lastS = c.orxS;
+  }
+  orxDustStep(dt);
+  // other off-road vehicles: settle suspension, mud drying, far culling and re-grounding (every 0.5 s)
+  ORX.updT -= dt;
+  if (ORX.updT <= 0) {
+    ORX.updT = 0.5; const cp = camera.position;
+    for (const o of cars) {
+      if (!o.spec || !o.spec.orx || o === c) continue;
+      if (o.orxMud > 0) orxMudStep(o, 0.5);
+      if (o.orxBody && o.orxBody.position.y !== 0) { o.orxBody.position.y = 0; o.orxBy = 0; o.orxBv = 0; for (const pv of o.orxPivs) pv.position.y = o.spec.wr; }
+      const p = o.group.position, d = Math.hypot(p.x - cp.x, p.z - cp.z), vis = d < (QUALITY === 'low' ? 260 : 420) || !!o.owned;
+      if ((o.orxPark || o.orxShow) && o.group.visible !== vis && !o.dead) o.group.visible = vis;
+      if (o.orxPark && o.mode === 'free' && !o.dead && Math.abs(carSpeed(o)) < 0.05) { const g = groundY(p.x, p.z); if (Math.abs(o.y - g) > 0.4) { o.y = g; p.y = g; } }
+    }
+  }
+  if (ORX.rentT -= dt, ORX.rentT <= 0) { ORX.rentT = 1; orxRentStep(1); }
+  if (ORX.run) orxUpdateRun(dt);
+  if (ORX.frame % 3 === 0 || ORX.run) orxUpdateStarts();
+  orxHudUpdate(dt);
+  if (ORX.signM) ORX.signM.emissiveIntensity = 0.3 + nightF * 1.1;
+});
+
+
+// ============================================================ 🚐 KARAVAN · camper van life — prefix crv / CRV · save key life42 · MP packet 'crv'
+//   Two original camper vans (Kumru Retro Van with a pop-up roof, Bozkır Motokaravan with an alcove) sold at the Karavan Galerisi on Sahil Yolu
+//   (south countryside, between the airport and Yeşilköy). Park anywhere outside the city → E / touch "⛺ KAMP KUR": awning, folding chairs, table,
+//   grill, rug and string lights (local only). Inside (INTERIORS.crv, built on entry, disposed on exit): bed (sleep to morning + save → spawn point),
+//   mini fridge (hunger system), stove (recipes from fridge/bag), wardrobe, water tap / shower. 8 scenic camp spots → postcards + money.
+//   Upgrades: solar panel (battery for the lights), water tank, bike rack (bicycle), bigger fridge, paints. Phone app 🚐 Karavan, minimap dots,
+//   big-map POI. V (PC) / 🚐 side button → van menu. MP: a parked van is broadcast ('crv', ~4 s) so others see it; driven vans show like any car.
+const CRV_GAL = { x: 170, z: 1005, a: 0.383 };                 // Karavan Galerisi lot centre (north side of Sahil Yolu)
+const CRV_IO = [-6300, -4300];                       // interior build origin (far off-map, like the homes)
+const CRV_KINDS = {
+  crvRetro: { n: 'Kumru Retro Van', price: 36000, desc: 'Kompakt · açılır tavan · 2 kişilik yatak', fr: 10, room: [2.6, 5.0, 2.35], awn: [1.98, 3.2, -0.3], col: '#3fa6a0' },
+  crvMotor: { n: 'Bozkır Motokaravan', price: 88000, desc: 'Geniş yaşam alanı · alkov · duş kabini', fr: 16, room: [3.0, 7.2, 2.45], awn: [2.9, 4.2, -1.3], col: '#c8643a' },
+};
+const CRV_PAINTS = [['Deniz Mavisi', '#3fa6a0'], ['Kiremit', '#c8643a'], ['Hardal', '#d9a62a'], ['Zeytin', '#6b7a3a'], ['Gece Mavisi', '#22345a'], ['Krem', '#e8dcc0'], ['Gül Kurusu', '#c07a84'], ['Antrasit', '#3a3d42']];
+const CRV_UPS = {
+  solar: { n: 'Güneş paneli', i: '☀', p: 4200, d: 'Gündüz aküyü şarj eder · ışıklar iki kat uzun yanar' },
+  water: { n: 'Büyük su deposu', i: '💧', p: 2600, d: 'Depo 20 L → 80 L · duş açılır' },
+  bike: { n: 'Bisiklet taşıyıcı', i: '🚲', p: 1900, d: 'Arkada bir bisiklet · kampta indir, gez' },
+  fridge: { n: 'Kompresörlü buzdolabı', i: '🧊', p: 3400, d: 'Buzdolabı kapasitesi üç katına çıkar' },
+};
+const CRV_SPOTS = [
+  { id: 'ayna', n: 'Ayna Göl Kıyısı', r: 'Kuzey Ormanları', x: -262, z: -1330, art: 'lake', w: 1 },
+  { id: 'selale', n: 'Şelale Çayırı', r: 'Kuzey Ormanları', x: -96, z: -1770, art: 'falls', w: 1 },
+  { id: 'kartal', n: 'Kartal Tepesi Yamacı', r: 'Kuzey Ormanları', x: 235, z: -1905, art: 'mount', w: 0 },
+  { id: 'kanyon', n: 'Kızıl Kanyon Ağzı', r: 'Batı Çölü', x: -1112, z: 176, art: 'canyon', w: 0 },
+  { id: 'sirt', n: 'Rüzgâr Sırtı Uçurumu', r: 'Batı Çölü', x: -1760, z: -372, art: 'ridge', w: 0 },
+  { id: 'golcuk', n: 'Gölcük Kıyısı', r: 'Güney Kırsalı', x: -972, z: 1006, art: 'pond', w: 1 },
+  { id: 'marti', n: 'Martı Yarı Ucu', r: 'Güney Kırsalı', x: 352, z: 2118, art: 'cliff', w: 0 },
+  { id: 'kumsal', n: 'Gündoğumu Kumsalı', r: 'Vista Bay', x: 452, z: -300, art: 'beach', w: 1 },
+];
+const CRV_RECIPES = [
+  { n: 'Menemen', i: '🍳', need: { eggs: 1, tomato: 1 }, f: 42, w: 4 },
+  { n: 'Sucuklu yumurta', i: '🍳', need: { eggs: 1, sausage: 1 }, f: 48, w: 0 },
+  { n: 'Köfte ekmek', i: '🍔', need: { meat: 1, bread: 1 }, f: 60, w: 0 },
+  { n: 'Izgara tavuk', i: '🍗', need: { chicken: 1 }, f: 44, w: 0 },
+  { n: 'Izgara köfte', i: '🥩', need: { meat: 1 }, f: 50, w: 0 },
+  { n: 'Közde sucuk', i: '🌭', need: { sausage: 1 }, f: 32, w: 0 },
+  { n: 'Peynirli tost', i: '🥪', need: { bread: 1, cheese: 1 }, f: 36, w: 0 },
+  { n: 'Haşlanmış yumurta', i: '🥚', need: { eggs: 1 }, f: 26, w: 0 },
+];
+CAR_SPECS.crvRetro = { W: 1.96, wr: 0.37, wx: 1.36, max: 31, acc: 10.5, co: 1.3, cr: 1.1, crv: 1,
+  body: [[-2.26, 0.36], [2.18, 0.36], [2.3, 0.62], [2.3, 1.0], [2.2, 1.14], [-2.2, 1.14], [-2.3, 1.0], [-2.32, 0.62]],
+  cab: [[2.16, 1.12], [2.02, 1.93], [-2.1, 1.96], [-2.22, 1.12]] };
+CAR_SPECS.crvMotor = { W: 2.3, wr: 0.42, wx: 1.9, max: 27, acc: 8, co: 1.95, cr: 1.25, crv: 2,
+  body: [[-3.5, 0.5], [3.02, 0.5], [3.16, 0.84], [3.12, 1.12], [2.45, 1.3], [-3.5, 1.3], [-3.58, 1.1], [-3.58, 0.84]],
+  cab: [[2.42, 1.27], [1.92, 2.02], [1.2, 2.06], [1.1, 1.27]] };
+const CRV = { built: false, car: null, mats: null, geo: {}, deco: [], camp: null, awn: 0, pop: 0, IG: null, I: null, rem: new Map(), sendT: 0, saveT: 0, hourT: null,
+  spotT: 0, deadT: 0, bike: null, hud: null, btn: null, card: {}, spotG: [], gal: null, tab: 'st', uiT: 0, lightsOn: false, galPts: null, pts: [] };
+PLUG.save.push('life42');
+const CRV_L = () => {
+  const L = state.life42 && typeof state.life42 === 'object' ? state.life42 : (state.life42 = { v: 1 });
+  if (!L.own || typeof L.own !== 'object') L.own = {}; if (!L.up || typeof L.up !== 'object') L.up = {}; if (!L.fridge || typeof L.fridge !== 'object') L.fridge = {};
+  if (!L.cards || typeof L.cards !== 'object') L.cards = {}; if (typeof L.bat !== 'number') L.bat = 100; if (typeof L.wt !== 'number') L.wt = 20; if (typeof L.rested !== 'number') L.rested = 0;
+  if (!CRV_KINDS[L.cur]) L.cur = null; if (!L.col) L.col = '#3fa6a0'; L.nights = L.nights || 0; return L;
+};
+const crvWtCap = () => CRV_L().up.water ? 80 : 20;
+const crvFrCap = () => { const L = CRV_L(), K = CRV_KINDS[L.cur] || CRV_KINDS.crvRetro; return K.fr * (L.up.fridge ? 3 : 1); };
+const crvInCity = (x, z) => Math.abs(x) < HALF + 30 && Math.abs(z) < HALF + 30;
+const crvFmt = n => '$' + Math.round(n).toLocaleString('tr-TR');
+// world ← van-local (forward f along the van, side s: + = awning / passenger side)
+function crvLocal(c, f, s) { const h = c.h, p = c.group.position; return [p.x + Math.sin(h) * f - Math.cos(h) * s, p.z + Math.cos(h) * f + Math.sin(h) * s]; }
+const crvW = c => c.spec.W || 2;
+carName = (f => c => (CRV_KINDS[c.kind] ? CRV_KINDS[c.kind].n : f(c)))(carName);
+// ---------------- van detail geometry (built once per kind, merged per material, added to every van of that kind incl. remote / display copies)
+function crvDecoGeo(kind) {
+  if (CRV.geo[kind]) return CRV.geo[kind];
+  const s = CAR_SPECS[kind], W = s.W, hi = QUALITY !== 'low', RB = mdCarRB;
+  const V = [], P = [], G = [], POP = [], SOL = [], BIK = [];
+  const vb = (L, w, h, d, x, y, z, col, r = 0) => L.push(colorize((r ? RB(w, h, d, r) : new THREE.BoxGeometry(w, h, d)).translate(x, y, z), col));
+  const gb = (L, w, h, d, x, y, z) => L.push(new THREE.BoxGeometry(w, h, d).translate(x, y, z));
+  const tube = (L, a, b, r, col) => L.push(colorize(mdCarTube(a, b, r, 6), col));
+  const bike = (bx, by, sz) => {   // bicycle seen from behind, standing across the rear (wheels in the y-z plane)
+    for (const wz of [-0.5, 0.5]) BIK.push(colorize(new THREE.TorusGeometry(0.3, 0.035, 5, hi ? 16 : 10).rotateY(Math.PI / 2).translate(bx, by, wz * sz), '#1a1a1c'));
+    tube(BIK, [bx, by, -0.5 * sz], [bx, by + 0.28, -0.05 * sz], 0.025, '#2a8a4a'); tube(BIK, [bx, by, 0.5 * sz], [bx, by + 0.28, 0.05 * sz], 0.025, '#2a8a4a');
+    tube(BIK, [bx, by + 0.28, -0.05 * sz], [bx, by + 0.3, 0.38 * sz], 0.025, '#2a8a4a'); tube(BIK, [bx, by, -0.08 * sz], [bx, by + 0.3, -0.05 * sz], 0.022, '#2a8a4a');
+    vb(BIK, 0.08, 0.04, 0.2, bx, by + 0.36, -0.08 * sz, '#141414'); tube(BIK, [bx, by + 0.3, 0.38 * sz], [bx, by + 0.48, 0.42 * sz], 0.02, '#888'); vb(BIK, 0.44, 0.03, 0.03, bx, by + 0.5, 0.42 * sz, '#141414');
+  };
+  if (kind === 'crvRetro') {
+    for (const sz of [1, -1]) {   // two-tone: cream upper band on the body sides + chrome belt
+      vb(V, 4.28, 0.27, 0.012, -0.04, 0.97, sz * (W / 2 + 0.004), '#f1ece0');
+      vb(V, 4.3, 0.025, 0.016, -0.04, 0.83, sz * (W / 2 + 0.006), '#c8ccd2');
+    }
+    for (const sz of [1, -1]) V.push(colorize(new THREE.BoxGeometry(0.012, 0.13, 0.95).rotateX(-sz * 0.42).translate(2.318, 0.9, sz * 0.4), '#f1ece0'));   // front "V" panel
+    V.push(colorize(new THREE.CylinderGeometry(0.1, 0.1, 0.03, 18).rotateZ(Math.PI / 2).translate(2.33, 0.84, 0), '#d0d4d8'));     // round emblem
+    vb(V, 0.14, 0.13, W + 0.06, 2.36, 0.42, 0, '#c8ccd2', 0.05); vb(V, 0.14, 0.13, W + 0.06, -2.38, 0.42, 0, '#c8ccd2', 0.05);    // chrome bumpers
+    vb(V, 4.2, 0.1, W - 0.1, -0.05, 2.0, 0, '#f1ece0', 0.045);                                                                        // roof cap
+    vb(V, 3.0, 0.09, 0.13, -0.45, 1.98, W / 2 - 0.02, '#d6d6d2', 0.035);                                                              // awning cassette
+    if (hi) for (const x of [1.45, 1.75]) vb(V, 0.05, 0.05, W - 0.4, x, 2.08, 0, '#2a2c30');                                           // little front roof rack
+    // pop-up roof: top shell + orange canvas bellows (hidden inside the cap when closed)
+    vb(POP, 3.0, 0.08, W - 0.18, -0.55, 2.1, 0, '#f4f0e6', 0.035);
+    vb(POP, 2.9, 0.5, W - 0.34, -0.55, 1.77, 0, '#d9783a');
+    if (hi) for (const sz of [1, -1]) vb(POP, 0.9, 0.2, 0.012, -0.4, 1.8, sz * ((W - 0.34) / 2 + 0.006), '#3a2a20');
+    // warm interior glow behind the rear side windows (shown at night)
+    const gz = W / 2 - 0.16 + 0.012;
+    for (const sz of [1, -1]) { gb(G, 1.84, 0.58, 0.01, -1.0, 1.5, sz * gz); gb(G, 0.6, 0.58, 0.01, 0.42, 1.5, sz * gz); }
+    // solar panel on the fixed front roof part
+    vb(SOL, 0.86, 0.04, 1.3, 1.52, 2.07, 0, '#c0c4c8'); vb(SOL, 0.8, 0.03, 1.22, 1.52, 2.09, 0, '#1a2c52');
+    // bike rack + bicycle on the rear
+    vb(BIK, 0.06, 0.06, 1.3, -2.42, 0.62, 0, '#222'); for (const sz of [1, -1]) vb(BIK, 0.06, 0.5, 0.06, -2.42, 0.85, sz * 0.6, '#222');
+    bike(-2.52, 0.88, 1);
+  } else {
+    const BX0 = -3.62, BX1 = 1.08, bc = (BX0 + BX1) / 2, bl = BX1 - BX0, by0 = 1.22, by1 = 3.12, bw = W + 0.04, zs = bw / 2;
+    vb(V, bl, by1 - by0, bw, bc, (by0 + by1) / 2, 0, '#efe9dc', 0.12);                     // living box
+    vb(V, 1.36, 0.92, W - 0.12, 1.66, 2.6, 0, '#efe9dc', 0.24);                            // alcove over the cab
+    vb(V, bl - 0.1, 0.05, bw + 0.01, bc, by0 + 0.02, 0, '#2a2c30');                        // bottom seam
+    // paint swooshes (body colour)
+    for (const sz of [1, -1]) {
+      const z = sz * (zs + 0.004);
+      gb(P, bl - 0.25, 0.16, 0.012, bc, 1.46, z); gb(P, bl - 1.4, 0.06, 0.012, bc + 0.55, 1.66, z);
+      P.push(new THREE.BoxGeometry(1.5, 0.1, 0.012).rotateZ(0.42).translate(0.25, 2.05, z));
+      gb(P, 1.0, 0.1, 0.012, 1.62, 2.38, sz * ((W - 0.12) / 2 + 0.004));
+    }
+    gb(P, 0.012, 0.12, W - 0.5, 2.345, 2.42, 0);
+    // windows: dark frame (= glass by day) + warm pane (night)
+    const win = (x, y, w, h, sz) => { vb(V, w + 0.08, h + 0.08, 0.02, x, y, sz * (zs + 0.008), '#1c1f24'); gb(G, w, h, 0.01, x, y, sz * (zs + 0.022)); };
+    for (const x of [-2.75, -1.2, 0.25]) win(x, 2.2, 0.9, 0.55, -1);
+    for (const x of [-2.75, -1.55]) win(x, 2.2, 0.9, 0.55, 1);
+    for (const sz of [1, -1]) win(1.75, 2.62, 0.5, 0.28, sz);
+    vb(V, 0.02, 0.58, 0.88, BX0 - 0.008, 2.3, 0, '#1c1f24'); gb(G, 0.01, 0.5, 0.8, BX0 - 0.022, 2.3, 0);
+    // entry door on the awning side (+z) with its small window + step
+    vb(V, 0.66, 1.72, 0.014, 0.28, 2.1 - 0.06, zs + 0.01, '#d8d2c4'); vb(V, 0.7, 0.02, 0.018, 0.28, 2.98, zs + 0.012, '#2a2c30');
+    gb(G, 0.42, 0.34, 0.01, 0.28, 2.55, zs + 0.024); vb(V, 0.62, 0.06, 0.3, 0.28, 0.95, zs + 0.12, '#2a2c30');
+    // roof: AC unit, skylight, ladder, awning cassette
+    vb(V, 0.75, 0.26, 0.62, -0.7, by1 + 0.13, 0, '#e4e4e4', 0.08); vb(V, 0.6, 0.08, 0.6, -2.5, by1 + 0.04, 0, '#9ab0c0', 0.03);
+    for (const sz of [-0.2, 0.2]) vb(V, 0.04, 2.0, 0.04, BX0 - 0.06, 2.1, 0.55 + sz, '#b8bcc2');
+    if (hi) for (let k = 0; k < 6; k++) vb(V, 0.04, 0.03, 0.4, BX0 - 0.06, 1.45 + k * 0.3, 0.55, '#b8bcc2');
+    vb(V, 4.0, 0.12, 0.15, -1.3, 2.98, zs + 0.07, '#d6d6d2', 0.04);
+    vb(V, 0.1, 0.16, 0.6, BX0 - 0.01, 0.95, 0.75, '#2a0405'); vb(V, 0.1, 0.16, 0.6, BX0 - 0.01, 0.95, -0.75, '#2a0405');
+    // solar panels (two) on the roof
+    for (const x of [-1.75, -2.85]) { vb(SOL, 1.0, 0.04, 1.5, x, by1 + 0.05, 0.25, '#c0c4c8'); vb(SOL, 0.94, 0.03, 1.42, x, by1 + 0.075, 0.25, '#1a2c52'); }
+    // rear bike rack + bicycle
+    vb(BIK, 0.06, 0.06, 1.4, BX0 - 0.16, 1.05, 0, '#222'); for (const sz of [1, -1]) vb(BIK, 0.2, 0.06, 0.06, BX0 - 0.08, 1.05, sz * 0.65, '#222');
+    bike(BX0 - 0.26, 1.32, 1);
+  }
+  const mk = L => L.length ? merge(L) : null;
+  return (CRV.geo[kind] = { vc: mk(V), paint: mk(P), glow: mk(G), pop: mk(POP), sol: mk(SOL), bike: mk(BIK) });
+}
+function crvMats() {
+  if (CRV.mats) return CRV.mats;
+  return (CRV.mats = {
+    vc: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.05 }),
+    glow: new THREE.MeshBasicMaterial({ color: 0xffbf72 }),
+    bulb: new THREE.MeshBasicMaterial({ vertexColors: true }),
+  });
+}
+function crvDeco(c) {
+  const D = crvDecoGeo(c.kind), Mt = crvMats(), sh = QUALITY !== 'low', o = {};
+  const add = (g, m, cast) => { if (!g) return null; const me = new THREE.Mesh(g, m); me.castShadow = cast && sh; c.inner.add(me); return me; };
+  add(D.vc, Mt.vc, true); add(D.paint, c.paintM, false);
+  o.glow = add(D.glow, Mt.glow, false); if (o.glow) o.glow.visible = false;
+  o.pop = add(D.pop, Mt.vc, true);
+  o.sol = add(D.sol, Mt.vc, false); if (o.sol) o.sol.visible = false;
+  o.bike = add(D.bike, Mt.vc, false); if (o.bike) o.bike.visible = false;
+  c.crvD = o; CRV.deco.push(c);
+}
+createCar = (f => function (kind, ...a) { const c = f(kind, ...a); try { if (CAR_SPECS[kind] && CAR_SPECS[kind].crv) crvDeco(c); } catch (e) { console.error('crv', e); } return c; })(createCar);
+
+// ---------------- the player's van
+function crvSpawnVan(x, z, h) {
+  const L = CRV_L(); if (!L.cur) return null;
+  if (CRV.car) crvRemoveVan();
+  const c = createCar(L.cur, L.col, x, z, h, 'free');
+  c.driver = false; c.event = 'crv'; c.crvOwn = true; c.fuel = 100; c.dirt = 0;
+  CRV.car = c; crvApplyUps(); return c;
+}
+function crvRemoveVan() {
+  const c = CRV.car; if (!c) return; if (state.inCar === c) exitCar(true);
+  crvCampPack(true, true);
+  scene.remove(c.group); const i = cars.indexOf(c); if (i >= 0) cars.splice(i, 1); CRV.car = null;
+}
+function crvApplyUps() {
+  const c = CRV.car, L = CRV_L(); if (!c || !c.crvD) return;
+  if (c.crvD.sol) c.crvD.sol.visible = !!L.up.solar;
+  if (c.crvD.bike) c.crvD.bike.visible = !!L.up.bike && !CRV.bike;
+}
+// a free spot near the player (curb in the city, open ground elsewhere)
+function crvFreeSpot() {
+  const x = player.pos.x, z = player.pos.z;
+  if (crvInCity(x, z) && Math.abs(x) < HALF - 10 && Math.abs(z) < HALF - 10) return curbSpot();
+  for (let r = 7; r <= 22; r += 5) for (let k = 0; k < 12; k++) {
+    const a = camYaw + Math.PI + k * Math.PI / 6 * (k % 2 ? 1 : -1) * 0.5 + (k >> 1) * 0.5, px = x + Math.sin(a) * r, pz = z + Math.cos(a) * r;
+    const q = collide(px, pz, 3.2, groundY(px, pz) + 0.5); if (q.hit) continue;
+    if (px > WATERLINE - 6 || (typeof RGN_inLake === 'function' && RGN_inLake(px, pz))) continue;
+    if (Math.abs(groundY(px + 2, pz) - groundY(px - 2, pz)) > 1.6 || Math.abs(groundY(px, pz + 2) - groundY(px, pz - 2)) > 1.6) continue;
+    return [px, pz, a + Math.PI / 2];
+  }
+  return [x + 6, z, 0];
+}
+function crvCall() {
+  const L = CRV_L(); if (!L.cur) { floatText('🚐 Önce bir karavan al · Karavan Galerisi'); return false; }
+  if (state.interior || state.inCar) { floatText('🚐 Önce dışarı çık / araçtan in'); return false; }
+  if (state.money < 150) { floatText('🚐 Çekici ücreti $150'); AudioSys.fail(); return false; }
+  state.money -= 150; S().spent += 150; ledger('🚐 Karavan çekici', -150);
+  const [x, z, h] = crvFreeSpot(); let c = CRV.car;
+  if (!c || c.dead) c = crvSpawnVan(x, z, h);
+  else { crvCampPack(true, true); c.active = true; c.group.visible = true; c.mode = 'free'; c.driver = false; c.ai = null; c.vx = c.vz = c.vy = 0; c.air = false; c.h = h; c.y = groundY(x, z); c.group.position.set(x, c.y, z); c.group.rotation.set(0, h, 0); }
+  L.van = [x, z, h]; state.waypoint = { x, z, label: '🚐 Karavanın' };
+  floatText('🚐 Karavanın yanına getirildi'); AudioSys.door(); saveGame(); return true;
+}
+function crvLocate() { const c = CRV.car; if (!c) { floatText('🚐 Karavanın yok'); return; } const p = c.group.position; state.waypoint = { x: p.x, z: p.z, label: '🚐 Karavanın' }; floatText('📍 Karavanın işaretlendi'); }
+
+// ---------------- Karavan Galerisi (lot, office kiosk, sign, two display vans)
+function crvBuildGallery() {
+  const G = CRV_GAL, th = G.a, cs = Math.cos(th), sn = Math.sin(th), Mt = crvMats(), V = [], hi = QUALITY !== 'low';
+  // lot-local frame: +x along Sahil Yolu (towards the sea), +z towards the road
+  const P = (lx, lz) => [G.x + lx * cs + lz * sn, G.z - lx * sn + lz * cs];
+  const gy = (lx, lz) => { const [x, z] = P(lx, lz); return groundY(x, z); };
+  const vb = (w, h, d, lx, y, lz, col, ry = 0) => { const [x, z] = P(lx, lz), g = new THREE.BoxGeometry(w, h, d); if (ry) g.rotateY(ry); g.rotateY(th); V.push(colorize(g.translate(x, gy(lx, lz) + y, z), col)); };
+  // paved lot (+ a driveway to the road) following the ground
+  const pave = (lx0, lx1, lz0, lz1, col, lift) => {
+    const nx = Math.max(2, Math.round((lx1 - lx0) / 2)), nz = Math.max(2, Math.round((lz1 - lz0) / 2)), pg = new THREE.PlaneGeometry(lx1 - lx0, lz1 - lz0, nx, nz).rotateX(-Math.PI / 2), pa = pg.attributes.position;
+    for (let i = 0; i < pa.count; i++) { const lx = pa.getX(i) + (lx0 + lx1) / 2, lz = pa.getZ(i) + (lz0 + lz1) / 2, [x, z] = P(lx, lz); pa.setXYZ(i, x, groundY(x, z) + lift, z); }
+    pg.computeVertexNormals(); V.push(colorize(pg, col));
+  };
+  pave(-22, 22, -15, 15, '#8d8a84', 0.08); pave(4, 12, 15, 24, '#7d7a74', 0.1);
+  for (let k = -3; k <= 3; k++) vb(0.14, 0.03, 7, k * 6, 0.09, 4, '#f2f2ee');   // bay lines
+  // office kiosk (wood + glass) with an orange canopy
+  const ox = -15, oz = -9;
+  vb(7, 0.6, 5, ox, 0.1, oz, '#6a6258'); vb(6.6, 2.8, 4.6, ox, 1.8, oz, '#b98a5a'); vb(7.4, 0.25, 5.6, ox, 3.3, oz, '#3a3d42');
+  vb(4.6, 1.5, 0.05, ox + 0.4, 1.9, oz + 2.31, '#1c2834'); vb(1.0, 2.1, 0.06, ox - 2.4, 1.45, oz + 2.31, '#40342a');
+  vb(7.6, 0.1, 2.2, ox, 3.0, oz + 3.3, '#d9783a'); for (const sx of [-3.6, 3.6]) vb(0.1, 2.9, 0.1, ox + sx, 1.45, oz + 4.3, '#3a3d42');
+  // sign pylon facing the road
+  const slx = 19, slz = 13;
+  vb(0.35, 6.2, 0.35, slx - 2.2, 3.1, slz, '#3a3d42'); vb(0.35, 6.2, 0.35, slx + 2.2, 3.1, slz, '#3a3d42');
+  const tex = canvasTex(512, 256, g => {
+    g.fillStyle = '#16323a'; g.fillRect(0, 0, 512, 256); g.fillStyle = '#d9783a'; g.fillRect(0, 196, 512, 60); g.fillStyle = '#f1ece0'; g.fillRect(12, 12, 488, 6);
+    g.font = '86px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('🚐', 70, 110);
+    g.fillStyle = '#f1ece0'; g.font = 'bold 62px Arial'; g.fillText('KARAVAN', 300, 78); g.font = 'bold 50px Arial'; g.fillText('GALERİSİ', 300, 142);
+    g.fillStyle = '#fff'; g.font = 'bold 30px Arial'; g.fillText('KAMP HAYATI BURADA BAŞLAR', 256, 228);
+  });
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 2.6), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }));
+  { const [x, z] = P(slx, slz + 0.2); sign.position.set(x, gy(slx, slz) + 5.0, z); sign.rotation.y = th; scene.add(sign); }
+  // bunting line + flags along the road side
+  for (const lx of [-21, 21]) vb(0.1, 3.6, 0.1, lx, 1.8, 14.5, '#3a3d42');
+  if (hi) for (let k = 0; k < 12; k++) vb(0.02, 0.5, 0.5, -20 + k * 3.6, 3.2, 14.5, ['#d9783a', '#3fa6a0', '#d9a62a', '#f1ece0'][k % 4], Math.PI / 2 + Math.PI / 4);
+  for (let k = 0; k < 11; k++) vb(3.7, 0.025, 0.025, -18.2 + k * 3.6, 3.45, 14.5, '#222');
+  const m = new THREE.Mesh(merge(V), Mt.vc); m.receiveShadow = true; m.castShadow = hi; scene.add(m);
+  // clear the countryside's instanced hedges / trees / bales that fall on the lot and its driveway
+  try { if (typeof RGS !== 'undefined' && RGS.grp) { const m4 = new THREE.Matrix4(), v = new THREE.Vector3(), Z0 = new THREE.Matrix4().makeScale(0, 0, 0);
+    RGS.grp.traverse(o => { if (!o.isInstancedMesh) return; let ch = false; for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, m4); v.setFromMatrixPosition(m4); const dx = v.x - G.x, dz = v.z - G.z, lx = dx * cs - dz * sn, lz = dx * sn + dz * cs; if (Math.abs(lx) < 29 && lz > -21 && lz < 27) { o.setMatrixAt(i, Z0); ch = true; } } if (ch) o.instanceMatrix.needsUpdate = true; }); } } catch (e) { }
+  { const [x, z] = P(ox, oz); addSolidBox(x, z, 6.4, 6.4, gy(ox, oz) + 3.5, 'crvGal'); }
+  // display vans facing the road (not drivable: "satılık")
+  CRV.disp = [['crvRetro', '#d9a62a', -9], ['crvRetro', '#3fa6a0', -2], ['crvMotor', '#c8643a', 7]].map(([k, col, lx]) => { const [x, z] = P(lx, 3); const c = createCar(k, col, x, z, th, 'free'); c.display = true; c.driver = false; return c; });
+  // interact ring in front of the office
+  const [rx, rz] = P(ox + 1.2, oz + 5.0), ry = groundY(rx, rz);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.2, 1.6, 36).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xd9783a, transparent: true, opacity: 0.85, depthWrite: false }));
+  ring.position.set(rx, ry + 0.14, rz); scene.add(ring);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: canvasTex(128, 128, g => { g.fillStyle = 'rgba(0,0,0,0.55)'; g.beginPath(); g.arc(64, 64, 60, 0, 7); g.fill(); g.font = '70px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('🚐', 64, 70); }) }));
+  sp.scale.set(1.4, 1.4, 1); sp.position.set(rx, ry + 2.2, rz); scene.add(sp);
+  const [px, pz] = P(2, -7);
+  CRV.gal = { x: rx, z: rz, ring, sp, y: ry, park: [px, pz, th + Math.PI / 2] };
+}
+// ---------------- scenic camp spots: signpost + stone fire ring + log bench (one merged mesh each)
+function crvBuildSpots() {
+  const Mt = crvMats();
+  for (const S0 of CRV_SPOTS) {
+    const y = groundY(S0.x, S0.z), V = [], add = (g, col) => V.push(colorize(g, col));
+    for (let k = 0; k < 9; k++) { const a = k / 9 * Math.PI * 2; add(new THREE.DodecahedronGeometry(0.18, 0).scale(1, 0.7, 1).translate(Math.cos(a) * 0.6, 0.1, Math.sin(a) * 0.6), '#7a7670'); }
+    for (const a of [0.3, 1.9]) add(new THREE.CylinderGeometry(0.06, 0.06, 0.8, 6).rotateZ(Math.PI / 2).rotateY(a).translate(0, 0.08, 0), '#5a3a22');
+    add(new THREE.CylinderGeometry(0.2, 0.2, 1.6, 8).rotateZ(Math.PI / 2).translate(0, 0.2, 1.7), '#6a4a2a');
+    add(new THREE.BoxGeometry(0.1, 1.8, 0.1).translate(-1.6, 0.9, -0.6), '#6a4a2a');
+    add(new THREE.BoxGeometry(1.2, 0.36, 0.06).translate(-1.2, 1.55, -0.6), '#8a6038');
+    const g = new THREE.Group(), m = new THREE.Mesh(merge(V), Mt.vc); g.add(m);
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: canvasTex(128, 128, q => { q.fillStyle = 'rgba(20,60,40,0.7)'; q.beginPath(); q.arc(64, 64, 60, 0, 7); q.fill(); q.font = '66px sans-serif'; q.textAlign = 'center'; q.textBaseline = 'middle'; q.fillText('⛺', 64, 70); }) }));
+    sp.scale.set(1.3, 1.3, 1); sp.position.set(-1.2, 2.5, -0.6); g.add(sp);
+    g.position.set(S0.x, y, S0.z); scene.add(g); CRV.spotG.push({ S0, g, sp });
+  }
+}
+// ---------------- camp props (local only): awning, chairs, table, grill, rug, string lights
+function crvCampGroup(kind) {
+  const K = CRV_KINDS[kind], s = CAR_SPECS[kind], W = s.W, [AH, AL, AC] = K.awn, AW = 2.5, hi = QUALITY !== 'low', Mt = crvMats();
+  const g = new THREE.Group(), A = [], P = [], B = [];
+  const vb = (L, w, h, d, x, y, z, col) => L.push(colorize(new THREE.BoxGeometry(w, h, d).translate(x, y, z), col));
+  const cyl = (L, r, h, x, y, z, col, seg = 6) => L.push(colorize(new THREE.CylinderGeometry(r, r, h, seg).translate(x, y, z), col));
+  // awning (local x 0 → -AW; scaled open), striped canvas sloping outwards, poles and front valance
+  const slope = 0.32 / AW, ns = 7;
+  for (let k = 0; k < ns; k++) { const z = AC - AL / 2 + (k + 0.5) * AL / ns; A.push(colorize(new THREE.BoxGeometry(AW, 0.025, AL / ns).rotateZ(slope).translate(-AW / 2, AH - 0.16, z), k % 2 ? '#f1ece0' : '#2f8f8a')); }
+  for (let k = 0; k < ns; k++) { const z = AC - AL / 2 + (k + 0.5) * AL / ns; vb(A, 0.02, 0.22, AL / ns, -AW, AH - 0.43, z, k % 2 ? '#f1ece0' : '#2f8f8a'); }
+  for (const z of [AC - AL / 2 + 0.05, AC + AL / 2 - 0.05]) cyl(A, 0.025, AH - 0.3, -AW + 0.02, (AH - 0.3) / 2, z, '#c0c4c8');
+  const aw = new THREE.Mesh(merge(A), Mt.vc); aw.position.x = -W / 2; aw.castShadow = hi; g.add(aw);
+  // rug
+  const rx = -W / 2 - 1.35;
+  for (let k = 0; k < 6; k++) vb(P, 2.0, 0.012, AL * 0.8 / 6, rx, 0.03, AC - AL * 0.4 + (k + 0.5) * AL * 0.8 / 6, ['#b5502e', '#e8c070', '#2f6f8a'][k % 3]);
+  // table + lantern
+  const tx = rx - 0.1, tz = AC + 0.1;
+  vb(P, 0.7, 0.04, 0.9, tx, 0.72, tz, '#d8d2c4'); for (const [a, b] of [[-0.3, -0.4], [0.3, -0.4], [-0.3, 0.4], [0.3, 0.4]]) cyl(P, 0.018, 0.7, tx + a, 0.36, tz + b, '#9a9ea4');
+  vb(P, 0.12, 0.16, 0.12, tx, 0.82, tz, '#2a2c30');
+  B.push(colorize(new THREE.SphereGeometry(0.06, 8, 6).translate(tx, 0.84, tz), '#ffd27a'));
+  // two folding chairs facing the view
+  const chair = (cx, cz, ry, col) => {
+    const L = [];
+    L.push(colorize(new THREE.BoxGeometry(0.5, 0.04, 0.46).translate(0, 0.45, 0), col));
+    L.push(colorize(new THREE.BoxGeometry(0.5, 0.5, 0.04).rotateX(-0.2).translate(0, 0.72, -0.24), col));
+    for (const sx of [-0.24, 0.24]) { L.push(colorize(new THREE.BoxGeometry(0.03, 0.62, 0.03).rotateX(0.5).translate(sx, 0.3, 0), '#9a9ea4')); L.push(colorize(new THREE.BoxGeometry(0.03, 0.62, 0.03).rotateX(-0.5).translate(sx, 0.3, 0), '#9a9ea4')); L.push(colorize(new THREE.BoxGeometry(0.04, 0.03, 0.4).translate(sx, 0.62, 0), '#2a2c30')); }
+    for (const q of L) P.push(q.rotateY(ry).translate(cx, 0, cz));
+  };
+  chair(rx - 0.85, tz - 0.75, -Math.PI / 2 - 0.5, '#2f6f8a'); chair(rx - 0.85, tz + 0.85, -Math.PI / 2 + 0.5, '#d9783a');
+  // kettle grill outside the awning
+  const gx = -W / 2 - AW - 1.0, gz = AC + AL / 2 - 0.4;
+  P.push(colorize(new THREE.SphereGeometry(0.32, 12, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2).translate(gx, 0.78, gz), '#1a1a1c'));
+  P.push(colorize(new THREE.SphereGeometry(0.31, 12, 5, 0, Math.PI * 2, 0, Math.PI / 2.4).translate(gx + 0.18, 0.82, gz).rotateZ(0), '#1a1a1c'));
+  for (let k = 0; k < 3; k++) { const a = k / 3 * Math.PI * 2; P.push(colorize(mdCarTube([gx + Math.cos(a) * 0.12, 0.6, gz + Math.sin(a) * 0.12], [gx + Math.cos(a) * 0.32, 0, gz + Math.sin(a) * 0.32], 0.015, 4), '#9a9ea4')); }
+  B.push(colorize(new THREE.CylinderGeometry(0.24, 0.24, 0.02, 10).translate(gx, 0.79, gz), '#ff6a20'));
+  // string lights: along the awning's front edge + a catenary to a stake pole
+  const sxp = -W / 2 - AW - 1.6, szp = AC - AL / 2 - 1.2, edgeY = AH - 0.36;
+  cyl(P, 0.03, 2.3, sxp, 1.15, szp, '#6a4a2a');
+  const pts = []; const n = hi ? 14 : 8;
+  for (let k = 0; k <= n; k++) { const t = k / n; pts.push([-W / 2 - AW + 0.05, edgeY - Math.sin(t * Math.PI) * 0.12, AC - AL / 2 + t * AL]); }
+  const n2 = hi ? 8 : 5; for (let k = 1; k <= n2; k++) { const t = k / n2; pts.push([lerp(-W / 2 - AW + 0.05, sxp, t), lerp(edgeY, 2.25, t) - Math.sin(t * Math.PI) * 0.35, lerp(AC - AL / 2, szp, t)]); }
+  const cols = ['#ffd27a', '#ffb060', '#fff0c0', '#ff9a7a'];
+  pts.forEach(([x, y, z], k) => B.push(colorize(new THREE.IcosahedronGeometry(0.085, 0).translate(x, y - 0.06, z), cols[k % 4])));
+  for (let k = 1; k < pts.length; k++) if (k !== n + 1) P.push(colorize(mdCarTube(pts[k - 1], pts[k], 0.006, 3), '#222'));
+  P.push(colorize(mdCarTube(pts[0], pts[n + 1] || pts[0], 0.006, 3), '#222'));
+  const props = new THREE.Mesh(merge(P), Mt.vc); props.castShadow = hi; g.add(props);
+  const bulbs = new THREE.Mesh(merge(B), Mt.bulb); g.add(bulbs);
+  g.userData = { aw, props, bulbs, grill: [gx, gz], chair: [rx - 0.85, tz], kind };
+  return g;
+}
+function crvCanCamp(c) {
+  const p = c.group.position;
+  if (state.inCar) return 'Önce araçtan in';
+  if (carSpeed(c) > 0.6) return 'Karavan dururken';
+  if (crvInCity(p.x, p.z)) return 'Şehir içinde kamp kurulmaz · doğaya çık';
+  if (p.x > WATERLINE - 2) return 'Su kenarında olmaz';
+  return null;
+}
+function crvCampSet() {
+  const c = CRV.car, L = CRV_L(); if (!c) return;
+  const why = crvCanCamp(c); if (why) { floatText('⛺ ' + why); AudioSys.fail(); return; }
+  const p = c.group.position; L.camp = [p.x, p.z]; c.vx = c.vz = 0;
+  if (!CRV.camp || CRV.camp.userData.kind !== c.kind) { if (CRV.camp) { CRV.camp.traverse(o => { if (o.geometry) o.geometry.dispose(); }); CRV.camp.removeFromParent(); } CRV.camp = crvCampGroup(c.kind); }
+  c.group.add(CRV.camp); CRV.camp.visible = true;
+  const sp = crvNearSpot(p.x, p.z, 70);
+  let sub = 'Tente açıldı · sandalyeler, masa ve mangal hazır';
+  if (sp) {
+    if (sp.w && L.wt < crvWtCap()) { L.wt = crvWtCap(); sub = `💧 Su deposu ${sp.n} başında dolduruldu`; }
+    const k = 'camp_' + sp.id; if (!L.cards[k]) { L.cards[k] = 1; earn(150, '⛺ Manzaralı kamp'); sub += ' · ⭐ manzaralı kamp +$150'; }
+  }
+  showBig('⛺ KAMP KURULDU', '#9ae07a', 3, sub); AudioSys.success(); haptic(30); saveGame();
+}
+function crvCampPack(silent, instant) {
+  const L = CRV_L(); if (!L.camp) return; L.camp = null;
+  if (instant) { CRV.awn = 0; if (CRV.camp) { CRV.camp.visible = false; CRV.camp.removeFromParent(); } }
+  if (!silent) { floatText('⛺ Kamp toplandı'); AudioSys.door(); }
+}
+const crvNearSpot = (x, z, r) => { let b = null, bd = r; for (const S0 of CRV_SPOTS) { const d = Math.hypot(S0.x - x, S0.z - z); if (d < bd) { bd = d; b = S0; } } return b; };
+
+// ---------------- postcards
+function crvCardURL(S0) {
+  if (CRV.card[S0.id]) return CRV.card[S0.id];
+  const c = document.createElement('canvas'); c.width = 320; c.height = 200; const g = c.getContext('2d'), w = 320, h = 200, r = mulberry32(S0.id.length * 131 + S0.x | 0);
+  const sky = { lake: ['#f6b26b', '#7ab8e0'], falls: ['#bfe3f2', '#5aa0d0'], mount: ['#ffd9a0', '#6a8ac8'], canyon: ['#ffb070', '#e86a3a'], ridge: ['#f8d080', '#c86a5a'], pond: ['#ffe0b0', '#8ac0e8'], cliff: ['#ffc890', '#5a8ad0'], beach: ['#ffcf8a', '#f08a6a'] }[S0.art];
+  const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, sky[1]); gr.addColorStop(0.65, sky[0]); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#fff6d8'; g.beginPath(); g.arc(S0.art === 'beach' ? 160 : 230, S0.art === 'beach' ? 118 : 60, 20, 0, 7); g.fill();
+  const hills = (col, y0, amp, f) => { g.fillStyle = col; g.beginPath(); g.moveTo(0, h); for (let x = 0; x <= w; x += 8) g.lineTo(x, y0 - amp * (0.5 + 0.5 * Math.sin(x * f + r() * 0.3))); g.lineTo(w, h); g.fill(); };
+  const trees = (col, y0, n) => { g.fillStyle = col; for (let k = 0; k < n; k++) { const x = r() * w, s = 10 + r() * 14; g.beginPath(); g.moveTo(x, y0 - s * 2.2); g.lineTo(x - s * 0.6, y0); g.lineTo(x + s * 0.6, y0); g.fill(); } };
+  const water = (y0, col) => { g.fillStyle = col; g.fillRect(0, y0, w, h - y0); g.fillStyle = '#ffffff55'; for (let k = 0; k < 18; k++) g.fillRect(r() * w, y0 + 4 + r() * (h - y0 - 30), 14 + r() * 20, 2); };
+  if (S0.art === 'lake' || S0.art === 'pond') { hills('#4a7a5a', 118, 26, 0.03); water(122, '#3a7ab0'); trees('#24513a', 126, 9); }
+  else if (S0.art === 'falls') { hills('#3e6a48', 150, 70, 0.02); g.fillStyle = '#e8f6ff'; g.fillRect(140, 52, 26, 110); water(158, '#4a8ac0'); trees('#24513a', 160, 10); }
+  else if (S0.art === 'mount') { g.fillStyle = '#5a6a8a'; g.beginPath(); g.moveTo(40, 150); g.lineTo(170, 30); g.lineTo(300, 150); g.fill(); g.fillStyle = '#f4f4f8'; g.beginPath(); g.moveTo(150, 48); g.lineTo(170, 30); g.lineTo(192, 50); g.fill(); hills('#3e6a48', 168, 20, 0.04); trees('#24513a', 176, 12); }
+  else if (S0.art === 'canyon') { hills('#b8502a', 120, 30, 0.05); g.fillStyle = '#8a3a1e'; g.beginPath(); g.moveTo(0, h); g.lineTo(0, 110); g.lineTo(110, 118); g.lineTo(130, h); g.fill(); g.beginPath(); g.moveTo(w, h); g.lineTo(w, 100); g.lineTo(200, 120); g.lineTo(186, h); g.fill(); g.fillStyle = '#d88a50'; g.fillRect(130, 170, 56, 30); }
+  else if (S0.art === 'ridge') { hills('#c87a4a', 140, 40, 0.025); hills('#9a5030', 172, 22, 0.05); g.fillStyle = '#3a2a24'; g.fillRect(250, 120, 3, 40); g.beginPath(); g.arc(251, 116, 9, Math.PI, 0); g.fill(); }
+  else if (S0.art === 'cliff') { water(120, '#2a6aa8'); g.fillStyle = '#8a7a5a'; g.beginPath(); g.moveTo(0, h); g.lineTo(0, 92); g.lineTo(150, 100); g.lineTo(170, h); g.fill(); g.fillStyle = '#6a9a4a'; g.fillRect(0, 88, 150, 8); g.fillStyle = '#fff'; for (let k = 0; k < 4; k++) { const x = 200 + k * 22, y = 50 + (k % 2) * 12; g.fillRect(x, y, 8, 2); g.fillRect(x + 8, y - 2, 8, 2); } }
+  else { water(118, '#2a8ab8'); g.fillStyle = '#ecd8a8'; g.beginPath(); g.moveTo(0, h); g.lineTo(0, 150); g.quadraticCurveTo(160, 130, w, 160); g.lineTo(w, h); g.fill(); g.fillStyle = '#d9783a'; g.fillRect(60, 150, 3, 26); g.beginPath(); g.arc(61, 150, 16, Math.PI, 0); g.fill(); }
+  // little van silhouette + frame + caption + stamp
+  g.fillStyle = '#d9783a'; g.fillRect(26, 166, 46, 18); g.fillStyle = '#f1ece0'; g.fillRect(28, 160, 40, 8); g.fillStyle = '#1a1a1c'; g.beginPath(); g.arc(36, 185, 5, 0, 7); g.arc(62, 185, 5, 0, 7); g.fill();
+  g.strokeStyle = '#fffdf6'; g.lineWidth = 10; g.strokeRect(5, 5, w - 10, h - 10);
+  g.fillStyle = '#0008'; g.fillRect(10, 10, w - 20, 30); g.fillStyle = '#fff'; g.font = 'bold 17px Arial'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText('Selamlar · ' + S0.n, 18, 25);
+  g.fillStyle = '#fffdf6'; g.fillRect(w - 56, 46, 40, 46); g.fillStyle = '#c8402a'; g.fillRect(w - 52, 50, 32, 38); g.fillStyle = '#fff'; g.font = '20px sans-serif'; g.textAlign = 'center'; g.fillText('🚐', w - 36, 70);
+  return (CRV.card[S0.id] = c.toDataURL('image/jpeg', 0.82));
+}
+function crvDiscover(S0) {
+  const L = CRV_L(); if (L.cards[S0.id]) return; L.cards[S0.id] = Date.now();
+  const n = CRV_SPOTS.filter(q => L.cards[q.id]).length;
+  earn(300, '📸 Kartpostal'); showBig('📸 KARTPOSTAL', '#ffd27a', 3.5, `${S0.n} · +$300 · ${n}/${CRV_SPOTS.length} · 🚐 Karavan uygulamasında`);
+  AudioSys.success(); haptic([20, 30, 20]);
+  if (n === CRV_SPOTS.length) setTimeout(() => { earn(5000, '📸 Kartpostal albümü'); showBig('📚 ALBÜM TAMAM!', '#ffd23a', 4, 'Tüm kamp noktalarını gezdin · +$5.000'); AudioSys.success(); }, 3800);
+  saveGame();
+}
+
+// ---------------- interior (built on entry, disposed on exit)
+function crvWinTex() {
+  const c = CRV.car, p = c ? c.group.position : player.pos, night = nightF > 0.5;
+  const pal = p.z < -770 ? ['#6aa0d8', '#3e6a48', '#24513a'] : p.x < -440 && p.z < 850 ? ['#f0b070', '#d89a5a', '#b8703a'] : p.z > 860 ? ['#8ac0e8', '#7aa04a', '#c9a547'] : ['#8ac8f0', '#2a8ab8', '#ecd8a8'];
+  return canvasTex(256, 128, g => {
+    const gr = g.createLinearGradient(0, 0, 0, 128); gr.addColorStop(0, night ? '#0a1030' : pal[0]); gr.addColorStop(1, night ? '#2a2050' : '#fff2d8'); g.fillStyle = gr; g.fillRect(0, 0, 256, 128);
+    if (night) { g.fillStyle = '#fff'; for (let k = 0; k < 40; k++) g.fillRect(Math.random() * 256, Math.random() * 70, 1.5, 1.5); g.fillStyle = '#f4f0d8'; g.beginPath(); g.arc(200, 30, 10, 0, 7); g.fill(); }
+    g.fillStyle = night ? '#101828' : pal[1]; g.beginPath(); g.moveTo(0, 128); for (let x = 0; x <= 256; x += 8) g.lineTo(x, 80 - 14 * Math.sin(x * 0.03) - 6 * Math.sin(x * 0.11)); g.lineTo(256, 128); g.fill();
+    g.fillStyle = night ? '#0a1018' : pal[2]; g.fillRect(0, 104, 256, 24);
+  });
+}
+function crvBuildInterior() {
+  const c = CRV.car, kind = c.kind, K = CRV_KINDS[kind], [W, D, H] = K.room, ox = CRV_IO[0], oz = CRV_IO[1], L = CRV_L();
+  const x0 = ox - W / 2, x1 = ox + W / 2, z0 = oz - D, z1 = oz, motor = kind === 'crvMotor', hi = QUALITY !== 'low';
+  // layout along the van (v = local z, 0 = front wall with the door, -D = back wall): bed at the back, kitchen + fridge left, dinette right, cab in front
+  const Y = motor ? { bed: 1.8, k0: -5.2, k1: -3.6, fr: -3.2, frH: 1.5, wd: -2.45, wdR: false, d0: -3.9, d1: -1.3 } : { bed: 1.55, k0: -3.35, k1: -2.05, fr: -1.7, frH: 0.95, wd: -3.1, wdR: true, d0: -2.75, d1: -1.15 };
+  const dx = x1 - 0.5;
+  const [ex, ez] = crvLocal(c, motor ? 0.28 : 0.2, crvW(c) / 2 + 1.0);
+  const I = { name: K.n, x0, x1, z0, z1, h: H, boxes: [], spawn: [ox - 0.05, z1 - 1.9, Math.PI], exitAt: [dx, z1 - 0.2], ext: [ex, ez], extOut: [ex, ez, c.h - Math.PI / 2], crv: true, pts: [] };
+  const root = new THREE.Group(), V = [], GL = [], WN = [];
+  const box = (x, y, z, w, h, d, col, solid) => { V.push(colorize(new THREE.BoxGeometry(w, h, d).translate(x, y + h / 2, z), col)); if (solid) I.boxes.push({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2 }); };
+  const w = v => oz + v;   // local → world z
+  // shell: wood floor planks, cream walls with a wood lower panel, ceiling
+  for (let k = 0; k < Math.round(W / 0.25); k++) box(x0 + 0.125 + k * 0.25, -0.05, (z0 + z1) / 2, 0.245, 0.05, D, k % 3 ? '#a27a4e' : '#93693f', false);
+  box((x0 + x1) / 2, H, (z0 + z1) / 2, W + 0.3, 0.1, D + 0.3, '#f4efe4', false);
+  for (const [x, z, ww, dd, side] of [[(x0 + x1) / 2, z0 - 0.06, W + 0.24, 0.12, 0], [(x0 + x1) / 2, z1 + 0.06, W + 0.24, 0.12, 0], [x0 - 0.06, (z0 + z1) / 2, 0.12, D, 1], [x1 + 0.06, (z0 + z1) / 2, 0.12, D, 1]]) {
+    box(x, 0, z, ww, H, dd, '#efe6d6', false); box(x, 0, z, ww + (side ? 0.02 : 0), 0.9, dd + (side ? 0 : 0.02), '#b08458', false);
+  }
+  // windows (landscape outside) on both long walls + the windshield
+  const wt = crvWinTex(), wm = new THREE.MeshBasicMaterial({ map: wt });
+  const wins = motor ? [-6.3, -2.6, -1.0] : [-4.2, -2.0];
+  for (const v of wins) for (const sx of [-1, 1]) { WN.push(new THREE.PlaneGeometry(0.95, 0.6).rotateY(sx < 0 ? Math.PI / 2 : -Math.PI / 2).translate(sx < 0 ? x0 + 0.005 : x1 - 0.005, 1.5, w(v))); box(sx < 0 ? x0 + 0.03 : x1 - 0.03, 1.16, w(v), 0.06, 0.06, 1.05, '#f4efe4', false); }
+  WN.push(new THREE.PlaneGeometry(W * 0.55, 0.75).rotateY(Math.PI).translate(x0 + W * 0.33, 1.55, z1 - 0.005));
+  // cab: dashboard + driver seat (the right front corner stays free for the door)
+  box(x0 + W * 0.33, 0, z1 - 0.3, W * 0.66, 1.0, 0.45, '#2a2c30', true);
+  box(x0 + 0.5, 0, z1 - 1.0, 0.5, 0.5, 0.5, '#5a4a3a', true); box(x0 + 0.5, 0.5, z1 - 1.22, 0.5, 0.7, 0.08, '#5a4a3a', false);
+  if (hi) V.push(colorize(new THREE.TorusGeometry(0.17, 0.025, 6, 16).rotateX(-1.1).translate(x0 + 0.5, 1.12, z1 - 0.58), '#1a1a1c'));
+  // door + exit ring
+  box(dx, 0, z1 - 0.04, 0.8, 2.0, 0.06, '#d8d2c4', false); box(dx - 0.3, 1.0, z1 - 0.09, 0.04, 0.04, 0.12, '#9a9ea4', false);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.58, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x40e080, transparent: true, opacity: 0.85, depthWrite: false })); ring.position.set(dx, 0.03, z1 - 0.8); root.add(ring);
+  // bed across the back + pillows + blanket
+  const bz = z0 + Y.bed / 2;
+  box(ox, 0, bz, W, 0.45, Y.bed, '#8a6038', true); box(ox, 0.45, bz, W - 0.06, 0.16, Y.bed - 0.06, '#f2efe8', false);
+  box(ox, 0.61, bz + Y.bed * 0.12, W - 0.12, 0.05, Y.bed * 0.7, '#2f8f8a', false);
+  for (const sx of [-0.45, 0.45]) box(ox + sx * W * 0.5, 0.61, z0 + 0.22, W * 0.34, 0.1, 0.3, '#fffdf6', false);
+  if (hi) for (const sx of [-1, 1]) box(ox + sx * (W / 2 - 0.25), 1.6, z0 + 0.2, 0.4, 0.3, 0.35, '#b08458', false);
+  I.pts.push({ x: ox, z: z0 + Y.bed + 0.3, r: 1.3, label: '🛏 YATAK · uyu & kaydet', fn: () => openShop('crvBed') });
+  // kitchen on the left wall: counter, two burners, sink, upper cabinets, LED strip
+  const kc = (Y.k0 + Y.k1) / 2, kl = Y.k1 - Y.k0;
+  box(x0 + 0.3, 0, w(kc), 0.6, 0.9, kl, '#d8d2c4', true); box(x0 + 0.3, 0.9, w(kc), 0.62, 0.04, kl + 0.02, '#4a4038', false);
+  for (const v of [Y.k0 + 0.3, Y.k0 + 0.62]) V.push(colorize(new THREE.CylinderGeometry(0.11, 0.11, 0.02, 14).translate(x0 + 0.3, 0.95, w(v)), '#1a1a1c'));
+  box(x0 + 0.3, 0.9, w(Y.k1 - 0.35), 0.4, 0.03, 0.4, '#b8bcc2', false); box(x0 + 0.1, 0.94, w(Y.k1 - 0.35), 0.04, 0.3, 0.04, '#b8bcc2', false);
+  box(x0 + 0.18, 1.55, w(kc), 0.36, 0.5, kl, '#b08458', false);
+  GL.push(new THREE.BoxGeometry(0.02, 0.02, kl).translate(x0 + 0.37, 1.53, w(kc)));
+  I.pts.push({ x: x0 + 0.95, z: w(Y.k0 + 0.45), r: 0.95, label: '🍳 OCAK · yemek pişir', fn: () => openShop('crvCook') });
+  I.pts.push({ x: x0 + 0.95, z: w(Y.k1 - 0.35), r: 0.85, label: L.up.water || motor ? '🚰 MUSLUK · su iç / duş al' : '🚰 MUSLUK · su iç', fn: () => openShop('crvTap') });
+  // mini fridge
+  box(x0 + 0.3, 0, w(Y.fr), 0.6, Y.frH, 0.6, '#e4e6e8', true); box(x0 + 0.61, Y.frH - 0.4, w(Y.fr + 0.2), 0.03, 0.3, 0.04, '#9a9ea4', false);
+  I.pts.push({ x: x0 + 0.95, z: w(Y.fr), r: 0.8, label: '🧊 MİNİ BUZDOLABI', fn: () => openShop('crvFridge') });
+  // wardrobe
+  const wx = Y.wdR ? x1 - 0.3 : x0 + 0.3, ws = Y.wdR ? -1 : 1;
+  box(wx, 0, w(Y.wd), 0.6, 2.1, 0.6, '#8a6038', true); box(wx + ws * 0.31, 1.0, w(Y.wd), 0.02, 0.2, 0.03, '#d0d4da', false);
+  I.pts.push({ x: wx + ws * 0.65, z: w(Y.wd), r: 0.85, label: '👕 GARDIROP · kıyafet değiştir', fn: () => openShop('clothes') });
+  // dinette on the right wall: two benches + table
+  const dm = (Y.d0 + Y.d1) / 2;
+  for (const [v, bk] of [[Y.d0 + 0.25, Y.d0 + 0.05], [Y.d1 - 0.25, Y.d1 - 0.05]]) { box(x1 - 0.4, 0, w(v), 0.8, 0.45, 0.5, '#2f6f8a', true); box(x1 - 0.4, 0.45, w(bk), 0.8, 0.5, 0.1, '#2f6f8a', false); }
+  box(x1 - 0.42, 0.7, w(dm), 0.72, 0.04, Y.d1 - Y.d0 - 1.1, '#d8d2c4', true); box(x1 - 0.42, 0, w(dm), 0.08, 0.7, 0.08, '#9a9ea4', false);
+  I.pts.push({ x: x1 - 1.05, z: w(dm), r: 0.85, label: '🗺 MASA · kartpostal albümü', fn: () => { openPhone(); renderPhone('crv'); } });
+  if (motor) {   // shower cubicle (right, between the bed and the dinette)
+    box(x1 - 0.5, 0, w(-5.3), 1.0, 2.2, 0.06, '#c8d8e0', false); box(x1 - 0.5, 0, w(-4.2), 1.0, 2.2, 0.06, '#c8d8e0', false); box(x1 - 0.98, 0, w(-4.75), 0.04, 2.2, 1.04, '#9ab8c8', false);
+    box(x1 - 0.5, 1.9, w(-4.75), 0.2, 0.05, 0.2, '#b8bcc2', false);
+    I.boxes.push({ x0: x1 - 1.0, x1, z0: w(-5.3), z1: w(-4.2) });
+    I.pts.push({ x: x1 - 1.35, z: w(-4.75), r: 0.8, label: '🚿 DUŞ KABİNİ', fn: () => openShop('crvTap') });
+  }
+  // warm ceiling light strip
+  GL.push(new THREE.BoxGeometry(0.12, 0.02, D - 1.4).translate(ox, H - 0.02, (z0 + z1) / 2 - 0.2));
+  const mk = (L0, m) => { const me = new THREE.Mesh(merge(L0), m); me.receiveShadow = true; root.add(me); return me; };
+  mk(V, crvMats().vc); mk(GL, crvMats().glow); mk(WN, wm);
+  root.userData.tex = wt; root.userData.wm = wm;
+  scene.add(root); CRV.IG = root; CRV.I = I; INTERIORS.crv = I;
+  return I;
+}
+function crvDisposeInterior() {
+  if (!CRV.IG) return;
+  CRV.IG.traverse(o => { if (o.geometry) o.geometry.dispose(); }); if (CRV.IG.userData.tex) CRV.IG.userData.tex.dispose(); if (CRV.IG.userData.wm) CRV.IG.userData.wm.dispose();
+  scene.remove(CRV.IG); CRV.IG = null; CRV.I = null; delete INTERIORS.crv;
+}
+function crvEnter() {
+  const c = CRV.car; if (!c || c.dead) return; if (state.inCar) exitCar(false);
+  const f = $('fade'); f.style.opacity = 1;
+  setTimeout(() => {
+    crvDisposeInterior(); if (state.interior === 'gen') disposeGen(); if (state.interior === 'home') disposeHome();
+    const I = crvBuildInterior(); state.interior = 'crv';
+    player.pos.set(I.spawn[0], 0, I.spawn[1]); player.vy = 0; player.yaw = I.spawn[2]; camYaw = player.yaw + Math.PI; camDist = 2.4;
+    interiorLight.position.set((I.x0 + I.x1) / 2, I.h - 0.4, (I.z0 + I.z1) / 2); interiorLight.color.set(0xffd8a8); interiorLight.intensity = CRV_L().bat > 0 ? 3.2 : 1.2;
+    f.style.opacity = 0; floatText(`🚐 ${I.name} · yatak, buzdolabı, ocak, gardırop`);
+  }, 350);
+}
+
+// ---------------- sleep, food, water
+function crvSleep(toMorning) {
+  const L = CRV_L(), c = CRV.car, p = c ? c.group.position : player.pos, nature = !crvInCity(p.x, p.z);
+  const hrs = toMorning ? ((7 - state.time + 24) % 24 || 24) : 2;
+  const f = $('fade'); f.style.opacity = 1;
+  setTimeout(() => {
+    state.time = (state.time + hrs) % 24; state.lastHour = Math.floor(state.time); CRV.hourT = state.time;
+    state.health = 100; state.food = Math.max(10, (state.food ?? 100) - Math.min(10, hrs * 1.2)); state.water = Math.max(10, (state.water ?? 100) - Math.min(15, hrs * 1.8));
+    if (L.up.solar && hrs > 4) L.bat = Math.min(100, L.bat + 25);
+    let sub = `${hrs} saat geçti · can doldu · kaydedildi · 🚐 doğuş noktası`;
+    if (toMorning) { L.spawn = 1; L.nights++; }
+    if (nature) { L.rested = Math.max(L.rested, toMorning ? (L.camp ? 1200 : 900) : 300); sub += ' · 🌿 Dinlenmiş'; }
+    saveGame(); f.style.opacity = 0;
+    showBig(toMorning ? 'GÜNAYDIN!' : 'ŞEKERLEME', '#7dff9a', 3, sub); AudioSys.success();
+  }, 500);
+}
+const crvSrc = k => (CRV_L().fridge[k] || 0) + ((state.bag || {})[k] || 0);
+function crvTake(k, n) { const F = CRV_L().fridge, B = state.bag || {}; while (n > 0 && F[k] > 0) { F[k]--; n--; if (!F[k]) delete F[k]; } while (n > 0 && B[k] > 0) { B[k]--; n--; if (!B[k]) delete B[k]; } }
+function crvCookItems(grill) {
+  const L = CRV_L(), it = [{ sec: `${grill ? '🔥 Mangal' : '🍳 Ocak'} · 🍔 ${Math.round(state.food ?? 100)} · 💧 ${Math.round(state.water ?? 100)} · malzeme: buzdolabı + poşet` }];
+  for (const R of CRV_RECIPES) {
+    const ok = Object.entries(R.need).every(([k, n]) => crvSrc(k) >= n), f = R.f + (grill ? 6 : 0);
+    it.push({ name: `${R.i} ${R.n}`, desc: Object.entries(R.need).map(([k, n]) => `${GROCERY[k].i} ${GROCERY[k].n}×${n}`).join(' + ') + ` → 🍔 +${f}${grill ? ' · közde' : ''}`, price: 0, btn: 'PİŞİR', dis: ok ? null : 'EKSİK',
+      buy: () => { for (const [k, n] of Object.entries(R.need)) crvTake(k, n); state.food = clamp((state.food ?? 100) + f, 0, 100); state.water = clamp((state.water ?? 100) + R.w, 0, 100); state.health = Math.min(100, state.health + 12); floatText(`${R.i} ${R.n} · sıcak yemek · 🍔 ${Math.round(state.food)}`); AudioSys.tone(180, 0.25, 0.1, 'triangle', 0.6); } });
+  }
+  if (!L.cooked) it.push({ sec: 'İpucu: köy pazarı ya da marketten yumurta, et, sucuk al · poşetten ➜ buzdolabına diz' });
+  return it;
+}
+function crvFridgeItems() {
+  const L = CRV_L(), F = L.fridge, cap = crvFrCap(), bagN = cnt(state.bag);
+  const it = [{ sec: `🧊 Mini buzdolabı · ${cnt(F)}/${cap} · 🍔 ${Math.round(state.food ?? 100)} · 💧 ${Math.round(state.water ?? 100)}` }];
+  it.push({ name: '🛍 ➜ 🧊 Poşeti buzdolabına diz', desc: bagN ? Object.entries(state.bag).map(([k, n]) => GROCERY[k].i + '×' + n).join(' ') : 'Poşetin boş · önce markete / köy pazarına uğra', price: 0, btn: 'DİZ', dis: bagN ? (cnt(F) >= cap ? 'DOLU' : null) : 'BOŞ',
+    buy: () => { for (const k in state.bag) { const n = Math.min(state.bag[k], cap - cnt(F)); if (n <= 0) break; F[k] = (F[k] || 0) + n; state.bag[k] -= n; if (!state.bag[k]) delete state.bag[k]; } floatText('🧊 Ürünler buzdolabına dizildi'); } });
+  for (const k in F) { const G = GROCERY[k]; if (!G) { delete F[k]; continue; } it.push({ name: `${G.i} ${G.n} ×${F[k]}`, desc: `🍔 +${G.f} · 💧 ${G.w >= 0 ? '+' : ''}${G.w}`, price: 0, btn: G.w > G.f ? 'İÇ' : 'YE', buy: () => eatItem(k, F) }); }
+  if (cnt(F)) it.push({ sec: 'Yanına al' }, { name: '🧊 ➜ 🛍 Birkaç atıştırmalığı poşete al', desc: 'Dışarıda acıkınca B / 🍔 ile ye', price: 0, btn: 'AL', buy: () => { let n = 0; for (const k in F) { while (F[k] > 0 && n < 4 && cnt(state.bag) < BAG_CAP) { F[k]--; state.bag[k] = (state.bag[k] || 0) + 1; n++; } if (!F[k]) delete F[k]; } } });
+  if (!L.up.fridge) it.push({ sec: `⬆ Kompresörlü buzdolabı: kapasite ×3 · ${crvFmt(CRV_UPS.fridge.p)} (🚐 uygulama)` });
+  return it;
+}
+function crvTapItems() {
+  const L = CRV_L(), cap = crvWtCap();
+  const it = [{ sec: `💧 Su deposu · ${Math.round(L.wt)}/${cap} L · 💧 ${Math.round(state.water ?? 100)}` }];
+  it.push({ name: '🚰 Bir bardak su iç', desc: 'Depodan 2 L · 💧 +30', price: 0, btn: 'İÇ', dis: L.wt >= 2 ? null : 'DEPO BOŞ', buy: () => { L.wt -= 2; state.water = Math.min(100, (state.water ?? 100) + 30); floatText(`💧 Su içtin · ${Math.round(state.water)}`); } });
+  const shw = L.up.water || (CRV.car && CRV.car.kind === 'crvMotor');
+  it.push({ name: '🚿 Duş al', desc: shw ? 'Depodan 8 L · ferahladın · 🌿 +3 dk dinlenmiş' : 'Büyük su deposu ya da motokaravan gerekli', price: 0, btn: 'DUŞ', dis: !shw ? 'KİLİTLİ' : L.wt >= 8 ? null : 'DEPO BOŞ',
+    buy: () => { L.wt -= 8; L.rested = Math.max(L.rested, 0) + 180; state.health = Math.min(100, state.health + 10); floatText('🚿 Ilık bir duş · 🌿 dinlenmiş +3 dk'); AudioSys.tone(900, 0.4, 0.05, 'sine', -0.4); } });
+  it.push({ sec: 'Depo; göl / kumsal kamp noktalarında ya da Karavan Galerisi\'nde dolar' });
+  return it;
+}
+function crvBedItems() {
+  const p = CRV.car ? CRV.car.group.position : player.pos, nature = !crvInCity(p.x, p.z);
+  return [{ sec: `🛏 Saat ${clockStr()} · ${nature ? '🌿 doğada uyursan dinlenmiş uyanırsın' : 'şehirdesin · doğada uyumak daha dinlendirici'}` },
+    { name: '🌙 Sabaha kadar uyu (07:00)', desc: 'Can dolar · oyun kaydedilir · karavan doğuş noktan olur', price: 0, btn: 'UYU', close: true, buy: () => crvSleep(true) },
+    { name: '😴 2 saat şekerleme', desc: 'Kısa bir mola · can dolar', price: 0, btn: 'UYU', close: true, buy: () => crvSleep(false) }];
+}
+
+// ---------------- gallery shop / van menu
+function crvGalItems() {
+  const L = CRV_L(), it = [{ sec: '🚐 Karavanlar · tek aktif karavanın olur' }];
+  for (const k in CRV_KINDS) {
+    const K = CRV_KINDS[k], s = CAR_SPECS[k];
+    if (!L.own[k]) it.push({ name: `${K.n}`, desc: `${K.desc} · ${Math.round(s.max * 3.6)} km/s · buzdolabı ${K.fr} ürün`, price: K.price, close: true, buy: () => { L.own[k] = 1; L.cur = k; L.col = K.col; L.camp = null; const P = CRV.gal.park; crvSpawnVan(P[0], P[1], P[2]); L.van = [P[0], P[1], P[2]]; saveGame(); showBig('🔑 KARAVAN SENİN!', '#7dff9a', 3.5, `${K.n} · bin ve doğaya sür · E: kamp kur · V / 🚐: karavan menüsü`); } });
+    else it.push({ name: `${K.n} ${L.cur === k ? '· aktif' : ''}`, desc: L.cur === k ? 'Galerinin önüne getir' : 'Bu karavana geç (diğeri galeride bekler)', price: 0, btn: L.cur === k ? 'GETİR' : 'SEÇ', close: true, buy: () => { L.cur = k; const P = CRV.gal.park; crvSpawnVan(P[0], P[1], P[2]); L.van = [P[0], P[1], P[2]]; saveGame(); floatText(`🚐 ${K.n} galerinin önünde`); } });
+  }
+  if (L.cur) {
+    it.push({ sec: `🎨 Boya · ${crvFmt(750)}` });
+    for (const [n, hex] of CRV_PAINTS) it.push({ name: `<i style="display:inline-block;width:14px;height:14px;border-radius:4px;background:${hex};vertical-align:-2px"></i> ${n}`, desc: 'Gövde rengi (krem detaylar kalır)', price: L.col === hex ? 0 : 750, dis: L.col === hex ? 'AKTİF' : null, buy: () => crvPaint(hex) });
+    it.push({ sec: '🔧 Donanım' }, ...crvUpItems());
+    it.push({ sec: 'Servis' }, { name: '💧 Su deposunu doldur', desc: `${Math.round(L.wt)}/${crvWtCap()} L`, price: 0, btn: 'DOLDUR', dis: L.wt >= crvWtCap() ? 'DOLU' : null, buy: () => { L.wt = crvWtCap(); } },
+      { name: '🔋 Aküyü şarj et', desc: `${Math.round(L.bat)}%`, price: 50, dis: L.bat >= 99 ? 'DOLU' : null, buy: () => { L.bat = 100; } },
+      { name: '🔧 Onar & temizle', desc: CRV.car ? `Hasar ${Math.round(100 - CRV.car.health / CRV.car.maxHealth * 100)}%` : '', price: 200, buy: () => { if (CRV.car) { CRV.car.health = CRV.car.maxHealth; CRV.car.smokeT = 0; CRV.car.dirt = 0; } } });
+  }
+  return it;
+}
+function crvUpItems() {
+  const L = CRV_L();
+  return Object.entries(CRV_UPS).map(([k, U]) => ({ name: `${U.i} ${U.n}`, desc: U.d, price: L.up[k] ? 0 : U.p, dis: L.up[k] ? 'TAKILI' : !L.cur ? 'ÖNCE KARAVAN' : null, buy: () => crvBuyUp(k, true) }));
+}
+function crvBuyUp(k, paid) {
+  const L = CRV_L(), U = CRV_UPS[k]; if (!U || L.up[k] || !L.cur) return false;
+  if (!paid) { if (state.money < U.p) { floatText(`${U.i} ${crvFmt(U.p)} gerekli`); AudioSys.fail(); return false; } state.money -= U.p; S().spent += U.p; ledger('🚐 ' + U.n, -U.p); AudioSys.cash(); }
+  L.up[k] = 1; if (k === 'water') L.wt = crvWtCap(); crvApplyUps(); saveGame(); floatText(`${U.i} ${U.n} takıldı`); return true;
+}
+function crvPaint(hex) { const L = CRV_L(); L.col = hex; if (CRV.car) CRV.car.paintM.color.set(hex); saveGame(); }
+function crvMenuItems() {
+  const L = CRV_L(), c = CRV.car, K = c ? CRV_KINDS[c.kind] : null;
+  if (!c) return [{ sec: '🚐 Karavanın yok · Karavan Galerisi (Sahil Yolu, Yeşilköy yolu)' }];
+  const p = c.group.position, d = Math.hypot(p.x - player.pos.x, p.z - player.pos.z), near = d < 14 || state.interior === 'crv', why = crvCanCamp(c), sp = crvNearSpot(p.x, p.z, 70);
+  const it = [{ sec: `${K.n} · 🔋 ${Math.round(L.bat)}% · 💧 ${Math.round(L.wt)}/${crvWtCap()} L · 🧊 ${cnt(L.fridge)}/${crvFrCap()}${L.rested > 0 ? ' · 🌿 dinlenmiş' : ''}` }];
+  if (!near) it.push({ name: '📍 Karavanı bul', desc: `${Math.round(d)} m uzakta`, price: 0, btn: 'GPS', close: true, buy: crvLocate }, { name: '📞 Yanıma getir', desc: 'Çekici · $150', price: 0, btn: '$150', close: true, buy: crvCall });
+  else {
+    if (state.interior !== 'crv') {
+      it.push(L.camp ? { name: '⛺ Kampı topla', desc: 'Tente kapanır, eşyalar içeri', price: 0, btn: 'TOPLA', close: true, buy: () => crvCampPack(false) }
+        : { name: '⛺ Kamp kur', desc: why || 'Tente, sandalyeler, masa, mangal ve ışıklar', price: 0, btn: 'KUR', dis: why ? 'OLMAZ' : null, close: true, buy: crvCampSet });
+      it.push({ name: '🚪 Karavana gir', desc: 'Yatak, mini buzdolabı, ocak, gardırop', price: 0, btn: 'GİR', close: true, buy: crvEnter });
+    }
+    it.push({ name: '🧊 Mini buzdolabı', desc: `${cnt(L.fridge)}/${crvFrCap()} ürün`, price: 0, btn: 'AÇ', buy: () => openShop('crvFridge') });
+    it.push({ name: '🍳 Yemek pişir', desc: L.camp ? 'Mangalda közde (+6 🍔)' : 'Ocakta', price: 0, btn: 'PİŞİR', buy: () => openShop('crvCook') });
+    if (L.up.bike) {
+      if (!CRV.bike) it.push({ name: '🚲 Bisikleti indir', desc: 'Taşıyıcıdaki bisikletle çevreyi gez', price: 0, btn: 'İNDİR', close: true, buy: crvBikeOut });
+      else it.push({ name: '🚲 Bisikleti tak', desc: 'Bisiklet karavana geri takılır (nerede olursa olsun)', price: 0, btn: 'TAK', buy: crvBikeIn });
+    }
+    if (sp && sp.w) it.push({ name: '💧 Depoyu doldur', desc: `${sp.n} · temiz su`, price: 0, btn: 'DOLDUR', dis: L.wt >= crvWtCap() ? 'DOLU' : null, buy: () => { L.wt = crvWtCap(); } });
+  }
+  it.push({ name: '📱 Karavan uygulaması', desc: 'Donanım · kartpostallar · durum', price: 0, btn: 'AÇ', close: true, buy: () => { openPhone(); renderPhone('crv'); } });
+  return it;
+}
+function crvBikeOut() {
+  const c = CRV.car; if (!c || CRV.bike) return;
+  const [x, z] = crvLocal(c, -(c.kind === 'crvMotor' ? 4.4 : 3.2), 0.6);
+  const b = createCar('bicycle', '#2a8a4a', x, z, c.h, 'free'); b.driver = false; b.crvBike = true; CRV.bike = b; crvApplyUps(); floatText('🚲 Bisiklet indirildi · F ile bin');
+}
+function crvBikeIn() {
+  const b = CRV.bike; if (!b) return; if (state.inCar === b) exitCar(true);
+  scene.remove(b.group); const i = cars.indexOf(b); if (i >= 0) cars.splice(i, 1); CRV.bike = null; crvApplyUps(); floatText('🚲 Bisiklet taşıyıcıya takıldı');
+}
+function crvOpenMenu() { if (state.shopOpen || state.phoneOpen || state.dead) return false; openShop('crvMenu'); return true; }
+
+// ---------------- phone app 🚐 Karavan
+function crvAppHtml(head) {
+  const L = CRV_L(), c = CRV.car, tab = CRV.tab, n = CRV_SPOTS.filter(q => L.cards[q.id]).length;
+  let h = head('🚐 Karavan', '#2f8f8a') + '<div class="phBody crvApp">';
+  h += `<div class="crvTabs"><button class="phBtn ${tab === 'st' ? 'on' : ''}" data-crvtab="st">🚐 Durum</button><button class="phBtn ${tab === 'up' ? 'on' : ''}" data-crvtab="up">🔧 Donanım</button><button class="phBtn ${tab === 'pc' ? 'on' : ''}" data-crvtab="pc">📸 ${n}/${CRV_SPOTS.length}</button></div>`;
+  if (tab === 'st') {
+    if (!L.cur || !c) h += `<div class="phEmpty">Henüz karavanın yok.<br>Karavan Galerisi: Sahil Yolu üzerinde, havalimanı ile Yeşilköy arasında.</div><button class="phBig" data-crvgal="1">📍 Karavan Galerisi'ne yol tarifi</button>`;
+    else {
+      const p = c.group.position, d = Math.round(Math.hypot(p.x - player.pos.x, p.z - player.pos.z)), K = CRV_KINDS[c.kind];
+      const bar = (v, col) => `<div class="crvBar"><i style="width:${clamp(v, 0, 100)}%;background:${col}"></i></div>`;
+      h += `<div class="phRow"><i class="sw" style="background:${L.col}"></i><div><b>${K.n}</b><small>${c.dead ? 'Hurda · sigorta galeriye getiriyor' : state.inCar === c ? 'Şu an sürüyorsun' : d + ' m uzakta'}${L.camp ? ' · ⛺ kamp kurulu' : ''}</small></div></div>`;
+      h += `<div class="phRow"><div><b>🔋 Akü ${Math.round(L.bat)}%</b>${bar(L.bat, '#9ae07a')}<small>${L.up.solar ? '☀ güneş paneli şarj ediyor' : 'gece ışıklar aküyü bitirir · ☀ panel tak'}</small></div></div>`;
+      h += `<div class="phRow"><div><b>💧 Su ${Math.round(L.wt)}/${crvWtCap()} L</b>${bar(L.wt / crvWtCap() * 100, '#5ab0f0')}<small>🧊 buzdolabı ${cnt(L.fridge)}/${crvFrCap()} · 🌙 ${L.nights} gece doğada</small></div></div>`;
+      if (L.rested > 0) h += `<div class="phRow"><div><b>🌿 Dinlenmiş · ${Math.ceil(L.rested / 60)} dk</b><small>Açlık/susuzluk yavaş · can kendini toplar</small></div></div>`;
+      h += `<div class="crvBtns"><button class="phBtn" data-crvgo="1">📍 Bul</button><button class="phBtn" data-crvcall="1" ${state.inCar === c ? 'disabled' : ''}>📞 Getir $150</button><button class="phBtn" data-crvgal="1">🏪 Galeri</button></div>`;
+      h += `<p class="phNote">${isTouch ? '🚐 düğmesi' : 'V tuşu'} karavan menüsünü açar · doğada E: ⛺ kamp kur · içeride yatak = doğuş noktası</p>`;
+    }
+  } else if (tab === 'up') {
+    if (!L.cur) h += '<div class="phEmpty">Önce bir karavan al.</div>';
+    else {
+      for (const [k, U] of Object.entries(CRV_UPS)) h += `<div class="phRow"><i class="phIc">${U.i}</i><div><b>${U.n}</b><small>${U.d}</small></div><button class="phBtn" data-crvup="${k}" ${L.up[k] ? 'disabled' : ''}>${L.up[k] ? '✓' : crvFmt(U.p)}</button></div>`;
+      h += `<div class="phSec">🎨 Boya · ${crvFmt(750)}</div><div class="crvSw">${CRV_PAINTS.map(([nm, hex]) => `<button class="crvDot ${L.col === hex ? 'on' : ''}" data-crvpaint="${hex}" title="${nm}" style="background:${hex}"></button>`).join('')}</div>`;
+    }
+  } else {
+    h += `<p class="phNote">Kamp noktalarına git: kartpostal + $300 · hepsi: +$5.000 · orada kamp kur: +$150</p><div class="crvGrid">`;
+    for (const S0 of CRV_SPOTS) {
+      const got = L.cards[S0.id];
+      h += `<div class="crvPc ${got ? '' : 'crvLock'}">${got ? `<img src="${crvCardURL(S0)}" alt="">` : '<div class="crvNo">?</div>'}<b>${got ? S0.n : '???'}</b><small>${S0.r}</small><button class="phBtn" data-crvspot="${S0.id}">📍</button></div>`;
+    }
+    h += '</div>';
+  }
+  return h + '</div>';
+}
+function crvAppClick(d) {
+  if (d.crvtab) { CRV.tab = d.crvtab; renderPhone('crv'); return true; }
+  if (d.crvgo) { crvLocate(); closePhone(); return true; }
+  if (d.crvcall) { if (crvCall()) closePhone(); else renderPhone('crv'); return true; }
+  if (d.crvgal) { state.waypoint = { x: CRV.gal.x, z: CRV.gal.z, label: '🚐 Karavan Galerisi' }; floatText('📍 Karavan Galerisi işaretlendi'); closePhone(); return true; }
+  if (d.crvup) { crvBuyUp(d.crvup, false); renderPhone('crv'); return true; }
+  if (d.crvpaint) { if (CRV_L().col !== d.crvpaint) { if (state.money < 750) { floatText('🎨 Boya $750'); AudioSys.fail(); } else { state.money -= 750; S().spent += 750; ledger('🎨 Karavan boyası', -750); crvPaint(d.crvpaint); AudioSys.cash(); } } renderPhone('crv'); return true; }
+  if (d.crvspot) { const S0 = CRV_SPOTS.find(q => q.id === d.crvspot); if (S0) { state.waypoint = { x: S0.x, z: S0.z, label: '⛺ ' + (CRV_L().cards[S0.id] ? S0.n : S0.r + ' · kamp noktası') }; floatText('📍 Kamp noktası işaretlendi'); closePhone(); } return true; }
+  return false;
+}
+
+// ---------------- multiplayer: parked van broadcast (driving is shown by the normal vehicle sync)
+function crvPacket(d) {
+  if (d.t !== 'crv') return false;
+  const id = d.id; if (id == null) return true;
+  let R = CRV.rem.get(id);
+  const k = CRV_KINDS[d.k] ? d.k : null, col = /^#[0-9a-f]{6}$/i.test(d.c || '') ? d.c : '#3fa6a0';
+  if (!k || d.hide || !isFinite(d.x) || !isFinite(d.z)) { if (R) { scene.remove(R.c.group); CRV.rem.delete(id); } return true; }
+  if (R && (R.k !== k || R.col !== col)) { scene.remove(R.c.group); R = null; }
+  if (!R) { R = { k, col, c: vehVisual(k, col) }; CRV.rem.set(id, R); }
+  R.t = state.now; const x = +d.x, z = +d.z, h = +d.h || 0; R.c.group.position.set(x, groundY(x, z), z); R.c.group.rotation.set(0, h, 0); R.c.h = h;
+  if (R.c.crvD && R.c.crvD.pop) R.c.crvD.pop.position.y = d.cp ? 0.55 : 0;
+  return true;
+}
+function crvNet(dt) {
+  if (!MP.on) { if (CRV.rem.size) { for (const R of CRV.rem.values()) scene.remove(R.c.group); CRV.rem.clear(); } return; }
+  CRV.sendT -= dt;
+  if (CRV.sendT <= 0) {
+    CRV.sendT = 4; const c = CRV.car, L = CRV_L();
+    if (c && !c.dead && state.inCar !== c) { const p = c.group.position; mpSend({ t: 'crv', k: c.kind, c: L.col, x: Math.round(p.x * 10) / 10, z: Math.round(p.z * 10) / 10, h: Math.round(c.h * 100) / 100, cp: L.camp ? 1 : 0 }); }
+    else mpSend({ t: 'crv', hide: 1 });
+  }
+  for (const [id, R] of CRV.rem) if (state.now - R.t > 15 || !MP.remotes.has(id)) { scene.remove(R.c.group); CRV.rem.delete(id); }
+}
+
+// ---------------- per frame
+function crvUpdate(dt) {
+  if (!CRV.built) return;
+  const L = CRV_L(), c = CRV.car, now = state.now;
+  if (CRV.IG && state.interior !== 'crv') crvDisposeInterior();
+  // insurance: a wrecked van is back at the gallery after 20 s
+  if (c && c.dead) { CRV.deadT += dt; if (CRV.deadT > 20) { CRV.deadT = 0; L.camp = null; const P = CRV.gal.park; crvSpawnVan(P[0], P[1], P[2]); L.van = [P[0], P[1], P[2]]; floatText('🚐 Sigorta: karavanın Karavan Galerisi\'nde'); saveGame(); } }
+  else CRV.deadT = 0;
+  if (c && !c.dead) { CRV.saveT -= dt; if (CRV.saveT <= 0) { CRV.saveT = 2; const p = c.group.position; L.van = [Math.round(p.x * 10) / 10, Math.round(p.z * 10) / 10, Math.round(c.h * 100) / 100]; } }
+  // camp: auto-pack when the van moves away; awning / pop-up roof animation
+  if (L.camp && c && Math.hypot(c.group.position.x - L.camp[0], c.group.position.z - L.camp[1]) > 3) crvCampPack(false);
+  if (L.camp && c && !CRV.camp) { CRV.camp = crvCampGroup(c.kind); }
+  if (L.camp && c && CRV.camp && CRV.camp.parent !== c.group) c.group.add(CRV.camp);
+  CRV.awn = damp(CRV.awn, L.camp ? 1 : 0, 2.2, dt); if (Math.abs(CRV.awn - (L.camp ? 1 : 0)) < 0.004) CRV.awn = L.camp ? 1 : 0;
+  if (CRV.camp) {
+    const U = CRV.camp.userData; CRV.camp.visible = CRV.awn > 0.01; U.aw.scale.x = Math.max(0.02, CRV.awn); U.props.visible = CRV.awn > 0.7; U.bulbs.visible = CRV.awn > 0.97;
+    if (!L.camp && CRV.awn === 0 && CRV.camp.parent) CRV.camp.removeFromParent();
+  }
+  if (c && c.crvD && c.crvD.pop) c.crvD.pop.position.y = 0.55 * CRV.awn;
+  // battery: per game hour (lights at night drain it, solar + driving charge it)
+  if (CRV.hourT == null) CRV.hourT = state.time;
+  let dh = (state.time - CRV.hourT + 24) % 24; CRV.hourT = state.time; if (dh > 2) dh = 0;
+  const lightsWant = nightF > 0.3 && !!c && (!!L.camp || state.interior === 'crv');
+  if (dh > 0 && c) {
+    if (lightsWant) L.bat -= dh * (L.up.solar ? 6 : 12);
+    if (L.up.solar && state.time > 8 && state.time < 18 && (state.cloud || 0) < 0.8) L.bat += dh * 15;
+    if (state.inCar === c && carSpeed(c) > 3) L.bat += dh * 30;
+    L.bat = clamp(L.bat, 0, 100);
+  }
+  if (L.bat <= 0 && CRV.lightsOn && lightsWant) floatText('🔋 Karavanın aküsü bitti · ışıklar söndü' + (L.up.solar ? '' : ' · ☀ güneş paneli tak'));
+  CRV.lightsOn = lightsWant && L.bat > 0;
+  if (state.interior === 'crv') interiorLight.intensity = L.bat > 0 ? 3.2 : 1.2;
+  // night glow behind the windows (other vans: always at night)
+  const night = nightF > 0.25;
+  for (let i = CRV.deco.length - 1; i >= 0; i--) {
+    const v = CRV.deco[i]; if (!v.group.parent) { if (v !== c) CRV.deco.splice(i, 1); continue; }
+    if (v.crvD.glow) v.crvD.glow.visible = night && (v === c ? (L.bat > 0) : !v.display);
+  }
+  if (CRV.camp) { const m = CRV.camp.userData.bulbs.material; if (CRV.lightsOn) m.color.setRGB(1.6, 1.35, 1.05); else m.color.setRGB(0.32, 0.3, 0.28); }
+  // rested buff
+  if (L.rested > 0) {
+    L.rested = Math.max(0, L.rested - dt);
+    if (!state.dead && !state.god) { const run = !state.inCar && player.speed > 5 ? 1.6 : 1; state.food = Math.min(100, (state.food ?? 100) + dt * 100 / 2100 * run * 0.5); state.water = Math.min(100, (state.water ?? 100) + dt * 100 / 1500 * run * 0.5); if (state.health < 100) state.health = Math.min(100, state.health + dt * 0.5); }
+    if (L.rested === 0) floatText('🌿 Dinlenmiş etkisi geçti');
+  }
+  // scenic spots: discovery + marker culling
+  CRV.spotT -= dt;
+  if (CRV.spotT <= 0) {
+    CRV.spotT = 0.5; const pp = state.inCar ? state.inCar.group.position : player.pos, cp = camera.position;
+    if (!state.interior) for (const S0 of CRV_SPOTS) if (!L.cards[S0.id] && Math.hypot(pp.x - S0.x, pp.z - S0.z) < 30) crvDiscover(S0);
+    for (const Q of CRV.spotG) { Q.g.visible = !state.interior && Math.hypot(cp.x - Q.S0.x, cp.z - Q.S0.z) < 420; const dq = Math.hypot(cp.x - Q.S0.x, cp.z - Q.S0.z); Q.sp.visible = dq > 22 && (!L.cards[Q.S0.id] || dq < 120); }
+  }
+  if (CRV.gal) { CRV.gal.sp.position.y = CRV.gal.y + 2.2 + Math.sin(now * 2.5) * 0.12; CRV.gal.ring.material.opacity = 0.6 + Math.sin(now * 4) * 0.25; }
+  if (CRV.bike && !cars.includes(CRV.bike)) { CRV.bike = null; crvApplyUps(); }
+  // interactions
+  if (!state.interact && !state.dead && !state.shopOpen) {
+    if (state.interior === 'crv' && CRV.I) {
+      let best = null, bd = 9;
+      for (const q of CRV.I.pts) { const d = Math.hypot(player.pos.x - q.x, player.pos.z - q.z); if (d < q.r && d < bd) { bd = d; best = q; } }
+      if (best) state.interact = { label: best.label, fn: best.fn };
+    } else if (!state.interior && !state.inCar) {
+      const px = player.pos.x, pz = player.pos.z;
+      if (CRV.gal && Math.hypot(px - CRV.gal.x, pz - CRV.gal.z) < 1.8) state.interact = { label: '🚐 KARAVAN GALERİSİ', fn: () => openShop('crvGal') };
+      else if (c && !c.dead && Math.hypot(px - c.group.position.x, pz - c.group.position.z) < 9) {
+        const W = crvW(c), len = c.kind === 'crvMotor' ? 3.6 : 2.4;
+        const [gx, gz] = CRV.camp && L.camp ? crvLocal(c, CRV.camp.userData.grill[1], -CRV.camp.userData.grill[0]) : [1e9, 1e9];
+        const [chx, chz] = CRV.camp && L.camp ? crvLocal(c, CRV.camp.userData.chair[1], -CRV.camp.userData.chair[0]) : [1e9, 1e9];
+        const [dx, dz] = crvLocal(c, c.kind === 'crvMotor' ? 0.28 : 0.2, W / 2 + 0.8), [bx, bz] = crvLocal(c, -len - 0.8, 0);
+        if (L.camp && Math.hypot(px - gx, pz - gz) < 1.4) state.interact = { label: '🔥 MANGAL · közde pişir', fn: () => openShop('crvGrill') };
+        else if (L.camp && Math.hypot(px - chx, pz - chz) < 1.3) state.interact = { label: '🪑 OTUR · manzarayı izle (1 saat)', fn: crvSit };
+        else if (L.up.bike && Math.hypot(px - bx, pz - bz) < 1.6) state.interact = CRV.bike ? { label: '🚲 BİSİKLETİ TAK', fn: crvBikeIn } : { label: '🚲 BİSİKLETİ İNDİR', fn: crvBikeOut };
+        else if (Math.hypot(px - dx, pz - dz) < 2.2 || Math.hypot(px - c.group.position.x, pz - c.group.position.z) < W / 2 + 1.2) {
+          const why = crvCanCamp(c);
+          state.interact = !L.camp && !why ? { label: '⛺ KAMP KUR', fn: crvCampSet } : { label: '🚪 KARAVANA GİR', fn: crvEnter };
+        }
+      }
+    }
+  }
+  // HUD pill + side button (4 Hz)
+  CRV.uiT -= dt;
+  if (CRV.uiT <= 0) {
+    CRV.uiT = 0.25;
+    const show = !!c && (state.inCar === c || state.interior === 'crv' || (!state.inCar && !state.interior && Math.hypot(player.pos.x - c.group.position.x, player.pos.z - c.group.position.z) < 16));
+    if (CRV.btn) CRV.btn.style.display = show && !state.dead ? 'block' : 'none';
+    const parts = [];
+    if (L.rested > 0) parts.push(`🌿 Dinlenmiş ${Math.floor(L.rested / 60)}:${String(Math.floor(L.rested % 60)).padStart(2, '0')}`);
+    if (L.camp && c && Math.hypot(player.pos.x - L.camp[0], player.pos.z - L.camp[1]) < 80) parts.push('⛺ Kamp');
+    if (c && (L.camp || state.interior === 'crv' || state.inCar === c) && (nightF > 0.3 || L.bat < 30)) parts.push(`🔋 ${Math.round(L.bat)}%`);
+    if (CRV.hud) { const t = parts.join(' · '); if (CRV.hud.textContent !== t) CRV.hud.textContent = t; CRV.hud.style.display = t && !state.dead ? 'block' : 'none'; }
+  }
+  crvNet(dt);
+}
+function crvSit() {
+  const f = $('fade'); f.style.opacity = 1;
+  setTimeout(() => { state.time = (state.time + 1) % 24; state.lastHour = Math.floor(state.time); CRV.hourT = state.time; state.health = Math.min(100, state.health + 10); const L = CRV_L(); L.rested = Math.max(L.rested, 0) + 60; f.style.opacity = 0; floatText('🌅 Bir saat manzarayı izledin · 🌿 +1 dk dinlenmiş'); }, 400);
+}
+function crvDots(dot) {
+  if (state.interior) return;
+  const L = CRV_L(), c = CRV.car;
+  if (CRV.gal) dot(CRV.gal.x, CRV.gal.z, '#d9783a', 7, false);
+  for (const S0 of CRV_SPOTS) dot(S0.x, S0.z, L.cards[S0.id] ? '#9ae07a' : '#c8c8b8', 4, false);
+  if (c && !c.dead && state.inCar !== c) dot(c.group.position.x, c.group.position.z, '#ffb030', 8, Math.sin(state.now * 5) > 0.6);
+  for (const R of CRV.rem.values()) dot(R.c.group.position.x, R.c.group.position.z, '#c08040', 5, false);
+}
+function crvKey(e) {
+  if (e.code !== 'KeyV' || state.shopOpen || state.phoneOpen || state.dialog || !CRV.car) return false;
+  const p = CRV.car.group.position, near = state.interior === 'crv' || state.inCar === CRV.car || (!state.interior && Math.hypot(p.x - player.pos.x, p.z - player.pos.z) < 16);
+  if (!near) return false; return crvOpenMenu();
+}
+spawnPoint = (f => function () { const L = state.life42, c = CRV.car; if (L && L.spawn && c && !c.dead) { const [x, z] = crvLocal(c, 2.6, crvW(c) / 2 + 2.4); return [x, z]; } return f(); })(spawnPoint);
+// ---------------- build
+try { HUDX_REG.push(hudxR('crvHud', '💬 Karavan', 'pill', 'dt')); HUDX_BY.crvHud = HUDX_REG[HUDX_REG.length - 1]; HUDX_REG.push(hudxR('bCrv', 'Karavan menüsü', 'side', 'bfx')); HUDX_BY.bCrv = HUDX_REG[HUDX_REG.length - 1]; } catch (e) { }
+PLUG.shops.crvGal = { title: '🚐 KARAVAN GALERİSİ', items: crvGalItems };
+PLUG.shops.crvMenu = { title: '🚐 KARAVAN', items: crvMenuItems };
+PLUG.shops.crvFridge = { title: '🧊 MİNİ BUZDOLABI', items: crvFridgeItems };
+PLUG.shops.crvCook = { title: '🍳 KARAVAN MUTFAĞI', items: () => crvCookItems(false) };
+PLUG.shops.crvGrill = { title: '🔥 KAMP MANGALI', items: () => crvCookItems(true) };
+PLUG.shops.crvTap = { title: '💧 SU DEPOSU', items: crvTapItems };
+PLUG.shops.crvBed = { title: '🛏 KARAVAN YATAĞI', items: crvBedItems };
+try { const R = REGIONS.find(r => r.id === 'rgS'); if (R && R.pois) R.pois.push({ n: 'Karavan Galerisi', sub: 'Karavan & motokaravan · kamp donanımı', cat: 'arac', ic: '🚐', x: CRV_GAL.x, z: CRV_GAL.z }); } catch (e) { }
+PLUG.build.push(() => {
+  const L = CRV_L();
+  crvBuildGallery(); crvBuildSpots();
+  if (L.cur && L.own[L.cur]) {
+    const v = Array.isArray(L.van) && L.van.every(n => isFinite(n)) ? L.van : CRV.gal.park;
+    crvSpawnVan(v[0], v[1], v[2]);
+    if (L.camp) { const c = CRV.car; if (Math.hypot(c.group.position.x - L.camp[0], c.group.position.z - L.camp[1]) < 3 && !crvCanCamp(c)) { CRV.camp = crvCampGroup(c.kind); c.group.add(CRV.camp); CRV.awn = 1; } else L.camp = null; }
+    if (L.spawn) { const c = CRV.car, [x, z] = crvLocal(c, 2.6, crvW(c) / 2 + 2.4); player.pos.set(x, groundY(x, z) + 0.25, z); player.yaw = c.h + Math.PI / 2; camYaw = player.yaw + Math.PI; setTimeout(() => floatText('🚐 Karavanının yanında uyandın'), 1500); }
+  } else L.cur = null;
+  APPS.splice(APPS.findIndex(a => a[0] === 'settings'), 0, ['crv', '🚐', 'Karavan', '#2f8f8a']);
+  PLUG.apps.crv = { html: crvAppHtml, click: crvAppClick };
+  document.head.insertAdjacentHTML('beforeend', `<style>
+.crvTabs{display:flex;gap:6px;margin:6px 0 8px}.crvTabs .phBtn{flex:1;min-width:0;padding:0 4px;font-size:13px}.crvTabs .phBtn.on{background:#2f8f8a;color:#fff}
+.crvBar{height:7px;border-radius:5px;background:#ffffff18;overflow:hidden;margin:4px 0 3px}.crvBar i{display:block;height:100%;border-radius:5px}
+.crvBtns{display:flex;gap:6px;margin:8px 0}.crvBtns .phBtn{flex:1;min-width:0;padding:0 4px;font-size:13px}
+.crvSw{display:flex;flex-wrap:wrap;gap:8px;padding:6px 2px}.crvDot{width:34px;height:34px;border-radius:50%;border:2px solid #ffffff40;padding:0;cursor:pointer}.crvDot.on{border:3px solid #fff;box-shadow:0 0 0 2px #2f8f8a}
+.crvGrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:4px 2px}.crvPc{position:relative;background:#ffffff0d;border-radius:10px;overflow:hidden;min-width:0}
+.crvPc img,.crvNo{display:block;width:100%;aspect-ratio:8/5;object-fit:cover;background:#1a2a2a}.crvNo{display:flex;align-items:center;justify-content:center;font-size:30px;color:#ffffff60}
+.crvPc b{display:block;font-size:12px;padding:4px 6px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.crvPc small{display:block;font-size:11px;color:#ffffff88;padding:0 6px 6px}
+.crvPc .phBtn{position:absolute;right:4px;top:4px;min-width:30px;height:28px;padding:0 6px;font-size:13px}.crvLock{opacity:.7}
+#bCrv{display:none;position:fixed;z-index:22;left:calc(212px + env(safe-area-inset-left,0px));top:calc(168px + env(safe-area-inset-top,0px));width:34px;height:34px;border-radius:10px;background:#14161bc0;border:1.5px solid #9ae07a90;color:#fff;font-size:17px;padding:0;cursor:pointer}
+@media (max-height:420px){#bCrv{left:calc(180px + env(safe-area-inset-left,0px));top:calc(136px + env(safe-area-inset-top,0px))}}
+body.photo #bCrv,body.decor #bCrv,body.cinemode #bCrv{display:none!important}
+</style>`);
+  const b = CRV.btn = document.createElement('button'); b.id = 'bCrv'; b.title = 'Karavan menüsü (V)'; b.textContent = '🚐';
+  b.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); crvOpenMenu(); }); document.body.appendChild(b);
+  const h = CRV.hud = document.createElement('div'); h.id = 'crvHud';
+  h.style.cssText = "position:absolute;left:50%;transform:translateX(-50%);top:calc(104px + env(safe-area-inset-top,0px));z-index:12;background:#0f3a2ae6;border:1px solid #9ae07a;color:#eaffdc;font:700 13px 'Barlow Semi Condensed','Noto Emoji',sans-serif;padding:4px 10px;border-radius:9px;pointer-events:none;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis;display:none";
+  (($('disHud') && $('disHud').parentNode) || document.body).appendChild(h);
+  document.head.insertAdjacentHTML('beforeend', '<style>@media (orientation:portrait){#crvHud{top:calc(232px + env(safe-area-inset-top,0px))!important}}</style>');
+  try { ACHIEVEMENTS.push(
+    { id: 'crvOwn', name: 'Yollar Evim', desc: 'Bir karavan satın al', reward: 500, test: () => !!CRV_L().cur },
+    { id: 'crvNight', name: 'Yıldızların Altında', desc: 'Doğada karavanında bir gece uyu', reward: 1000, test: () => CRV_L().nights >= 1 },
+    { id: 'crvCards', name: 'Kartpostal Koleksiyoncusu', desc: 'Tüm kamp noktalarının kartpostalını topla', reward: 5000, test: () => CRV_SPOTS.every(q => CRV_L().cards[q.id]) }); } catch (e) { }
+  CRV.built = true;
+});
+PLUG.update.push(crvUpdate);
+PLUG.dots.push(crvDots);
+PLUG.packets.push(crvPacket);
+PLUG.keys.push(crvKey);
+
+
 function polMapDots(dot) { const E = PCR.call; if (!E || state.interior) return; const w = state.waypoint; if (w && w.pol) dot(w.x, w.z, Math.sin(state.now * 8) > 0 ? '#3a7aff' : '#ff3040', 10, true); }
 // ---------------- station: rank, vehicles by rank, dispatch toggle
 { const _si = stationItems;
@@ -32922,5 +34560,6 @@ addEventListener('beforeunload', () => { if (MP.on) mpLeave(true); });
 
 // start screen: the menu is live now (index.html shows a loading note and catches load errors until this point)
 window.VB_MAIN_READY = true; document.documentElement.classList.remove('vbLoading'); { const m = $('vbLoadMsg'); if (m) m.className = ''; }
+
 
 
