@@ -4971,7 +4971,7 @@ function updateCamera(dt) {
   let dist = (typeof HRS !== 'undefined' && HRS.ride) ? 6 + Math.min(HRS.ride.spd, 18) * 0.08 : state.interior ? 3 : (state.passenger || (state.metro && state.metro.phase === 'ride')) ? 9 : (state.ferris && state.ferris.phase === 'ride') ? 11 : (state.coaster && state.coaster.phase !== 'wait') ? 7 : CABLE.ride ? 8 : SPACE.flight ? 34 : 4.6;
   if (c) {
     const sp = carSpeed(c);
-    dist = (c.spec.plane ? (c.spec.len > 10 ? 24 : 17) : c.spec.heli ? 15 : c.spec.bus ? 15 : c.spec.boat ? (c.spec.big ? 22 : c.spec.jet ? 6 : 10) : c.spec.bike ? 5.6 : 8.2) + Math.min(sp, 50) * 0.06;
+    dist = (c.spec.plane ? (c.spec.len > 10 ? 24 : 17) : c.spec.heli ? 15 : c.spec.bus ? 15 : c.spec.camD ? c.spec.camD : c.spec.boat ? (c.spec.big ? 22 : c.spec.jet ? 6 : 10) : c.spec.bike ? 5.6 : 8.2) + Math.min(sp, 50) * 0.06;
     if (state.now - state.lastLookInput > 1.3 && sp > 2) {
       const behind = (carFwd(c) < -1 ? c.h : c.h + Math.PI);
       camYaw += wrapA(behind - camYaw) * (1 - Math.exp(-3.5 * dt));
@@ -12421,12 +12421,12 @@ function jobItems() {
 function decorateJobCar(c, k) {
   decorateJobCar2(c, k);
   const add = (geo, col, glow) => { const m = new THREE.Mesh(geo, glow ? new THREE.MeshBasicMaterial({ color: col }) : new THREE.MeshStandardMaterial({ color: col, roughness: 0.6 })); c.group.add(m); return m; };
-  c.jobLights = [];
-  if (k === 'fire') { add(new THREE.BoxGeometry(0.5, 0.18, 8).translate(0, 3.35, -0.5), '#c8c8c8'); for (let i = 0; i < 12; i++) add(new THREE.BoxGeometry(0.6, 0.06, 0.08).translate(0, 3.48, -4 + i * 0.65), '#e8e8e8'); add(new THREE.CylinderGeometry(0.25, 0.25, 1.6, 10).rotateZ(Math.PI / 2).translate(0, 1.2, -5.6), '#f2c200'); }
+  c.jobLights = c.ffxLights || [];
+  if (k === 'fire' && !c.ffxLights) { add(new THREE.BoxGeometry(0.5, 0.18, 8).translate(0, 3.35, -0.5), '#c8c8c8'); for (let i = 0; i < 12; i++) add(new THREE.BoxGeometry(0.6, 0.06, 0.08).translate(0, 3.48, -4 + i * 0.65), '#e8e8e8'); add(new THREE.CylinderGeometry(0.25, 0.25, 1.6, 10).rotateZ(Math.PI / 2).translate(0, 1.2, -5.6), '#f2c200'); }
   if (k === 'ambulance') { add(new THREE.BoxGeometry(2.06, 0.25, 4.2).translate(0, 1.0, -0.2), '#d81e2a'); add(new THREE.BoxGeometry(0.06, 0.6, 0.6).translate(1.04, 1.6, -0.6), '#d81e2a'); add(new THREE.BoxGeometry(0.06, 0.6, 0.6).translate(-1.04, 1.6, -0.6), '#d81e2a'); }
   if (k === 'garbage') add(new THREE.BoxGeometry(1.9, 1.2, 2.4).translate(0, 2.4, -1.1), '#3a8a4a');
   if (k === 'courier') add(new THREE.BoxGeometry(2.04, 0.4, 3).translate(0, 1.6, -0.8), '#f2c200');
-  if (k === 'fire' || k === 'ambulance') for (const s of [-1, 1]) { const m = add(new THREE.BoxGeometry(0.4, 0.16, 0.24).translate(s * 0.4, k === 'fire' ? 3.25 : 2.3, k === 'fire' ? 5 : 1.4), s < 0 ? '#ff2020' : (k === 'fire' ? '#ff2020' : '#2060ff'), true); c.jobLights.push(m); }
+  if ((k === 'fire' && !c.ffxLights) || k === 'ambulance') for (const s of [-1, 1]) { const m = add(new THREE.BoxGeometry(0.4, 0.16, 0.24).translate(s * 0.4, k === 'fire' ? 3.25 : 2.3, k === 'fire' ? 5 : 1.4), s < 0 ? '#ff2020' : (k === 'fire' ? '#ff2020' : '#2060ff'), true); c.jobLights.push(m); }
 }
 function startJob(k, here) {
   if (JOB.cur) endJob(false);
@@ -12472,7 +12472,7 @@ function newTask() {
   } else if (k === 'garbage') {
     T.label = '🗑 Çöp toplama rotası';
     for (let i = 0; i < 6; i++) { const [x, z] = sidewalkSpotNear(60 + i * 40, 200 + i * 60), m = new THREE.Mesh(JOB.binGeo, M.human); m.position.set(x, groundY(x, z), z); m.rotation.y = Math.random() * 3; scene.add(m); JOB.bins.push({ x, z, m, done: false }); }
-  } else if (k === 'fire') {
+  } else if (k === 'fire' && !JOBX.fire) {
     const cand = []; for (const row of blocks) for (const b of row) if (!b.park) for (const o of b.bld) { if (o.cem || o.grave || o.h < 6) continue; const cx = (o.x0 + o.x1) / 2, cz = (o.z0 + o.z1) / 2, d = Math.hypot(cx - player.pos.x, cz - player.pos.z); if (d > 150 && d < 550) cand.push(o); }
     const o = cand.length ? pick(cand) : null; if (!o) { T.k = null; return; }
     const R = roadProject((o.x0 + o.x1) / 2, (o.z0 + o.z1) / 2);
@@ -16788,6 +16788,7 @@ function buildStudio() {
 }
 // new hat shapes for the costumes (shared with remote players through the look)
 function costumeHatParts(look, C) {
+  if (look.hat === 'ffx' && typeof ffxHelmetParts === 'function') return ffxHelmetParts(look, C);
   if (look.hat === 'wfx') return wfxHatParts(look, C);
   if (look.hat === 'cowboy') return [C(new THREE.CylinderGeometry(0.27, 0.27, 0.014, 20).scale(1, 1, 0.85).translate(0, 1.865, -0.005), look.hatColor), C(new THREE.CylinderGeometry(0.1, 0.122, 0.14, 14).translate(0, 1.93, -0.005), look.hatColor), C(new THREE.CylinderGeometry(0.123, 0.123, 0.03, 14).translate(0, 1.875, -0.005), '#2a1a0e')];
   if (look.hat === 'space') return [C(new THREE.SphereGeometry(0.205, 18, 12).translate(0, 1.76, -0.01), look.hatColor), C(new THREE.SphereGeometry(0.17, 16, 10, -Math.PI * 0.32, Math.PI * 0.64, Math.PI * 0.3, Math.PI * 0.32).translate(0, 1.76, 0.05), '#d8a020'), C(new THREE.CylinderGeometry(0.2, 0.22, 0.08, 16).translate(0, 1.56, -0.01), '#c8c8c8')];
@@ -33186,6 +33187,758 @@ PLUG.update.push(wphUpdate);
 PLUG.packets.push(wphPacket);
 PLUG.keys.push(wphKey);
 
+// ============================================================ 🚒 FFX · İTFAİYE KARİYERİ — fire station, fire truck, outfit, building / car / wildfire calls, rescue, co-op
+//   (prefix ffx / FFX · save key life47 · MP packet 'ffx')
+//   Plugs into the existing job system instead of duplicating it: the 🚒 İtfaiyeci job (JOBS.fire) keeps its 5 ranks, JOB_LVL XP
+//   thresholds, 2-minute wage and jobPay(); JOBX.fire now produces the calls (patch.py lets the old single-fire branch fall through).
+//   • 🏢 1 Nolu İtfaiye İstasyonu on the empty container-yard corner of the industrial block (3,7) at x −41…−13, z 320…351
+//     (checked free with collide()/insideBuilding: no building, door or container there); lazily built (MEM2.zone 'ffx.st'),
+//     merged geometry (one vertex-colour mesh + one sign), solids via addSolid (walkable roof = helipad).
+//   • 🚒 fire truck: new car kind 'ffxTruck' (own profile in carGeos) + per-kind cached deco (shutters, stripes, light bar,
+//     roof ladder that really raises, water cannon that follows the camera aim) — remote players get the same model.
+//   • 🧥 outfit: dark turnout gear + reflective stripes + air tank + new 'ffx' helmet (colour by rank) through state.look → visible online.
+//   • calls: 🏢 building fire (facade foci that regrow / spread), 🚗 car fire (explodes if too slow), 🧍 trapped resident
+//     (park the truck, raise the ladder), 🌲 wildfire in Kuzey Ormanları / 🌾 Güney Kırsalı on a 20×20 grid of 10 m cells
+//     (spreads cell by cell, 1 s sim tick), 🚁 water-drop helicopter from the roof (rank 4 + bucket).
+//   • one shared, capped fire renderer: an InstancedMesh of flames (cap 40 low / 110) + two pooled Particles systems
+//     (hot additive / cool smoke+water, caps 180/260 low, 420/560 otherwise) with a per-frame emission budget.
+//   • water: ATEŞ (mouse / Q / touch button) sprays along the crosshair ray: truck cannon, hose on foot (≤ 22 m from your truck),
+//     extinguisher for co-op helpers; tank refills at the station, the call's hydrant / water tender.
+//   • co-op: the caller owns the simulation; others see the call (phone app / map), their hits travel as packets, state syncs 1 Hz.
+const FFX = { st: null, fires: new Map(), mine: null, seq: 0, pool: null, fl: null, flCap: 0, pts: [], ptN: 0, sprayT: 0, sendT: 0, sirenT: 0, hud: null, heli: null, fillT: 0,
+  dropCd: 0, wHit: [], mats: null, deco: {}, trucks: new Set(), btnTxt: null, ext: 0, ladAnim: null, uiT: 0, warnT: 0, lastNet: 0 };
+const FFX_ST = { x: -28, z: 328, w: 26, d: 16, h: 7, ring: [-18, 337.7], bay: [-27.5, 343.6], hyd: [-13.6, 348.4] };
+const FFX_LOT = { x0: -41, x1: -12, z0: 320, z1: 351 };
+const FFX_UPS = {
+  nozzle: { n: '🧯 Yüksek basınçlı nozul', d: 'Hortum ve top %35 daha hızlı söndürür · menzil +8 m', p: 1500, r: 0 },
+  suit: { n: '🧥 Alev geciktirici kıyafet', d: 'Ateş ve duman hasarı %60 azalır', p: 2000, r: 1 },
+  tank: { n: '🛢 Büyük su tankı', d: 'Araç tankı %60 daha uzun dayanır', p: 2500, r: 1 },
+  foam: { n: '🫧 Köpük sistemi', d: 'Söndürülen alan çevresini de ıslatır · yangın geri sıçramaz', p: 3500, r: 2 },
+  bucket: { n: '🪣 Helikopter su kovası', d: 'Yangın helikopteriyle havadan su bırak', p: 5000, r: 3 },
+};
+const FFX_RANK_UNLOCK = ['🏢 Bina ve 🚗 araç yangınları', '🧍 Mahsur kalan kurtarma', '🌲 Orman ve tarla yangınları', '🚁 Yangın helikopteri', '⛑ Beyaz amir kaskı · en zor çağrılar'];
+const FFX_HAT = ['#c81e1e', '#c81e1e', '#f0c419', '#f0c419', '#f4f4f4'];
+PLUG.save.push('life47');
+const FFX_L = () => {
+  const L = state.life47 && typeof state.life47 === 'object' ? state.life47 : (state.life47 = { v: 1 });
+  if (!L.up || typeof L.up !== 'object') L.up = {};
+  for (const k of ['n', 'b', 'c', 'w', 'r', 'cells', 'co', 'drops']) if (typeof L[k] !== 'number') L[k] = 0;
+  if (L.siren == null) L.siren = 1; return L;
+};
+const ffxLvl = () => jobLvl('fire');
+const ffxRankN = l => JOBS.fire.ranks[l == null ? ffxLvl() : l];
+const ffxFmt = n => '$' + Math.round(n).toLocaleString('tr-TR');
+const ffxClock = s => { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };   // language-neutral m:ss
+const ffxD = (x, z) => Math.hypot(player.pos.x - x, player.pos.z - z);
+const ffxTankCap = () => FFX_L().up.tank ? 160 : 100;
+const ffxRange = hose => (hose ? 18 : 34) + (FFX_L().up.nozzle ? 8 : 0);
+const ffxRate = () => FFX_L().up.nozzle ? 1.35 : 1;
+REGIONS.push({ id: 'ffx', b: { x0: FFX_ST.x, x1: FFX_ST.x, z0: FFX_ST.z, z1: FFX_ST.z }, pois: [{ n: 'Vista Bay İtfaiyesi', sub: '1 Nolu İstasyon · itfaiye kariyeri · dolap', cat: 'hizmet', ic: '🚒', x: FFX_ST.ring[0], z: FFX_ST.ring[1] }] });
+
+// ---------------- job registry: the existing firefighter job now drives the new truck and calls
+JOBS.fire.car = ['ffxTruck', '#c81e1e'];
+JOBS.fire.desc = 'İstasyondan çık: bina, araç, mahsur kalan ve orman yangınları · hortum kamerayla nişan alır (ATEŞ)';
+JOBX.fire = T => ffxNewTask(T);
+
+// ---------------- 🚒 fire truck: own body profile (cab-over cab + tall equipment body), cached deco per kind
+CAR_SPECS.ffxTruck = { W: 2.5, cabW: 2.5, camD: 12.5, wr: 0.52, wx: 2.9, max: 30, acc: 10, co: 3.3, cr: 1.3,
+  body: [[-4.6, 0.6], [4.4, 0.6], [4.55, 1.0], [4.5, 1.5], [2.32, 1.55], [2.26, 2.85], [-4.6, 2.85], [-4.66, 1.0]],
+  cab: [[4.42, 1.5], [4.2, 2.76], [2.45, 2.79], [2.36, 1.5]] };
+carName = (f => c => (c && c.kind === 'ffxTruck' ? '🚒 İtfaiye aracı' : f(c)))(carName);
+function ffxMats() {
+  if (FFX.mats) return FFX.mats;
+  const vc = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.25 });
+  const red = new THREE.MeshBasicMaterial({ color: 0xff2020 }), blue = new THREE.MeshBasicMaterial({ color: 0x2a6aff });
+  red.color.setRGB(2.2, 0.15, 0.1); blue.color.setRGB(0.2, 0.5, 2.4);
+  const decal = new THREE.MeshStandardMaterial({ map: canvasTex(256, 64, g => { g.clearRect(0, 0, 256, 64); g.fillStyle = '#fff'; g.font = "800 38px 'Barlow Semi Condensed', Arial, sans-serif"; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('İTFAİYE 112', 128, 34); }), transparent: true, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -2 });
+  return (FFX.mats = { vc, red, blue, decal });
+}
+function ffxTruckGeo() {
+  if (FFX.deco.truck) return FFX.deco.truck;
+  const hi = QUALITY !== 'low', V = [], LAD = [], MON = [], BAR = [], W = 2.5;
+  const vb = (L, w, h, d, x, y, z, col) => L.push(colorize(new THREE.BoxGeometry(w, h, d).translate(x, y, z), col));
+  // inner frame (x forward, z side): roller shutters, reflective band, bumper, roof walkway, ladder turntable, rear chevrons
+  for (const s of [1, -1]) {
+    for (const [a, b] of [[2.05, 0.75], [0.6, -0.8], [-0.95, -2.1], [-3.6, -4.4]]) {
+      vb(V, a - b, 1.25, 0.03, (a + b) / 2, 1.95, s * (W / 2 + 0.012), '#c9ced4');
+      if (hi) for (let k = 0; k < 5; k++) vb(V, a - b - 0.06, 0.02, 0.012, (a + b) / 2, 1.42 + k * 0.25, s * (W / 2 + 0.03), '#7e848c');
+      vb(V, 0.05, 0.08, 0.04, (a + b) / 2, 1.4, s * (W / 2 + 0.04), '#2a2c30');   // handle
+    }
+    vb(V, 6.8, 0.14, 0.012, -1.15, 2.72, s * (W / 2 + 0.012), '#f2d21a');
+    vb(V, 6.8, 0.05, 0.012, -1.15, 2.6, s * (W / 2 + 0.012), '#f4f4f4');
+    vb(V, 1.9, 0.1, 0.012, 3.4, 0.82, s * (W / 2 + 0.012), '#f2d21a');
+  }
+  vb(V, 0.26, 0.3, W + 0.04, 4.6, 0.66, 0, '#2a2a2e');                  // front bumper
+  vb(V, 0.04, 0.42, 1.3, 4.57, 1.12, 0, '#b8bcc2');                      // grille
+  vb(V, 6.4, 0.06, 2.1, -1.3, 2.88, 0, '#8a8e94');                       // roof walkway
+  V.push(colorize(new THREE.CylinderGeometry(0.46, 0.52, 0.26, hi ? 14 : 8).translate(-3.7, 3.0, 0), '#2a2a2e'));
+  vb(V, 0.2, 0.22, W - 0.1, -4.68, 0.72, 0, '#2a2a2e');                  // rear step
+  if (hi) for (let k = -2; k <= 2; k++) V.push(colorize(new THREE.BoxGeometry(0.02, 1.5, 0.16).rotateX(0.55).translate(-4.66, 1.85, k * 0.45), '#f2d21a'));   // rear chevrons
+  // group frame (z forward): light bar, water cannon, ladder
+  vb(BAR, 1.7, 0.12, 0.36, 0, 2.94, 3.3, '#1c1c20');
+  vb(LAD, 0.07, 0.12, 7.2, 0.33, 0, 3.6, '#c8ccd2'); vb(LAD, 0.07, 0.12, 7.2, -0.33, 0, 3.6, '#c8ccd2');
+  for (let z = 0.25; z < 7.2; z += hi ? 0.45 : 0.9) vb(LAD, 0.62, 0.04, 0.05, 0, 0.02, z, '#aab0b8');
+  MON.push(colorize(new THREE.CylinderGeometry(0.08, 0.1, 0.95, 8).rotateX(Math.PI / 2).translate(0, 0.08, 0.46), '#c8ccd2'), colorize(new THREE.CylinderGeometry(0.11, 0.11, 0.12, 8).rotateX(Math.PI / 2).translate(0, 0.08, 0.95), '#2a2a2e'));
+  return (FFX.deco.truck = { v: merge(V), bar: merge(BAR), lad: merge(LAD), mon: merge(MON), base: colorize(new THREE.CylinderGeometry(0.17, 0.2, 0.22, 8).translate(0, 0.11, 0), '#2a2a2e'),
+    lamp: new THREE.BoxGeometry(0.6, 0.14, 0.3), dec: merge([new THREE.PlaneGeometry(1.5, 0.38).translate(3.35, 1.18, W / 2 + 0.016), new THREE.PlaneGeometry(1.5, 0.38).rotateY(Math.PI).translate(3.35, 1.18, -W / 2 - 0.016)]) });
+}
+function ffxTruckDeco(c) {
+  const G = ffxTruckGeo(), Mt = ffxMats(), sh = QUALITY !== 'low';
+  const v = new THREE.Mesh(G.v, Mt.vc); v.castShadow = sh; c.inner.add(v); c.inner.add(new THREE.Mesh(G.dec, Mt.decal));
+  c.group.add(new THREE.Mesh(G.bar, Mt.vc));
+  const lights = [-0.45, 0.45].map((x, i) => { const m = new THREE.Mesh(G.lamp, i ? Mt.blue : Mt.red); m.position.set(x, 3.06, 3.3); c.group.add(m); return m; });
+  const mon = new THREE.Group(); mon.position.set(0, 2.92, 1.55); mon.rotation.order = 'YXZ'; mon.add(new THREE.Mesh(G.base, Mt.vc));
+  const mp = new THREE.Group(); mp.position.y = 0.16; mp.add(new THREE.Mesh(G.mon, Mt.vc)); mon.add(mp); c.group.add(mon);
+  const lad = new THREE.Group(); lad.position.set(0, 3.2, -3.7); lad.rotation.order = 'YXZ'; const lm = new THREE.Mesh(G.lad, Mt.vc); lm.castShadow = sh; lad.add(lm); c.group.add(lad);
+  c.ffxLights = lights; c.ffxMon = mon; c.ffxMonP = mp; c.ffxLad = lad; c.ffxLadM = lm; c.ffxW = ffxTankCap();
+  FFX.trucks.add(c);
+}
+createCar = (f => function (kind, ...a) { const c = f(kind, ...a); try { if (kind === 'ffxTruck') ffxTruckDeco(c); } catch (e) { console.error('ffx', e); } return c; })(createCar);
+
+// ---------------- ⛑ helmet (look.hat = 'ffx', drawn by costumeHatParts through patch.py) + outfit
+function ffxHelmetParts(look, C) {
+  const c = look.hatColor || '#c81e1e';
+  return [C(new THREE.SphereGeometry(0.142, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.55).scale(1, 1.08, 1.12).translate(0, 1.8, -0.012), c),
+    C(new THREE.CylinderGeometry(0.205, 0.215, 0.018, 18).scale(1, 1, 1.22).translate(0, 1.8, -0.05), c),
+    C(new THREE.BoxGeometry(0.032, 0.05, 0.27).translate(0, 1.95, -0.015), c),
+    C(new THREE.CylinderGeometry(0.145, 0.145, 0.022, 14).scale(1, 1, 1.12).translate(0, 1.835, -0.012), '#e6ff40'),
+    C(new THREE.BoxGeometry(0.075, 0.085, 0.02).translate(0, 1.87, 0.155), '#d8b030')];
+}
+const FFX_OUT_KEYS = ['shirt', 'jacket', 'pants', 'shoes', 'hat', 'hatColor', 'cap', 'stripe', 'stripes', 'backpack', 'shorts'];
+function ffxOutfit(on) {
+  const L = FFX_L(), lk = state.look; if (!lk) return;
+  if (on && !L.out) { L.prev = {}; for (const k of FFX_OUT_KEYS) L.prev[k] = lk[k] === undefined ? null : lk[k]; }
+  if (on) {
+    Object.assign(lk, { shirt: '#1f2530', jacket: null, pants: '#1f2530', shoes: '#141414', hat: 'ffx', hatColor: FFX_HAT[ffxLvl()], cap: null, stripe: '#d8f040', stripes: 3, backpack: '#b8bcc2', shorts: false });
+    L.out = 1; floatText('🧥 İtfaiyeci kıyafetini giydin');
+  } else if (L.out) {
+    const P = L.prev || {}; for (const k of FFX_OUT_KEYS) { if (P[k] == null) delete lk[k]; else lk[k] = P[k]; }
+    if (lk.hat === 'ffx') delete lk.hat; L.out = 0; L.prev = null; floatText('👕 Kendi kıyafetine döndün');
+  } else return;
+  applyLook(); saveGame(); AudioSys.pickup();
+}
+
+// ---------------- 🏢 the station (lazy, merged)
+function ffxBuildStation() {
+  const S = FFX_ST, hi = QUALITY !== 'low', V = [], x0 = S.x - S.w / 2, x1 = S.x + S.w / 2, z0 = S.z - S.d / 2, z1 = S.z + S.d / 2, H = S.h;
+  const vb = (w, h, d, x, y, z, col) => V.push(colorize(new THREE.BoxGeometry(w, h, d).translate(x, y + h / 2, z), col));
+  const brick = '#a5392b', trim = '#efe9df', y0 = 0.25;
+  vb(S.w, H - y0, S.d, S.x, y0, S.z, brick);                                     // main block
+  vb(S.w + 0.2, 0.55, S.d + 0.2, S.x, y0, S.z, '#5a5550');                          // plinth
+  vb(S.w + 0.24, 0.22, S.d + 0.24, S.x, 3.5, S.z, trim);                            // floor line
+  vb(S.w + 0.3, 0.5, S.d + 0.3, S.x, H, S.z, trim);                                 // parapet
+  vb(S.w - 0.6, 0.04, S.d - 0.6, S.x, H + 0.02, S.z, '#5e6064');                    // roof deck
+  // hose drying tower (NW corner)
+  vb(4.6, 13 - y0, 4.6, x0 + 2.3, y0, z0 + 2.3, brick); vb(5.0, 0.4, 5.0, x0 + 2.3, 13, z0 + 2.3, trim);
+  if (hi) for (const y of [8, 10.5]) vb(0.8, 1.2, 0.06, x0 + 2.3, y, z0 + 4.62, '#26323e');
+  // front (z1): two bays with roll-up doors, office door + windows
+  for (const bx of [-35.5, -27.5]) {
+    vb(6.2, 4.9, 0.1, bx, y0, z1 + 0.02, trim);
+    vb(5.6, 4.4, 0.08, bx, y0 + 0.05, z1 + 0.06, '#e4e6e8');
+    if (hi) for (let k = 1; k < 9; k++) vb(5.56, 0.03, 0.02, bx, y0 + 0.05 + k * 0.48, z1 + 0.11, '#b8bcc2');
+    vb(5.0, 0.5, 0.02, bx, 3.25, z1 + 0.11, '#2a3440');
+    vb(0.18, 0.9, 0.18, bx - 3.3, y0, z1 + 0.6, '#f2c200'); vb(0.18, 0.9, 0.18, bx + 3.3, y0, z1 + 0.6, '#f2c200');   // bollards
+  }
+  vb(1.5, 2.5, 0.1, -18, y0, z1 + 0.02, trim); vb(1.2, 2.3, 0.08, -18, y0, z1 + 0.06, '#24303c');
+  for (const wx of [-21.5, -15.8]) { vb(1.7, 1.5, 0.08, wx, 1.3, z1 + 0.03, trim); vb(1.45, 1.25, 0.06, wx, 1.42, z1 + 0.07, '#2a3a4a'); }
+  for (let wx = -22.5; wx <= -15.5; wx += 2.4) { vb(1.7, 1.5, 0.08, wx, 4.55, z1 + 0.03, trim); vb(1.45, 1.25, 0.06, wx, 4.67, z1 + 0.07, '#2a3a4a'); }
+  if (hi) for (let wz = z0 + 7; wz < z1 - 1; wz += 3) for (const sx of [x0 - 0.03, x1 + 0.03]) vb(0.08, 1.25, 1.45, sx, 4.67, wz, '#2a3a4a');   // side windows
+  // helipad on the roof
+  V.push(colorize(new THREE.RingGeometry(4.2, 4.6, hi ? 40 : 24).rotateX(-Math.PI / 2).translate(S.x + 1, H + 0.05, S.z), '#f2c200'));
+  vb(0.5, 0.02, 3.4, S.x - 0.2, H + 0.04, S.z, '#f4f4f4'); vb(0.5, 0.02, 3.4, S.x + 2.2, H + 0.04, S.z, '#f4f4f4'); vb(2.2, 0.02, 0.5, S.x + 1, H + 0.04, S.z, '#f4f4f4');
+  // apron: concrete + bay lanes, hydrant, locker sign pole
+  vb(FFX_LOT.x1 - FFX_LOT.x0, 0.03, FFX_LOT.z1 - z1, (FFX_LOT.x0 + FFX_LOT.x1) / 2, 0.245, (z1 + FFX_LOT.z1) / 2, '#b9b6ae');
+  for (const bx of [-35.5, -27.5]) for (const s of [-1, 1]) vb(0.15, 0.012, 14.5, bx + s * 3.1, 0.272, (z1 + FFX_LOT.z1) / 2, '#f2c200');
+  vb(5.5, 0.012, 0.3, -27.5, 0.272, FFX_LOT.z1 - 0.6, '#f4f4f4');
+  const hx = S.hyd[0], hz = S.hyd[1];
+  V.push(colorize(new THREE.CylinderGeometry(0.16, 0.19, 0.75, 10).translate(hx, 0.62, hz), '#d0201a'), colorize(new THREE.SphereGeometry(0.17, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2).translate(hx, 1.0, hz), '#d0201a'), colorize(new THREE.CylinderGeometry(0.07, 0.07, 0.42, 8).rotateZ(Math.PI / 2).translate(hx, 0.8, hz), '#e8e8e8'));
+  const geo = merge(V); FFX.stKB = Math.round(Object.values(geo.attributes).reduce((a, b) => a + b.array.byteLength, 0) / 1024);
+  const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82 }));
+  mesh.castShadow = QUALITY !== 'low'; mesh.receiveShadow = true; scene.add(mesh);
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(11, 1.15), new THREE.MeshBasicMaterial({ map: signTexM(512, 54, '#b01e1a', '#ffffff', 'İTFAİYE · 1 NOLU İSTASYON') }));
+  sign.position.set(-31.5, 5.05, z1 + 0.12); scene.add(sign);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.2, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff4a2a, transparent: true, opacity: 0.7, depthWrite: false }));
+  ring.position.set(S.ring[0], 0.29, S.ring[1]); scene.add(ring);
+  if (!FFX.solids) { FFX.solids = true; addSolidBox(S.x, S.z, S.w, S.d, H + 0.5, 'ffx'); addSolidBox(x0 + 2.3, z0 + 2.3, 4.6, 4.6, 13.4, 'ffx'); }
+  FFX.st = { mesh, sign, ring };
+}
+
+// ---------------- shared capped fire renderer: flame instances + two pooled particle systems
+function ffxPool() {
+  if (FFX.pool) return FFX.pool;
+  const low = QUALITY === 'low';
+  FFX.pool = { hot: new Particles(low ? 180 : 420, true), cool: new Particles(low ? 260 : 560, false), eh: low ? 4 : 9, ec: low ? 5 : 11 };
+  FFX.flCap = low ? 40 : 110;
+  const L = [colorize(new THREE.ConeGeometry(0.9, 3.0, 7).translate(0, 1.5, 0), '#c8400a'), colorize(new THREE.ConeGeometry(0.55, 2.1, 6).translate(0.15, 1.05, 0.1), '#d89a28'), colorize(new THREE.ConeGeometry(0.45, 1.6, 6).translate(-0.35, 0.8, -0.2), '#c8601a')];
+  const fl = FFX.fl = new THREE.InstancedMesh(merge(L), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.82, blending: THREE.AdditiveBlending, depthWrite: false }), FFX.flCap);
+  fl.frustumCulled = false; fl.count = 0; fl.renderOrder = 4; scene.add(fl);
+  FFX.o3 = new THREE.Object3D();
+  return FFX.pool;
+}
+function ffxPt(x, y, z, s, seed) { const a = FFX.pts[FFX.ptN] || (FFX.pts[FFX.ptN] = { x: 0, y: 0, z: 0, s: 0, k: 0, d: 0 }); a.x = x; a.y = y; a.z = z; a.s = s; a.k = seed; FFX.ptN++; }
+function ffxRender(dt) {
+  if (!FFX.pool) return;
+  const P = FFX.pool, n = FFX.ptN, cx = camera.position.x, cz = camera.position.z, A = FFX.pts;
+  P.hot.update(dt); P.cool.update(dt);
+  for (let i = 0; i < n; i++) A[i].d = Math.hypot(A[i].x - cx, A[i].z - cz);
+  if (n > FFX.flCap) { const v = A.slice(0, n).sort((a, b) => a.d - b.d); for (let i = 0; i < n; i++) A[i] = v[i]; }
+  const m = Math.min(n, FFX.flCap), o = FFX.o3, t = state.now;
+  for (let i = 0; i < m; i++) {
+    const p = A[i], f = 0.82 + Math.sin(t * 9 + p.k * 3.1) * 0.14 + Math.sin(t * 17 + p.k) * 0.06;
+    o.position.set(p.x, p.y, p.z); o.rotation.set(0, p.k * 2.4 + t * 0.6, 0); o.scale.set(p.s * f, p.s * (f + Math.sin(t * 13 + p.k * 5) * 0.15), p.s * f); o.updateMatrix(); FFX.fl.setMatrixAt(i, o.matrix);
+  }
+  FFX.fl.count = m; FFX.fl.instanceMatrix.needsUpdate = true; FFX.fl.material.opacity = 0.62 + Math.sin(t * 11) * 0.06;
+  // emission budget: sparks + smoke from random visible flame points
+  for (let k = 0; k < P.eh && m; k++) { const p = A[Math.floor(Math.random() * m)]; if (p.d > 260) continue; P.hot.spawn(p.x + MR(-0.8, 0.8) * p.s, p.y + p.s * MR(0.5, 2.4), p.z + MR(-0.8, 0.8) * p.s, MR(-0.6, 0.6), MR(1.5, 4), MR(-0.6, 0.6), MR(0.5, 1.1), MR(0.5, 1.1) * Math.min(1.6, p.s), -0.4, 2.6, 1.1, 0.25, 1, -2.5); }
+  for (let k = 0; k < (P.ec >> 1) && m; k++) { const p = A[Math.floor(Math.random() * m)]; if (p.d > 320) continue; P.cool.spawn(p.x + MR(-1, 1), p.y + p.s * 2.6, p.z + MR(-1, 1), MR(-0.4, 0.8), MR(1.8, 3.5), MR(-0.4, 0.8), MR(3, 5.5), 1.6 * Math.min(1.8, p.s), 5, 0.13, 0.12, 0.11, 0.55, -0.35); }
+  FFX.ptN = 0;
+}
+
+// ---------------- fires: shared structure for own (simulated) and remote (mirrored) calls
+const ffxSeg = (px, py, pz, ax, ay, az, bx, by, bz) => { const vx = bx - ax, vy = by - ay, vz = bz - az, L2 = vx * vx + vy * vy + vz * vz || 1, t = clamp(((px - ax) * vx + (py - ay) * vy + (pz - az) * vz) / L2, 0, 1); return Math.hypot(px - ax - vx * t, py - ay - vy * t, pz - az - vz * t); };
+function ffxBldOK(o) { for (const k in o) if (!['x0', 'x1', 'z0', 'z1', 'h', 'pitch'].includes(k)) return false; return o.h >= 6 && o.h < 70 && o.x1 - o.x0 >= 8 && o.z1 - o.z0 >= 8; }
+function ffxFacade(o) {   // face of the building towards the nearest road: point, outward normal, tangent, length
+  const cx = (o.x0 + o.x1) / 2, cz = (o.z0 + o.z1) / 2, R = roadProject(cx, cz), px = clamp(R.x, o.x0, o.x1), pz = clamp(R.z, o.z0, o.z1);
+  const dx = R.x - px, dz = R.z - pz;
+  if (Math.abs(dx) >= Math.abs(dz)) return { nx: Math.sign(dx) || 1, nz: 0, x: dx >= 0 ? o.x1 : o.x0, z: cz, tx: 0, tz: 1, len: o.z1 - o.z0 };
+  return { nx: 0, nz: Math.sign(dz) || 1, x: cx, z: dz >= 0 ? o.z1 : o.z0, tx: 1, tz: 0, len: o.x1 - o.x0 };
+}
+function ffxFocusAt(F, u, y) { const f = F.face; return { x: f.x + f.tx * u + f.nx * 0.4, y, z: f.z + f.tz * u + f.nz * 0.4, hp: 100, r: 3.2, s: 1.25, hit: -9 }; }
+function ffxMakeFire(ty, opt) {
+  const F = { id: opt.id || (myNetId() || 'h') + '_' + (++FFX.seq) + '_' + Math.floor(Math.random() * 1e4), ty, own: !opt.remote, owner: opt.owner || null, t: 0, st: 'on', foci: [], objs: [], helpers: new Set(), contrib: 0, hitQ: new Map(), seen: performance.now(), spT: 0 };
+  const lvl = ffxLvl(), grp = new THREE.Group(); scene.add(grp); F.grp = grp;
+  if (ty === 'bld') {
+    const o = opt.b; F.b = o; F.face = opt.face || ffxFacade(o);
+    const fl = Math.max(1, Math.floor((Math.min(o.h, 18) - 2.5) / 3.2)), L = F.face.len;
+    if (opt.foci) F.foci = opt.foci.map(q => ({ x: q[0], y: q[1], z: q[2], hp: 100, r: 3.2, s: 1.25, hit: -9 }));
+    else { const n = 3 + (lvl >= 2 ? 1 : 0) + (Math.random() < 0.4 ? 1 : 0); for (let i = 0; i < n; i++) F.foci.push(ffxFocusAt(F, (i / Math.max(1, n - 1) - 0.5) * (L - 4) * 0.85 + MR(-1, 1), 1.0 + Math.floor(Math.random() * fl) * 3.2 + MR(0, 0.6))); }
+    F.x = F.face.x + F.face.nx * 6; F.z = F.face.z + F.face.nz * 6;
+    F.lim = opt.lim || 120 + ffxD(F.x, F.z) / 11;
+    if (opt.npc) {   // trapped resident on a small balcony
+      const f = F.face, u = MR(-0.3, 0.3) * (L - 4), y = Math.min(o.h - 2.5, 6.6 + (Math.random() < 0.5 ? 3.2 : 0)), x = f.x + f.tx * u + f.nx * 0.7, z = f.z + f.tz * u + f.nz * 0.7;
+      const slab = new THREE.Mesh(colorize(new THREE.BoxGeometry(f.tx ? 2 : 1.3, 0.14, f.tx ? 1.3 : 2), '#9a9690'), ffxMats().vc); slab.position.set(x, y - 0.07, z); grp.add(slab);
+      const h = makeHuman(randLook()); h.g.position.set(x, y, z); h.g.rotation.y = Math.atan2(f.nx, f.nz); grp.add(h.g);
+      F.npc = { h, x, y, z, saved: false, lost: false, t: 0, lim: 150 };
+    }
+  } else if (ty === 'car') {
+    const [x, z, h] = opt.p; F.x = x; F.z = z;
+    if (!opt.remote) { const c = createCar(pick(['sedan', 'suv', 'sport', 'van']), pick(['#3a4a6a', '#6a6a70', '#e8e8e8', '#8a2a2a', '#2a5a3a']), x, z, h, 'free'); c.driver = false; c.locked = true; c.delivery = true; c.ffxCar = true; c.health = 40; F.car = c; }
+    F.foci.push({ x, y: groundY(x, z) + 0.6, z, hp: 100, r: 2.8, s: 1.05, hit: -9 });
+    F.lim = opt.lim || 70 + ffxD(x, z) / 12;
+  } else if (ty === 'wild') {
+    const g = F.g = { ox: opt.g[0], oz: opt.g[1], cs: opt.g[2], nx: opt.g[3], nz: opt.g[4], rid: opt.rid, burnT: opt.rid === 'north' ? 60 : 36, p: opt.rid === 'north' ? 0.022 : 0.03 };
+    const N = g.nx * g.nz; g.fuel = new Float32Array(N); g.st = new Uint8Array(N); g.hp = new Float32Array(N); g.age = new Float32Array(N); g.hit = new Float32Array(N).fill(-9); g.y = new Float32Array(N);
+    let tot = 0; for (let j = 0; j < g.nz; j++) for (let i = 0; i < g.nx; i++) { const k = j * g.nx + i, x = g.ox + (i + 0.5) * g.cs, z = g.oz + (j + 0.5) * g.cs; g.fuel[k] = ffxFuel(g.rid, x, z, opt.road); g.y[k] = groundY(x, z); if (g.fuel[k] > 0.5) tot++; }
+    g.tot = tot; g.burnt = 0; g.burning = 0; g.wet = 0; g.max = Math.max(60, Math.round(tot * 0.3));
+    const c0 = Math.floor(g.nx / 2), c1 = Math.floor(g.nz / 2);
+    if (!opt.remote) for (const [di, dj] of [[0, 0], [1, 0], [0, 1], [-1, 0]]) { const k = (c1 + dj) * g.nx + c0 + di; if (g.fuel[k] > 0) { g.st[k] = 1; g.hp[k] = 100; } }
+    F.x = g.ox + g.nx * g.cs / 2; F.z = g.oz + g.nz * g.cs / 2; F.lim = opt.lim || 540; F.act = !!opt.remote;
+    const pm = new THREE.InstancedMesh(new THREE.CircleGeometry(6.4, 7).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x17130f, transparent: true, opacity: 0.8, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), N);
+    pm.count = 0; pm.frustumCulled = false; grp.add(pm); g.pm = pm; g.pmN = -1;
+    if (opt.refill) F.refill = opt.refill;
+  }
+  if (opt.refill) F.refill = opt.refill;
+  if (F.refill && ty !== 'car') {   // 🚰 hydrant (city) / water tender (regions)
+    const [rx, rz] = F.refill, y = groundY(rx, rz), city = !!blockAt(rx, rz) || Math.abs(rx) < HALF + 20 && Math.abs(rz) < HALF + 20;
+    const L2 = city ? [colorize(new THREE.CylinderGeometry(0.16, 0.19, 0.75, 8).translate(0, 0.38, 0), '#d0201a'), colorize(new THREE.SphereGeometry(0.17, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 0.75, 0), '#d0201a')]
+      : [colorize(new THREE.BoxGeometry(2.3, 1.4, 5.2).translate(0, 1.35, 0), '#c81e1e'), colorize(new THREE.CylinderGeometry(1.05, 1.05, 4.6, 10).rotateX(Math.PI / 2).translate(0, 2.3, -0.4), '#d8dce0'), colorize(new THREE.BoxGeometry(2.3, 0.5, 1.5).translate(0, 0.55, 2.4), '#2a2a2e')];
+    const m = new THREE.Mesh(merge(L2), ffxMats().vc); m.position.set(rx, y, rz); grp.add(m);
+  }
+  FFX.fires.set(F.id, F); if (F.own) FFX.mine = F;
+  return F;
+}
+function ffxFuel(rid, x, z, road) {
+  const y = groundY(x, z); if (!isFinite(y) || y < waterY(x, z) + 0.15) return 0;
+  if (rid === 'north') { if (typeof RGN_lakeRho === 'function' && RGN_lakeRho(x, z) < 1.15) return 0; }
+  else { if (typeof rgSRiverE === 'function' && rgSRiverE(x, z) < 4) return 0; if (Math.hypot(x - RGS.town.x, z - RGS.town.z) < 140 || Math.hypot(x - RGS.farm.x, z - RGS.farm.z) < 70) return 0; }
+  if (road) { for (let i = 0; i < road.length - 1; i++) { const [ax, az] = road[i], [bx, bz] = road[i + 1]; if (ffxSeg(x, 0, z, ax, 0, az, bx, 0, bz) < 6) return 0.15; } }
+  return rid === 'north' ? 1 : 0.8;
+}
+function ffxRemove(F, silent) {
+  if (!F || !FFX.fires.has(F.id)) return;
+  FFX.fires.delete(F.id); if (FFX.mine === F) FFX.mine = null;
+  if (F.npc && F.npc.h) disposeHuman(F.npc.h);
+  F.grp.traverse(o => { if (o.geometry && o !== (F.npc && F.npc.h && F.npc.h.g)) o.geometry.dispose(); }); scene.remove(F.grp);
+  if (F.g && F.g.pm) { F.g.pm.dispose(); F.g.pm.material.dispose(); }
+  if (F.car) { removeCar(F.car); F.car = null; }
+  if (F.own && MP.on && !silent) mpSend({ t: 'ffx', k: 'x', f: F.id, win: F.st === 'win' ? 1 : 0 });
+}
+
+// ---------------- job calls (JOBX.fire)
+function ffxRoadPick(rid) {
+  const R = REGIONS.find(r => r.id === rid); if (!R || !R.roads) return null;
+  const roads = R.roads.filter(r => r.pts && r.pts.length > 3);
+  for (let tries = 0; tries < 60; tries++) {
+    const rd = pick(roads), P = rd.pts, i = 1 + Math.floor(Math.random() * (P.length - 3)), [ax, az] = P[i], [bx, bz] = P[i + 1], L = Math.hypot(bx - ax, bz - az) || 1;
+    const s = Math.random() < 0.5 ? -1 : 1, off = 38 + Math.random() * 14, nx = -(bz - az) / L * s, nz = (bx - ax) / L * s;
+    const x = ax + nx * off, z = az + nz * off, b = R.b;
+    if (x < b.x0 + 120 || x > b.x1 - 120 || z < b.z0 + 120 || z > b.z1 - 120 || x > SHORE_X - 120) continue;
+    if (ffxFuel(rid, x, z) < 0.5) continue;
+    if (rid === 'rgS' && Math.hypot(x - RGS.town.x, z - RGS.town.z) < 320) continue;
+    let fuel = 0; for (let k = 0; k < 9; k++) if (ffxFuel(rid, x + MR(-60, 60), z + MR(-60, 60)) > 0.5) fuel++;
+    if (fuel < 6) continue;
+    const near = P.slice(Math.max(0, i - 12), i + 14);
+    return { x, z, refill: [ax + nx * 7, az + nz * 7], road: near };
+  }
+  return null;
+}
+function ffxNewTask(T) {
+  const lvl = ffxLvl(), w = [['bld', 4], ['car', 3]];
+  if (lvl >= 1) w.push(['npc', 3]);
+  if (lvl >= 2 && !(typeof RWX !== 'undefined' && RWX.ev && RWX.ev.k === 'fire')) w.push(['wild', lvl >= 4 ? 3 : 2]);
+  let k = FFX.force || null; FFX.force = null;
+  if (!k) { let s = w.reduce((a, q) => a + q[1], 0) * Math.random(); for (const [kk, ww] of w) { s -= ww; if (s <= 0) { k = kk; break; } } }
+  let F = null;
+  if (k === 'wild') {
+    const rid = Math.random() < 0.55 ? 'north' : 'rgS', s = ffxRoadPick(rid) || ffxRoadPick(rid === 'north' ? 'rgS' : 'north');
+    if (s) { const cs = 10, n = 20; F = ffxMakeFire('wild', { g: [Math.round(s.x - n * cs / 2), Math.round(s.z - n * cs / 2), cs, n, n], rid: ffxRidOf(s.x, s.z), road: s.road, refill: s.refill, lim: 540 + ffxD(s.x, s.z) / 14 }); F.road = s.road; }
+    else k = 'bld';
+  }
+  if (k === 'car') {
+    const s = sidewalkSpotNear(150, 480), R = roadProject(s[0], s[1]), h = R.line === 'x' ? 0 : Math.PI / 2;   // line 'x': road runs along z at x = R.x
+    const x = R.line === 'x' ? R.x + (s[0] > R.x ? 7.2 : -7.2) : R.x, z = R.line === 'x' ? R.z : R.z + (s[1] > R.z ? 7.2 : -7.2);
+    F = ffxMakeFire('car', { p: [x, z, h] });
+  }
+  if (!F) {
+    const all = []; for (const row of blocks) for (const b of row) if (!b.park) for (const o of b.bld) { if (!ffxBldOK(o) || (k === 'npc' && o.h < 10)) continue; const cx = (o.x0 + o.x1) / 2, cz = (o.z0 + o.z1) / 2; if (Math.hypot(cx - FFX_ST.x, cz - FFX_ST.z) > 40) all.push([o, ffxD(cx, cz)]); }
+    let cand = all.filter(a => a[1] > 150 && a[1] < 560);
+    if (!cand.length && all.length) { const m = Math.min(...all.map(a => a[1])); cand = all.filter(a => a[1] < m + 300); }   // far from the city (regions): nearest district
+    const o = cand.length ? pick(cand)[0] : null; if (!o) { T.k = null; setTimeout(() => { if (JOB.cur === 'fire' && JOB.task === T) newTask(); }, 4000); return; }
+    F = ffxMakeFire('bld', { b: o, npc: k === 'npc' });
+    const f = F.face, R = roadProject(f.x + f.nx * 3, f.z + f.nz * 3);   // 🚰 hydrant on the curb in front of the facade
+    F.refill = R.line === 'x' ? [R.x + (f.x < R.x ? -9.8 : 9.8), f.z + (f.tz ? 8 : 0)] : [f.x + (f.tx ? 8 : 0), R.z + (f.z < R.z ? -9.8 : 9.8)];
+    { const [rx, rz] = F.refill, m = new THREE.Mesh(merge([colorize(new THREE.CylinderGeometry(0.16, 0.19, 0.75, 8).translate(0, 0.38, 0), '#d0201a'), colorize(new THREE.SphereGeometry(0.17, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 0.75, 0), '#d0201a')]), ffxMats().vc); m.position.set(rx, groundY(rx, rz), rz); F.grp.add(m); }
+  }
+  T.ffx = F; T.x = F.x; T.z = F.z; T.ext = ffxExt; T.cleanup = () => ffxRemove(F);
+  T.label = { bld: F.npc ? '🧍 Mahsur kalan var' : '🏢 Bina yangını', car: '🚗 Araç yangını', wild: F.g && F.g.rid === 'north' ? '🌲 Orman yangını' : '🌾 Tarla yangını' }[F.ty];
+  const area = F.ty === 'wild' ? (F.g.rid === 'north' ? 'Kuzey Ormanları' : 'Güney Kırsalı') : (b => b ? AREA_NAMES[b.dist] : 'Şehir')(blockAt(F.x, F.z));
+  showBig('📻 ' + T.label.toUpperCase(), '#ff7a3a', 3, `${area} · ${Math.round(ffxD(F.x, F.z))} m · haritada turuncu işaret`);
+  if (typeof breakingNews === 'function' && (F.ty === 'wild' || Math.random() < 0.4)) breakingNews(F.ty === 'wild' ? `Yangın ihbarı: ${area}. Vista Bay İtfaiyesi bölgeye ekip sevk etti.` : `Yangın ihbarı: ${area}. İtfaiye ekipleri yolda.`);
+  if (MP.on) ffxSendOn(F, true);
+}
+const ffxRidOf = (x, z) => (z < -700 ? 'north' : 'rgS');
+function ffxPay(T, base, label, xp, extra) {
+  const before = ffxLvl(), F = T.ffx; let mult = 1;
+  if (F && F.helpers.size) { mult = 1.15; extra = (extra || '') + ` · 🤝 yardımcı ekip ${F.helpers.size}`; }
+  if (T.cleanup) { T.cleanup(); T.cleanup = null; }
+  jobPay(base * mult, label, xp, extra || ''); FFX_L().n++;
+  const after = ffxLvl();
+  if (after > before) { setTimeout(() => floatText(`🔓 Yeni: ${FFX_RANK_UNLOCK[after]}`), 2600); if (typeof breakingNews === 'function') breakingNews(`Vista Bay İtfaiyesi'nde terfi: ${MP.on ? MP.name : 'bir itfaiyeci'} ${ffxRankN(after).toLowerCase()} rütbesine yükseldi.`); if (FFX_L().out) { state.look.hatColor = FFX_HAT[after]; applyLook(); } }
+}
+function ffxFail(T, title, sub) {
+  if (T.cleanup) { T.cleanup(); T.cleanup = null; }
+  showBig(title, '#ff5050', 3, sub); AudioSys.fail(); setTimeout(() => { if (JOB.cur === 'fire') newTask(); }, 3500); JOB.task = null;
+}
+function ffxExt(T, dt, txt, C) {
+  const F = T.ffx; if (!F || !FFX.fires.has(F.id)) { JOB.task = null; setTimeout(() => { if (JOB.cur === 'fire' && !JOB.task) newTask(); }, 1500); return txt; }
+  const d = Math.round(ffxD(F.x, F.z)), left = Math.max(0, Math.ceil(F.lim - F.t)), tank = JOB.car && JOB.car.ffxW != null ? ` · 💧 %${Math.round(JOB.car.ffxW / ffxTankCap() * 100)}` : '';
+  if (F.ty === 'wild') {
+    const g = F.g; JOB.wp = { x: F.x, z: F.z, label: T.label };
+    txt += ` · ${T.label} · 🔥 ${g.burning} odak · ⬛ ${g.burnt}/${g.max} · ${d} m · ⏱ ${ffxClock(left)}${tank}`;
+    if (F.st === 'win') { const sv = clamp(1 - g.burnt / g.max, 0, 1); FFX_L().w++; ffxPay(T, 650 + sv * 900, g.rid === 'north' ? 'Orman yangını söndürüldü' : 'Tarla yangını söndürüldü', 45, ` · kurtarılan alan %${Math.round(sv * 100)}`); addRep(25, 'yangın'); }
+    else if (F.st === 'lose') ffxFail(T, '🔥 YANGIN KONTROLDEN ÇIKTI', 'Hava ekipleri devraldı · daha hızlı müdahale et');
+    return txt;
+  }
+  const hp = F.foci.reduce((a, q) => a + Math.max(0, q.hp), 0) / Math.max(1, F.foci.length);
+  txt += ` · ${T.label} · 🔥 %${Math.round(hp)} · ${d} m · ⏱ ${ffxClock(left)}${tank}`;
+  if (F.npc && !F.npc.saved && !F.npc.lost) txt += ` · 🧍 ${ffxClock(F.npc.lim - F.npc.t)}`;
+  if (C.inJobCar && d < ffxRange(false) + 8) txt += ' · ATEŞ ile su sık!';
+  if (F.st === 'win') {
+    if (F.ty === 'car') { FFX_L().c++; ffxPay(T, 240 + left * 2, 'Araç yangını söndürüldü', 18); }
+    else { const res = F.npc && F.npc.saved; FFX_L().b++; ffxPay(T, 330 + left * 2 + (res ? 260 : 0), res ? 'Yangın söndü · mahsur kalan kurtarıldı' : 'Bina yangını söndürüldü', 25 + (res ? 12 : 0), res ? ' · 🧍 kurtarma primi' : ''); }
+  } else if (F.st === 'lose') {
+    if (F.ty === 'car') ffxFail(T, '💥 ARAÇ PATLADI', 'Yangına geç kalındı');
+    else ffxFail(T, 'BİNA KÜLE DÖNDÜ', 'Yangına geç kalındı');
+  }
+  return txt;
+}
+
+// ---------------- owner simulation
+function ffxSim(F, dt) {
+  F.t += dt;
+  if (F.ty === 'wild') return ffxSimWild(F, dt);
+  let live = 0;
+  for (const q of F.foci) { if (q.hp <= 0) continue; live++; if (F.t - q.hit > 2.5) q.hp = Math.min(100, q.hp + 3.5 * dt); }
+  if (F.ty === 'bld') {
+    F.spT += dt;
+    if (F.spT > 22 && live && live < 7 && F.foci.length < 9) { F.spT = 0; const o = F.b, fl = Math.max(1, Math.floor((Math.min(o.h, 18) - 2.5) / 3.2)); F.foci.push(ffxFocusAt(F, MR(-0.4, 0.4) * (F.face.len - 4), 1.0 + Math.floor(Math.random() * fl) * 3.2)); if (ffxD(F.x, F.z) < 200) floatText('🔥 Yangın yayılıyor!'); }
+    const N = F.npc;
+    if (N && !N.saved && !N.lost) { N.t += dt; if (N.t > N.lim) { N.lost = true; N.h.g.visible = false; floatText('🚑 Mahsur kalanı sağlık ekibi aldı · kurtarma primi yok'); } }
+  }
+  if (F.ty === 'car' && F.car) { F.car.paint.material = F.t > 6 ? M.burnt : F.car.paintM; }
+  if (!live && (!F.npc || F.npc.saved || F.npc.lost)) F.st = 'win';
+  else if (live && F.t > F.lim) {
+    F.st = 'lose';
+    if (F.ty === 'car') { const q = F.foci[0]; explosion(q.x, q.y + 0.6, q.z, false); }
+  }
+}
+function ffxSimWild(F, dt) {
+  const g = F.g, N = g.nx * g.nz;
+  if (!F.act && (ffxD(F.x, F.z) < 380 || F.t > 150)) { F.act = true; F.t0 = F.t; }
+  for (let k = 0; k < N; k++) if (g.st[k] === 1) { g.age[k] += dt; if (F.t - g.hit[k] > 2) g.hp[k] = Math.min(100, g.hp[k] + 4 * dt); if (g.age[k] > g.burnT) { g.st[k] = 2; g.burnt++; } }
+  F.spT += dt;
+  if (F.act && F.spT >= 1) {
+    F.spT = 0; let b = 0; for (let k = 0; k < N; k++) if (g.st[k] === 1) b++;
+    if (b < g.max * 0.6) {
+      const ign = [];
+      for (let j = 0; j < g.nz; j++) for (let i = 0; i < g.nx; i++) {
+        const k = j * g.nx + i; if (g.st[k] !== 1) continue;
+        for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+          if (!di && !dj) continue; const a = i + di, c = j + dj; if (a < 0 || c < 0 || a >= g.nx || c >= g.nz) continue;
+          const n = c * g.nx + a; if (g.st[n] !== 0 || g.fuel[n] <= 0) continue;
+          if (Math.random() < g.p * g.fuel[n] * (di && dj ? 0.4 : 1) * (g.hp[k] / 100)) ign.push(n);
+        }
+      }
+      for (const n of ign) if (g.st[n] === 0) { g.st[n] = 1; g.hp[n] = 70; g.age[n] = 0; }
+    }
+  }
+  let burning = 0; for (let k = 0; k < N; k++) if (g.st[k] === 1) burning++; g.burning = burning;
+  if (!burning && F.act) F.st = 'win';
+  else if (g.burnt >= g.max || F.t > F.lim) F.st = 'lose';
+}
+function ffxCellXZ(g, k) { return [g.ox + ((k % g.nx) + 0.5) * g.cs, g.oz + (Math.floor(k / g.nx) + 0.5) * g.cs]; }
+
+// ---------------- visuals of every fire (own + remote) through the shared renderer
+function ffxDraw(F, dt) {
+  const near = Math.hypot(F.x - camera.position.x, F.z - camera.position.z);
+  if (F.ty === 'wild') {
+    const g = F.g, N = g.nx * g.nz;
+    if (near < 900) for (let k = 0; k < N; k++) if (g.st[k] === 1) { const [x, z] = ffxCellXZ(g, k), s = 1.3 + 0.9 * (g.hp[k] / 100); ffxPt(x + ((k * 7) % 5 - 2), g.y[k] - 0.2, z + ((k * 3) % 5 - 2), s, k); }
+    if (g.pmN !== g.burnt + g.wet) {
+      let m = 0; const o = FFX.o3 || (FFX.o3 = new THREE.Object3D());
+      for (let k = 0; k < N; k++) if (g.st[k] === 2 || (g.st[k] === 3 && g.wb && g.wb[k])) { const [x, z] = ffxCellXZ(g, k); o.position.set(x, g.y[k] + 0.12, z); o.rotation.set(0, k, 0); o.scale.setScalar(1); o.updateMatrix(); g.pm.setMatrixAt(m++, o.matrix); }
+      g.pm.count = m; g.pm.instanceMatrix.needsUpdate = true; g.pmN = g.burnt + g.wet;
+    }
+    return;
+  }
+  if (near > 700) return;
+  for (let i = 0; i < F.foci.length; i++) { const q = F.foci[i]; if (q.hp > 0) ffxPt(q.x, q.y, q.z, q.s * (0.45 + 0.55 * q.hp / 100), i + 1); }
+  if (F.ty === 'bld' && near < 420 && Math.random() < dt * 4 && F.foci.some(q => q.hp > 0)) { const b = F.b; FFX.pool.cool.spawn(MR(b.x0, b.x1), b.h + 0.5, MR(b.z0, b.z1), MR(-0.3, 0.8), MR(2, 4), MR(-0.3, 0.8), MR(5, 8), 3, 9, 0.1, 0.095, 0.09, 0.6, -0.3); }
+  const N = F.npc;
+  if (N && N.h && !N.saved && !N.lost && near < 200) { const h = N.h; h.armR.rotation.x = -2.6 + Math.sin(state.now * 8) * 0.5; h.armL.rotation.x = -2.4 + Math.cos(state.now * 7) * 0.4; if (Math.random() < dt * 0.4 && ffxD(N.x, N.z) < 60) floatText('🧍 "İmdat! Burada mahsur kaldım!"'); }
+}
+
+// ---------------- water: truck cannon / hose / extinguisher / helicopter drop
+const _ffxV = new THREE.Vector3();
+function ffxNearFire(x, z, r) { for (const F of FFX.fires.values()) { if (F.ty === 'wild') { const g = F.g; if (x > g.ox - r && x < g.ox + g.nx * g.cs + r && z > g.oz - r && z < g.oz + g.nz * g.cs + r) return F; } else if (F.foci.some(q => q.hp > 0 && Math.hypot(q.x - x, q.z - z) < r + 4)) return F; } return null; }
+function ffxHoseMode() {   // on foot: 'hose' near your truck on duty, 'ext' (extinguisher) for anyone near a fire
+  if (state.inCar || state.dead || state.swim || state.interior) return null;
+  if (!ffxNearFire(player.pos.x, player.pos.z, 30)) return null;
+  if (JOB.cur === 'fire' && JOB.car && !JOB.car.dead && Math.hypot(JOB.car.group.position.x - player.pos.x, JOB.car.group.position.z - player.pos.z) < 22) return 'hose';
+  return 'ext';
+}
+function ffxFire() {
+  const c = state.inCar;
+  if (c && c.ffxHeli) { ffxDrop(c); return true; }
+  if (c && c.jobCar === 'fire') { ffxSpray('cannon', c); return true; }
+  const m = !c && ffxHoseMode(); if (m) { ffxSpray(m, null); return true; }
+  return false;
+}
+function ffxSpray(mode, c) {
+  const dt = Math.min(0.1, state.realDt || 1 / 60), L = FFX_L();
+  const src = mode === 'cannon' ? c : JOB.car;
+  if (mode !== 'ext' && src && src.ffxW != null) {
+    if (src.ffxW <= 0) { if (state.now - FFX.warnT > 2) { FFX.warnT = state.now; floatText('💧 Tank boş · istasyonda, hidrantta ya da su tankerinde doldur'); } return; }
+    src.ffxW = Math.max(0, src.ffxW - dt * (mode === 'cannon' ? 2.4 : 1.3));
+  }
+  const range = mode === 'ext' ? 7 : ffxRange(mode === 'hose'), rate = (mode === 'cannon' ? 44 : mode === 'hose' ? 30 : 20) * ffxRate();
+  // nozzle
+  let nx, ny, nz;
+  if (mode === 'cannon') { c.ffxMonP.updateMatrixWorld(); _ffxV.set(0, 0.08, 0.95); c.ffxMonP.localToWorld(_ffxV); nx = _ffxV.x; ny = _ffxV.y; nz = _ffxV.z; }
+  else { nx = player.pos.x + Math.sin(player.yaw) * 0.5; ny = player.pos.y + 1.25; nz = player.pos.z + Math.cos(player.yaw) * 0.5; }
+  // aim along the crosshair ray (camera), impact = first world hit or range limit
+  aimRay(0); const camD = camera.position.distanceTo(_ffxV.set(nx, ny, nz)), t0 = Math.max(0.5, camD * 0.6);
+  let t = worldHitT(t0, t0 + range + camD); if (t < 0) t = t0 + range + camD * 0.5;
+  let ix = _aimO.x + _aimD.x * t, iy = _aimO.y + _aimD.y * t, iz = _aimO.z + _aimD.z * t;
+  let dx = ix - nx, dy = iy - ny, dz = iz - nz, dl = Math.hypot(dx, dy, dz) || 1;
+  if (dl > range) { dx *= range / dl; dy *= range / dl; dz *= range / dl; ix = nx + dx; iy = ny + dy; iz = nz + dz; dl = range; }
+  if (mode === 'cannon') { const yaw = Math.atan2(dx, dz) - c.h, p = Math.atan2(dy, Math.hypot(dx, dz)); c.ffxMon.rotation.y = damp(c.ffxMon.rotation.y, wrapA(yaw), 14, dt); c.ffxMonP.rotation.x = -clamp(p + 0.12, -0.3, 1.1); }
+  else { player.yaw = Math.atan2(dx, dz); player.aimT = 0.4; }
+  // water particles
+  const P = ffxPool(), sp = mode === 'cannon' ? 28 : mode === 'hose' ? 21 : 10, T = dl / sp;
+  for (let k = 0; k < P.ec; k++) { const s = MR(0.85, 1.08), j = mode === 'ext' ? 1.5 : 0.7; P.cool.spawn(nx, ny, nz, dx / T * s + MR(-j, j), dy / T * s + 9 * T * 0.5 * 1.25 + MR(-j, j) * 0.5, dz / T * s + MR(-j, j), T * MR(0.9, 1.3), mode === 'ext' ? 0.35 : 0.3, 1.1, 0.78, 0.86, 1, 0.55, 9); }
+  // hits
+  const hits = ffxWater(ix, iy, iz, nx, ny, nz, mode === 'ext' ? 2.5 : 4.5, rate * dt);
+  if (hits && Math.random() < 0.35) P.cool.spawn(ix, iy + 0.5, iz, MR(-1, 1), MR(1.5, 3), MR(-1, 1), MR(1, 2), 1.2, 3.5, 0.88, 0.88, 0.9, 0.45, -1);
+  if (Math.random() < dt * 6) AudioSys.burst(0.12, mode === 'ext' ? 2400 : 900, 0.05, 'highpass');
+  FFX.sprayT -= dt; if (MP.on && FFX.sprayT <= 0) { FFX.sprayT = 0.25; const q = v => Math.round(v * 10) / 10; mpSend({ t: 'ffx', k: 'v', o: [q(nx), q(ny), q(nz)], a: [q(ix), q(iy), q(iz)] }); }
+}
+function ffxWater(ix, iy, iz, nx, ny, nz, R, amt) {   // damage every fire target near the impact point / along the stream
+  let n = 0;
+  for (const F of FFX.fires.values()) {
+    if (F.ty === 'wild') {
+      const g = F.g, i0 = Math.floor((ix - g.ox) / g.cs), j0 = Math.floor((iz - g.oz) / g.cs);
+      if (i0 < -2 || j0 < -2 || i0 > g.nx + 1 || j0 > g.nz + 1) continue;
+      for (let j = j0 - 1; j <= j0 + 1; j++) for (let i = i0 - 1; i <= i0 + 1; i++) { if (i < 0 || j < 0 || i >= g.nx || j >= g.nz) continue; const k = j * g.nx + i; if (g.st[k] !== 1) continue; const [x, z] = ffxCellXZ(g, k); if (Math.hypot(x - ix, z - iz) < R + 3.5) { ffxDmg(F, k, amt); n++; } }
+    } else for (let i = 0; i < F.foci.length; i++) { const q = F.foci[i]; if (q.hp <= 0) continue; if (Math.hypot(q.x - ix, q.y + 1 - iy, q.z - iz) < q.r + R * 0.4 || ffxSeg(q.x, q.y + 1, q.z, nx, ny, nz, ix, iy, iz) < q.r * 0.8) { ffxDmg(F, i, amt); n++; } }
+  }
+  return n;
+}
+function ffxDmg(F, i, amt) {
+  const L = FFX_L();
+  if (F.ty === 'wild') {
+    const g = F.g; if (g.st[i] !== 1) return; g.hp[i] -= amt; g.hit[i] = F.t;
+    if (g.hp[i] <= 0) { ffxWet(F, i); L.cells++; if (!F.own) F.contrib += 100; if (L.up.foam) for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const a = (i % g.nx) + di, b = Math.floor(i / g.nx) + dj; if (a >= 0 && b >= 0 && a < g.nx && b < g.nz && g.st[b * g.nx + a] === 0) { g.st[b * g.nx + a] = 3; } } }
+  } else { const q = F.foci[i]; if (!q || q.hp <= 0) return; q.hp -= amt; q.hit = F.t; if (q.hp <= 0) { q.hp = 0; if (!F.own) F.contrib += 100; ffxPool().cool.spawn(q.x, q.y + 1, q.z, 0, 2.5, 0, 2, 2, 5, 0.9, 0.9, 0.92, 0.5, -1); AudioSys.burst(0.35, 1400, 0.12, 'highpass'); } }
+  if (!F.own) { F.contrib += amt; F.hitQ.set(i, (F.hitQ.get(i) || 0) + amt); }
+}
+function ffxWet(F, k) { const g = F.g; g.st[k] = 3; g.hp[k] = 0; g.wet = (g.wet || 0) + 1; (g.wb || (g.wb = new Uint8Array(g.nx * g.nz)))[k] = 1; }
+function ffxDrop(c) {
+  if (FFX.dropCd > 0) return;
+  FFX.dropCd = 1.2;
+  if (!c.ffxW) { floatText('🪣 Kova boş · göl/denizin üstünde alçal ya da istasyon çatısına in'); return; }
+  c.ffxW = 0; const p = c.group.position, gy = groundY(p.x, p.z), P = ffxPool();
+  for (let k = 0; k < 50; k++) P.cool.spawn(p.x + MR(-2, 2), c.y - 1, p.z + MR(-2, 2), MR(-3, 3), MR(-4, 0), MR(-3, 3), MR(1.2, 2.4), MR(0.6, 1.4), 3, 0.8, 0.88, 1, 0.6, 9);
+  AudioSys.burst(1.2, 700, 0.3, 'lowpass');
+  let n = 0;
+  for (const F of FFX.fires.values()) {
+    if (F.ty === 'wild') { const g = F.g; for (let k = 0; k < g.nx * g.nz; k++) if (g.st[k] === 1) { const [x, z] = ffxCellXZ(g, k); if (Math.hypot(x - p.x, z - p.z) < 19) { ffxDmg(F, k, 200); n++; } } }
+    else F.foci.forEach((q, i) => { if (q.hp > 0 && Math.hypot(q.x - p.x, q.z - p.z) < 14 && c.y > q.y - 2) { ffxDmg(F, i, 200); n++; } });
+  }
+  FFX_L().drops++; if (n) { floatText(`🚁 Su bırakıldı · ${n} odak söndü`); haptic(40); } else floatText('🚁 Su bırakıldı · ıskaladın');
+  if (n && JOB.cur === 'fire') { state.jobs.fire = state.jobs.fire || { xp: 0, done: 0 }; state.jobs.fire.xp += Math.min(6, n); }
+}
+function ffxSpawnHeli() {
+  const L = FFX_L(); if (ffxLvl() < 3) { floatText(`🔒 ${ffxRankN(3)} rütbesi gerekir`); return; }
+  if (FFX.heli && FFX.heli !== state.inCar) removeCar(FFX.heli);
+  const c = createHeli('#c81e1e', FFX_ST.x + 1, FFX_ST.h, FFX_ST.z, Math.PI / 2); c.home = null; c.delivery = true; c.driver = false; c.mode = 'free'; c.ffxHeli = true; c.ffxW = L.up.bucket ? 1 : 0;
+  if (L.up.bucket) { const b = new THREE.Mesh(merge([colorize(new THREE.CylinderGeometry(0.02, 0.02, 3, 4).translate(0, -1.5, 0), '#222'), colorize(new THREE.CylinderGeometry(0.75, 0.55, 0.9, 10, 1, true).translate(0, -3.4, 0), '#e04010')]), ffxMats().vc); b.visible = false; c.group.add(b); c.ffxBucket = b; }
+  FFX.heli = c; if (state.inCar) exitCar(true); enterCarDirect(c);
+  floatText(L.up.bucket ? '🚁 Yangın helikopteri · ATEŞ: su bırak · göl/deniz üstünde alçalarak kovayı doldur' : '🚁 Yangın helikopteri · su kovası için istasyon dolabına bak');
+}
+
+// ---------------- 🪜 ladder rescue (own building call with a trapped resident)
+function ffxLadder(dt) {
+  const A = FFX.ladAnim, c = JOB.car;
+  if (!A) {
+    const T = JOB.task, F = T && T.ffx, N = F && F.npc; if (!N || N.saved || N.lost || !c || state.inCar !== c || state.interact) return;
+    const p = c.group.position, d = Math.hypot(p.x - N.x, p.z - N.z);
+    if (d < 17 && carSpeed(c) < 1) state.interact = { label: '🪜 MERDİVENİ UZAT · mahsur kalanı kurtar', fn: () => { FFX.ladAnim = { t: 0, F, N, c }; AudioSys.tone(220, 0.8, 0.08, 'sawtooth', 1.6); } };
+    else if (d < 40) state.interact = { label: '🪜 Merdiven için aracı binaya 17 m yaklaştır ve dur', fn: null, dis: true };
+    return;
+  }
+  A.t += dt; const L = A.c.ffxLad, p = A.c.group.position;
+  if (!L || A.F.st !== 'on' && A.t < 0.1) { FFX.ladAnim = null; return; }
+  L.updateMatrixWorld(); _ffxV.set(0, 0, 0); L.localToWorld(_ffxV);
+  const dx = A.N.x - _ffxV.x, dz = A.N.z - _ffxV.z, dy = A.N.y + 0.2 - _ffxV.y, hd = Math.hypot(dx, dz), len = Math.hypot(hd, dy);
+  const yaw = wrapA(Math.atan2(dx, dz) - A.c.h), pitch = Math.atan2(dy, hd), k = smooth(0, 2.4, A.t) * (1 - smooth(6, 8, A.t));
+  L.rotation.y = yaw * k; L.rotation.x = -pitch * k; A.c.ffxLadM.scale.z = 1 + (len / 7.2 - 1) * smooth(0.6, 2.6, A.t) * (1 - smooth(6, 7.6, A.t));
+  if (A.t > 2.6 && A.t < 5.6 && A.N.h) {   // resident climbs down the ladder
+    const u = smooth(2.6, 5.4, A.t); A.N.h.g.position.set(lerp(A.N.x, p.x + Math.sin(A.c.h + 1.57) * 2, u), lerp(A.N.y, groundY(p.x, p.z), u), lerp(A.N.z, p.z + Math.cos(A.c.h + 1.57) * 2, u));
+    A.N.h.armR.rotation.x = A.N.h.armL.rotation.x = -2.2 + Math.sin(A.t * 9) * 0.4;
+  }
+  if (A.t >= 5.6 && !A.N.saved) { A.N.saved = true; A.N.h.armR.rotation.x = A.N.h.armL.rotation.x = 0; FFX_L().r++; showBig('🧍 KURTARILDI!', '#7dff9a', 2.5, '"Hayatımı kurtardınız, teşekkürler!" · şimdi yangını söndür'); AudioSys.success(); addRep(10, 'kurtarma'); }
+  if (A.t > 8) { L.rotation.set(0, 0, 0); A.c.ffxLadM.scale.z = 1; FFX.ladAnim = null; }
+}
+
+// ---------------- 🌐 co-op
+function ffxSpec(F) {
+  if (F.ty === 'bld') return { b: [F.b.x0, F.b.x1, F.b.z0, F.b.z1, F.b.h], face: F.face, foci: F.foci.map(q => [q.x, q.y, q.z].map(v => Math.round(v * 10) / 10)), refill: F.refill };
+  if (F.ty === 'car') return { p: [F.x, F.z, 0] };
+  const g = F.g; return { g: [g.ox, g.oz, g.cs, g.nx, g.nz], rid: g.rid, road: F.road, refill: F.refill };
+}
+function ffxSendOn(F) { mpSend({ t: 'ffx', k: 'on', f: F.id, ty: F.ty, n: MP.name, x: Math.round(F.x), z: Math.round(F.z), lim: Math.round(F.lim), el: Math.round(F.t), s: ffxSpec(F) }); }
+function ffxState(F) {
+  if (F.ty === 'wild') { const g = F.g; let s = ''; for (let k = 0; k < g.nx * g.nz; k++) { const v = g.st[k]; s += v === 1 ? String.fromCharCode(97 + Math.min(9, Math.floor(Math.max(0, g.hp[k]) / 10.01))) : v === 2 ? '#' : v === 3 ? '~' : '.'; } return s; }
+  return F.foci.map(q => Math.max(0, Math.round(q.hp)));
+}
+function ffxNet(dt) {
+  if (!MP.on) return;
+  FFX.sendT -= dt; const F = FFX.mine;
+  if (F && F.own && FFX.sendT <= 0) { FFX.sendT = 1; if (!F.onT || F.t - F.onT > 8 || F.foci.length !== F.sentN) { F.onT = F.t; F.sentN = F.foci.length; ffxSendOn(F); } mpSend({ t: 'ffx', k: 's', f: F.id, el: Math.round(F.t), h: ffxState(F), npc: F.npc ? (F.npc.saved ? 2 : F.npc.lost ? 3 : 1) : 0 }); }
+  for (const R of FFX.fires.values()) {
+    if (R.own) continue;
+    if (R.hitQ.size && (state.now - (R.qT || 0) > 0.25)) { R.qT = state.now; mpSend({ t: 'ffx', k: 'w', f: R.id, h: [...R.hitQ].map(([i, a]) => [i, Math.round(a)]) }); R.hitQ.clear(); }
+    if (performance.now() - R.seen > 14000) ffxRemove(R, true);
+  }
+}
+PLUG.packets.push(d => {
+  if (d.t !== 'ffx') return false;
+  const who = typeof d.id === 'string' ? d.id : null;   // sender (set by the host relay); the fire id travels as d.f
+  if (d.k === 'v' && Array.isArray(d.o) && Array.isArray(d.a)) {   // someone's water stream (visual)
+    if (Math.hypot(d.o[0] - camera.position.x, d.o[2] - camera.position.z) > 250) return true;
+    const P = ffxPool(), dx = d.a[0] - d.o[0], dy = d.a[1] - d.o[1], dz = d.a[2] - d.o[2], T = Math.max(0.2, Math.hypot(dx, dy, dz) / 24);
+    for (let k = 0; k < 10; k++) P.cool.spawn(d.o[0], d.o[1], d.o[2], dx / T * MR(0.85, 1.05), dy / T + 9 * T * 0.62, dz / T * MR(0.85, 1.05), T * MR(0.9, 1.3), 0.32, 1.1, 0.78, 0.86, 1, 0.5, 9);
+    return true;
+  }
+  if (d.k === 'on' && typeof d.f === 'string' && d.s) {
+    let F = FFX.fires.get(d.f);
+    if (!F) {
+      try {
+        const s = d.s, o = { remote: true, id: d.f, owner: who, lim: d.lim };
+        if (d.ty === 'bld') { if (!Array.isArray(s.b) || !Array.isArray(s.foci)) return true; o.b = { x0: s.b[0], x1: s.b[1], z0: s.b[2], z1: s.b[3], h: s.b[4] }; o.face = s.face; o.foci = s.foci.slice(0, 12); o.refill = s.refill; }
+        else if (d.ty === 'car') o.p = s.p; else if (d.ty === 'wild') { if (!Array.isArray(s.g) || s.g[3] * s.g[4] > 900) return true; o.g = s.g; o.rid = s.rid === 'north' ? 'north' : 'rgS'; o.road = Array.isArray(s.road) ? s.road.slice(0, 40) : null; o.refill = s.refill; } else return true;
+        F = ffxMakeFire(d.ty, o); F.name = String(d.n || nameOf(who) || 'Oyuncu').slice(0, 24); F.t = +d.el || 0;
+        floatText(`📻 ${F.name} · ${{ bld: '🏢 Bina yangını', car: '🚗 Araç yangını', wild: '🌲 Orman yangını' }[F.ty]} · yardım edebilirsin (🚒 İtfaiye uygulaması)`);
+      } catch (e) { console.warn('ffx on', e); return true; }
+    } else if (F.ty === 'bld' && Array.isArray(d.s.foci)) { while (F.foci.length < Math.min(12, d.s.foci.length)) { const q = d.s.foci[F.foci.length]; F.foci.push({ x: q[0], y: q[1], z: q[2], hp: 100, r: 3.2, s: 1.25, hit: -9 }); } }
+    F.seen = performance.now(); return true;
+  }
+  if (d.k === 's') {
+    const F = FFX.fires.get(d.f); if (!F || F.own) return true; F.seen = performance.now(); F.t = +d.el || F.t;
+    if (F.ty === 'wild' && typeof d.h === 'string') { const g = F.g, N = Math.min(d.h.length, g.nx * g.nz); let b = 0, bu = 0; for (let k = 0; k < N; k++) { const ch = d.h.charCodeAt(k); if (ch >= 97) { if (g.st[k] !== 1) g.age[k] = 0; g.st[k] = 1; g.hp[k] = Math.min(g.hp[k] || 100, (ch - 96) * 10); bu++; } else if (ch === 35) { g.st[k] = 2; b++; } else if (ch === 126) { if (g.st[k] !== 3) ffxWet(F, k); } else g.st[k] = 0; } g.burnt = b; g.burning = bu; }
+    else if (Array.isArray(d.h)) d.h.forEach((v, i) => { if (F.foci[i]) F.foci[i].hp = Math.min(+v, F.t - F.foci[i].hit < 0.6 ? F.foci[i].hp : 100); });
+    return true;
+  }
+  if (d.k === 'w') {   // helper's water on my call
+    const F = FFX.fires.get(d.f); if (!F || !F.own || !Array.isArray(d.h)) return true;
+    if (who && !F.helpers.has(who)) { F.helpers.add(who); floatText(`🤝 ${nameOf(who)} · yangına yardım ediyor`); }
+    for (const [i, a] of d.h.slice(0, 80)) if (Number.isInteger(i) && i >= 0) ffxDmg(F, i, clamp(+a || 0, 0, 220));
+    return true;
+  }
+  if (d.k === 'x') {
+    const F = FFX.fires.get(d.f); if (!F || F.own) return true;
+    if (d.win && F.contrib > 45) {
+      const pay = Math.round(clamp(120 + F.contrib * 0.4, 120, 650) / 5) * 5; earn(pay, '🚒 Ortak yangın müdahalesi'); FFX_L().co++;
+      state.jobs = state.jobs || {}; state.jobs.fire = state.jobs.fire || { xp: 0, done: 0 }; state.jobs.fire.xp += 10;
+      showBig('🤝 ORTAK MÜDAHALE BAŞARILI', '#7dff9a', 3, `${F.name} · yangın birlikte söndürüldü · +$${pay} · +10 XP`); AudioSys.cash(); saveGame();
+    } else if (ffxD(F.x, F.z) < 300) floatText(d.win ? '🚒 Yangın söndürüldü' : '🔥 Yangın çağrısı sona erdi');
+    ffxRemove(F, true); return true;
+  }
+  return true;
+});
+
+// ---------------- station interactions, phone app, shop
+function ffxShopItems() {
+  const L = FFX_L(), l = ffxLvl(), x = (state.jobs && state.jobs.fire && state.jobs.fire.xp) || 0, nx = JOB_LVL[l + 1], on = JOB.cur === 'fire';
+  const it = [{ sec: `🚒 ${ffxRankN(l)} · ${x} XP${nx ? ' / ' + nx : ' · en üst rütbe'} · maaş ${ffxFmt(60 + l * 40)} · kazanç ×${jobMult('fire').toFixed(2)}` }];
+  if (!on) it.push({ name: '🚒 Mesaiye başla', desc: 'İtfaiye aracı istasyonun önünde · kıyafetini de giyersin · telsiz çağrıları gelir', price: 0, btn: 'BAŞLA', close: true, buy: ffxStartDuty });
+  else {
+    it.push({ name: '🏁 Mesaiyi bitir', desc: 'Araç istasyona teslim edilir', price: 0, btn: 'BİTİR', close: true, buy: () => endJob(true) });
+    const c = JOB.car, far = !c || c.dead || Math.hypot(c.group.position.x - FFX_ST.bay[0], c.group.position.z - FFX_ST.bay[1]) > 25;
+    it.push({ name: '🚒 Aracı istasyona getir', desc: 'Kaybolan / hasarlı aracın yerine yenisi · tank dolu', price: 0, btn: 'GETİR', dis: far ? null : 'BURADA', close: true, buy: ffxRespawnTruck });
+  }
+  it.push({ name: L.out ? '👕 Kıyafeti çıkar' : '🧥 İtfaiyeci kıyafetini giy', desc: 'Koyu itfaiyeci montu + fosforlu şeritler + oksijen tüpü + rütbe kaskı · online herkes görür', price: 0, btn: L.out ? 'ÇIKAR' : 'GİY', buy: () => ffxOutfit(!L.out) });
+  it.push({ name: '🚁 Yangın helikopteri (çatıdaki pist)', desc: l >= 3 ? (L.up.bucket ? 'ATEŞ ile su bırak · göl/deniz üstünde alçalarak kovayı doldur' : 'Su bırakmak için 🪣 kova geliştirmesi gerekir') : `${ffxRankN(3)} rütbesi gerekir`, price: 0, btn: '🚁 BİN', dis: l >= 3 ? null : 'KİLİTLİ', close: true, buy: ffxSpawnHeli });
+  it.push({ sec: '🔒 Dolap · ekipman geliştirmeleri' });
+  for (const k in FFX_UPS) { const U = FFX_UPS[k], own = !!L.up[k]; it.push({ name: U.n, desc: `${U.d} · ${ffxRankN(U.r)} ve üstü`, price: own ? 0 : U.p, dis: own ? 'ALINDI' : l < U.r ? 'KİLİTLİ' : null, buy: () => { L.up[k] = 1; floatText(`🔓 ${U.n} dolabına eklendi`); if (k === 'tank' && JOB.car) JOB.car.ffxW = ffxTankCap(); } }); }
+  it.push({ sec: '🎖 Rütbeler · maaş 2 dakikada bir yatar' });
+  JOBS.fire.ranks.forEach((r, i) => it.push({ name: `${i <= l ? '✅' : '🔒'} ${r}`, desc: `${JOB_LVL[i]} XP · maaş ${ffxFmt(60 + i * 40)} · görev kazancı ×${(1 + i * 0.15).toFixed(2)} · ${FFX_RANK_UNLOCK[i]}`, price: 0, btn: i === l ? 'ŞU AN' : i < l ? 'TAMAM' : 'KİLİTLİ', dis: i === l ? 'ŞU AN' : i < l ? 'TAMAM' : 'KİLİTLİ', buy: () => { } }));
+  it.push({ sec: `📊 Çağrı ${L.n} · 🏢 ${L.b} · 🚗 ${L.c} · 🌲 ${L.w} · 🧍 Kurtarma ${L.r} · 🤝 Ortak ${L.co} · 🔥 Söndürülen alan ${L.cells}` });
+  return it;
+}
+PLUG.shops.ffx = { title: '🚒 VİSTA BAY İTFAİYESİ', items: ffxShopItems };
+function ffxParkTruck(c) { const [x, z] = FFX_ST.bay, y = groundY(x, z); c.group.position.set(x, y, z); c.y = y; c.h = 0; c.group.rotation.set(0, 0, 0); c.vx = c.vz = 0; c.ffxW = ffxTankCap(); }
+function ffxStartDuty() {
+  startJob('fire', true); if (JOB.cur !== 'fire' || !JOB.car) return;
+  ffxParkTruck(JOB.car); JOB.wp = null; if (JOB.task) JOB.wp = { x: JOB.task.x, z: JOB.task.z, label: JOB.task.label };
+  if (!FFX_L().out) ffxOutfit(true);
+}
+function ffxRespawnTruck() {
+  if (JOB.cur !== 'fire') return; const old = JOB.car;
+  if (old && old === state.inCar) exitCar(true);
+  if (old) removeCar(old);
+  const c = createCar('ffxTruck', '#c81e1e', FFX_ST.bay[0], FFX_ST.bay[1], 0, 'free'); c.jobCar = 'fire'; c.delivery = true; decorateJobCar(c, 'fire'); JOB.car = c; ffxParkTruck(c);
+  floatText('🚒 Yeni itfaiye aracı istasyonun önünde');
+}
+function ffxAppHtml(head) {
+  const L = FFX_L(), l = ffxLvl(), x = (state.jobs && state.jobs.fire && state.jobs.fire.xp) || 0, nx = JOB_LVL[l + 1], F = FFX.mine;
+  let h = head('🚒 İtfaiye', '#b01e1a') + `<div class="phBody"><div class="phRow"><i class="phIc">⛑</i><div><b>${ffxRankN(l)}</b><small>${x} XP${nx ? ' / ' + nx : ' · en üst rütbe'} · ${JOB.cur === 'fire' ? '🟢 mesaide' : 'mesai dışı'}</small></div><button class="phBtn" data-ffxst="1">📍 İSTASYON</button></div>`;
+  if (F) h += `<div class="phRow"><i class="phIc">🔥</i><div><b>${JOB.task && JOB.task.label || 'Yangın'}</b><small>${Math.round(ffxD(F.x, F.z))} m</small></div><button class="phBtn" data-ffxgo="${F.id}">📍 GİT</button></div>`;
+  const rem = [...FFX.fires.values()].filter(R => !R.own);
+  h += `<div class="phSec">🤝 Ortak yangın çağrıları</div>` + (rem.length ? rem.map(R => `<div class="phRow"><i class="phIc">${{ bld: '🏢', car: '🚗', wild: '🌲' }[R.ty]}</i><div><b data-noi18n>${R.name}</b><small>${Math.round(ffxD(R.x, R.z))} m · su sık, ödülü paylaş</small></div><button class="phBtn" data-ffxgo="${R.id}">📍 KATIL</button></div>`).join('') : `<div class="phRow"><div><small>${MP.on ? 'Şu an odada yangın çağrısı yok' : 'Online odada diğer itfaiyecilerin çağrılarına katılabilirsin'}</small></div></div>`);
+  h += `<div class="phSec">Ayarlar</div><div class="phRow"><div><b>${L.out ? '🧥 Kıyafet giyili' : '👕 Kıyafet'}</b><small>İtfaiyeci kıyafeti + rütbe kaskı</small></div><button class="phBtn ${L.out ? '' : 'off'}" data-ffxout="1">${L.out ? 'ÇIKAR' : 'GİY'}</button></div>
+    <div class="phRow"><div><b>🚨 Siren sesi</b><small>${isTouch ? 'Görevdeyken araçta otomatik' : 'Araçta N tuşu da açar/kapatır'}</small></div><button class="phBtn ${L.siren ? '' : 'off'}" data-ffxsir="1">${L.siren ? 'AÇIK' : 'KAPALI'}</button></div>
+    <div class="phRow"><div><b>💦 Hortum</b><small>${isTouch ? 'ATEŞ düğmesi: kameranın baktığı yere su sık' : 'Sol tık / Q: nişangâha su sık'} · yaya iken aracına 22 m yakın ol</small></div></div></div>`;
+  return h;
+}
+PLUG.apps.ffx = {
+  html: ffxAppHtml,
+  click: d => {
+    if (d.ffxst) { state.waypoint = { x: FFX_ST.ring[0], z: FFX_ST.ring[1], label: '🚒 İtfaiye İstasyonu' }; floatText('📍 İtfaiye istasyonu işaretlendi'); closePhone(); return true; }
+    if (d.ffxgo) { const F = FFX.fires.get(d.ffxgo); if (F) { state.waypoint = { x: F.x, z: F.z, label: '🔥 Yangın' }; floatText('📍 Yangın yeri işaretlendi'); } closePhone(); return true; }
+    if (d.ffxout) { ffxOutfit(!FFX_L().out); renderPhone('ffx'); return true; }
+    if (d.ffxsir) { const L = FFX_L(); L.siren = L.siren ? 0 : 1; renderPhone('ffx'); return true; }
+    return false;
+  },
+};
+PLUG.keys.push(e => {
+  if (e.code !== 'KeyN' || !state.inCar || state.inCar.kind !== 'ffxTruck' || state.phoneOpen || state.shopOpen) return false;
+  const L = FFX_L(); L.siren = L.siren ? 0 : 1; floatText(L.siren ? '🚨 Siren açık' : '🔕 Siren kapalı'); return true;
+});
+PLUG.dots.push(dot => {
+  dot(FFX_ST.ring[0], FFX_ST.ring[1], '#ff3a2a', 7, false);
+  const bl = Math.sin(state.now * 8) > 0;
+  for (const F of FFX.fires.values()) {
+    if (F.ty === 'wild') { const g = F.g; let n = 0; for (let k = 0; k < g.nx * g.nz && n < 40; k++) if (g.st[k] === 1) { const [x, z] = ffxCellXZ(g, k); dot(x, z, bl ? '#ff6a1a' : '#ffb03a', 4, true); n++; } dot(F.x, F.z, '#ff6a1a', 6, true); }
+    else dot(F.x, F.z, bl ? '#ff6a1a' : '#ffd23a', F.own ? 10 : 8, true);
+    if (F.refill && F.own) dot(F.refill[0], F.refill[1], '#3aa8ff', 5, false);
+  }
+});
+PLUG.build.push(() => {
+  MEM2.zone('ffx.st', FFX_LOT, ffxBuildStation, { m: 120 });
+  if (!APPS.some(a => a[0] === 'ffx')) APPS.splice(Math.max(0, APPS.findIndex(a => a[0] === 'settings')), 0, ['ffx', '🚒', 'İtfaiye', '#b01e1a']);
+  const el = document.createElement('div'); el.id = 'ffxHud';
+  el.style.cssText = "position:absolute;left:50%;transform:translateX(-50%);top:calc(282px + env(safe-area-inset-top,0px));z-index:12;background:#4a120ee6;border:1px solid #ff8a6a;color:#ffe8e0;font:700 13px 'Barlow Semi Condensed','Noto Emoji',sans-serif;padding:4px 10px;border-radius:9px;pointer-events:none;white-space:nowrap;max-width:calc(100vw - 360px);overflow:hidden;text-overflow:ellipsis";
+  document.getElementById('hud') ? document.getElementById('hud').appendChild(el) : document.body.appendChild(el); el.style.display = 'none'; FFX.hud = el;
+  ACHIEVEMENTS.push(
+    { id: 'ffx_1', name: 'İlk Hortum', desc: 'İtfaiyeci olarak ilk yangını söndür', reward: 500, test: () => FFX_L().n >= 1 },
+    { id: 'ffx_hero', name: 'Merdiven Kahramanı', desc: '5 mahsur kalanı merdivenle kurtar', reward: 3000, test: () => FFX_L().r >= 5 },
+    { id: 'ffx_wild', name: 'Orman Bekçisi', desc: '3 orman ya da tarla yangını söndür', reward: 4000, test: () => FFX_L().w >= 3 },
+    { id: 'ffx_chief', name: 'İtfaiye Amiri', desc: 'İtfaiyede en üst rütbeye yüksel', reward: 8000, test: () => ffxLvl() >= 4 });
+});
+
+// ---------------- per-frame
+PLUG.update.push(dt => {
+  const L = FFX_L(), S = FFX.st;
+  // station: ring + locker / career menu, roof ladder
+  if (S) {
+    S.ring.material.opacity = 0.5 + Math.sin(state.now * 4) * 0.25;
+    if (!state.inCar && !state.dead && !state.interact && !state.interior) {
+      if (ffxD(FFX_ST.ring[0], FFX_ST.ring[1]) < 1.8 && player.pos.y < 2) state.interact = { label: '🚒 İTFAİYE · dolap, kariyer & mesai', fn: () => openShop('ffx') };
+      else if (player.pos.y > FFX_ST.h - 0.5 && Math.abs(player.pos.x - FFX_ST.x) < FFX_ST.w / 2 + 0.5 && Math.abs(player.pos.z - FFX_ST.z) < FFX_ST.d / 2 + 0.5) state.interact = { label: '🪜 Çatıdan aşağı in', fn: () => { player.pos.set(FFX_ST.ring[0] - 2, 0.3, FFX_ST.ring[1] + 1); player.vy = 0; } };
+    }
+  }
+  // trucks: blinking lights, siren, tank refill, cannon rest pose
+  const on = Math.floor(state.now * 6) % 2;
+  for (const c of FFX.trucks) {
+    if (!c.group.parent) { FFX.trucks.delete(c); continue; }
+    if (c.ffxLights && (c.jobCar === 'fire' || c.remote || c.mode === 'net')) c.ffxLights.forEach((m, i) => m.visible = !!(on ^ (i & 1)));
+  }
+  const c = state.inCar;
+  if (c && c.kind === 'ffxTruck') {
+    const p = c.group.position, sp = carSpeed(c), cap = ffxTankCap(), F = FFX.mine;
+    const nearW = Math.hypot(p.x - FFX_ST.bay[0], p.z - FFX_ST.bay[1]) < 16 || Math.hypot(p.x - FFX_ST.hyd[0], p.z - FFX_ST.hyd[1]) < 10 || [...FFX.fires.values()].some(R => R.refill && Math.hypot(p.x - R.refill[0], p.z - R.refill[1]) < 11);
+    if (nearW && sp < 1.5 && c.ffxW < cap) { c.ffxW = Math.min(cap, c.ffxW + dt * 30); if (state.now - FFX.fillT > 1.5) { FFX.fillT = state.now; floatText(`💧 Tank doluyor · %${Math.round(c.ffxW / cap * 100)}`); } }
+    if (!input.fire && c.ffxMon) { c.ffxMon.rotation.y = damp(c.ffxMon.rotation.y, 0, 3, dt); c.ffxMonP.rotation.x = damp(c.ffxMonP.rotation.x, 0, 3, dt); }
+    if (L.siren && c.jobCar === 'fire' && JOB.task && sp > 3 && F && ffxD(F.x, F.z) > 40) { FFX.sirenT -= dt; if (FFX.sirenT <= 0) { FFX.sirenT = 1.3; AudioSys.tone(640, 0.62, 0.035, 'sawtooth', 1.45); AudioSys.tone(930, 0.62, 0.035, 'sawtooth', 0.69, 0.65); } }
+  }
+  if (c && c.ffxHeli) {   // bucket: fill over water or on the station roof
+    const p = c.group.position, wy = waterY(p.x, p.z), over = groundY(p.x, p.z) < wy - 0.4, air = c.y - heliFloor(c) > 2.5;
+    if (c.ffxBucket) c.ffxBucket.visible = air;
+    if (L.up.bucket && !c.ffxW) { const roof = Math.hypot(p.x - FFX_ST.x, p.z - FFX_ST.z) < 12 && !air; if ((over && c.y - wy < 10) || roof) { FFX.fill = (FFX.fill || 0) + dt; if (FFX.fill > 2) { FFX.fill = 0; c.ffxW = 1; floatText('🪣 Kova doldu · yangının üstünde ATEŞ'); AudioSys.burst(0.8, 500, 0.2, 'lowpass'); } } else FFX.fill = 0; }
+  }
+  if (FFX.dropCd > 0) FFX.dropCd -= dt;
+  // fires: simulate own, draw all, damage on foot, ladder rescue
+  if (FFX.fires.size) {
+    ffxPool();
+    for (const F of FFX.fires.values()) {
+      if (F.own && F.st === 'on') ffxSim(F, dt); else if (!F.own) F.t += dt;
+      ffxDraw(F, dt);
+      if (!state.inCar && !state.dead && F.st === 'on') {
+        let hot = false;
+        if (F.ty === 'wild') { const g = F.g, i = Math.floor((player.pos.x - g.ox) / g.cs), j = Math.floor((player.pos.z - g.oz) / g.cs); hot = i >= 0 && j >= 0 && i < g.nx && j < g.nz && g.st[j * g.nx + i] === 1; }
+        else hot = F.foci.some(q => q.hp > 0 && Math.hypot(q.x - player.pos.x, q.z - player.pos.z) < 2.6 && Math.abs(q.y - player.pos.y) < 3);
+        if (hot) { applyDamage(dt * 12 * (L.up.suit ? 0.4 : 1) * (L.out ? 0.75 : 1)); if (state.now - FFX.warnT > 2) { FFX.warnT = state.now; floatText('🔥 Yanıyorsun! Geri çekil'); } }
+      }
+    }
+    ffxLadder(dt);
+  } else if (FFX.ladAnim) FFX.ladAnim = null;
+  ffxRender(dt);
+  ffxNet(dt);
+  // touch button label + co-op / heli HUD
+  const mode = (c && (c.jobCar === 'fire' || c.ffxHeli)) || (!c && ffxHoseMode()), b = document.getElementById('bFire');
+  if (b) { if (mode && FFX.btnTxt == null) { FFX.btnTxt = b.textContent; b.textContent = c && c.ffxHeli ? '🪣 SU' : '💦 SU'; } else if (!mode && FFX.btnTxt != null) { b.textContent = FFX.btnTxt === '💦 SU' || FFX.btnTxt === '🪣 SU' ? 'ATEŞ' : FFX.btnTxt; FFX.btnTxt = null; } }
+  FFX.uiT -= dt; if (FFX.uiT <= 0 && FFX.hud) {
+    FFX.uiT = 0.25; let t = '';
+    if (c && c.ffxHeli) t = `🚁 Yangın helikopteri · ${L.up.bucket ? (c.ffxW ? '🪣 kova dolu · yangının üstünde ATEŞ' : '🪣 kova boş · su üstünde alçal') : '🪣 kova yok (istasyon dolabı)'}`;
+    else { const R = [...FFX.fires.values()].filter(q => !q.own).sort((a, b) => ffxD(a.x, a.z) - ffxD(b.x, b.z))[0]; if (R && ffxD(R.x, R.z) < 400) { const hp = R.ty === 'wild' ? `${R.g.burning} odak` : '%' + Math.round(R.foci.reduce((a, q) => a + Math.max(0, q.hp), 0) / Math.max(1, R.foci.length)); t = `🤝 Ortak yangın: ${R.name} · 🔥 ${hp} · ${Math.round(ffxD(R.x, R.z))} m${!c && ffxHoseMode() === 'ext' ? ' · 🧯 ATEŞ: yangın tüpü' : ''}`; } }
+    if (FFX.hud.textContent !== t) { FFX.hud.textContent = t; FFX.hud.style.display = t ? 'block' : 'none'; }
+  }
+});
+// test / admin helpers
+function ffxForce(k) { FFX.force = k; if (JOB.cur !== 'fire') startJob('fire', true); else newTask(); return JOB.task && JOB.task.ffx; }
+
 function polMapDots(dot) { const E = PCR.call; if (!E || state.interior) return; const w = state.waypoint; if (w && w.pol) dot(w.x, w.z, Math.sin(state.now * 8) > 0 ? '#3a7aff' : '#ff3040', 10, true); }
 // ---------------- station: rank, vehicles by rank, dispatch toggle
 { const _si = stationItems;
@@ -35311,6 +36064,7 @@ function applyHit(res, w, pellet) {
 }
 function fire() {
   if ((BG.cur && BG.cur.phase === 'play') || GOLF.cur || state.drone) return;     // ATEŞ is the shot / swing button in sports
+  if (typeof ffxFire === 'function' && ffxFire()) return;
   if (state.inCar && state.inCar.jobCar === 'fire') { sprayWater(); return; }
   if (state.fireCd > 0 || state.dead || state.cabin || state.swim) return;
   if (!state.ownedW[state.weapon] || state.ammo[state.weapon] <= 0) { nextWeapon(); return; }
