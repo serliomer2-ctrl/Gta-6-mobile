@@ -4351,7 +4351,7 @@ function clientPolice(dt) {
 }
 function handlePolice(d) {
   switch (d.t) {
-    case 'pol': if (!MP.host) { applyPoliceUnits(d.u); applyFootMirrors(d.f); } return true;
+    case 'pol': if (!MP.host && M.paint) { applyPoliceUnits(d.u); applyFootMirrors(d.f); } return true;
     case 'psh': FX.tracer(d.a[0], d.a[1], d.a[2], d.b[0], d.b[1], d.b[2], true); if (Math.hypot(d.a[0] - player.pos.x, d.a[2] - player.pos.z) < 120) AudioSys.shot(0.3); if (d.hit && d.tg === myNetId()) policeHitMe(d.dmg); return true;
     case 'pdm': if (MP.host) POL.aggro.set(d.id, state.now); if (MP.host) { const u = policeUnits()[d.i]; const c = u && u[1]; if (c && !c.dead) { c._rh = true; c.lastHit = d.id; damageCar(c, d.a); c._rh = false; } } return true;
     case 'pkill': addHeat(1.2); return true;
@@ -20230,7 +20230,7 @@ function ttRestart() { const R = TT.run || (TT.res && { C: TT.res.C }); if (!R) 
 function ttResult(r) { TT.resT = r ? 9 : 0; TT.hudKey = ''; }
 function ttHudUpdate(dt) {
   const el = TT.hud; if (!el) return;
-  TT.deltaT = Math.max(0, TT.deltaT - dt); if (TT.resT > 0) { TT.resT -= dt; if (TT.resT <= 0) { TT.res = null; if (TT.run && TT.run.phase === 'done') ttClearRun(); } }
+  TT.deltaT = Math.max(0, TT.deltaT - dt); if (TT.resT > 0) { TT.resT -= (ORX.run || MPR.race) && !TT.run ? 99 : dt; if (TT.resT <= 0) { TT.res = null; if (TT.run && TT.run.phase === 'done') ttClearRun(); } }
   const R = TT.run, res = TT.resT > 0 ? TT.res : null;
   if (!R && !res) { if (el.style.display !== 'none') el.style.display = 'none'; TT.hudKey = ''; return; }
   const C = R ? R.C : res.C, L = TT_L(), best = L.b[C.id];
@@ -20364,7 +20364,7 @@ PLUG.build.push(() => {
 PLUG.update.push(ttUpdate);
 PLUG.packets.push(ttPacket);
 PLUG.keys.push(e => {
-  if (e.code === 'KeyR' && (TT.run || TT.resT > 0) && !state.phoneOpen && !state.shopOpen && !e.repeat) { ttRestart(); return true; }
+  if (e.code === 'KeyR' && (TT.run || TT.resT > 0) && !state.phoneOpen && !state.shopOpen && !e.repeat && !(TT.resT > 0 && !TT.run && (ORX.run || MPR.race || HRS.race))) { ttRestart(); return true; }
   return false;
 });
 PLUG.dots.push(dot => {
@@ -26872,6 +26872,7 @@ function hrsRideUpdate(dt) {
 // ---------------- non-ridden owned / rented horse: idle, come when whistled
 function hrsIdleUpdate(H, dt) {
   const d = Math.hypot(H.x - player.pos.x, H.z - player.pos.z);
+  if (H.mode === 'come' && !HRS.ride && (state.inCar || RAIL.ride || RAIL.drive)) H.mode = 'idle';
   if (H.mode === 'come') {
     const tx = HRS.ride ? H.tx : player.pos.x, tz = HRS.ride ? H.tz : player.pos.z, dd = Math.hypot(tx - H.x, tz - H.z);
     const want = dd > 30 ? hrsStats(H).v * 0.8 : dd > 9 ? 5 : dd > 3 ? 1.8 : 0;
@@ -26887,6 +26888,7 @@ function hrsIdleUpdate(H, dt) {
 function hrsWhistle() {
   const L = HRS_L();
   if (HRS.ride) { floatText('🐴 Zaten attasın'); return; }
+  if (state.inCar || RAIL.ride || RAIL.drive) { floatText('🚗 Önce araçtan in'); return; }
   if (!L.cur && !HRS.rentH) { floatText('🐴 Atın yok · Rüzgâr Ahırı\'ndan al ya da kirala'); return; }
   const H = HRS.cur || hrsSpawnCur() || HRS.rentH; if (!H) return;
   try { AudioSys.tone(1500, 0.16, 0.07, 'sine', 500); AudioSys.tone(1900, 0.26, 0.07, 'sine', -500, 0.2); } catch (e) { }
@@ -31116,7 +31118,7 @@ const OBD_CSS = `
 #obdCard button.go{background:#ffd23a;color:#111}
 #obdTip{position:fixed;left:50%;top:calc(8px + env(safe-area-inset-top,0px));transform:translate(-50%,-160%);z-index:39;width:min(360px,calc(100vw - 20px));box-sizing:border-box;display:flex;gap:10px;align-items:flex-start;padding:8px 10px 8px 9px;border-radius:15px;
   background:rgba(20,40,34,.93);color:#fff;border:1px solid #6fe0b088;box-shadow:0 6px 22px #0009;font:500 14px 'Barlow Semi Condensed',Barlow,sans-serif;transition:transform .4s cubic-bezier(.2,.9,.3,1.2);backdrop-filter:blur(6px)}
-#obdTip.on{transform:translate(-50%,0)}
+#obdTip.on{transform:translate(-50%,0)}#obdTip:not(.on){visibility:hidden;transition:transform .4s,visibility 0s .4s}
 #obdTip>i{font-style:normal;width:36px;height:36px;border-radius:10px;background:#1f8a64;display:flex;align-items:center;justify-content:center;font-size:21px;flex:none}
 #obdTip small{display:block;font-size:11px;opacity:.65}#obdTip b{display:block;font-size:16px}#obdTip p{margin:1px 0 0;line-height:1.22;white-space:normal}
 #obdTip .tb{display:flex;gap:6px;margin-top:5px}#obdTip button{font:700 12px 'Barlow Semi Condensed',sans-serif;border:0;border-radius:8px;padding:4px 10px;background:#ffffff22;color:#fff;cursor:pointer}#obdTip button.go{background:#6fe0b0;color:#062}
@@ -31256,7 +31258,7 @@ function OBD_targets() {
 }
 function OBD_layout() {
   const T = OBD.tut; if (!T) return;
-  const hide = OBD_ok(() => HUDX && HUDX.ed) || !document.body.classList.contains('playing');
+  const hide = OBD_ok(() => HUDX && HUDX.ed) || !document.body.classList.contains('playing') || OBD_ok(() => ORX.run || MPR.race || (HRS.race && HRS.race.phase !== 'done'));
   OBD.el.style.visibility = hide ? 'hidden' : '';
   const tg = T.done ? [] : OBD_targets();
   OBD.rings.forEach((r, k) => {
@@ -31677,9 +31679,11 @@ const MPR_CSS = `
 #mprHud td:first-child{width:18px;color:#ffffff90}#mprHud td:last-child{text-align:right;color:#ffffffb8;font-variant-numeric:tabular-nums}
 #mprHud tr.me td{color:#ffd23a}#mprHud tr.dq td{opacity:.5}#mprHud i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px;vertical-align:1px}
 #mprHud .hB{display:flex;gap:6px;justify-content:flex-end;margin-top:5px}#mprHud .hS{color:#ffffffa0;font-size:12px;margin-top:3px}#mprHud .hP{color:#7dff9a;font-size:14px;margin-top:3px}
+@media (orientation:landscape) and (max-height:460px){body.mprRace #orxHud,body.mprRace #hud>#hrsHud{left:calc(322px + env(safe-area-inset-left,0px));transform:none;min-width:0;max-width:calc(100vw - 492px - env(safe-area-inset-left,0px))}}
 @media (max-height:460px){#mprHud{right:auto;left:calc(142px + env(safe-area-inset-left,0px));top:calc(4px + env(safe-area-inset-top,0px));width:172px;max-height:52vh;font-size:12px;padding:4px 6px 5px}#mprHud .hH{font-size:13px}#mprHud button,#mprInv button{min-height:30px;font-size:13px}
   #mprInv{top:calc(4px + env(safe-area-inset-top,0px));font-size:13px}#mprBtn{bottom:calc(150px + env(safe-area-inset-bottom,0px));font-size:15px;padding:6px 14px;min-height:40px}}
 @media (max-width:640px){#mprHud{top:calc(342px + env(safe-area-inset-top,0px));width:172px;max-height:40vh}#mprInv{top:calc(208px + env(safe-area-inset-top,0px));width:92vw}#mprInv .iR{flex-wrap:wrap}#mprInv .iT{flex-basis:100%}#mprInv button{flex:1}#mprBtn{bottom:calc(250px + env(safe-area-inset-bottom,0px))}}
+@media (orientation:portrait) and (max-width:500px){#mprHud{top:calc(4px + env(safe-area-inset-top,0px));left:calc(4px + env(safe-area-inset-left,0px));right:auto;width:min(172px,calc(50vw - 8px));max-height:300px}}
 `;
 function mprHudBuild() {
   document.head.insertAdjacentHTML('beforeend', '<style>' + MPR_CSS + '</style>');
@@ -31741,6 +31745,7 @@ function mprHudUpdate() {
       + `<div class="hB"><button data-mpr="close">✕</button></div>`;
   }
   if (h !== MPR.hudKey) { MPR.hudKey = h; MPR.hud.innerHTML = h; MPR.hud.style.setProperty('--mc', col); }
+  document.body.classList.toggle('mprRace', !!R);
   const want = h ? 'block' : 'none'; if (MPR.hud.style.display !== want) MPR.hud.style.display = want;
 }
 try { HUDX_REG.push(hudxR('mprHud', '🏁 Online yarış paneli', 'hud', 't'), hudxR('mprInv', '💬 Online yarış daveti', 'pill', 'dt'), hudxR('mprBtn', '🏁 Online yarış kur', 'pill', 'dt'));
@@ -34152,7 +34157,7 @@ function updateStage2(dt) {
   if (state.dead || state.inCar || state.passenger || state.interior) return;
   const rv = nearRemoteVehicle(4.5);
   if (rv) { state.interactSoft = { label: `🚗 ${rv.info.name} ARACINA BİN`, fn: () => enterAsPassenger(rv) }; return; }
-  if (state.mission || state.mpRace || state.raceInv) return;
+  if (state.mission || state.mpRace || state.raceInv || MPR.race || MPR.lob) return;
   for (const r of MP.remotes.values()) if (Math.hypot(r.x - player.pos.x, r.z - player.pos.z) < 5) { state.interactSoft = { label: `🏁 ${r.info.name} İLE YARIŞ`, fn: () => openRacePanel(r) }; return; }
 }
 function initStage2UI() {
@@ -34638,7 +34643,7 @@ function onStreetMsg(d) {
   switch (d.k) {
     case 'race':
       SEV.info = d; SEV.phase = 'wait'; SEV.waitT = d.wait; SEV.me = null; SEV.finCount = 0; buildRaceRings(d.pts);
-      showBig('🏁 SOKAK YARIŞI', '#20e0ff', 3.5, `Arabayla başlangıç bayrağına gel · ${d.wait} sn · 1. $3.000`); AudioSys.tone(660, 0.2, 0.2, 'square'); break;
+      if (!MPR.race && !ORX.run) showBig('🏁 SOKAK YARIŞI', '#20e0ff', 3.5, `Arabayla başlangıç bayrağına gel · ${d.wait} sn · 1. $3.000`); AudioSys.tone(660, 0.2, 0.2, 'square'); break;
     case 'count': if (SEV.info) { SEV.phase = 'count'; SEV.cd = 3; } break;
     case 'fin': if (SEV.info && SEV.info.k === 'race') { SEV.finCount++; if (d.name !== myRaceName() || d.ai) floatText(`🏁 ${d.name} ${SEV.finCount}. bitirdi`); } break;
     case 'chase':
@@ -34694,7 +34699,7 @@ function updateMyRace(dt) {
       } else floatText(`✓ ${me.cp - 1}/${pts.length - 1}`);
     }
   }
-  if (!state.mission && !state.flightJob && (SEV.phase === 'wait' || (me && !me.done))) {
+  if (!state.mission && !state.flightJob && !MPR.race && !ORX.run && (SEV.phase === 'wait' || (me && !me.done))) {
     const el = $('mission'); el.style.display = 'block'; el.style.borderLeftColor = '#20e0ff';
     el.innerHTML = SEV.phase === 'wait' ? `<b>🏁 Sokak yarışı</b><br>Arabayla başlangıca gel · ${Math.max(0, Math.ceil(SEV.waitT))} sn · ${Math.round(ds)} m` : `<b>🏁 Sokak yarışı</b><br>Checkpoint ${me.cp}/${pts.length - 1} · sıralama ${SEV.finCount + 1}.`;
   }

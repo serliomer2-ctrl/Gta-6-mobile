@@ -754,6 +754,16 @@ body.incar:not(.hudxEdit) #touch>#hrsBtn{display:none!important}   /* 🐴 BİN 
   body.hlayLeft #radioChip{bottom:calc(196px + env(safe-area-inset-bottom,0px))}
 }
 
+@media (orientation:landscape) and (max-height:350px){
+  #mpPill{max-width:80px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;box-sizing:border-box}
+  #joyHint{bottom:calc(8px + var(--sb));width:88px;height:88px}
+}
+/* 📖 tutorial card / first-time tip on short landscape: fit between the left buttons and the right thumb cluster (they covered 🚗 / EL FRENİ) */
+@media (orientation:landscape) and (max-height:420px){
+  body #obdCard,body #obdTip{width:min(300px,calc(100vw - 360px))}
+  body #obdCard{padding:6px 10px}body #obdCard b.tt{font-size:16px}body #obdCard p{font-size:13px}
+}
+
 /* ===== portrait phones ===== */
 @media (orientation:portrait) and (max-width:500px){
   #stars{font-size:24px}
@@ -793,4 +803,15 @@ body.incar:not(.hudxEdit) #touch>#hrsBtn{display:none!important}   /* 🐴 BİN 
   body #orxHud .oT{font-size:28px;margin:0}body #orxHud .oM{display:none}body #orxHud .oN,body #orxHud .oR{font-size:12px}body #orxHud button{min-height:28px;font-size:13px}
   #callUI{bottom:auto;top:calc(176px + env(safe-area-inset-top,0px))}
   #hud>div:not([id]):not([class]){font-size:22px!important;max-width:70vw;text-align:right}
+}
+@media (orientation:portrait) and (max-width:500px){
+  #mpPill{max-width:calc(100vw - 264px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;box-sizing:border-box}   /* the room pill reached under 🚗 */
+}
+@media (orientation:portrait) and (max-width:340px){
+  #joyHint{left:calc(22px + var(--sl));width:96px;height:96px}
+}
+@media (orientation:portrait) and (max-width:500px) and (max-height:700px){
+  body>#railHud,body #orxHud{top:calc(250px + env(safe-area-inset-top,0px))}
+  body #orxHud button{min-height:24px}
+  body.railDrive #bAct{display:none!important}   /* the train panel has its own 🚪 Kabinden in button */
 }
