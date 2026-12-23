@@ -24,7 +24,7 @@
       const nums = []; const k = t.replace(NUM, x => (nums.push(x), '{n}'));
       if (nums.length) { const nv = I.nmap.get(k); if (nv != null) { let i = 0; v = nv.replace(/\{n\}/g, () => nums[i++] ?? ''); } }
     }
-    if (v == null && I.rx) { const r = t.replace(I.rx, w => I.map.get(w) ?? w); if (r !== t) v = r; }
+    if (v == null && I.rx) { const r = phReplace(I.rx, t); if (r !== t) v = r; }
     return v == null ? s : m[1] + v + m[3];
   }
   const T = I.t = function (s) {
@@ -47,8 +47,27 @@
     }
     ph.sort((a, b) => b.length - a.length);
     // word boundaries only on the sides that start/end with a letter or digit ("%12 indirim", "'ya büyüt" still match inside sentences)
-    const W = /[\p{L}\p{N}]/u, bnd = k => (W.test(k[0]) ? '(?<![\\p{L}\\p{N}])' : '') + esc(k) + (W.test(k[k.length - 1]) ? '(?![\\p{L}\\p{N}])' : '');
-    try { I.rx = ph.length ? new RegExp(ph.map(bnd).join('|'), 'gu') : null; } catch (e) { I.rx = null; }
+    // (same result as one /(?<![\p{L}\p{N}])k1(?![\p{L}\p{N}])|k2|…/gu alternation, without compiling thousands of phrases into one RegExp)
+    I.rx = ph.length ? phIndex(ph) : null;
+  }
+  // phrases (longest first) bucketed by their first 3 UTF-16 units; inside a bucket the order stays longest-first → same pick as the alternation
+  const PW = /[\p{L}\p{N}]/u;
+  function phIndex(ph) {
+    const idx = new Map();
+    for (const k of ph) { const p = k.slice(0, 3); let a = idx.get(p); if (!a) idx.set(p, a = []); a.push({ k, b0: PW.test(k[0]), b1: PW.test(k[k.length - 1]) }); }
+    return idx;
+  }
+  function phReplace(idx, t) {
+    const n = t.length; let out = null, last = 0;
+    const wAt = i => { if (i >= n) return false; const c = t.charCodeAt(i); return PW.test(c >= 0xD800 && c <= 0xDBFF && i + 1 < n ? t.slice(i, i + 2) : t[i]); };
+    const wBefore = i => { if (i <= 0) return false; const c = t.charCodeAt(i - 1); if (c >= 0xDC00 && c <= 0xDFFF && i > 1) { const h = t.charCodeAt(i - 2); if (h >= 0xD800 && h <= 0xDBFF) return PW.test(t.slice(i - 2, i)); } return PW.test(t[i - 1]); };
+    for (let i = 0; i + 3 <= n;) {
+      const a = idx.get(t.substr(i, 3)); let hit = null;
+      if (a) for (const e of a) { const L = e.k.length; if (i + L > n || !t.startsWith(e.k, i) || (e.b0 && wBefore(i)) || (e.b1 && wAt(i + L))) continue; hit = e; break; }
+      if (hit) { const v = I.map.get(hit.k); out = (out === null ? '' : out) + t.slice(last, i) + (v ?? hit.k); i += hit.k.length; last = i; }
+      else { const c = t.charCodeAt(i); i += c >= 0xD800 && c <= 0xDBFF ? 2 : 1; }
+    }
+    return out === null ? t : out + t.slice(last);
   }
 
   // ---------------- DOM

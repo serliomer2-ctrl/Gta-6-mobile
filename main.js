@@ -2683,7 +2683,7 @@ function makeHuman(look) {
   if (look.mask && typeof maskParts === 'function') parts.push(...maskParts(look.mask, C));
   if (look.glasses) parts.push(C(new THREE.BoxGeometry(0.19, 0.012, 0.012).translate(0, 1.818, 0.112), '#0a0a0a'), ...[1, -1].map(s => C(new THREE.CylinderGeometry(0.03, 0.028, 0.01, 14).rotateX(Math.PI / 2).translate(s * 0.042, 1.805, 0.116), '#0c1016')), ...[1, -1].map(s => C(new THREE.BoxGeometry(0.008, 0.008, 0.11).translate(s * 0.092, 1.812, 0.06), '#0a0a0a')), ...(hi ? [1, -1].map(s => C(new THREE.CircleGeometry(0.009, 6).translate(s * 0.05, 1.814, 0.1215), '#5a6878')) : []));   // lens glint
   const headAcc = parts.slice(accMark); parts.push(...back);
-  const body = new THREE.Mesh(merge(parts), M.human), procL = [body];
+  const body = new THREE.Mesh(MEM2_hum(merge(parts)), M.human), procL = [body];
   // ---- limbs on pivots (same joints as before, so all animations keep working)
   const mkLimb = (px, py, upper, lower, lowerY) => {
     const p = new THREE.Group(); p.position.set(px, py, 0); g.add(p);
@@ -2694,11 +2694,11 @@ function makeHuman(look) {
   };
   const sleeve = look.jacket ? top : look.shirt, longSleeve = !!look.jacket;
   const sleeveF = (x, y, z) => 1 - mdHumFold(x, y, z, -0.06, 0.05, 0.1, 2, 1) - (y < -0.2 ? 0.06 : 0);
-  const upperArm = merge([
+  const upperArm = MEM2_hum(merge([
     mdHumC(new THREE.CapsuleGeometry(0.058, 0.19, 3, 9).translate(0, -0.15, 0), longSleeve ? sleeve : skin, longSleeve ? sleeveF : null),
     C(S(0.042, 6, 5).scale(1, 1.3, 0.9).translate(0, -0.11, 0.026), longSleeve ? sleeve : skin),           // biceps
     ...(longSleeve ? [] : [mdHumC(lathe([[0.072, -0.15], [0.07, -0.08], [0.076, 0.0], [0.001, 0.02]], 9), sleeve, sleeveF), C(lathe([[0.073, -0.155], [0.073, -0.14], [0.001, -0.14]], 9), shade(sleeve, 0.88))])
-  ]);
+  ]));
   const nail = mix(skin, '#f4e4e0', 0.35), palmC = mix(skin, '#f0c8b0', 0.12);
   const mkForearm = side => {
     const hp = [mdHumC(new THREE.CapsuleGeometry(0.049, 0.19, 3, 9).scale(1, 1, 0.92).translate(0, -0.13, 0), longSleeve ? sleeve : skin, longSleeve ? (x, y, z) => 1 - mdHumFold(x, y, z, -0.05, 0.05, 0.12, 2, 2) - mdHumFold(x, y, z, -0.17, 0.04, 0.08, 3, 0.4) : null), C(S(0.032, 6, 4).scale(1.2, 1, 0.9).translate(0, -0.25, 0), skin)];
@@ -2712,12 +2712,12 @@ function makeHuman(look) {
     }
     hp.push(C(new THREE.CapsuleGeometry(0.0095, 0.035, 1, 4).rotateZ(side * 0.6).rotateX(0.4).translate(side * 0.04, -0.31, 0.018), skin));                                               // thumb (inner side)
     if (!longSleeve) hp.push(...tattooParts(look, side, C));
-    return merge(hp);
+    return MEM2_hum(merge(hp));
   };
   const foreArmL = mkForearm(-1), foreArmR = mkForearm(1);
   const shorts = !!look.shorts;
   const pantsF = (x, y, z) => 1 - mdHumFold(x, y, z, -0.04, 0.05, 0.12, 2, 0.5) - mdHumFold(x, y, z, -0.25, 0.04, 0.06, 3, 1.7) - (Math.abs(Math.atan2(x, z)) > 2.6 ? 0.04 : 0);
-  const thigh = merge([mdHumC(new THREE.CapsuleGeometry(0.078, 0.3, 3, 10).translate(0, -0.2, 0), look.pants, pantsF), C(S(0.07, 7, 5).scale(1, 1.4, 1).translate(0, -0.15, 0.025), look.pants), ...(shorts ? [C(lathe([[0.087, -0.36], [0.087, -0.33], [0.001, -0.33]], 9), shade(look.pants, 0.85))] : [])]);
+  const thigh = MEM2_hum(merge([mdHumC(new THREE.CapsuleGeometry(0.078, 0.3, 3, 10).translate(0, -0.2, 0), look.pants, pantsF), C(S(0.07, 7, 5).scale(1, 1.4, 1).translate(0, -0.15, 0.025), look.pants), ...(shorts ? [C(lathe([[0.087, -0.36], [0.087, -0.33], [0.001, -0.33]], 9), shade(look.pants, 0.85))] : [])]));
   const shoe = look.shoes || '#222', leather = MDHUM_LEATHER.includes(shoe) || (!!look.jacket && shoe !== '#f2f2f2' && hsh % 2 === 0);
   const shinF = (x, y, z) => 1 - mdHumFold(x, y, z, -0.02, 0.05, 0.12, 2, 2.4) - mdHumFold(x, y, z, -0.3, 0.035, 0.1, 4, 0.9);   // knee crease + bunching over the shoe
   const shoeParts = leather ? [
@@ -2734,13 +2734,13 @@ function makeHuman(look) {
     ...(hi ? [C(new THREE.BoxGeometry(0.094, 0.018, 0.13).translate(0, -0.415, 0.03), mix(shoe, shoe === '#f2f2f2' ? '#2a6aff' : '#f2f2f2', 0.55)),   // side stripe
       C(new THREE.BoxGeometry(0.05, 0.05, 0.012).translate(0, -0.37, -0.075), shade(shoe, 0.75))] : [])                                       // heel tab
   ];
-  const shin = merge([
+  const shin = MEM2_hum(merge([
     mdHumC(new THREE.CapsuleGeometry(0.06, 0.3, 3, 10).translate(0, -0.19, 0), shorts ? skin : look.pants, shorts ? null : shinF),
     C(S(0.052, 7, 5).scale(0.9, 1.5, 1).translate(0, -0.12, -0.025), shorts ? skin : look.pants),          // calf
     ...(shorts ? [] : [C(lathe([[0.066, -0.37], [0.066, -0.34], [0.001, -0.34]], 9), shade(look.pants, 0.82))]),
     ...(shorts && hi ? [C(lathe([[0.062, -0.375], [0.064, -0.33], [0.001, -0.33]], 9), shoe === '#f2f2f2' ? '#e8e8e8' : '#f2f2f2')] : []),   // socks
     ...shoeParts
-  ]);
+  ]));
   const [armL, elbowL] = mkLimb(0.235, 1.52, upperArm, foreArmL, -0.29);
   const [armR, elbowR] = mkLimb(-0.235, 1.52, upperArm, foreArmR, -0.29);
   const [legL, kneeL] = mkLimb(0.095, 0.93, thigh, shin, -0.42);
@@ -24232,6 +24232,7 @@ function rgSBuild() {
     }
     const rm = addMesh(mergeGeometries(geos), rM, false, true); rm.renderOrder = 1;
   }
+  const MEM2_rest = () => {   // MEM2: built when the player / camera gets near the region
   // ---------- static vertex-coloured parts (buildings, bridge, props) → one merged mesh; windows / bulbs separate
   const parts = [], wins = [], mapBld = [];
   const winM = new THREE.MeshStandardMaterial({ color: 0x27323e, roughness: 0.25, metalness: 0.3, emissive: 0xffc27a, emissiveIntensity: 0 }); RGS.mats.win = winM;
@@ -24468,6 +24469,8 @@ function rgSBuild() {
   { const before = scene.children.length; makeZone('rgsMarket', T.x - 13, T.z + 10, 'KÖY PAZARI', '🧺', '#2e5a1c', '#ffe9a0', 0x8ad04a, { label: 'PAZARI AÇ', sub: 'Taze çiftlik ürünleri' });
     const lift = new THREE.Group(); lift.position.y = ty - 0.25; scene.add(lift); for (const o of scene.children.slice(before)) if (o !== lift) lift.add(o); }
   RGS.built = true;
+  };
+  MEM2.zone('rgS', RGS.b, MEM2_rest);
 }
 // ============================================================ per-frame
 PLUG.update.push(dt => rgSUpdate(dt));
@@ -25273,11 +25276,12 @@ PLUG.build.push(() => {
   M.weed = new THREE.MeshBasicMaterial({ color: 0x8a6a3a, wireframe: true });
   M.bird = new THREE.MeshBasicMaterial({ color: 0x17120f, side: THREE.DoubleSide });
   RGW.m4 = new THREE.Matrix4(); RGW.q = new THREE.Quaternion(); RGW.ps = new THREE.Vector3(); RGW.sc = new THREE.Vector3(); RGW.eu = new THREE.Euler();
-  for (const f of [rgwTerrain, rgwRocks, rgwHighway, rgwRoadProps, rgwTown, rgwSolar, rgwGhost, rgwTelescope, rgwTurbines, rgwDirt, rgwFlora, rgwSpawnCars]) { try { f(); } catch (e) { console.error('rgw build', f.name, e); } }
+  for (const f of [rgwTerrain, rgwRocks, rgwHighway, rgwRoadProps, rgwDirt, rgwFlora, rgwSpawnCars]) { try { f(); } catch (e) { console.error('rgw build', f.name, e); } }
   // tight cull boxes from the real geometry
   const bb = new THREE.Box3();
   for (const e of RGW.cull) { const o = e.o; if (o.isInstancedMesh) { o.computeBoundingBox(); bb.copy(o.boundingBox); } else bb.setFromObject(o); if (!bb.isEmpty()) e.b = [bb.min.x, bb.max.x, bb.min.z, bb.max.z]; }
   RGW.built = true;
+  MEM2_rgwZones();
 });
 
 
@@ -25555,6 +25559,7 @@ function RGN_build() {
       void o; addStatic(rail, MM.vc, false);
     }
   }
+  const MEM2_rest = () => {   // MEM2: built when the player / camera gets near the region
   // ---- lake water, creek, waterfall
   {
     MM.lake = new THREE.MeshStandardMaterial({ color: 0x1d4c5c, roughness: 0.22, metalness: 0.05, envMapIntensity: 0.7, transparent: true, opacity: 0.86, normalMap: T.ripple, normalScale: new THREE.Vector2(0.1, 0.1), depthWrite: false });
@@ -25747,6 +25752,10 @@ function RGN_build() {
     }
   }
   for (const o of scene.children) if (!before.has(o)) o.userData.rgn = 1;
+  RGN.mem2B = true;
+  };
+  for (const o of scene.children) if (!before.has(o)) o.userData.rgn = 1;
+  MEM2.zone('rgn', RGN_B, MEM2_rest);
 }
 function RGN_sign(L, x, z, rot, t1, t2, bg = '#1f4a2a', fg = '#f4f0e0') {
   const y = RGN_grid(x, z), dark = RGN.mats.signBack || (RGN.mats.signBack = new THREE.MeshStandardMaterial({ color: 0x3a3a34, roughness: 0.8 }));
@@ -25832,7 +25841,7 @@ function RGN_fauna() {
 // ---------------- per-frame
 const _rgO = {}, _rgM = new THREE.Matrix4(), _rgQ = new THREE.Quaternion(), _rgE = new THREE.Euler(), _rgV = new THREE.Vector3(), _rgS = new THREE.Vector3(1, 1, 1);
 function RGN_update(dt) {
-  if (!RGN.G || !RGN.tiles) return;
+  if (!RGN.G || !RGN.tiles || !RGN.mem2B) return;
   const p = player.pos, cam = camera.position, near = p.z < -620 && p.x < 500, inR = p.z < -790 && p.x < RGN_GX1, t = state.now;
   // tree tiles: fog culling + distance-based density
   RGN.cullT -= dt;
@@ -27241,7 +27250,7 @@ function hrsUpdate(dt) {
   else if (HRS.remote.size) { for (const E of HRS.remote.values()) hrsFree(E.H); HRS.remote.clear(); }
   hrsHud();
 }
-PLUG.build.push(() => { try { hrsBuild(); } catch (e) { console.error('hrs build', e); } });
+PLUG.build.push(() => MEM2.zone('hrs', MEM2_HRS_B, () => { try { hrsBuild(); } catch (e) { console.error('hrs build', e); } }, { now: () => { const L = HRS_L(); return !!(L.cur || L.rent); } }));
 PLUG.save.push('life38');
 // map dots
 PLUG.dots.push(dot => {
@@ -27543,7 +27552,7 @@ function RAIL_cutBarriers() {
     }
     scene.updateMatrixWorld(true);
     scene.traverse(m => {
-      if (!m.isMesh || m.isInstancedMesh || m.userData.rail || !m.geometry || m.geometry.index || !m.geometry.attributes.position) return;
+      if (!m.isMesh || m.isInstancedMesh || m.userData.rail || !m.geometry || m.geometry.index || !m.geometry.attributes.position || !m.geometry.attributes.position.array.length) return;
       const e = m.matrixWorld.elements; if (Math.abs(e[0] - 1) > 1e-6 || Math.abs(e[5] - 1) > 1e-6 || Math.abs(e[10] - 1) > 1e-6 || Math.abs(e[12]) > 1e-6 || Math.abs(e[13]) > 1e-6 || Math.abs(e[14]) > 1e-6) return;
       const g = m.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); const bs = g.boundingSphere; if (Math.hypot(bs.center.x - C.x, bs.center.z - C.z) > bs.radius + 40) return;
       const p = g.attributes.position, a = p.array; let hit = 0;
@@ -28656,6 +28665,7 @@ function PERF_scanGeo() {
     let bytes = 0; for (const k in g.attributes) { const a = g.attributes[k]; if (a.isInterleavedBufferAttribute || a.usage !== THREE.StaticDrawUsage || !a.array) { ok = false; break; } bytes += a.array.byteLength; }
     if (!ok || bytes < 16384) continue;
     PERF_.seen.add(g); if (g.boundingSphere === null) g.computeBoundingSphere(); if (g.boundingBox === null) g.computeBoundingBox();
+    MEM2_dropUV(o, g);
     for (const k in g.attributes) g.attributes[k].onUpload(PERF_release);
     if (g.index && g.index.array && g.index.usage === THREE.StaticDrawUsage) g.index.onUpload(PERF_release);
     PERF_.freed++;
@@ -28676,18 +28686,19 @@ function PERF_texUp(t) {
   const cv = t.image, v0 = t.__pfV; t.onUpdate = null;
   if (!cv || t.version !== v0 || cv.__pfR || cv.__pfDyn) return;
   const g = cv.getContext && cv.getContext('2d'); if (!g) return;
-  cv.__pfG = g; cv.__pfR = { w: cv.width, h: cv.height }; PERF_.cvB += cv.width * cv.height * 4; PERF_.cvN++;
+  cv.__pfG = g; cv.__pfR = { w: cv.__m2W || cv.width, h: cv.__m2H || cv.height }; PERF_.cvB += cv.__pfR.w * cv.__pfR.h * 4; PERF_.cvN++;
   for (const fn of PERF_CTX_FN) { const f = g[fn]; g[fn] = function () { cv.__pfDyn = 1; PERF_cvRestore(cv); return f.apply(g, arguments); }; }
   cv.width = 1; cv.height = 1;
 }
 function PERF_scanTex() {
   const users = new Map();
   scene.traverse(o => { const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; for (const m of ms) for (const k in m) { const t = m[k]; if (t && t.isTexture && t.image && typeof t.image.getContext === 'function') { let u = users.get(t.image); if (!u) users.set(t.image, u = new Set()); u.add(t); } } });
+  MEM2_texDedupe(users);
   for (const [cv, ts] of users) {
     if (PERF_.cvSeen.has(cv)) continue; PERF_.cvSeen.add(cv);
-    if (ts.size !== 1 || cv.width * cv.height < 16384 || cv.__pfDyn) continue;
+    if (ts.size !== 1 || cv.width * cv.height < 16384 || cv.__pfDyn || cv.__m2Keep) continue;
     const t = ts.values().next().value; if (t.onUpdate) continue;
-    t.__pfV = t.version; t.onUpdate = PERF_texUp; PERF_.texQ.push(t);
+    MEM2_texCap(t, cv); t.__pfV = t.version; t.onUpdate = PERF_texUp; PERF_.texQ.push(t);
   }
 }
 
@@ -29539,7 +29550,7 @@ PLUG.keys.push(e => {
   return false;
 });
 PLUG.build.push(() => {
-  orxRoadsBuild(); orxDustBuild(); orxClubBuild(); orxParkedBuild(); orxStagesBuild(); orxHudBuild(); ORX_L();
+  orxRoadsBuild(); orxDustBuild(); MEM2.zone('orx.club', MEM2_ORX_B, () => { orxClubBuild(); orxParkedBuild(); }); orxStagesBuild(); orxHudBuild(); ORX_L();
   ORX.built = true;
 });
 PLUG.update.push(dt => {
@@ -30207,7 +30218,7 @@ function crvAppClick(d) {
   if (d.crvtab) { CRV.tab = d.crvtab; renderPhone('crv'); return true; }
   if (d.crvgo) { crvLocate(); closePhone(); return true; }
   if (d.crvcall) { if (crvCall()) closePhone(); else renderPhone('crv'); return true; }
-  if (d.crvgal) { state.waypoint = { x: CRV.gal.x, z: CRV.gal.z, label: '🚐 Karavan Galerisi' }; floatText('📍 Karavan Galerisi işaretlendi'); closePhone(); return true; }
+  if (d.crvgal) { MEM2.need('crv.gal'); state.waypoint = { x: CRV.gal.x, z: CRV.gal.z, label: '🚐 Karavan Galerisi' }; floatText('📍 Karavan Galerisi işaretlendi'); closePhone(); return true; }
   if (d.crvup) { crvBuyUp(d.crvup, false); renderPhone('crv'); return true; }
   if (d.crvpaint) { if (CRV_L().col !== d.crvpaint) { if (state.money < 750) { floatText('🎨 Boya $750'); AudioSys.fail(); } else { state.money -= 750; S().spent += 750; ledger('🎨 Karavan boyası', -750); crvPaint(d.crvpaint); AudioSys.cash(); } } renderPhone('crv'); return true; }
   if (d.crvspot) { const S0 = CRV_SPOTS.find(q => q.id === d.crvspot); if (S0) { state.waypoint = { x: S0.x, z: S0.z, label: '⛺ ' + (CRV_L().cards[S0.id] ? S0.n : S0.r + ' · kamp noktası') }; floatText('📍 Kamp noktası işaretlendi'); closePhone(); } return true; }
@@ -30360,7 +30371,7 @@ PLUG.shops.crvBed = { title: '🛏 KARAVAN YATAĞI', items: crvBedItems };
 try { const R = REGIONS.find(r => r.id === 'rgS'); if (R && R.pois) R.pois.push({ n: 'Karavan Galerisi', sub: 'Karavan & motokaravan · kamp donanımı', cat: 'arac', ic: '🚐', x: CRV_GAL.x, z: CRV_GAL.z }); } catch (e) { }
 PLUG.build.push(() => {
   const L = CRV_L();
-  crvBuildGallery(); crvBuildSpots();
+  MEM2.zone('crv.gal', MEM2_CRV_B, crvBuildGallery, { deps: ['rgS'], now: () => !!(L.cur && L.own[L.cur]) }); crvBuildSpots();
   if (L.cur && L.own[L.cur]) {
     const v = Array.isArray(L.van) && L.van.every(n => isFinite(n)) ? L.van : CRV.gal.park;
     crvSpawnVan(v[0], v[1], v[2]);
@@ -30398,6 +30409,253 @@ PLUG.update.push(crvUpdate);
 PLUG.dots.push(crvDots);
 PLUG.packets.push(crvPacket);
 PLUG.keys.push(crvKey);
+
+
+// ============================================================ 🧠 MEM2 — second memory pass (prefix MEM2 / MEM2_)
+//   • humans: one shared position/normal buffer per body-part shape (bodies differ only in baked vertex colours → per-human 16-bit colour attribute)
+//   • static untextured world meshes: their (unused) uv attribute is dropped before upload
+//   • static canvas textures: identical ones are merged (content hash), on Düşük + touch capped to 512 px before upload
+//   • lazy world content: MEM2.zone(id, bbox, build, dispose) builds a zone when the player / camera gets within fog distance + margin of its box
+//     and (if it has a dispose) frees it again after it has been far away for a while
+const MEM2 = { on: true, freeAfter: 45, defM: 160, Z: {}, list: [], t: 0, hum: new Map(), humN: 0, humShared: 0, qB: 0, uvB: 0, uvN: 0, dupN: 0, dupB: 0, capN: 0, capB: 0, built: 0, freed: 0, chk: 0, busy: false, log: [] };
+const MEM2_LOWT = () => QUALITY === 'low' && isTouch;
+
+// ---------------- fast 2×32-bit content hash of a typed array (bit pattern)
+function MEM2_hash(arr) {
+  const u = new Uint32Array(arr.buffer, arr.byteOffset, arr.byteLength >> 2); let a = 2166136261 >>> 0, b = 0x9e3779b9;
+  for (let i = 0; i < u.length; i++) { const v = u[i]; a = Math.imul(a ^ v, 16777619); b = Math.imul(b + v, 0x85ebca6b) ^ (b >>> 13); }
+  return (a >>> 0).toString(36) + '.' + (b >>> 0).toString(36);
+}
+
+// ---------------- humans: share the geometry of identical body parts
+//   Input: a freshly merged, non-indexed body-part geometry (position, normal, uv, color). Output: a geometry that uses the shared position / normal
+//   attributes of the first part with the same shape and its own Uint16 colour (the uv attribute is not needed: M.human has no texture).
+function MEM2_hum(geo) {
+  if (!MEM2.on || !geo || geo.index || !geo.attributes.position || !geo.attributes.normal || !geo.attributes.color || geo.attributes.position.isInterleavedBufferAttribute) return geo;
+  const P = geo.attributes.position, Nn = geo.attributes.normal, C = geo.attributes.color.array;
+  const k = P.count + ':' + MEM2_hash(P.array) + ':' + MEM2_hash(Nn.array);
+  let e = MEM2.hum.get(k);
+  if (!e) { geo.computeBoundingSphere(); geo.computeBoundingBox(); const nq = MEM2_q16(Nn, true) || Nn;
+    e = { k, pos: P, nor: nq, bs: geo.boundingSphere, bb: geo.boundingBox, n: 0 }; MEM2.hum.set(k, e);
+    P.onUpload(PERF_release); nq.onUpload(PERF_release); }   // the shape lives on the GPU; nothing reads it back
+  else MEM2.humShared++;
+  const g = new THREE.BufferGeometry(), c16 = new Uint16Array(C.length);
+  for (let i = 0; i < C.length; i++) { const v = C[i]; c16[i] = v <= 0 ? 0 : v >= 1 ? 65535 : Math.round(v * 65535); }
+  const ca = new THREE.BufferAttribute(c16, 3, true); ca.onUpload(PERF_release);
+  g.setAttribute('position', e.pos); g.setAttribute('normal', e.nor); g.setAttribute('color', ca);
+  g.boundingSphere = e.bs.clone(); g.boundingBox = e.bb.clone();
+  g.__m2h = e; e.n++; MEM2.humN++; g.dispose = MEM2_humDispose;
+  return g;
+}
+function MEM2_humDispose() {   // free this human's colour buffer; the shared shape only when its last user goes
+  const e = this.__m2h; if (e === null) return; if (e === undefined) return THREE.BufferGeometry.prototype.dispose.call(this);
+  this.__m2h = null; e.n--;
+  if (e.n > 0) { const a = this.attributes; this.attributes = { color: a.color }; try { THREE.BufferGeometry.prototype.dispose.call(this); } finally { this.attributes = a; } }
+  else { if (MEM2.hum.get(e.k) === e) MEM2.hum.delete(e.k); THREE.BufferGeometry.prototype.dispose.call(this); }
+}
+
+// ---------------- static world geometry (called by PERF_scanGeo before upload, only for meshes whose CPU copy is released anyway):
+//   uv dropped when no material of the mesh samples a texture; normals → normalized Int16, colours → normalized Uint16 (error < 1/32767, invisible)
+const MEM2_TEXK = ['map', 'lightMap', 'aoMap', 'emissiveMap', 'bumpMap', 'normalMap', 'displacementMap', 'roughnessMap', 'metalnessMap', 'alphaMap', 'envMap', 'specularMap', 'gradientMap', 'matcap', 'clearcoatMap', 'clearcoatNormalMap', 'clearcoatRoughnessMap', 'sheenColorMap', 'sheenRoughnessMap', 'transmissionMap', 'thicknessMap', 'iridescenceMap', 'iridescenceThicknessMap', 'anisotropyMap', 'specularIntensityMap', 'specularColorMap'];
+function MEM2_noTex(m) {
+  if (!m || m.isShaderMaterial || !(m.isMeshStandardMaterial || m.isMeshBasicMaterial || m.isMeshLambertMaterial || m.isMeshPhongMaterial)) return false;
+  for (const k of MEM2_TEXK) if (m[k]) return false;
+  return true;
+}
+function MEM2_q16(a, signed) {   // Float32 attribute → normalized 16-bit copy, or null if a value is out of range
+  const A = a.array, n = A.length, lo = signed ? -1 : 0, o = signed ? new Int16Array(n) : new Uint16Array(n), k = signed ? 32767 : 65535;
+  for (let i = 0; i < n; i++) { const v = A[i]; if (!(v >= lo - 1e-6 && v <= 1 + 1e-6)) return null; o[i] = Math.round((v < lo ? lo : v > 1 ? 1 : v) * k); }
+  const b = new THREE.BufferAttribute(o, a.itemSize, true); b.usage = a.usage; return b;
+}
+function MEM2_dropUV(o, g) {
+  if (!MEM2.on) return;
+  const ms = Array.isArray(o.material) ? o.material : [o.material], A = g.attributes;
+  for (const [k, signed] of [['normal', true], ['color', false]]) {
+    const a = A[k]; if (!a || !(a.array instanceof Float32Array) || a.isInterleavedBufferAttribute || a.normalized) continue;
+    const q = MEM2_q16(a, signed); if (q) { MEM2.qB += a.array.byteLength - q.array.byteLength; g.setAttribute(k, q); }
+  }
+  const uv = A.uv; if (!uv || !uv.array || !uv.array.length || A.uv1 || A.uv2 || !ms.length || !ms.every(MEM2_noTex)) return;
+  MEM2.uvB += uv.array.byteLength; MEM2.uvN++;
+  g.deleteAttribute('uv');
+  if (!o.__m2uv) { o.__m2uv = ms.map(m => m.version); const ob = o.onBeforeRender;   // material changed later (needsUpdate) and now samples a texture → uv back
+    o.onBeforeRender = function (r, sc, c, gg, mat) { if (mat && this.__m2uv && !this.__m2uv.includes(mat.version)) { if (!MEM2_noTex(mat)) { MEM2_uvBack(this); this.__m2uv = null; } else this.__m2uv.push(mat.version); } return ob.apply(this, arguments); }; }
+}
+function MEM2_uvBack(o) {   // a texture was put on such a mesh later: give it a (zero) uv again so the shader still links like before
+  const g = o.geometry; if (g.attributes.uv || !g.attributes.position) return;
+  g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+}
+
+// ---------------- static canvas textures: merge identical ones, cap the size on Düşük + touch (called by PERF_scanTex before marking)
+const MEM2_TP = ['wrapS', 'wrapT', 'magFilter', 'minFilter', 'format', 'type', 'internalFormat', 'anisotropy', 'colorSpace', 'flipY', 'generateMipmaps', 'premultiplyAlpha', 'unpackAlignment'];   // what three's GL texture cache keys on
+function MEM2_tkey(t, cv) { return cv.width + 'x' + cv.height + '|' + MEM2_TP.map(k => t[k]).join(','); }
+function MEM2_resize(cv, w, h) {   // resize keeping the 2D context state (as PERF_cvRestore does)
+  const g = cv.getContext('2d'), st = {}; for (const k of PERF_CTX_ST) st[k] = g[k]; const tf = g.getTransform();
+  cv.width = w; cv.height = h; for (const k of PERF_CTX_ST) { try { if (st[k] !== undefined) g[k] = st[k]; } catch (e) { } } g.setTransform(tf);
+}
+function MEM2_hook(cv, fn) {   // first draw call on this canvas → fn() (before the draw happens), then the hooks go away
+  const g = cv.getContext('2d'); if (!g || cv.__m2Hook) return false;
+  const own = {}; cv.__m2Hook = true;
+  const undo = () => { if (!cv.__m2Hook) return; cv.__m2Hook = false; for (const k of PERF_CTX_FN) { if (own[k]) { if (own[k].had) g[k] = own[k].prev; else delete g[k]; } } fn(); };
+  for (const k of PERF_CTX_FN) { const had = Object.prototype.hasOwnProperty.call(g, k), prev = g[k]; own[k] = { had, prev }; g[k] = function () { undo(); return g[k].apply(g, arguments); }; }
+  return true;
+}
+function MEM2_texDedupe(users) {   // users: Map(canvas → Set(texture)) from PERF_scanTex. Duplicates share the GPU texture through three's Source cache.
+  if (!MEM2.on) return;
+  const groups = new Map();
+  for (const [cv, ts] of users) {
+    if (PERF_.cvSeen.has(cv) || ts.size !== 1 || cv.__pfDyn || cv.__pfR || cv.__m2Hook || cv.width * cv.height < 1024) continue;
+    const t = ts.values().next().value; if (t.onUpdate || t.isVideoTexture || t.version > 1 || t.source.data !== cv) continue;
+    const k = MEM2_tkey(t, cv); let a = groups.get(k); if (!a) groups.set(k, a = []); a.push([cv, t]);
+  }
+  for (const a of groups.values()) {
+    if (a.length < 2) continue;
+    const byH = new Map();
+    for (const [cv, t] of a) { let h; try { h = MEM2_hash(cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data); } catch (e) { continue; } let b = byH.get(h); if (!b) byH.set(h, b = []); b.push([cv, t]); }
+    for (const b of byH.values()) {
+      if (b.length < 2) continue;
+      const [cv0, t0] = b[0], dups = [];
+      cv0.__m2Keep = true;   // the kept copy keeps its pixels: if any of them is drawn on again, the others get their own canvas back
+      for (let i = 1; i < b.length; i++) {
+        const [cv, t] = b[i], d = { cv, t, src: t.source, w: cv.width, h: cv.height }; dups.push(d);
+        t.source = t0.source;   // same Source → one GL texture (wrap / repeat / offset stay per texture)
+        users.delete(cv); PERF_.cvSeen.add(cv); MEM2.dupN++; MEM2.dupB += cv.width * cv.height * 4;
+        cv.width = 1; cv.height = 1;   // its pixels live on in the kept copy
+        MEM2_hook(cv, () => MEM2_undup(t0, d, false));
+      }
+      t0.__m2Dups = dups;
+      MEM2_hook(cv0, () => { for (const d of [...(t0.__m2Dups || [])]) MEM2_undup(t0, d, true); });
+    }
+  }
+}
+function MEM2_undup(t0, d, copy) {   // give a merged texture its own canvas back (copy = paint the shared content into it first)
+  const L = t0.__m2Dups; if (!L) return; const i = L.indexOf(d); if (i < 0) return; L.splice(i, 1);
+  const cv = d.cv; MEM2_resize(cv, d.w, d.h);
+  if (copy) { try { const g = cv.getContext('2d'), tf = g.getTransform(), ga = g.globalAlpha, gc = g.globalCompositeOperation; g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'copy'; g.drawImage(t0.source.data, 0, 0); g.setTransform(tf); g.globalAlpha = ga; g.globalCompositeOperation = gc; } catch (e) { } }
+  if (d.t.source === t0.source) { d.t.source = d.src; d.t.needsUpdate = true; }
+  MEM2.dupN--; MEM2.dupB -= d.w * d.h * 4;
+  if (!L.length) { t0.__m2Dups = null; t0.source.data.__m2Keep = false; }
+}
+function MEM2_texCap(t, cv) {   // Düşük + touch: static canvases larger than 512 px are scaled down in place before upload (restored to full size if drawn on again)
+  if (!MEM2.on || !MEM2_LOWT() || cv.__m2W) return;
+  const w = cv.width, h = cv.height, s = 512 / Math.max(w, h); if (s >= 1) return;
+  const nw = Math.max(1, Math.round(w * s)), nh = Math.max(1, Math.round(h * s));
+  try {
+    const tmp = document.createElement('canvas'); tmp.width = nw; tmp.height = nh; const tg = tmp.getContext('2d'); tg.imageSmoothingQuality = 'high'; tg.drawImage(cv, 0, 0, nw, nh);
+    const g = cv.getContext('2d'); cv.width = nw; cv.height = nh; g.drawImage(tmp, 0, 0);
+    tmp.width = tmp.height = 1;
+  } catch (e) { return; }
+  cv.__m2W = w; cv.__m2H = h; MEM2.capN++; MEM2.capB += (w * h - nw * nh) * 4;
+  MEM2_hook(cv, () => { if (cv.__m2W && !cv.__pfR && (cv.width !== cv.__m2W || cv.height !== cv.__m2H)) MEM2_resize(cv, cv.__m2W, cv.__m2H); cv.__m2W = cv.__m2H = 0; });
+}
+
+// ---------------- lazy world content
+//   MEM2.zone(id, { x0, x1, z0, z1 }, build, o)  o: { m: extra margin (m, default 160), deps: [zone ids built first], free: true → dispose when far,
+//   after: fn after build, drop: fn after dispose, keep: () => true while it must stay, now: () => true → build at once (e.g. the player owns something there) }. Without free the zone is only deferred (built once, kept).
+//   Build distance: the fog's far plane (never less than the quality default) + margin, measured from the player / vehicle and from the camera.
+MEM2.zone = function (id, b, build, o = {}) {
+  const Z = MEM2.Z[id] = { id, b, build, o, built: false, farT: 0, n: 0, objs: null, solids: null, ids: null };
+  MEM2.list.push(Z);
+  if (!MEM2.on || (o.now && o.now())) { MEM2_build(Z); return Z; }
+  MEM2_check(true, Z);   // near enough already (spawn, saved position): build right away, before the first frame
+  return Z;
+};
+MEM2.need = id => { const Z = MEM2.Z[id]; if (Z && !Z.built) MEM2_build(Z); return Z; };
+function MEM2_rd(b, x, z) { const dx = x < b.x0 ? b.x0 - x : x > b.x1 ? x - b.x1 : 0, dz = z < b.z0 ? b.z0 - z : z > b.z1 ? z - b.z1 : 0; return Math.hypot(dx, dz); }
+function MEM2_far() { return Math.max(scene && scene.fog ? scene.fog.far : 0, QUALITY === 'low' ? 600 : 900); }
+function MEM2_idNow() { return { g: new THREE.BufferGeometry().id, m: new THREE.Material().id, t: new THREE.Texture().id }; }
+function MEM2_build(Z) {
+  if (Z.built || MEM2.busy) return;
+  for (const d of Z.o.deps || []) if (MEM2.Z[d] && !MEM2.Z[d].built) MEM2_build(MEM2.Z[d]);
+  MEM2.busy = true; const t0 = performance.now();
+  const before = new Set(scene.children), s0 = SOLIDS.length, sol0 = new Set(SOLIDS);
+  Z.ids = MEM2_idNow();
+  try { Z.build(); } catch (e) { console.error('MEM2 zone build', Z.id, e); }
+  Z.objs = scene.children.filter(c => !before.has(c));
+  Z.solids = SOLIDS.length > s0 ? SOLIDS.slice(s0).filter(s => !sol0.has(s)) : [];
+  Z.built = true; Z.farT = 0; Z.n++; MEM2.built++;
+  try { if (Z.o.after) Z.o.after(); } catch (e) { console.error('MEM2 zone after', Z.id, e); }
+  try { if (typeof RAIL !== 'undefined' && RAIL.built) { RAIL_cutBarriers(); RAIL_clearInstances(); } } catch (e) { console.warn('MEM2 rail cut', e); }   // the line clears what stands on it
+  try { if (PERF_.scanT < 1e8) { PERF_scanGeo(); PERF_scanTex(); PERF_.texQ.length = 0; } } catch (e) { console.warn('MEM2 perf scan', e); }   // released after their first upload
+  MEM2.busy = false;
+  MEM2.log.push(`${Z.id} +${Math.round(performance.now() - t0)}ms`); if (MEM2.log.length > 40) MEM2.log.shift();
+}
+function MEM2_free(Z) {   // generic dispose: objects this zone put into the scene, its solids, and the geometries / materials / textures created by its build
+  if (!Z.built || !Z.o.free) return;
+  const t0 = performance.now(), ids = Z.ids, gs = new Set(), ms = new Set(), ts = new Set(), inst = [];
+  for (const o of Z.objs) { if (o.parent) o.parent.remove(o); o.traverse(x => {
+    if (x.isInstancedMesh) inst.push(x);
+    if (x.geometry && x.geometry.id > ids.g) gs.add(x.geometry);
+    const L = x.material ? (Array.isArray(x.material) ? x.material : [x.material]) : [];
+    for (const m of L) { if (m.id > ids.m) ms.add(m); for (const k in m) { const t = m[k]; if (t && t.isTexture && t.id > ids.t) ts.add(t); } }
+  }); }
+  scene.traverse(x => {   // anything still used elsewhere stays
+    if (x.geometry) gs.delete(x.geometry);
+    const L = x.material ? (Array.isArray(x.material) ? x.material : [x.material]) : [];
+    for (const m of L) { ms.delete(m); for (const k in m) { const t = m[k]; if (t && t.isTexture) ts.delete(t); } }
+  });
+  for (const x of inst) x.dispose(); for (const g of gs) g.dispose(); for (const m of ms) m.dispose(); for (const t of ts) t.dispose();
+  for (const s of Z.solids) { const i = SOLIDS.indexOf(s); if (i >= 0) SOLIDS.splice(i, 1); }
+  Z.objs = null; Z.solids = null; Z.built = false; Z.farT = 0; MEM2.freed++;
+  try { if (Z.o.drop) Z.o.drop(); } catch (e) { console.error('MEM2 zone drop', Z.id, e); }
+  MEM2.log.push(`${Z.id} -${gs.size}g ${ts.size}t ${Math.round(performance.now() - t0)}ms`); if (MEM2.log.length > 40) MEM2.log.shift();
+}
+function MEM2_check(init, only) {
+  const P = state.inCar && state.inCar.group ? state.inCar.group.position : player.pos, C = camera ? camera.position : P, R = MEM2_far();
+  let builds = 0;
+  for (const Z of only ? [only] : MEM2.list) {
+    const d = Math.min(MEM2_rd(Z.b, P.x, P.z), MEM2_rd(Z.b, C.x, C.z)), r = R + (Z.o.m ?? MEM2.defM);
+    if (!Z.built) { if (d < r && (init || builds < 1 || d < 200)) { MEM2_build(Z); builds++; } }
+    else if (Z.o.free && !init) { if (d > r + 400 && !state.interior && !(Z.o.keep && Z.o.keep())) { if ((Z.farT += MEM2.chkDt) > MEM2.freeAfter) MEM2_free(Z); } else Z.farT = 0; }
+  }
+}
+PLUG.update.push(dt => {
+  if (!MEM2.on || !MEM2.list.length) return;
+  const P = state.inCar && state.inCar.group ? state.inCar.group.position : player.pos;
+  MEM2.chk += dt; MEM2.t += dt;
+  const moved = Math.abs(P.x - (MEM2.lx ?? 1e9)) + Math.abs(P.z - (MEM2.lz ?? 1e9)) > 40;   // teleports / fast travel: check at once
+  if (MEM2.chk >= 0.5 || moved) { MEM2.chkDt = MEM2.chk; MEM2.chk = 0; MEM2.lx = P.x; MEM2.lz = P.z; MEM2_check(false); }
+});
+
+// ---------------- zones of the region modules (registered from their PLUG.build hooks, see patch.py)
+function MEM2_rgwCull() {   // same tight cull boxes the west region computes at build time, for places built later
+  const bb = new THREE.Box3();
+  for (const e of RGW.cull) { if (e.b) continue; const o = e.o; if (o.isInstancedMesh) { o.computeBoundingBox(); bb.copy(o.boundingBox); } else bb.setFromObject(o); if (!bb.isEmpty()) e.b = [bb.min.x, bb.max.x, bb.min.z, bb.max.z]; }
+}
+function MEM2_rgwZones() {
+  const z = (id, f, x0, x1, z0, z1, free) => MEM2.zone(id, { x0, x1, z0, z1 }, f, { after: MEM2_rgwCull, free, drop: () => { for (let i = RGW.cull.length - 1; i >= 0; i--) if (!RGW.cull[i].o.parent) RGW.cull.splice(i, 1); } });
+  z('rgw.town', rgwTown, -810, -490, -140, 180, false);          // Kaktüs Kavşağı (diner shop, parked car): deferred only
+  z('rgw.solar', rgwSolar, -1010, -790, -265, -5, true);
+  z('rgw.ghost', rgwGhost, -1870, -1570, 420, 720, true);
+  z('rgw.tele', rgwTelescope, -2077, -1897, 532, 712, true);
+  z('rgw.wind', rgwTurbines, -2150, -1510, -710, -70, true);
+}
+const MEM2_HRS_B = { x0: -1480, x1: -600, z0: -330, z1: 1160 };   // Rüzgâr Ahırı (south) + Kızıl Toz Rançosu (west) + wild herd range
+const MEM2_CRV_B = { x0: 120, x1: 220, z0: 955, z1: 1055 };        // Karavan Galerisi lot
+const MEM2_ORX_B = { x0: -740, x1: -560, z0: -100, z1: 60 };       // Off-Road Kulübü + its parked vehicles
+
+// ---------------- vehicles: normals / vertex colours of new car geometry → 16-bit before the first upload, CPU copy released after it
+MEM2.slim = new WeakSet(); MEM2.carB = 0;
+function MEM2_slimGeo(g) {
+  if (!g || MEM2.slim.has(g)) return; MEM2.slim.add(g);
+  if (g.morphAttributes && Object.keys(g.morphAttributes).length) return;
+  for (const [k, signed] of [['normal', true], ['color', false]]) {
+    const a = g.attributes[k]; if (!a || !(a.array instanceof Float32Array) || !a.array.length || a.isInterleavedBufferAttribute || a.normalized || a.usage !== THREE.StaticDrawUsage) continue;
+    const q = MEM2_q16(a, signed); if (q) { MEM2.carB += a.array.byteLength - q.array.byteLength; g.setAttribute(k, q); }
+  }
+  // vehicle geometry is never read back or edited after it is built (no raycasts, no deformation; removeCar keeps it): free the CPU copy after upload
+  for (const k in g.attributes) { const a = g.attributes[k]; if (a.isInterleavedBufferAttribute || a.usage !== THREE.StaticDrawUsage || !a.array) return; }
+  if (g.boundingSphere === null) g.computeBoundingSphere(); if (g.boundingBox === null) g.computeBoundingBox();
+  for (const k in g.attributes) g.attributes[k].onUpload(PERF_release);
+  if (g.index && g.index.array && g.index.usage === THREE.StaticDrawUsage) g.index.onUpload(PERF_release);
+  g.dispose = MEM2_keep;   // shared by every car of the kind (carGeos cache): its GPU copy has to stay
+}
+function MEM2_keep() { }
+{ const cc = createCar;
+  createCar = function () {
+    const c = cc.apply(this, arguments);
+    try { if (MEM2.on && c && c.group) c.group.traverse(o => { if (o.isMesh && !o.isSkinnedMesh && o.geometry) MEM2_slimGeo(o.geometry); }); } catch (e) { }
+    return c;
+  }; }
 
 
 function polMapDots(dot) { const E = PCR.call; if (!E || state.interior) return; const w = state.waypoint; if (w && w.pol) dot(w.x, w.z, Math.sin(state.now * 8) > 0 ? '#3a7aff' : '#ff3040', 10, true); }
@@ -34561,6 +34819,7 @@ addEventListener('beforeunload', () => { if (MP.on) mpLeave(true); });
 
 // start screen: the menu is live now (index.html shows a loading note and catches load errors until this point)
 window.VB_MAIN_READY = true; document.documentElement.classList.remove('vbLoading'); { const m = $('vbLoadMsg'); if (m) m.className = ''; }
+
 
 
 

@@ -610,6 +610,24 @@ Yeni aşama türleri: görev içi telefon araması, fark edilmeden takip, sürel
 - 🧪 42 senaryoluk otomatik test (masaüstü + telefon yatay): at, tren, karavan, ralli, hikâye, bölge havası, kayıt / yükleme,
   oyun içinde dil değiştirme, çok oyunculu paketler, tuş çakışmaları, açık kalan göstergeler ve zamanlayıcı sızıntıları.
 
+## 🧠 Mobil bellek · ikinci tur (MEM2)
+- **Çeviri katmanı (i18n.js):** Türkçe dışındaki dillerde ~6.900 ifade tek bir dev `RegExp` içinde aranıyordu. Chrome bu kalıbı yaklaşık **80 MB** makine koduna derliyordu ve bu bellek oyun boyunca ayrılı kalıyordu. Artık ifadeler ilk 3 harflerine göre gruplanmış bir tabloda aranıyor. Sonuç aynı kaldı: 6 dilde 20.000'er metin karşılaştırıldı ve 0 fark çıktı. Arama da 20–50 kat hızlandı.
+- **İnsanlar:** NPC'lerin gövde, kol ve bacak parçaları yalnızca renkleriyle birbirinden ayrılıyordu. Aynı biçimdeki parçalar artık tek bir konum/normal tamponunu paylaşıyor. Her insanın yalnızca kendi 16 bit renk tamponu var. Görünüm aynı. Düşük kalitede 570 parça yaklaşık 70 biçimde toplanıyor.
+- **Statik dünya geometrisi:** İşlemci kopyası zaten bırakılan statik meshlerde, hiçbir dokuyu örneklemeyen malzemelerin kullanılmayan `uv` verisi atılıyor. Normaller ve köşe renkleri 16 bit tamsayıya çevriliyor (hata < 1/32767, gözle görülmez).
+- **Dokular:** İçeriği ve ayarları birebir aynı olan canvas dokuları ekran kartında tek bir kopyayı paylaşıyor. Bu dokulardan birine yeniden çizim yapılırsa kendi kopyasını geri alıyor. **Düşük + dokunmatik** modda 512 px'ten büyük statik canvas dokuları yüklenmeden önce 512 px'e küçültülüyor. Oyun bu canvas'lara yeniden çizerse tam boyutlarına dönüyorlar.
+- **Bölgeler ihtiyaç anında kuruluyor (`MEM2.zone`):** Bir bölgenin ağır içeriği, oyuncu, araç ya da kamera bölge kutusuna sis mesafesi + 160 m kadar yaklaşınca kuruluyor. Sis ötesi zaten görünmediği için ekranda fark olmuyor.
+  - **Güney Kırsalı:** Kasaba, çiftlik, istasyon, motokros, nehir, bitki örtüsü, hayvanlar, trafik ve pazar yaklaşınca kuruluyor. Arazi ve yollar baştan hazır.
+  - **Kuzey Ormanları:** Göl, dere, köprü, kulübeler, kamp, kereste, kule, zirve, orman ve geyikler yaklaşınca kuruluyor. Arazi ve yollar baştan hazır.
+  - **Batı Çölü:** Kaktüs Kavşağı, güneş tarlası, Gümüşkaya hayalet kasabası, gözlemevi ve rüzgâr sırtı yaklaşınca kuruluyor. Son dördü 45 sn uzak kalınca boşaltılıyor ve geri gelince yeniden kuruluyor. Geometri, instanced meshler ve çarpışma kutuları da bu döngüye dahil.
+  - **Diğer bölümler:** At ahırı ve rançosu, Off-Road Kulübü ve Karavan Galerisi de yaklaşınca kuruluyor.
+  - **Hemen kurulan durumlar:** Atın ya da kiralık atın varsa ahır hemen kuruluyor. Karavanın varsa galeri hemen kuruluyor. Telefondaki "Galeriyi işaretle" de galeriyi kuruyor.
+  - Yükseklik fonksiyonları, harita, GPS ve yollar bölge kurulmadan da çalışıyor. Demiryolu, sonradan kurulan bölgelerde de hattın üstündeki ağaçları ve bariyerleri temizliyor.
+- **Araçlar:** Yeni araç geometrisinin normal ve renkleri de ilk yüklemeden önce 16 bite çevriliyor. İşlemci kopyası, ekran kartına yüklendikten sonra bırakılıyor.
+- **Ölçüm** (Galaxy S9+ yatay, GC sonrası; JS heap + GPU geometri + GPU doku). Ayrıntılar `before.txt` ve `after.txt` dosyalarında.
+  - **Düşük, doğuşta:** 424 → 208 MB (−51%) İngilizce, 334 → 206 MB (−38%) Türkçe.
+  - **Orta, doğuşta:** 548 → 340 MB (−38%) İngilizce, 466 → 333 MB (−28%) Türkçe.
+  - **Üç bölge gezilip şehre dönünce:** Düşük'te 432 → 222 MB, Orta'da 570 → 358 MB.
+
 ## 🎨 Görsel iyileştirmeler (3D modeller)
 - 🔫 Silahlar artık sınıfına göre farklı görünüyor: tabanca, UZI tipi hafif makineli, dürbünlü taramalı tüfek, ahşap kundaklı pompalı, omuz roketatarı ve parlayan bobinli lazer — elindeki silah seçtiğin silaha göre anında değişiyor (kaplamalar/altın skin aynen çalışıyor).
 - 🧍 Silah artık eldeki avuca oturuyor ve nişan alırken namlu ileri bakıyor (eskiden hazır karakterlerde kolun içinde kayboluyordu); NPC'ler, polisler ve çeteciler de tabanca/UZI/pompalı taşıyor.
