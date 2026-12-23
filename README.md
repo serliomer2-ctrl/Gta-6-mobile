@@ -533,6 +533,16 @@ Yeni aşama türleri: görev içi telefon araması, fark edilmeden takip, sürel
 - **Online:** at üstündeki oyuncular diğerlerine atlarıyla görünür (cins, zıplama, şahlanma, rodeo).
 - **Arayüz düzenleyici:** 🐴 düğmesi, 🏇 DÖRTNALA ve at göstergesi taşınabilir / gizlenebilir.
 
+## 🚆 Vista Ray · şehirlerarası tren
+- **Hat:** şehrin batı kenarındaki **Merkez Gar**'dan (x −450, z −70) iki hat çıkar. **Kuzey Hattı:** Merkez Gar ↔ **Ayna Göl** (Kuzey Ormanları, gölün ve Çam Kamp Alanı'nın yanında). **Güney Hattı:** Merkez Gar ↔ **Kaktüs Kavşağı** (Batı Çölü, otoyolun karşısında) ↔ **Yeşilköy** (Güney Kırsalı'ndaki 1928'lik eski istasyon yeniden açıldı). Toplam 3,55 km'lik tek hat; Merkez Gar'da iki hattın tampon blokları sırt sırta durur.
+- **Ray yolu:** arazinin üstünde yumuşak, eğimi sınırlı balast setinde gider (çölde kum, kırsalda çimen renkli şevler), vadiyi ayaklı viyadükle geçer; ağaçlar, çitler, kaktüsler yoldan temizlenir. Otoyolda ve Bağ Yolu'nda **hemzemin geçit**: bariyerler tren yaklaşınca iner, kırmızı lambalar yanıp söner, zil çalar, çöl otoyolu ve köy yolu trafiği bariyerde durur.
+- **Tren:** özgün "Vista Ray" seti — burunlu lokomotif + 2 vagon + kumanda vagonu (beyaz gövde, turkuaz bant, turuncu çizgi). Kalkışta ve geçide yaklaşırken korna çalar, gece farlarının ışık konisi ve pencereleri yanar. Trene çarpan yaya ya da araç savrulur ve hasar alır.
+- **Tarife:** iki tren de saatten hesaplanan ortak tarifeyle çalışır (online odada herkes aynı treni aynı yerde görür). Kuzey treni Güney treninin iki katı sıklıkla gelir, ikisi Merkez Gar'da aynı anda buluşur (aktarma kolay).
+- **Binmek:** perondaki turkuaz bilet makinesine yürü → "🚆 VİSTA RAY · Bilet al ($15) / Bin" → gideceğin istasyonu seç. Perona geçersin, tren gelince otomatik binersin; kamera treni sinematik açılarla izler (sağ parmak / fare ile çevir). Varışta perona inersin. **⏩ Varışa atla** (panel düğmesi, E ya da X) beklemeyi ve yolculuğu atlar. Ayna Göl ↔ Kaktüs/Yeşilköy yolculuklarında Merkez Gar'da otomatik aktarma.
+- **Makinist modu:** 5 yolculuktan sonra ya da $2500'lık **Makinist lisansı** ile bilet makinesinden "🕹 … treni sür". PC'de W gaz / S fren, telefonda ▲ GAZ / ▼ FREN düğmeleri (joystick de çalışır). Paneldeki çubukta durak işaretini tuttur: ±8 m içinde durursan bahşiş ($50–200, 1 m altı "🎯 Mükemmel durak" +$100). Hız sınırını aşarsan bahşiş yarıya iner, durdukta S'yi basılı tutunca yön değişir, hat sonundaki tampona çarpmak acıtır. Durunca "🚪 Kabinden in".
+- **Harita & telefon:** mini haritada ve büyük haritada hat çizgisi, istasyon noktaları ve trenler; aramada "🚆 … İstasyonu". Telefonda **🚆 Vista Ray** uygulaması: tüm istasyonların sıradaki kalkışları + GPS. Her peronda canlı kalkış tabelası.
+- Panel ve tren düğmeleri 🎨 Arayüz düzenleyicisinde taşınabilir / gizlenebilir.
+
 ## 🎨 Görsel iyileştirmeler (3D modeller)
 - 🔫 Silahlar artık sınıfına göre farklı görünüyor: tabanca, UZI tipi hafif makineli, dürbünlü taramalı tüfek, ahşap kundaklı pompalı, omuz roketatarı ve parlayan bobinli lazer — elindeki silah seçtiğin silaha göre anında değişiyor (kaplamalar/altın skin aynen çalışıyor).
 - 🧍 Silah artık eldeki avuca oturuyor ve nişan alırken namlu ileri bakıyor (eskiden hazır karakterlerde kolun içinde kayboluyordu); NPC'ler, polisler ve çeteciler de tabanca/UZI/pompalı taşıyor.

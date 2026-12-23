@@ -27293,6 +27293,824 @@ PLUG.apps.hrsApp = {
 };
 
 
+// ============================================================ 🚆 VISTA RAY · intercity surface railway (city ↔ north forest ↔ west desert ↔ south countryside)
+// prefix RAIL_ / rail · save key life37 · no multiplayer packets: both trains run on a timetable computed from the wall clock (Date.now(), like the metro),
+// so every client sees them in the same place. Two lines meet nose-to-nose at the city terminal "Merkez Gar" (x -450, z -70, west edge of the city):
+//   Kuzey Hattı  Ayna Göl (north forest, by the lake) ↔ Merkez Gar
+//   Güney Hattı  Merkez Gar ↔ Kaktüs Kavşağı (west desert, across the highway from the town) ↔ Yeşilköy (the revived old station in the south)
+// Level crossings with barriers, flashing lights and a bell where the track meets a region road (found automatically from REGIONS roads).
+// Ride: ticket machine on every platform → destination → wait / ride (camera follows the train) → get off; "⏩ Varışa atla" fast-forwards.
+// Drive: after 5 rides or with a $2500 licence → W/S (or ▲/▼) throttle/brake, stop at the platform marker for a tip.
+const RAIL_CP = [[-482, -1372], [-482, -1330], [-482, -1290], [-481, -1240], [-478, -1050], [-470, -850], [-462, -650], [-455, -450], [-451, -260], [-450, -170], [-450, -70], [-450, 20], [-451, 50],
+  [-452, 95], [-462, 150], [-500, 195], [-560, 212], [-600, 213], [-650, 214], [-700, 222], [-740, 260], [-765, 330], [-775, 450], [-780, 600], [-786, 800], [-795, 1000], [-803, 1200], [-806, 1310],
+  [-812, 1420], [-818, 1540], [-835, 1640], [-880, 1715], [-940, 1752], [-985, 1756], [-1045, 1756], [-1100, 1756]];
+const RAIL_DS = 2;                                           // track sample spacing (m)
+const RAIL_TH = 36.7;                                        // half length of a train (loco 17 m + 3 × 18 m cars + couplers)
+const RAIL_PRICE = 15, RAIL_LIC = 2500, RAIL_RIDES_FOR_DRIVE = 5;
+const RAIL = {
+  X: null, Z: null, HX: null, HZ: null, S: null, Y: null, G: null, BR: null, XG: null, n: 0, len: 0, grid: new Map(), cell: 24,
+  st: [], lines: [], cross: [], trains: [], chunks: [], built: false, gReady: false, tOff: 0, T: 0,
+  ride: null, drive: null, at: null, cullT: 0, boardT: 0, hudT: 0, bellT: 0, hornT: {}, hitT: 0, mats: {}, camK: 0, camT: 0, q: { i: 0, s: 0, lat: 0, d: 1e9 }, hud: null,
+};
+const RAIL_L = () => { const L = state.life37 || (state.life37 = { v: 1, rides: 0, lic: 0, drives: 0, tips: 0, best: 99 }); return L; };
+PLUG.save.push('life37');
+
+// ---------------- track centre line: centripetal Catmull-Rom through RAIL_CP, resampled every RAIL_DS metres
+{
+  const P = RAIL_CP, dense = [];
+  for (let i = 0; i < P.length - 1; i++) {
+    const p0 = P[Math.max(0, i - 1)], p1 = P[i], p2 = P[i + 1], p3 = P[Math.min(P.length - 1, i + 2)];
+    const kd = (a, b) => Math.pow(Math.hypot(b[0] - a[0], b[1] - a[1]) || 1e-3, 0.5);
+    let t0 = 0, t1 = t0 + kd(p0, p1), t2 = t1 + kd(p1, p2), t3 = t2 + kd(p2, p3); if (i === 0) t0 = t1 - 1e-3; if (i === P.length - 2) t3 = t2 + 1e-3;
+    const n = Math.ceil(Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) / 0.5);
+    for (let k = 0; k < n; k++) {
+      const t = t1 + (t2 - t1) * k / n;
+      dense.push([0, 1].map(j => {
+        const A1 = (t1 - t) / (t1 - t0) * p0[j] + (t - t0) / (t1 - t0) * p1[j], A2 = (t2 - t) / (t2 - t1) * p1[j] + (t - t1) / (t2 - t1) * p2[j], A3 = (t3 - t) / (t3 - t2) * p2[j] + (t - t2) / (t3 - t2) * p3[j];
+        const B1 = (t2 - t) / (t2 - t0) * A1 + (t - t0) / (t2 - t0) * A2, B2 = (t3 - t) / (t3 - t1) * A2 + (t - t1) / (t3 - t1) * A3;
+        return (t2 - t) / (t2 - t1) * B1 + (t - t1) / (t2 - t1) * B2;
+      }));
+    }
+  }
+  dense.push(P[P.length - 1].slice());
+  const cum = [0]; for (let i = 1; i < dense.length; i++) cum.push(cum[i - 1] + Math.hypot(dense[i][0] - dense[i - 1][0], dense[i][1] - dense[i - 1][1]));
+  const L = cum[cum.length - 1], n = Math.floor(L / RAIL_DS) + 1;
+  const X = new Float64Array(n), Z = new Float64Array(n), HX = new Float32Array(n), HZ = new Float32Array(n), S = new Float32Array(n);
+  let j = 0;
+  for (let i = 0; i < n; i++) { const s = i * RAIL_DS; while (j < cum.length - 2 && cum[j + 1] < s) j++; const f = clamp((s - cum[j]) / ((cum[j + 1] - cum[j]) || 1), 0, 1); X[i] = dense[j][0] + (dense[j + 1][0] - dense[j][0]) * f; Z[i] = dense[j][1] + (dense[j + 1][1] - dense[j][1]) * f; S[i] = s; }
+  for (let i = 0; i < n; i++) { const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1), dx = X[b] - X[a], dz = Z[b] - Z[a], l = Math.hypot(dx, dz) || 1; HX[i] = dx / l; HZ[i] = dz / l; }
+  Object.assign(RAIL, { X, Z, HX, HZ, S, n, len: (n - 1) * RAIL_DS });
+  // segment grid for nearest-point queries (ground, collisions, clearing)
+  const C = RAIL.cell, ext = 16;
+  for (let i = 0; i < n - 1; i++) {
+    const x0 = Math.min(X[i], X[i + 1]) - ext, x1 = Math.max(X[i], X[i + 1]) + ext, z0 = Math.min(Z[i], Z[i + 1]) - ext, z1 = Math.max(Z[i], Z[i + 1]) + ext;
+    for (let gx = Math.floor(x0 / C); gx <= Math.floor(x1 / C); gx++) for (let gz = Math.floor(z0 / C); gz <= Math.floor(z1 / C); gz++) { const k = gx * 65536 + gz; let a = RAIL.grid.get(k); if (!a) RAIL.grid.set(k, a = []); a.push(i); }
+  }
+  let bx0 = 1e9, bx1 = -1e9, bz0 = 1e9, bz1 = -1e9; for (let i = 0; i < n; i++) { bx0 = Math.min(bx0, X[i]); bx1 = Math.max(bx1, X[i]); bz0 = Math.min(bz0, Z[i]); bz1 = Math.max(bz1, Z[i]); }
+  RAIL.b = { x0: Math.floor(bx0 - 30), x1: Math.ceil(bx1 + 30), z0: Math.floor(bz0 - 30), z1: Math.ceil(bz1 + 30) };
+}
+// nearest track point → RAIL.q { i, s, lat (+ = right of the +s direction), d }
+function RAIL_near(x, z) {
+  const Q = RAIL.q, C = RAIL.cell, a = RAIL.grid.get(Math.floor(x / C) * 65536 + Math.floor(z / C)); Q.d = 1e9;
+  if (!a) return Q;
+  const X = RAIL.X, Z = RAIL.Z;
+  for (let k = 0; k < a.length; k++) {
+    const i = a[k], ax = X[i], az = Z[i], dx = X[i + 1] - ax, dz = Z[i + 1] - az, l2 = dx * dx + dz * dz, t = clamp(((x - ax) * dx + (z - az) * dz) / l2, 0, 1);
+    const px = ax + dx * t, pz = az + dz * t, d = Math.hypot(x - px, z - pz);
+    if (d < Q.d) { Q.d = d; Q.i = i; Q.s = (i + t) * RAIL_DS; const l = Math.sqrt(l2); Q.lat = ((x - px) * dz - (z - pz) * dx) / l; }
+  }
+  return Q;
+}
+// point on the track at arc length s → out { x, z, y (rail top), hx, hz }
+function RAIL_at(s, out) {
+  const n = RAIL.n, f0 = clamp(s / RAIL_DS, 0, n - 1.0001), i = Math.floor(f0), f = f0 - i;
+  out.x = RAIL.X[i] + (RAIL.X[i + 1] - RAIL.X[i]) * f; out.z = RAIL.Z[i] + (RAIL.Z[i + 1] - RAIL.Z[i]) * f;
+  out.hx = RAIL.HX[i] + (RAIL.HX[i + 1] - RAIL.HX[i]) * f; out.hz = RAIL.HZ[i] + (RAIL.HZ[i + 1] - RAIL.HZ[i]) * f; const l = Math.hypot(out.hx, out.hz) || 1; out.hx /= l; out.hz /= l;
+  out.y = RAIL.Y ? RAIL.Y[i] + (RAIL.Y[i + 1] - RAIL.Y[i]) * f + 0.3 : 0;
+  return out;
+}
+const RAIL_sOf = (x, z) => RAIL_near(x, z).s;
+
+// ---------------- stations (s on the centre line) and the two lines
+{
+  const sF = RAIL_sOf(-482, -1310), sC = RAIL_sOf(-450, -70), sD = RAIL_sOf(-625, 213), sS = RAIL_sOf(-1014, 1756);
+  const ref = { 0: [-492, -1310], 1: [-440, -70], 2: [-625, 203], 3: [-1014, 1766] };
+  // side: which side of the track the platform is on (+1 right of +s, −1 left), picked towards a reference point
+  const sideTo = (x, z) => { const s = RAIL_near(x, z).s, p = RAIL_at(s, {}); return Math.sign((x - p.x) * p.hz - (z - p.z) * p.hx) || 1; };
+  RAIL.sC = sC;
+  RAIL.st = [
+    { id: 0, n: 'Ayna Göl', sub: 'Kuzey Ormanları · göl ve kamp', ic: '🌲', s: sF, side: sideTo(...ref[0]), len: 92, pw: 5, x: 0, z: 0 },
+    { id: 1, n: 'Merkez Gar', sub: 'Vista Bay · şehrin batı kapısı', ic: '🏙', s: sC, side: sideTo(...ref[1]), len: 184, pw: 6, x: 0, z: 0, city: true },
+    { id: 2, n: 'Kaktüs Kavşağı', sub: 'Batı Çölü · lokanta ve motel karşıda', ic: '🌵', s: sD, side: sideTo(...ref[2]), len: 92, pw: 5, x: 0, z: 0 },
+    { id: 3, n: 'Yeşilköy', sub: 'Güney Kırsalı · 1928\'den beri eski istasyon', ic: '🌾', s: sS, side: sideTo(...ref[3]), len: 70, pw: 5, x: 0, z: 0, old: true },
+  ];
+  for (const S of RAIL.st) { const p = RAIL_at(S.s, {}); S.x = p.x; S.z = p.z; S.hx = p.hx; S.hz = p.hz; }
+  // line N ends 4 m before the city terminal centre, line S starts 4 m after it (buffer stops back to back)
+  RAIL.lines = [
+    { id: 'N', n: 'Kuzey Hattı', col: '#2a9d8f', smin: 0, smax: sC - 4, stops: [{ st: 0, s: sF }, { st: 1, s: sC - 4 - RAIL_TH - 2 }], vm: [30] },
+    { id: 'S', n: 'Güney Hattı', col: '#e76f51', smin: sC + 4, smax: RAIL.len, stops: [{ st: 1, s: sC + 4 + RAIL_TH + 2 }, { st: 2, s: sD }, { st: 3, s: sS }], vm: [16, 30] },
+  ];
+}
+// ---------------- timetable (deterministic from the wall clock): trapezoid speed profile between stops, palindromic stop sequence
+const RAIL_ACC = 0.6, RAIL_DEC = 0.75;
+function RAIL_legT(D, v) { const da = v * v / 2 / RAIL_ACC, db = v * v / 2 / RAIL_DEC; if (D >= da + db) return v / RAIL_ACC + v / RAIL_DEC + (D - da - db) / v; const vp = Math.sqrt(2 * D * RAIL_ACC * RAIL_DEC / (RAIL_ACC + RAIL_DEC)); return vp / RAIL_ACC + vp / RAIL_DEC; }
+function RAIL_legX(D, v, t, o) {   // distance & speed after t seconds on a leg of length D (cruise v)
+  let vp = v; if (D < v * v / 2 / RAIL_ACC + v * v / 2 / RAIL_DEC) vp = Math.sqrt(2 * D * RAIL_ACC * RAIL_DEC / (RAIL_ACC + RAIL_DEC));
+  const ta = vp / RAIL_ACC, tb = vp / RAIL_DEC, dA = vp * vp / 2 / RAIL_ACC, dB = vp * vp / 2 / RAIL_DEC, tc = (D - dA - dB) / vp, T = ta + tc + tb;
+  if (t <= 0) { o.x = 0; o.v = 0; } else if (t < ta) { o.x = RAIL_ACC * t * t / 2; o.v = RAIL_ACC * t; } else if (t < ta + tc) { o.x = dA + vp * (t - ta); o.v = vp; }
+  else if (t < T) { const u = T - t; o.x = D - RAIL_DEC * u * u / 2; o.v = RAIL_DEC * u; } else { o.x = D; o.v = 0; }
+  return o;
+}
+function RAIL_events(L, dwT, dwM) {
+  const n = L.stops.length, seq = []; for (let i = 0; i < n; i++) seq.push(i); for (let i = n - 2; i > 0; i--) seq.push(i);
+  const ev = []; let t = 0;
+  for (let k = 0; k < seq.length; k++) {
+    const a = seq[k], b = seq[(k + 1) % seq.length], dw = (a === 0 || a === n - 1) ? dwT : dwM;
+    ev.push({ kind: 0, t0: t, dur: dw, a, b }); t += dw;
+    const D = Math.abs(L.stops[b].s - L.stops[a].s), v = L.vm[Math.min(a, b)], T = RAIL_legT(D, v);
+    ev.push({ kind: 1, t0: t, dur: T, a, b, D, v, dir: Math.sign(L.stops[b].s - L.stops[a].s) }); t += T;
+  }
+  for (const e of ev) if (!e.kind) e.dir = Math.sign(L.stops[e.b].s - L.stops[e.a].s);
+  L.ev = ev; L.P = t;
+}
+{
+  const [N, S] = RAIL.lines;
+  RAIL_events(S, 28, 20);
+  // north line: its period is half of the south line's, so a south train and every other north train meet at Merkez Gar
+  const run = 2 * RAIL_legT(Math.abs(N.stops[1].s - N.stops[0].s), N.vm[0]), dw = Math.max(20, (S.P / 2 - run) / 2);
+  RAIL_events(N, dw, dw); N.dwC = dw;
+  const mid = (L, a) => { const e = L.ev.find(q => !q.kind && q.a === a); return e.t0 + e.dur / 2; };
+  S.off = 0; N.off = ((mid(S, 0) - mid(N, 1)) % N.P + N.P) % N.P;   // phase: both trains dwell at the city terminal together
+}
+const RAIL_LX = { x: 0, v: 0 };
+// line state at wall time T → o { s, v, dir, at (stop idx | −1), left (dwell left), nx (next stop), e (event), tt }
+function RAIL_state(L, T, o) {
+  const tt = ((T + L.off) % L.P + L.P) % L.P; let e = L.ev[L.ev.length - 1];
+  for (const q of L.ev) if (tt < q.t0 + q.dur) { e = q; break; }
+  o.e = e; o.tt = tt;
+  if (!e.kind) { o.s = L.stops[e.a].s; o.v = 0; o.dir = e.dir; o.at = e.a; o.left = e.t0 + e.dur - tt; o.nx = e.b; return o; }
+  RAIL_legX(e.D, e.v, tt - e.t0, RAIL_LX); o.s = L.stops[e.a].s + e.dir * RAIL_LX.x; o.v = RAIL_LX.v; o.dir = e.dir; o.at = -1; o.left = 0; o.nx = e.b; return o;
+}
+// seconds until a train of line L departs stop k towards direction dir (0 = any) → { t (to departure), arr (to arrival, 0 if already there) }
+function RAIL_next(L, k, dir, T) {
+  const tt = ((T + L.off) % L.P + L.P) % L.P;
+  let best = null;
+  for (let rep = 0; rep < 2 && !best; rep++) for (const e of L.ev) {
+    if (e.kind || e.a !== k || (dir && e.dir !== dir)) continue;
+    const t0 = e.t0 + rep * L.P, t1 = t0 + e.dur; if (t1 <= tt + 0.5) continue;
+    const c = { t: t1 - tt, arr: Math.max(0, t0 - tt) }; if (!best || c.t < best.t) best = c;
+  }
+  return best || { t: 0, arr: 0 };
+}
+const RAIL_lineOf = st => RAIL.lines.filter(L => L.stops.some(p => p.st === st));
+const RAIL_stopIdx = (L, st) => L.stops.findIndex(p => p.st === st);
+// journey from station i to j: one leg, or two with a change at Merkez Gar
+function RAIL_route(i, j) {
+  for (const L of RAIL.lines) { const a = RAIL_stopIdx(L, i), b = RAIL_stopIdx(L, j); if (a >= 0 && b >= 0) return [{ L, a, b }]; }
+  const Li = RAIL_lineOf(i)[0], Lj = RAIL_lineOf(j)[0];
+  return [{ L: Li, a: RAIL_stopIdx(Li, i), b: RAIL_stopIdx(Li, 1) }, { L: Lj, a: RAIL_stopIdx(Lj, 1), b: RAIL_stopIdx(Lj, j) }];
+}
+const RAIL_mmss = t => { t = Math.max(0, Math.ceil(t)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
+
+// ---------------- region entry: physics ground for the embankment + platforms, map art, station POIs (no name → no banner / big label)
+function RAIL_ground(x, z) {
+  if (!RAIL.gReady) return null;
+  const q = RAIL_near(x, z); if (q.d > 15) return null;
+  const i = q.i, f = clamp(q.s / RAIL_DS - i, 0, 1), y = RAIL.Y[i] + (RAIL.Y[i + 1] - RAIL.Y[i]) * f, a = Math.abs(q.lat);
+  for (const S of RAIL.st) if (S.pw && Math.abs(q.s - S.s) < S.len / 2) { const l = q.lat * S.side; if (l > 1.5 && l < 1.55 + S.pw + 0.05) return S.top; }
+  if (RAIL.BR[i] && RAIL.BR[i + 1]) return a < 2.4 && RAIL.ride ? y : null;
+  if (RAIL.XG[i]) return a < 2 ? y + 0.3 : null;
+  if (a < 1.9) return y;
+  const v = y - (a - 1.9) * 0.66; return v > y - 6 ? v : null;
+}
+function RAIL_mapDraw(g, X, Z, k, theme) {
+  const L = theme === 'gmap', w = Math.max(L ? 2 : 2.4, 4 * k);
+  g.lineCap = g.lineJoin = 'round';
+  g.strokeStyle = L ? '#8a8f98' : '#9aa0a8'; g.lineWidth = w; g.beginPath();
+  for (let i = 0; i < RAIL.n; i += 5) i ? g.lineTo(X(RAIL.X[i]), Z(RAIL.Z[i])) : g.moveTo(X(RAIL.X[i]), Z(RAIL.Z[i]));
+  g.lineTo(X(RAIL.X[RAIL.n - 1]), Z(RAIL.Z[RAIL.n - 1])); g.stroke();
+  g.strokeStyle = L ? '#ffffff' : '#2a2e34'; g.lineWidth = Math.max(1, w * 0.45); g.setLineDash([w * 2, w * 2]); g.stroke(); g.setLineDash([]);
+  for (const S of RAIL.st) { const r = Math.max(3, 7 * k); g.fillStyle = '#0a9396'; g.strokeStyle = '#ffffff'; g.lineWidth = Math.max(1, 1.5 * k); g.beginPath(); g.arc(X(S.x), Z(S.z), r, 0, 7); g.fill(); g.stroke(); }
+  if (L) {
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.strokeStyle = '#ffffffd8'; g.lineWidth = 4; g.font = '600 14px "Barlow Semi Condensed", Arial'; g.fillStyle = '#0a6f74';
+    for (const S of RAIL.st) { const t = '🚆 ' + S.n; g.strokeText(t, X(S.x) + (S.id === 1 ? -60 : 0), Z(S.z) - 16); g.fillText(t, X(S.x) + (S.id === 1 ? -60 : 0), Z(S.z) - 16); }
+  }
+}
+REGIONS.push({
+  id: 'rail', b: RAIL.b, mode: 'max', ground: RAIL_ground, ownBanner: true, roads: [],
+  mapDraw: (g, X, Z, k, theme) => RAIL_mapDraw(g, X, Z, k, theme),
+  pois: RAIL.st.map(S => ({ n: '🚆 ' + S.n + ' İstasyonu', sub: 'Vista Ray · ' + S.sub, cat: 'ulasim', ic: '🚆', x: S.x, z: S.z })),
+});
+
+// ---------------- geometry helpers (vertex coloured)
+function RAIL_box(L, w, h, d, x, y, z, col, yaw = 0, rx = 0) { const g = colorize(new THREE.BoxGeometry(w, h, d), col); if (rx) g.rotateX(rx); if (yaw) g.rotateY(yaw); g.translate(x, y, z); L.push(g); return g; }
+function RAIL_cyl(L, r0, r1, h, seg, x, y, z, col, rz = 0, yaw = 0) { const g = colorize(new THREE.CylinderGeometry(r0, r1, h, seg), col); if (rz) g.rotateZ(rz); if (yaw) g.rotateY(yaw); g.translate(x, y, z); L.push(g); return g; }
+// station-local frame: lat (right of +s), up, along (+s) → world
+function RAIL_frame(s) { const p = RAIL_at(s, {}); p.yaw = Math.atan2(p.hx, p.hz); p.w = (lat, along) => [p.x + p.hz * lat + p.hx * along, p.z - p.hx * lat + p.hz * along]; return p; }
+
+// ---------------- track profile: smallest grade-limited line above the terrain, flat at platforms, at road level on crossings
+function RAIL_profile() {
+  const n = RAIL.n, X = RAIL.X, Z = RAIL.Z, HX = RAIL.HX, HZ = RAIL.HZ, G = new Float32Array(n), T = new Float32Array(n), Y = new Float32Array(n);
+  for (let i = 0; i < n; i++) { let g = groundY(X[i], Z[i]); for (const l of [-1.8, 1.8]) g = Math.max(g, groundY(X[i] + HZ[i] * l, Z[i] - HX[i] * l)); G[i] = groundY(X[i], Z[i]); T[i] = g + 0.42; }
+  const gr = 0.022 * RAIL_DS;
+  const dil = A => { for (let i = 1; i < n; i++) A[i] = Math.max(A[i], A[i - 1] - gr); for (let i = n - 2; i >= 0; i--) A[i] = Math.max(A[i], A[i + 1] - gr); };
+  Y.set(T); dil(Y);
+  for (let pass = 0; pass < 3; pass++) { const c = Y.slice(); for (let i = 3; i < n - 3; i++) { let a = 0; for (let k = -3; k <= 3; k++) a += c[i + k]; Y[i] = Math.max(T[i], a / 7); } }
+  // platforms: level over the whole platform (+ 12 m)
+  for (const S of RAIL.st) { const i0 = Math.max(0, Math.floor((S.s - S.len / 2 - 12) / RAIL_DS)), i1 = Math.min(n - 1, Math.ceil((S.s + S.len / 2 + 12) / RAIL_DS)); let m = -1e9; for (let i = i0; i <= i1; i++) m = Math.max(m, Y[i]); for (let i = i0; i <= i1; i++) Y[i] = m; }
+  dil(Y);
+  // level crossings: rail head flush with the road
+  RAIL.XG = new Uint8Array(n);
+  for (const C of RAIL.cross) {
+    const half = C.half, ry = C.ry - 0.3;
+    for (let i = 0; i < n; i++) { const d = Math.abs(i * RAIL_DS - C.s); if (d < 90) Y[i] = lerp(Y[i], ry, 1 - smooth(half + 2, 90, d)); if (d < half) RAIL.XG[i] = 1; }
+  }
+  RAIL.G = G; RAIL.Y = Y; RAIL.BR = new Uint8Array(n); for (let i = 0; i < n; i++) RAIL.BR[i] = Y[i] - G[i] > 3.2 && !RAIL.XG[i] ? 1 : 0;
+  for (const S of RAIL.st) S.rt = RAIL_at(S.s, {}).y;
+}
+// crossings: every region road polyline that crosses the track
+function RAIL_findCrossings() {
+  const out = [];
+  for (const R of REGIONS) { if (R.id === 'rail') continue; for (const r of R.roads || []) { const P = r.pts; if (!P || P.length < 2) continue;
+    for (let k = 1; k < P.length; k++) {
+      const ax = +P[k - 1][0], az = +P[k - 1][1], bx = +P[k][0], bz = +P[k][1], l = Math.hypot(bx - ax, bz - az); if (!(l > 0)) continue;
+      let pl = null;
+      for (let t = 0; t <= l; t += 1) { const x = ax + (bx - ax) * t / l, z = az + (bz - az) * t / l, q = RAIL_near(x, z); const cur = q.d < 8 ? Math.sign(q.lat) : 0;
+        if (pl && cur && cur !== pl.sg && !out.some(o => Math.abs(o.s - q.s) < 40)) {
+          const rx = (bx - ax) / l, rz = (bz - az) / l, p = RAIL_at(q.s, {}), sinA = Math.max(0.35, Math.abs(rx * p.hz - rz * p.hx)), w = +r.w || 8;
+          out.push({ s: q.s, x: p.x, z: p.z, rx, rz, w, name: r.name || '', half: (w / 2 + 1.6) / sinA, ry: groundY(p.x, p.z), closed: false, arm: 1.4, lampT: 0 });
+        }
+        pl = cur ? { sg: cur } : null; }
+    } } }
+  RAIL.cross = out.sort((a, b) => a.s - b.s);
+}
+// cut guard rails / low walls of other modules where the track crosses a road (geometry triangles + collision boxes)
+function RAIL_cutBarriers() {
+  for (const C of RAIL.cross) {
+    const inZone = (x, z) => { const q = RAIL_near(x, z); return q.d < 6.5 && Math.abs(q.s - C.s) < C.half + 18; };
+    for (let k = SOLIDS.length - 1; k >= 0; k--) {
+      const b = SOLIDS[k]; if (b.h - C.ry > 2.6 || Math.hypot((b.x0 + b.x1) / 2 - C.x, (b.z0 + b.z1) / 2 - C.z) > 400) continue;
+      const alongX = b.x1 - b.x0 >= b.z1 - b.z0, a0 = alongX ? b.x0 : b.z0, a1 = alongX ? b.x1 : b.z1, c = alongX ? (b.z0 + b.z1) / 2 : (b.x0 + b.x1) / 2;
+      let lo = 1e9, hi = -1e9; for (let a = a0; a <= a1; a += 0.5) if (inZone(alongX ? a : c, alongX ? c : a)) { lo = Math.min(lo, a); hi = Math.max(hi, a); }
+      if (lo > hi) continue; lo -= 1; hi += 1;
+      if (lo - a0 > 0.3 && a1 - hi > 0.3) { const o2 = { ...b }; if (alongX) { b.x1 = lo; o2.x0 = hi; } else { b.z1 = lo; o2.z0 = hi; } SOLIDS.push(o2); }
+      else if (lo - a0 > 0.3) { if (alongX) b.x1 = lo; else b.z1 = lo; } else if (a1 - hi > 0.3) { if (alongX) b.x0 = hi; else b.z0 = hi; } else SOLIDS.splice(k, 1);
+    }
+    scene.updateMatrixWorld(true);
+    scene.traverse(m => {
+      if (!m.isMesh || m.isInstancedMesh || m.userData.rail || !m.geometry || m.geometry.index || !m.geometry.attributes.position) return;
+      const e = m.matrixWorld.elements; if (Math.abs(e[0] - 1) > 1e-6 || Math.abs(e[5] - 1) > 1e-6 || Math.abs(e[10] - 1) > 1e-6 || Math.abs(e[12]) > 1e-6 || Math.abs(e[13]) > 1e-6 || Math.abs(e[14]) > 1e-6) return;
+      const g = m.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); const bs = g.boundingSphere; if (Math.hypot(bs.center.x - C.x, bs.center.z - C.z) > bs.radius + 40) return;
+      const p = g.attributes.position, a = p.array; let hit = 0;
+      for (let t = 0; t + 2 < p.count; t += 3) {
+        let ymax = -1e9, ymin = 1e9, ok = true;
+        for (let v = 0; v < 3 && ok; v++) { const o = (t + v) * 3, x = a[o], y = a[o + 1], z = a[o + 2]; if (Math.abs(x - C.x) > 40 || Math.abs(z - C.z) > 40 || !inZone(x, z)) ok = false; ymax = Math.max(ymax, y); ymin = Math.min(ymin, y); }
+        if (!ok || ymax < C.ry + 0.35 || ymax > C.ry + 2.6) continue;
+        for (let v = 1; v < 3; v++) { const o = (t + v) * 3; a[o] = a[t * 3]; a[o + 1] = a[t * 3 + 1]; a[o + 2] = a[t * 3 + 2]; } hit++;
+      }
+      if (hit) p.needsUpdate = true;
+    });
+  }
+}
+// remove instanced vegetation / props of other modules standing on the track, the platforms or the crossings
+function RAIL_clearInstances() {
+  const b = RAIL.b; let cleared = 0;
+  const blocked = (x, z) => {
+    if (x < b.x0 || x > b.x1 || z < b.z0 || z > b.z1) return false;
+    const q = RAIL_near(x, z); if (q.d > 15) return false;
+    if (Math.abs(q.lat) < 5.5) return true;
+    for (const S of RAIL.st) if (Math.abs(q.s - S.s) < S.len / 2 + 8) { const l = q.lat * S.side; if (l > -6 && l < 1.55 + S.pw + (S.city ? 26 : 9)) return true; }
+    return false;
+  };
+  scene.updateMatrixWorld(true);
+  const v = new THREE.Vector3(), mw = new THREE.Matrix4();
+  scene.traverse(m => {
+    if (!m.isInstancedMesh || m.userData.rail) return;
+    const A = m.instanceMatrix.array; let hit = 0;
+    for (let i = 0; i < m.count; i++) { const o = i * 16; v.set(A[o + 12], A[o + 13], A[o + 14]).applyMatrix4(m.matrixWorld); if (blocked(v.x, v.z)) { for (let k = 0; k < 16; k++) A[o + k] = 0; hit++; } }
+    if (hit) { m.instanceMatrix.needsUpdate = true; cleared += hit; }
+  });
+  // forest tree colliders (Kuzey Ormanları)
+  if (typeof RGN !== 'undefined' && RGN.tx) for (let i = 0; i < RGN.tx.length; i++) if (blocked(RGN.tx[i], RGN.tz[i])) RGN.tx[i] = 1e7;
+  RAIL.cleared = cleared;
+}
+
+// ---------------- track meshes: per 128 m chunk one merged mesh (ballast / embankment / bridge deck / rails) + instanced sleepers
+function RAIL_buildTrack() {
+  const n = RAIL.n, X = RAIL.X, Z = RAIL.Z, HX = RAIL.HX, HZ = RAIL.HZ, Y = RAIL.Y, G = RAIL.G, BR = RAIL.BR, XG = RAIL.XG, lo = QUALITY === 'low';
+  const mat = RAIL.mats.track = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide });
+  const slM = RAIL.mats.sleeper = new THREE.MeshStandardMaterial({ color: 0x6a5a4a, roughness: 0.9 });
+  const slG = new THREE.BoxGeometry(2.6, 0.16, 0.26);
+  const desert = (x, z) => x < -440 && z > -700 && z < 850;
+  // embankment widths and ground under the toes
+  const W = new Float32Array(n), GL = new Float32Array(n), GR = new Float32Array(n);
+  for (let i = 0; i < n; i++) { W[i] = clamp((Y[i] - G[i]) * 1.5, 0.6, 9); const l = 1.9 + W[i]; GL[i] = groundY(X[i] - HZ[i] * l, Z[i] + HX[i] * l); GR[i] = groundY(X[i] + HZ[i] * l, Z[i] - HX[i] * l); }
+  const CH = 64, col = new THREE.Color();
+  for (let c0 = 0; c0 < n - 1; c0 += CH) {
+    const c1 = Math.min(n - 1, c0 + CH), pos = [], cl = [];
+    const tri = (a, b, d, h) => { col.set(h); for (const p of [a, b, d]) { pos.push(p[0], p[1], p[2]); cl.push(col.r, col.g, col.b); } };
+    const quad = (a, b, d, e, h) => { tri(a, b, d, h); tri(a, d, e, h); };
+    const P = (i, lat, y) => [X[i] + HZ[i] * lat, y, Z[i] - HX[i] * lat];
+    const piers = [];
+    for (let i = c0; i < c1; i++) {
+      const j = i + 1, dz = desert(X[i], Z[i]), side = dz ? '#a98a5e' : '#6c7448', top = '#7d766c', sh = '#696258';
+      if (XG[i] || XG[j]) {   // road crossing: rubber / concrete panel flush with the road
+        quad(P(i, -2.0, Y[i] + 0.31), P(i, 2.0, Y[i] + 0.31), P(j, 2.0, Y[j] + 0.31), P(j, -2.0, Y[j] + 0.31), '#3d3f42');
+      } else if (BR[i] && BR[j]) {   // bridge deck + parapets
+        const yi = Y[i], yj = Y[j];
+        quad(P(i, -2.4, yi), P(i, 2.4, yi), P(j, 2.4, yj), P(j, -2.4, yj), top);
+        for (const s of [-1, 1]) { quad(P(i, s * 2.4, yi + 0.9), P(i, s * 2.4, yi - 1.1), P(j, s * 2.4, yj - 1.1), P(j, s * 2.4, yj + 0.9), '#b9b4aa'); }
+        quad(P(i, -2.4, yi - 1.1), P(i, 2.4, yi - 1.1), P(j, 2.4, yj - 1.1), P(j, -2.4, yj - 1.1), '#8f8a80');
+        if (i % 12 === 0) piers.push(i);
+      } else {
+        const wi = 1.9 + W[i], wj = 1.9 + W[j];
+        quad(P(i, -1.5, Y[i]), P(i, 1.5, Y[i]), P(j, 1.5, Y[j]), P(j, -1.5, Y[j]), top);
+        quad(P(i, -1.9, Y[i] - 0.06), P(i, -1.5, Y[i]), P(j, -1.5, Y[j]), P(j, -1.9, Y[j] - 0.06), sh);
+        quad(P(i, 1.5, Y[i]), P(i, 1.9, Y[i] - 0.06), P(j, 1.9, Y[j] - 0.06), P(j, 1.5, Y[j]), sh);
+        quad(P(i, -wi, GL[i] - 0.35), P(i, -1.9, Y[i] - 0.06), P(j, -1.9, Y[j] - 0.06), P(j, -wj, GL[j] - 0.35), side);
+        quad(P(i, 1.9, Y[i] - 0.06), P(i, wi, GR[i] - 0.35), P(j, wj, GR[j] - 0.35), P(j, 1.9, Y[j] - 0.06), side);
+      }
+      // rails (top + both sides)
+      for (const s of [-0.72, 0.72]) { const yi = Y[i] + 0.3, yj = Y[j] + 0.3, a = s - 0.04, b2 = s + 0.04;
+        quad(P(i, a, yi), P(i, b2, yi), P(j, b2, yj), P(j, a, yj), '#c4c8cc');
+        if (!XG[i]) { quad(P(i, a, yi), P(i, a, yi - 0.17), P(j, a, yj - 0.17), P(j, a, yj), '#6a5e54'); quad(P(i, b2, yi), P(i, b2, yi - 0.17), P(j, b2, yj - 0.17), P(j, b2, yj), '#6a5e54'); } }
+    }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(cl, 3));
+    const pl = []; for (const i of piers) { const h = Y[i] - 1.1 - G[i] + 1.5; RAIL_box(pl, 3.2, h, 1.6, X[i], G[i] - 1.5 + h / 2, Z[i], '#b0aa9e', Math.atan2(HX[i], HZ[i])); }
+    let g2 = geo; if (pl.length) { const m2 = merge(pl); m2.deleteAttribute('uv'); m2.deleteAttribute('normal'); g2 = mergeGeometries([geo, m2]); }
+    g2.computeVertexNormals(); g2.computeBoundingSphere();
+    const mesh = new THREE.Mesh(g2, mat); mesh.receiveShadow = true; mesh.userData.rail = 1; scene.add(mesh);
+    // sleepers
+    const sp = lo ? 1.0 : 0.7, list = [];
+    for (let s = c0 * RAIL_DS; s < c1 * RAIL_DS; s += sp) { const i = Math.floor(s / RAIL_DS); if (XG[i] || XG[Math.min(n - 1, i + 1)]) continue; list.push(s); }
+    const inst = new THREE.InstancedMesh(slG, slM, Math.max(1, list.length)), o = new THREE.Object3D(), p = {};
+    list.forEach((s, k) => { RAIL_at(s, p); o.position.set(p.x, p.y - 0.24, p.z); o.rotation.set(0, Math.atan2(p.hx, p.hz), 0); o.updateMatrix(); inst.setMatrixAt(k, o.matrix); });
+    inst.count = list.length; inst.receiveShadow = true; inst.userData.rail = 1; inst.computeBoundingSphere(); scene.add(inst);
+    const cx = (X[c0] + X[c1]) / 2, cz = (Z[c0] + Z[c1]) / 2;
+    RAIL.chunks.push({ meshes: [mesh, inst], x: cx, z: cz, r: Math.hypot(X[c1] - X[c0], Z[c1] - Z[c0]) / 2 + 10 });
+  }
+}
+
+// ---------------- stations: platform, canopy, benches, lamps, ticket machine, name signs, departure board (+ terminal building in the city)
+function RAIL_buildStations() {
+  const mat = RAIL.mats.st = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }), glassM = RAIL.mats.stGlass = new THREE.MeshStandardMaterial({ color: 0x6a8ea8, roughness: 0.15, metalness: 0.4, emissive: 0xffd9a0, emissiveIntensity: 0 });
+  const signM = (S) => new THREE.MeshBasicMaterial({ map: signTexM(512, 128, '#0a4a4e', '#ffffff', 'VİSTA RAY', S.n.toUpperCase()), side: THREE.DoubleSide });
+  for (const S of RAIL.st) {
+    const F = RAIL_frame(S.s), yaw = F.yaw, sd = S.side, L = [], GL = [], meshes = [];
+    const at = (lat, al) => F.w(sd * lat, al);
+    const top = S.rt + 0.95;
+    S.top = top;
+    const B = (lat, al, w, h, d, y, c) => { const [x, z] = at(lat, al); return RAIL_box(L, w, h, d, x, y, z, c, yaw); };
+    if (S.pw) {
+      const base = Math.min(...[-S.len / 2, 0, S.len / 2].map(a => groundY(...at(1.55 + S.pw, a)))) - 0.4, h = top - base;
+      B(1.55 + S.pw / 2, 0, S.pw, h, S.len, base + h / 2, '#c9c4ba');
+      B(1.8, 0, 0.45, 0.03, S.len, top + 0.01, '#f2c230');
+      // canopy
+      const cl = Math.min(S.len - 20, S.city ? 120 : 48);
+      for (let a = -cl / 2 + 3; a <= cl / 2 - 3; a += 12) B(1.55 + S.pw - 0.9, a, 0.22, 3.4, 0.22, top + 1.7, '#3a4048');
+      B(1.55 + S.pw / 2, 0, S.pw + 0.8, 0.22, cl, top + 3.5, '#0a8a8e'); B(1.55 + S.pw / 2, 0, S.pw + 0.9, 0.08, cl + 0.2, top + 3.64, '#e8ecee');
+      for (const a of [-14, 14, ...(S.city ? [-44, 44] : [])]) { B(1.55 + S.pw - 1.3, a, 0.5, 0.1, 2.2, top + 0.45, '#8a5a3a'); B(1.55 + S.pw - 1.0, a, 0.1, 0.5, 2.2, top + 0.75, '#8a5a3a'); B(1.55 + S.pw - 1.3, a - 0.9, 0.45, 0.45, 0.12, top + 0.22, '#3a3a3a'); B(1.55 + S.pw - 1.3, a + 0.9, 0.45, 0.45, 0.12, top + 0.22, '#3a3a3a'); }
+      for (const a of [-S.len / 2 + 4, S.len / 2 - 4]) { B(1.55 + S.pw - 0.4, a, 0.14, 4.6, 0.14, top + 2.3, '#2a2e34'); B(1.55 + S.pw - 0.9, a, 1.0, 0.12, 0.3, top + 4.6, '#fff1cf'); }
+      // walk-on ramps at both platform ends
+      for (const e of [-1, 1]) { const [x, z] = at(1.55 + S.pw / 2, e * (S.len / 2 + 4)), gy = groundY(x, z); RAIL_box(L, S.pw - 0.4, Math.max(0.2, top - gy), 8, x, (top + gy) / 2 - 0.15, z, '#bdb8ae', yaw, e * Math.atan2(top - gy, 8)); }
+    }
+    // ticket machine + interaction spot
+    const mlat = S.pw ? 1.55 + S.pw - 0.7 : 7.4, mal = 7;
+    B(mlat, mal, 0.7, 1.8, 0.9, top + 0.9, '#0a8a8e'); B(mlat - 0.37 * 1, mal, 0.04, 0.5, 0.6, top + 1.35, '#d8f4f2');
+    [S.ix, S.iz] = at(mlat - 1.4, mal);
+    // waiting spot / alighting spot per line stop
+    S.wait = at(S.pw ? 1.55 + 1.3 : 5.0, 0);
+    // name signs on posts (both platform ends)
+    const sm = signM(S), sg = [];
+    for (const a of [-S.len / 2 + 14, S.len / 2 - 14]) {
+      const [x, z] = at(S.pw ? 1.55 + S.pw - 0.5 : 8.6, a); RAIL_box(L, 0.12, 2.6, 0.12, x, top + 1.3, z, '#2a2e34', yaw);
+      sg.push(new THREE.PlaneGeometry(3.2, 0.8).rotateY(yaw + Math.PI / 2).translate(x, top + 2.9, z));
+    }
+    meshes.push(new THREE.Mesh(mergeGeometries(sg), sm));
+    // departure board (canvas, redrawn when you are near)
+    { const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128; const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+      const [x, z] = at(S.pw ? 1.55 + S.pw - 0.5 : 8.6, -8); RAIL_box(L, 0.14, 2.3, 0.14, x, top + 1.15, z, '#2a2e34', yaw);
+      const bm = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.3), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide })); bm.position.set(x, top + 2.9, z); bm.rotation.y = yaw + Math.PI / 2; meshes.push(bm);
+      S.board = { cv, tex, t: -1 }; RAIL_drawBoard(S); }
+    // city terminal: glass hall behind the platform + buffer stops between the two lines
+    if (S.city) {
+      const lat = 1.55 + S.pw + 10, w = 14, len = 64, gy = groundY(...at(lat, 0));
+      B(lat, 0, w, 0.4, len, gy + 0.2, '#bdb8ae');
+      for (let a = -len / 2; a <= len / 2; a += 8) for (const e of [-1, 1]) B(lat + e * w / 2, a, 0.4, 9, 0.4, gy + 4.5, '#e8ecee');
+      B(lat, 0, w + 1, 0.6, len + 1, gy + 9.2, '#e8ecee'); B(lat, 0, w - 1, 1.2, len - 2, gy + 9.9, '#0a8a8e');
+      { const [x, z] = at(lat, 0), gg = []; const g = new THREE.BoxGeometry(w - 0.3, 8.6, len - 0.3); g.rotateY(yaw); g.translate(x, gy + 4.5, z); gg.push(g); const gm = new THREE.Mesh(gg[0], glassM); meshes.push(gm); }
+      { const bg = []; for (const e of [-1, 1]) { const [x, z] = at(lat + e * (w / 2 + 0.05), 0); bg.push(new THREE.PlaneGeometry(20, 2.6).rotateY(yaw + e * Math.PI / 2).translate(x, gy + 7.6, z)); }
+        meshes.push(new THREE.Mesh(mergeGeometries(bg), new THREE.MeshBasicMaterial({ map: signTexM(1024, 128, '#0a4a4e', '#ffffff', 'VİSTA RAY · MERKEZ GAR', 'Ayna Göl · Kaktüs Kavşağı · Yeşilköy') }))); }
+      { const [x, z] = at(lat, 0); addSolidBox(x, z, Math.abs(F.hz) > 0.7 ? w : len, Math.abs(F.hz) > 0.7 ? len : w, gy + 10, 'vistaray'); }
+      for (const e of [-1, 1]) { const p = RAIL_at(S.s + e * 3, {}); RAIL_box(L, 2.6, 1.1, 0.8, p.x, p.y + 0.55, p.z, '#c8382a', yaw); RAIL_box(L, 2.7, 0.22, 0.85, p.x, p.y + 0.9, p.z, '#f2f2ee', yaw); RAIL_box(L, 0.5, 0.5, 0.2, p.x, p.y + 0.8, p.z + e * 0.5, '#ffd23a', yaw); }
+      // paved path from the platform to the city edge
+      { const [x, z] = at(1.55 + S.pw + 24, 40); RAIL_box(L, 28, 0.12, 4, x, groundY(x, z) + 0.06, z, '#cfc9be', yaw); }
+    }
+    // north line buffer stop at the line end (Ayna Göl) and south end (Yeşilköy)
+    const m = new THREE.Mesh(merge(L), mat); m.castShadow = QUALITY !== 'low'; m.receiveShadow = true; meshes.push(m);
+    for (const o of meshes) { o.userData.rail = 1; scene.add(o); }
+    S.meshes = meshes;
+  }
+  // buffer stops at both ends of the line
+  const L2 = []; for (const s of [3, RAIL.len - 3]) { const p = RAIL_at(s, {}), yaw = Math.atan2(p.hx, p.hz); RAIL_box(L2, 2.6, 1.1, 0.8, p.x, p.y + 0.55, p.z, '#c8382a', yaw); RAIL_box(L2, 2.7, 0.22, 0.85, p.x, p.y + 0.9, p.z, '#f2f2ee', yaw); }
+  const bm = new THREE.Mesh(merge(L2), mat); bm.userData.rail = 1; scene.add(bm);
+}
+function RAIL_drawBoard(S) {
+  const B = S.board, g = B.cv.getContext('2d'), T = RAIL.T;
+  g.fillStyle = '#0b1418'; g.fillRect(0, 0, 256, 128); g.fillStyle = '#0a8a8e'; g.fillRect(0, 0, 256, 26);
+  g.fillStyle = '#ffffff'; g.font = 'bold 15px Arial'; g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillText('🚆 ' + S.n, 8, 13); g.textAlign = 'right'; g.font = '12px Arial'; g.fillText('KALKIŞ', 248, 13);
+  let y = 42; g.font = 'bold 14px Arial';
+  for (const L of RAIL_lineOf(S.id)) { const k = RAIL_stopIdx(L, S.id);
+    for (const dir of [-1, 1]) { const j = k + dir; if (j < 0 || j >= L.stops.length) continue;
+      const end = L.stops[dir > 0 ? L.stops.length - 1 : 0], nx = RAIL_next(L, k, Math.sign(L.stops[j].s - L.stops[k].s), T);
+      g.textAlign = 'left'; g.fillStyle = L.col; g.fillRect(8, y - 7, 5, 14); g.fillStyle = '#ffd23a'; g.fillText(RAIL.st[end.st].n, 18, y);
+      g.textAlign = 'right'; g.fillStyle = nx.arr <= 0 ? '#7dff9a' : '#ffffff'; g.fillText(nx.arr <= 0 ? 'PERONDA' : RAIL_mmss(nx.t), 248, y); y += 24; } }
+  g.textAlign = 'left'; g.fillStyle = '#8aa'; g.font = '11px Arial'; g.fillText('Bilet $' + RAIL_PRICE + ' · makineden al', 8, 118);
+  B.tex.needsUpdate = true;
+}
+
+// ---------------- level crossings: 4 half barriers with red/white arms, flashing lamps, crossbucks
+function RAIL_buildCrossings() {
+  const mat = RAIL.mats.st;
+  for (const C of RAIL.cross) {
+    const L = [], p = RAIL_at(C.s, {}), mx = C.rz, mz = -C.rx, la = [], lb = [];
+    C.arms = []; C.mA = new THREE.MeshBasicMaterial({ color: 0x401010 }); C.mB = new THREE.MeshBasicMaterial({ color: 0x401010 });
+    for (const t of [-1, 1]) for (const e of [-1, 1]) {
+      // post on the road edge, t: which side of the track (along the road), e: which road edge
+      const along = t * (Math.abs(C.rx * p.hz - C.rz * p.hx) > 0.3 ? 4.2 : 4.2), x = p.x + C.rx * along + mx * e * (C.w / 2 + 0.9), z = p.z + C.rz * along + mz * e * (C.w / 2 + 0.9), y = groundY(x, z);
+      RAIL_cyl(L, 0.09, 0.11, 3.4, 8, x, y + 1.7, z, '#e8e8e8');
+      const ry = Math.atan2(C.rx, C.rz);
+      RAIL_box(L, 1.3, 0.22, 0.04, x, y + 3.1, z, '#ffffff', ry, 0); L[L.length - 1].rotateZ(0);
+      { const g1 = colorize(new THREE.BoxGeometry(1.4, 0.2, 0.05), '#ffffff').rotateZ(0.6).rotateY(ry + Math.PI / 2).translate(x, y + 2.9, z), g2 = colorize(new THREE.BoxGeometry(1.4, 0.2, 0.05), '#ffffff').rotateZ(-0.6).rotateY(ry + Math.PI / 2).translate(x, y + 2.9, z); L.pop(); L.push(g1, g2);
+        const r1 = colorize(new THREE.BoxGeometry(1.44, 0.06, 0.06), '#d03020').rotateZ(0.6).rotateY(ry + Math.PI / 2).translate(x, y + 2.9, z); L.push(r1); }
+      RAIL_box(L, 0.9, 0.12, 0.12, x, y + 2.3, z, '#1a1a1a', ry + Math.PI / 2);
+      for (const k of [-1, 1]) { const lx = x + Math.cos(ry) * k * 0.42, lz = z - Math.sin(ry) * k * 0.42; (k < 0 ? la : lb).push(new THREE.SphereGeometry(0.15, 8, 6).translate(lx, y + 2.3, lz)); }
+      RAIL_box(L, 0.5, 0.6, 0.5, x, y + 0.3, z, '#c8c8c0');
+      // arm: pivot group at the post, the arm points to the middle of the road
+      const ax = -mx * e, az = -mz * e;
+      C.arms.push({ x, y: y + 1.1, z, ry: Math.atan2(-az, ax) });
+    }
+    const m = new THREE.Mesh(merge(L), mat); m.castShadow = QUALITY !== 'low'; scene.add(m);
+    const lA = new THREE.Mesh(mergeGeometries(la), C.mA), lB = new THREE.Mesh(mergeGeometries(lb), C.mB); scene.add(lA, lB);
+    for (const o of [m, lA, lB]) o.userData.rail = 1;
+    // the 4 arms share one instanced mesh (one draw call), matrices follow the arm angle
+    const len = C.w / 2 - 0.2, al = []; for (let k = 0; k < Math.ceil(len / 0.9); k++) RAIL_box(al, Math.min(0.9, len - k * 0.9), 0.12, 0.08, k * 0.9 + Math.min(0.9, len - k * 0.9) / 2, 0, 0, k % 2 ? '#d03020' : '#ffffff');
+    C.armI = new THREE.InstancedMesh(merge(al), mat, 4); C.armI.userData.rail = 1; C.armI.frustumCulled = false; scene.add(C.armI); C.lastArm = -1; RAIL_setArms(C);
+    C.meshes = [m, lA, lB, C.armI];
+  }
+}
+
+const RAIL_AO = new THREE.Object3D();
+function RAIL_setArms(C) { const o = RAIL_AO; C.lastArm = C.arm; C.arms.forEach((a, i) => { o.position.set(a.x, a.y, a.z); o.rotation.set(0, a.ry, C.arm, 'YXZ'); o.updateMatrix(); C.armI.setMatrixAt(i, o.matrix); }); C.armI.instanceMatrix.needsUpdate = true; }
+// ---------------- trains: locomotive + 2 coaches + driving trailer, original "Vista Ray" livery (white, teal band, orange line)
+function RAIL_vehGeo(len, noseF, noseR, pax, loco) {
+  const L = [], GL = [], LP = [], h2 = len / 2, W = 2.9;
+  const zf = noseF ? h2 - 3.5 : h2, zr = noseR ? -h2 + 3.5 : -h2, bl = zf - zr, bc = (zf + zr) / 2;
+  RAIL_box(L, 2.6, 0.45, len - 1.2, 0, 0.85, 0, '#2a2d31');
+  for (const bz of [h2 - 3.3, -h2 + 3.3]) { RAIL_box(L, 2.3, 0.5, 3.0, 0, 0.55, bz, '#1e1f22'); for (const ox of [-0.72, 0.72]) for (const oz of [-0.95, 0.95]) RAIL_cyl(L, 0.46, 0.46, 0.14, 12, ox, 0.46, bz + oz, '#3a3c40', Math.PI / 2); }
+  RAIL_box(L, W, 2.8, bl, 0, 2.45, bc, '#f2f3f0');
+  RAIL_box(L, W - 0.3, 0.2, bl, 0, 3.92, bc, '#d6d9dc');
+  RAIL_box(L, W + 0.02, 0.32, bl, 0, 1.45, bc, '#0a9396'); RAIL_box(L, W + 0.02, 0.07, bl, 0, 1.69, bc, '#ee9b00'); RAIL_box(L, W + 0.02, 0.22, bl, 0, 1.13, bc, '#3a3f45');
+  if (pax) {
+    for (const dz of [h2 - 4.2, -h2 + 4.2]) RAIL_box(L, W + 0.04, 2.1, 1.3, 0, 2.15, dz, '#0a6f74');
+    const a = -h2 + 5.2, b = h2 - 5.2; RAIL_box(GL, W + 0.03, 0.85, b - a, 0, 2.7, (a + b) / 2);
+    for (let z = a + 1.6; z < b - 0.5; z += 1.6) RAIL_box(L, W + 0.05, 0.9, 0.12, 0, 2.7, z, '#f2f3f0');
+  }
+  if (loco) {
+    for (const s of [-1, 1]) for (let k = 0; k < 4; k++) RAIL_box(L, 0.04, 0.9, 1.2, s * (W / 2 + 0.01), 2.5, -h2 + 2.5 + k * 1.6, '#4a4f56');
+    RAIL_box(L, 1.6, 0.4, 4.0, 0, 4.15, -1.5, '#9aa0a8'); RAIL_box(L, 1.2, 0.3, 2.0, 0, 4.1, -h2 + 2.0, '#9aa0a8');
+    for (const s of [-1, 1]) RAIL_box(GL, 0.03, 0.75, 1.2, s * (W / 2 + 0.01), 2.85, zf - 0.9);
+  }
+  if (!noseF) RAIL_box(L, 1.4, 2.4, 0.5, 0, 2.25, h2 - 0.2, '#2a2d31');
+  if (!noseR) RAIL_box(L, 1.4, 2.4, 0.5, 0, 2.25, -h2 + 0.2, '#2a2d31');
+  const nose = (sgn) => {
+    const zN = h2 - 3.5;
+    const sh = new THREE.Shape(); sh.moveTo(0, 1.0); sh.lineTo(0, 3.85); sh.lineTo(-1.6, 3.6); sh.lineTo(-3.5, 1.9); sh.lineTo(-3.5, 1.0); sh.lineTo(0, 1.0);
+    const g = new THREE.ExtrudeGeometry(sh, { depth: W, bevelEnabled: false, curveSegments: 1 }); g.rotateY(Math.PI / 2); g.translate(-W / 2, 0, zN);
+    const parts = [colorize(g, '#f2f3f0'), colorize(new THREE.BoxGeometry(W + 0.02, 0.45, 3.45).translate(0, 1.3, zN + 1.75), '#0a9396'), colorize(new THREE.BoxGeometry(W + 0.02, 0.07, 3.0).translate(0, 1.69, zN + 1.5), '#ee9b00')];
+    const ws = new THREE.BoxGeometry(2.4, 1.25, 0.05).rotateX(-0.841).translate(0, 2.92, zN + 2.36 + 0.03); const lamps = [-0.95, 0.95].map(x => new THREE.BoxGeometry(0.42, 0.16, 0.1).translate(x, 1.62, zN + 3.47));
+    if (sgn < 0) { for (const q of [...parts, ws, ...lamps]) q.rotateY(Math.PI); }
+    L.push(...parts); GL.push(ws); LP.push(...lamps);
+  };
+  if (noseF) nose(1);
+  if (noseR) nose(-1);
+  const body = merge(L), glass = GL.length ? mergeGeometries(GL.map(g => { g = g.index ? g.toNonIndexed() : g; g.deleteAttribute('uv'); if (g.attributes.color) g.deleteAttribute('color'); return g; })) : null;
+  const lamp = LP.length ? mergeGeometries(LP.map(g => { g = g.toNonIndexed(); g.deleteAttribute('uv'); return g; })) : null;
+  return { body, glass, lamp, len };
+}
+function RAIL_buildTrains() {
+  const sh = QUALITY !== 'low';
+  const bodyM = RAIL.mats.body = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.15 });
+  const glassM = RAIL.mats.glass = new THREE.MeshStandardMaterial({ color: 0x1c2a36, roughness: 0.12, metalness: 0.5, emissive: 0xffd9a0, emissiveIntensity: 0 });
+  const lampM = RAIL.mats.lamp = new THREE.MeshBasicMaterial({ color: 0xfff6d8 });
+  const beamM = RAIL.mats.beam = new THREE.MeshBasicMaterial({ color: 0xfff1c8, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+  const loco = RAIL_vehGeo(17, true, false, false, true), coach = RAIL_vehGeo(18, false, false, true, false), cab = RAIL_vehGeo(18, false, true, true, false);
+  // the beam: a long open cone in front of the nose, pointing a little down
+  const beamG = new THREE.ConeGeometry(5.5, 34, 16, 1, true).translate(0, -17, 0).rotateX(-Math.PI / 2 + 0.06);
+  const consist = [[loco, 28.2, 5.5], [coach, 9.9, 6.0], [coach, -8.9, 6.0], [cab, -27.7, 6.0]];
+  for (const L of RAIL.lines) {
+    const T = { L, veh: [], s: L.stops[0].s, v: 0, dir: 1, at: -1, left: 0, nx: 0, vis: true, o: {}, beams: [] };
+    for (const [g, off, bd] of consist) {
+      const grp = new THREE.Group(); grp.rotation.order = 'YXZ';
+      const b = new THREE.Mesh(g.body, bodyM); b.castShadow = sh; b.receiveShadow = sh; grp.add(b);
+      if (g.glass) grp.add(new THREE.Mesh(g.glass, glassM)); if (g.lamp) grp.add(new THREE.Mesh(g.lamp, lampM));
+      grp.traverse(o => { o.userData.rail = 1; }); scene.add(grp);
+      T.veh.push({ g: grp, off, bd, len: g.len });
+    }
+    for (const [k, z, rot] of [[0, 8.5, 0], [3, -9.0, Math.PI]]) { const bm = new THREE.Mesh(beamG, beamM); bm.position.set(0, 1.7, z); bm.rotation.y = rot; bm.userData.rail = 1; bm.visible = false; bm.frustumCulled = false; T.veh[k].g.add(bm); T.beams.push(bm); }
+    RAIL.trains.push(T);
+  }
+}
+const RAIL_P1 = {}, RAIL_P2 = {};
+function RAIL_placeTrain(T) {
+  for (const V of T.veh) {
+    const a = RAIL_at(T.s + V.off + V.bd, RAIL_P1), b = RAIL_at(T.s + V.off - V.bd, RAIL_P2), dx = a.x - b.x, dz = a.z - b.z, dy = a.y - b.y, l = Math.hypot(dx, dz) || 1;
+    V.g.position.set((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2); V.g.rotation.set(-Math.atan2(dy, l), Math.atan2(dx, dz), 0);
+  }
+}
+
+// ---------------- UI: ride / drive panel (+ touch throttle buttons), registered in the HUD editor
+function RAIL_ui() {
+  if (!document.getElementById('railCss')) { const st = document.createElement('style'); st.id = 'railCss'; st.textContent = `
+#railHud{position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:26;display:none;background:#0b1418e8;color:#fff;border:1px solid #0a9396;border-radius:10px;padding:7px 12px;font:600 13px/1.35 Arial,sans-serif;max-width:min(560px,92vw);text-align:center;pointer-events:auto}
+#railHud b{color:#7fe3df}#railHud .rl{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:6px}
+#railHud button{background:#0a8a8e;color:#fff;border:0;border-radius:7px;padding:6px 11px;font:700 13px Arial,sans-serif;cursor:pointer}
+#railHud button.alt{background:#5a3a3a}#railHud .bar{position:relative;height:8px;background:#ffffff22;border-radius:4px;margin-top:5px}#railHud .bar i{position:absolute;top:-2px;width:4px;height:12px;background:#ffd23a;border-radius:2px}#railHud .bar u{position:absolute;left:44%;width:12%;top:0;bottom:0;background:#7dff9a55}
+.railBtn{position:fixed;z-index:26;display:none;width:74px;height:74px;border-radius:50%;background:#0b1418cc;border:2px solid #0a9396;color:#fff;font:800 15px Arial,sans-serif;align-items:center;justify-content:center;text-align:center;line-height:1.1;user-select:none;touch-action:none}
+.railBtn.down{background:#0a9396}#railUp{right:24px;bottom:120px}#railDn{right:110px;bottom:40px}
+@media (orientation:portrait){#railHud{top:auto;bottom:205px;font-size:12px}}`; document.head.appendChild(st); }
+  const hud = document.createElement('div'); hud.id = 'railHud'; document.body.appendChild(hud); RAIL.hud = hud;
+  hud.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const a = b.dataset.ra; if (a === 'skip') RAIL_skip(); else if (a === 'cancel') RAIL_endRide(true); else if (a === 'exit') RAIL_endDrive(); });
+  for (const [id, key, txt] of [['railUp', 'RailUp', '▲<br>GAZ'], ['railDn', 'RailDn', '▼<br>FREN']]) {
+    const b = document.createElement('div'); b.id = id; b.className = 'railBtn'; b.innerHTML = txt; document.body.appendChild(b);
+    const dn = e => { e.preventDefault(); e.stopPropagation(); keys[key] = true; b.classList.add('down'); }, up = e => { e.preventDefault(); keys[key] = false; b.classList.remove('down'); };
+    b.addEventListener('touchstart', dn, { passive: false }); b.addEventListener('touchend', up, { passive: false }); b.addEventListener('touchcancel', up, { passive: false });
+    b.addEventListener('mousedown', dn); b.addEventListener('mouseup', up); b.addEventListener('mouseleave', up);
+  }
+  try {
+    for (const r of [hudxR('railHud', '🚆 Tren paneli', 'hud', 't'), hudxR('railUp', '🚆 Tren GAZ', 'touch', 'bmfx', 'x'), hudxR('railDn', '🚆 Tren FREN', 'touch', 'bmfx', 'x')]) { if (!HUDX_BY[r.id]) { HUDX_REG.push(r); HUDX_BY[r.id] = r; } }
+  } catch (e) { }
+}
+function RAIL_hudSet(html) { const h = RAIL.hud; if (!h) return; if (!html) { if (h.style.display !== 'none') h.style.display = 'none'; return; } if (h._h !== html) { h._h = html; h.innerHTML = html; } h.style.display = 'block'; }
+
+// ---------------- ticket machine menu
+function RAIL_shopItems() {
+  const S = RAIL.st[RAIL.at ?? 0], T = RAIL.T, it = [], LL = RAIL_L();
+  it.push({ sec: `🚆 VİSTA RAY · ${S.n} istasyonu · bilet $${RAIL_PRICE}` });
+  for (const L of RAIL_lineOf(S.id)) { const k = RAIL_stopIdx(L, S.id), parts = [];
+    for (const dir of [-1, 1]) { const j = k + dir; if (j < 0 || j >= L.stops.length) continue; const nx = RAIL_next(L, k, Math.sign(L.stops[j].s - L.stops[k].s), T), end = RAIL.st[L.stops[dir > 0 ? L.stops.length - 1 : 0].st].n;
+      parts.push(`${end} yönü ${nx.arr <= 0 ? 'peronda' : RAIL_mmss(nx.arr) + ' sonra'}`); }
+    it.push({ sec: `${L.n}: ${parts.join(' · ')}` }); }
+  for (const D of RAIL.st) {
+    if (D.id === S.id) continue;
+    const R = RAIL_route(S.id, D.id), km = R.reduce((a, g) => a + Math.abs(g.L.stops[g.b].s - g.L.stops[g.a].s), 0) / 1000;
+    it.push({ name: `🎫 ${D.n}`, desc: `${km.toFixed(1)} km · ${R.length > 1 ? 'Merkez Gar\'da aktarma · ' : ''}perona geç, tren gelince binersin`, price: RAIL_PRICE, close: true, buy: () => RAIL_startRide(S.id, D.id) });
+  }
+  it.push({ sec: `🕹 Makinist modu · ${LL.rides} yolculuk${LL.lic ? ' · lisans ✓' : ''}` });
+  const can = LL.lic || LL.rides >= RAIL_RIDES_FOR_DRIVE;
+  for (const L of RAIL_lineOf(S.id)) it.push({ name: `🕹 ${L.n} treni sür`, desc: can ? 'W/S ya da ▲/▼ · durak işaretinde dur, bahşiş kazan' : `${RAIL_RIDES_FOR_DRIVE} yolculuktan sonra açılır ya da lisans al`, price: 0, btn: 'SÜR', dis: can ? null : '🔒', close: true, buy: () => RAIL_startDrive(L, S.id) });
+  if (!can) it.push({ name: '🎓 Makinist lisansı', desc: 'Treni hemen sürmeye başla', price: RAIL_LIC, buy: () => { RAIL_L().lic = 1; floatText('🎓 Makinist lisansın hazır!'); } });
+  return it;
+}
+PLUG.shops.rail = { title: '🚆 VİSTA RAY', items: RAIL_shopItems };
+
+// ---------------- riding
+function RAIL_startRide(i, j) {
+  if (state.inCar || state.dead) return;
+  RAIL.ride = { legs: RAIL_route(i, j), k: 0, phase: 'wait', t: 0, from: i, to: j };
+  RAIL_placeWait(); floatText(`🎫 ${RAIL.st[j].n} bileti · perona geçtin, tren gelince binersin`);
+}
+function RAIL_placeWait() {
+  const R = RAIL.ride, g = R.legs[R.k], S = RAIL.st[g.L.stops[g.a].st], [x, z] = S.wait;
+  player.pos.set(x, Math.max(groundY(x, z), S.top || 0) + 0.05, z); player.vy = 0; player.yaw = Math.atan2(-S.side * S.hz, S.side * S.hx); player.human.g.visible = true;
+}
+function RAIL_alight(st, msg) {
+  const S = RAIL.st[st], [x, z] = S.wait;
+  player.pos.set(x, Math.max(groundY(x, z), S.top || 0) + 0.1, z); player.vy = 0; player.onGround = true; player.human.g.visible = true;
+  camYaw = Math.atan2(-S.side * S.hz, S.side * S.hx); camPitch = 0.3;
+  if (msg) showBig(`🚆 ${S.n.toUpperCase()}`, '#7fe3df', 2.6, msg);
+}
+function RAIL_endRide(cancel) {
+  const R = RAIL.ride; if (!R) return; RAIL.ride = null; RAIL_hudSet(null);
+  if (cancel) { player.human.g.visible = true; if (R.phase === 'ride') RAIL_alight(R.legs[R.k].L.stops[R.legs[R.k].a].st); floatText('🚆 Yolculuktan vazgeçtin'); }
+}
+function RAIL_finish() {
+  const R = RAIL.ride; if (!R) return; const LL = RAIL_L(); LL.rides++; RAIL.ride = null; RAIL_hudSet(null);
+  RAIL_alight(R.to, LL.rides === RAIL_RIDES_FOR_DRIVE ? '🕹 Makinist modu açıldı! Bilet makinesinden treni sür' : 'İyi yolculuklar · Vista Ray');
+  AudioSys.tone(660, 0.18, 0.12, 'sine'); AudioSys.tone(880, 0.25, 0.12, 'sine', 0, 0.2);
+}
+function RAIL_skip() { if (!RAIL.ride) return; const f = $('fade'); if (f) { f.style.transition = 'none'; f.style.opacity = 1; setTimeout(() => { f.style.transition = 'opacity .8s'; f.style.opacity = 0; }, 60); } RAIL_finish(); }
+function RAIL_ridePlayer(dt) {
+  const R = RAIL.ride; R.t += dt; input.fire = false;
+  const g = R.legs[R.k], TR = RAIL.trains[RAIL.lines.indexOf(g.L)];
+  if (R.phase === 'wait') {
+    RAIL_placeWait(); animHuman(player.human, 0, dt, false); player.human.g.position.copy(player.pos); player.human.g.rotation.set(0, player.yaw, 0);
+    const want = Math.sign(g.L.stops[g.b].s - g.L.stops[g.a].s);
+    if (TR.at === g.a && TR.left > 1.2 && TR.dir === want) { R.phase = 'ride'; R.t = 0; R.gone = false; AudioSys.door(); floatText(`🚆 Trene bindin · ${RAIL.st[g.L.stops[g.b].st].n} yönü`); }
+    return;
+  }
+  // riding: sit in the first coach
+  const p = RAIL_at(TR.s + 9.9, RAIL_P1); player.pos.set(p.x, p.y + 1.6, p.z); player.yaw = Math.atan2(p.hx * TR.dir, p.hz * TR.dir); player.vy = 0; player.human.g.visible = false;
+  if (TR.at !== g.a) R.gone = true;
+  if (TR.at === g.b && R.gone) {
+    if (R.k < R.legs.length - 1) { R.k++; R.phase = 'wait'; RAIL_placeWait(); floatText('🔁 Aktarma: diğer hattın peronundasın · tren gelince binersin'); return; }
+    RAIL_finish();
+  }
+}
+// ---------------- driving
+function RAIL_startDrive(L, st) {
+  if (state.inCar || state.dead || RAIL.ride) return;
+  const k = RAIL_stopIdx(L, st), dir = k === L.stops.length - 1 ? -1 : 1;
+  RAIL.drive = { L, s: L.stops[k].s, v: 0, dir, tgt: k + dir, t: 0, pen: 0, rev: 0, last: k, warnT: 0, held: 0 };
+  showBig('🕹 MAKİNİST', '#7fe3df', 2.6, isTouch ? '▲ gaz · ▼ fren · durak işaretinde dur' : 'W gaz · S fren · durak işaretinde dur');
+  document.body.classList.add('railDrive');
+}
+function RAIL_endDrive() {
+  const D = RAIL.drive; if (!D || D.v > 0.4) return; RAIL.drive = null; RAIL_hudSet(null);
+  let best = null; for (const p of D.L.stops) if (!best || Math.abs(p.s - D.s) < Math.abs(best.s - D.s)) best = p;
+  if (state.dead || state.inCar) { } else if (Math.abs(best.s - D.s) < 60) RAIL_alight(best.st); else { const p = RAIL_at(D.s, {}), x = p.x + p.hz * 4.5, z = p.z - p.hx * 4.5; player.pos.set(x, groundY(x, z) + 0.2, z); player.human.g.visible = true; }
+  floatText('🚪 Kabinden indin · tren tarifesine döndü'); document.body.classList.remove('railDrive');
+  for (const id of ['railUp', 'railDn']) { const b = $(id); if (b) b.style.display = 'none'; }
+}
+function RAIL_drivePlayer(dt) {
+  const D = RAIL.drive, L = D.L; D.t += dt; input.fire = false;
+  const up = keys.RailUp || input.my > 0.3, dn = keys.RailDn || input.my < -0.3;
+  const lim = L.vm[Math.min(D.last, clamp(D.tgt, 0, L.stops.length - 1))] + 2;
+  if (up) D.v += 0.85 * dt; if (dn) D.v -= 1.4 * dt; D.v -= (0.004 * D.v + 0.02) * dt;
+  if (D.v > lim * 1.12) { D.warnT -= dt; if (D.warnT <= 0) { D.warnT = 1; D.pen = 1; AudioSys.tone(1200, 0.12, 0.1, 'square'); floatText('⚠ Hız sınırı! Bahşiş yarıya düştü'); } if (D.v > lim * 1.25) D.v -= 2 * dt; }
+  D.v = clamp(D.v, 0, 42);
+  // reverse: hold brake while stopped
+  if (D.v < 0.05 && dn) { D.held += dt; if (D.held > 1.2) { D.held = 0; D.dir = -D.dir; D.tgt = D.last + D.dir; if (D.tgt < 0 || D.tgt >= L.stops.length) D.tgt = D.last - D.dir; floatText('🔁 Yön değişti'); } } else D.held = 0;
+  D.s += D.v * D.dir * dt;
+  const lo = L.smin + RAIL_TH + 1, hi = L.smax - RAIL_TH - 1;
+  if (D.s < lo || D.s > hi) { const hit = D.v; D.s = clamp(D.s, lo, hi); D.v = 0; if (hit > 1.5) { state.shake = Math.min(1.2, hit * 0.08); AudioSys.crash(hit / 15); applyDamage(clamp(hit * 2, 4, 40)); floatText('💥 Tampon bloğa çarptın!'); D.pen = 1; } }
+  // station stop scoring
+  if (D.v < 0.1 && D.tgt >= 0 && D.tgt < L.stops.length) {
+    const st = L.stops[D.tgt], err = Math.abs(D.s - st.s);
+    if (err < 8) {
+      let tip = Math.round(50 + 150 * clamp(1 - err / 8, 0, 1)) + (err < 1 ? 100 : 0); if (D.pen) tip = Math.round(tip / 2);
+      earn(tip, '🚆 Makinist bahşişi'); const LL = RAIL_L(); LL.drives++; LL.tips += tip; LL.best = Math.min(LL.best ?? 99, +err.toFixed(1));
+      showBig(err < 1 ? '🎯 MÜKEMMEL DURAK' : '🚆 ' + RAIL.st[st.st].n.toUpperCase(), '#7dff9a', 2.6, `Durak sapması ${err.toFixed(1)} m · bahşiş +$${tip}`); AudioSys.door();
+      D.last = D.tgt; D.pen = 0; if (D.tgt === 0 || D.tgt === L.stops.length - 1) D.dir = -D.dir; D.tgt = D.last + D.dir;
+    }
+  }
+  const lead = RAIL_at(D.s + D.dir * 34, RAIL_P1); player.pos.set(lead.x, lead.y + 2.2, lead.z); player.yaw = Math.atan2(lead.hx * D.dir, lead.hz * D.dir); player.vy = 0; player.human.g.visible = false;
+}
+// replace the on-foot update while riding / driving, and take over the camera (wrappers keep the original functions)
+{ const _foot = updatePlayerFoot; updatePlayerFoot = function (dt) { if (RAIL.ride && !state.dead) return RAIL_ridePlayer(dt); if (RAIL.drive && !state.dead) return RAIL_drivePlayer(dt); return _foot.apply(this, arguments); }; }
+{ const _cam = updateCamera; updateCamera = function (dt) { if (RAIL_cam(dt)) return; return _cam.apply(this, arguments); }; }
+function RAIL_cam(dt) {
+  const R = RAIL.ride, D = RAIL.drive; if (state.dead || state.interior || (!D && (!R || R.phase !== 'ride'))) return false;
+  if (state.drone || state.cabin || (typeof CINE !== 'undefined' && CINE.on && CINE.cam === 'free')) return false;
+  const TR = RAIL.trains[RAIL.lines.indexOf(D ? D.L : R.legs[R.k].L)], dir = TR.dir || 1;
+  const look = input.lookDX || input.lookDY; camYaw -= input.lookDX * settings.sens; camPitch = clamp(camPitch + input.lookDY * settings.sens, -0.25, 1.2); input.lookDX = input.lookDY = 0;
+  if (look) RAIL.camT = state.now;
+  const focus = D ? 26 * dir : 9.9, p = RAIL_at(TR.s + focus, RAIL_P2), hy = Math.atan2(-p.hx * dir, -p.hz * dir);
+  if (state.now - RAIL.camT > 4) {   // cinematic: slowly cycle between chase, side and front-quarter views
+    const k = D ? 0 : Math.floor(state.now / 9) % 3, want = hy + [0, 1.3, 2.5][k], wp = [0.28, 0.18, 0.12][k];
+    camYaw += wrapA(want - camYaw) * (1 - Math.exp(-0.9 * dt)); camPitch = damp(camPitch, wp, 1, dt);
+  }
+  const dist = D ? 15 : 19; camDist = damp(camDist, dist, 3, dt);
+  const cp = Math.cos(camPitch), tx = p.x, ty = p.y + 2.6, tz = p.z;
+  let cx = tx + Math.sin(camYaw) * cp * camDist, cy = ty + Math.sin(camPitch) * camDist, cz = tz + Math.cos(camYaw) * cp * camDist;
+  cy = Math.max(cy, groundY(cx, cz) + 1.2);
+  camera.fov = damp(camera.fov, 58, 3, dt); camera.updateProjectionMatrix();
+  camera.position.set(cx, cy, cz); camera.lookAt(tx, ty, tz); M.headSpot.intensity = 0;
+  return true;
+}
+
+// ---------------- per frame
+const RAIL_O = {}, RAIL_PQ = {};
+function RAIL_horn(x, z, big) { const d = Math.hypot(player.pos.x - x, player.pos.z - z); if (d > 500 || state.soundMode === 2) return; const v = (big ? 0.16 : 0.1) * (1 - d / 520);
+  for (const f of [311, 370, 466]) AudioSys.note(f, big ? 1.1 : 0.5, v, { type: 'sawtooth', det: 4, att: 0.05, cut: 1600, end: 900 }); }
+function RAIL_update(dt) {
+  if (!RAIL.built) return;
+  const T = RAIL.T = Date.now() / 1000 + RAIL.tOff, cam = camera.position, lo = QUALITY === 'low', far = lo ? 650 : 950, P = player.pos;
+  const nf = typeof nightF === 'number' ? nightF : 0;
+  if (RAIL.ride && (state.inCar || state.dead || state.interior)) { RAIL.ride = null; RAIL_hudSet(null); player.human.g.visible = true; }
+  if (RAIL.drive && (state.inCar || state.dead || state.interior)) { RAIL.drive.v = 0; RAIL_endDrive(); }
+  RAIL.mats.glass.emissiveIntensity = 0.05 + nf * 0.9; RAIL.mats.stGlass.emissiveIntensity = nf * 0.6; RAIL.mats.beam.opacity = 0.2 * nf;
+  // trains
+  for (const TR of RAIL.trains) {
+    const D = RAIL.drive && RAIL.drive.L === TR.L ? RAIL.drive : null, ps = TR.s, pat = TR.at;
+    if (D) { TR.s = D.s; TR.v = D.v; TR.dir = D.dir; TR.at = -1; TR.left = 0; }
+    else { const o = RAIL_state(TR.L, T, TR.o); TR.s = o.s; TR.v = o.v; TR.dir = o.dir; TR.at = o.at; TR.left = o.left; TR.nx = o.nx; }
+    const p = RAIL_at(TR.s, RAIL_PQ), d = Math.hypot(p.x - cam.x, p.z - cam.z); TR.x = p.x; TR.z = p.z; TR.y = p.y;
+    const vis = d < far + 60 && !state.interior; if (vis !== TR.vis) { TR.vis = vis; for (const V of TR.veh) V.g.visible = vis; }
+    if (vis) { RAIL_placeTrain(TR); TR.beams[0].visible = nf > 0.15 && TR.dir > 0; TR.beams[1].visible = nf > 0.15 && TR.dir < 0; }
+    // horn when leaving a station / approaching a crossing, soft rumble nearby
+    if (pat >= 0 && TR.at < 0 && !D) RAIL_horn(p.x, p.z, false);
+    for (const C of RAIL.cross) { const a = (C.s - TR.s) * TR.dir; const k = TR.L.id + C.s; if (a > 200 && a < 240 && TR.v > 3) { if (!RAIL.hornT[k]) { RAIL.hornT[k] = 1; RAIL_horn(p.x, p.z, true); } } else if (a < 0) RAIL.hornT[k] = 0; }
+    if (TR.v > 2 && d < 120 && Math.random() < dt * 3 && state.soundMode !== 2) AudioSys.burst(0.25, 180 + TR.v * 6, 0.05 * (1 - d / 130) * Math.min(1, TR.v / 15), 'lowpass');
+  }
+  // crossings: close if a train is (or will be within 12 s) near; arms, lamps, bell
+  for (const C of RAIL.cross) {
+    let closed = false;
+    for (const TR of RAIL.trains) for (let k = 0; k <= 12 && !closed; k += 3) {
+      let s; if (RAIL.drive && RAIL.drive.L === TR.L) s = TR.s + TR.dir * TR.v * k; else s = RAIL_state(TR.L, T + k, RAIL_O).s;
+      if (Math.abs(s - C.s) < RAIL_TH + C.half + 4) closed = true;
+    }
+    C.closed = closed; const want = closed ? 0 : 1.4, d = Math.hypot(C.x - cam.x, C.z - cam.z);
+    C.arm += clamp(want - C.arm, -0.32 * dt, 0.32 * dt);
+    if (d < (lo ? 260 : 400)) { if (Math.abs(C.lastArm - C.arm) > 1e-3) RAIL_setArms(C); for (const m of C.meshes) m.visible = true; } else for (const m of C.meshes) m.visible = false;
+    const on = closed || C.arm < 1.35, ph = Math.floor(state.now * 2.2) % 2;
+    C.mA.color.setHex(on && ph ? 0xff2a1a : 0x401010); C.mB.color.setHex(on && !ph ? 0xff2a1a : 0x401010);
+    const pd = Math.hypot(P.x - C.x, P.z - C.z);
+    if (on && pd < 160 && state.soundMode !== 2) { C.bellT = (C.bellT || 0) - dt; if (C.bellT <= 0) { C.bellT = 0.55; AudioSys.tone(1480, 0.18, 0.09 * (1 - pd / 170), 'triangle'); AudioSys.tone(2210, 0.1, 0.04 * (1 - pd / 170), 'sine'); } }
+    if (on) RAIL_holdTraffic(C, dt);
+  }
+  // distance culling of the track & stations
+  if ((RAIL.cullT -= dt) <= 0) { RAIL.cullT = 0.3;
+    for (const K of RAIL.chunks) { const d = state.interior ? 1e9 : Math.hypot(K.x - cam.x, K.z - cam.z) - K.r; K.meshes[0].visible = d < far; K.meshes[1].visible = d < (lo ? 160 : 300); }
+    for (const S of RAIL.st) { const v = !state.interior && Math.hypot(S.x - cam.x, S.z - cam.z) - S.len / 2 < (lo ? 380 : 600); if (S.meshes[0].visible !== v) for (const m of S.meshes) m.visible = v; } }
+  // departure board of the nearest station
+  if ((RAIL.boardT -= dt) <= 0) { RAIL.boardT = 1; for (const S of RAIL.st) if (Math.hypot(S.x - P.x, S.z - P.z) < 140) RAIL_drawBoard(S); }
+  RAIL_collide(dt);
+  RAIL_interact();
+  RAIL_hud();
+}
+// stop the region traffic (desert highway cars, countryside vehicles) in front of closed barriers
+function RAIL_holdTraffic(C, dt) {
+  if (typeof RGW !== 'undefined' && RGW.cars) for (const o of RGW.cars) {
+    if (o.wait > 0) continue; const c = o.c, q = c.group.position; if (Math.abs(q.x - C.x) > 60 || Math.abs(q.z - C.z) > 60) continue;
+    const fx = Math.sin(c.h), fz = Math.cos(c.h), f = (C.x - q.x) * fx + (C.z - q.z) * fz; if (f < 4 || f > 45) continue;
+    const vt = Math.max(0, (f - 10) * 0.8); if (o.v > vt) { o.s -= (o.v - vt) * dt; o.v = vt; if (typeof rgwCarPlace === 'function') rgwCarPlace(o, dt); }
+  }
+  if (typeof RGS !== 'undefined' && RGS.veh) for (const V of RGS.veh) {
+    if (V._rs === undefined) V._rs = V.s;
+    const moved = V.s !== V._rs, P = V.road.prof; if (!moved || !P) { V._rs = V.s; continue; }
+    const A = P[V.i], B2 = P[Math.min(P.length - 1, V.i + 1)]; if (!A || !B2) { V._rs = V.s; continue; }
+    const x = A[0], z = A[2]; if (Math.abs(x - C.x) > 70 || Math.abs(z - C.z) > 70) { V._rs = V.s; continue; }
+    const dx = (B2[0] - A[0]) * V.dir, dz = (B2[2] - A[2]) * V.dir, l = Math.hypot(dx, dz) || 1, f = (C.x - x) * dx / l + (C.z - z) * dz / l;
+    if (f > 5 && f < 40) { V.s = V._rs; V.v = 0; }
+    V._rs = V.s;
+  }
+}
+// train ↔ player / player's car: pushed aside and hurt
+function RAIL_collide(dt) {
+  if (RAIL.ride || RAIL.drive || state.dead || state.interior) return;
+  RAIL.hitT -= dt; const c = state.inCar, P = c ? c.group.position : player.pos;
+  if (P.x < RAIL.b.x0 || P.x > RAIL.b.x1 || P.z < RAIL.b.z0 || P.z > RAIL.b.z1) return;
+  const q = RAIL_near(P.x, P.z); if (q.d > 4) return;
+  const lat = q.lat, s = q.s, hw = c ? 2.6 : 1.85;
+  for (const TR of RAIL.trains) {
+    if (Math.abs(s - TR.s) > RAIL_TH + 0.5 || Math.abs(lat) > hw) continue;
+    const py = c ? (c.y || P.y) : P.y; if (py > TR.y + 4.6 || py < TR.y - 3) continue;
+    const sg = lat >= 0 ? 1 : -1, p = RAIL_at(s, RAIL_P1), nx = p.hz * sg, nz = -p.hx * sg, push = hw + 0.3 - Math.abs(lat);
+    if (c) { c.group.position.x += nx * push; c.group.position.z += nz * push; c.vx = (c.vx || 0) * 0.3 + nx * (4 + TR.v * 0.6) + p.hx * TR.dir * TR.v * 0.7; c.vz = (c.vz || 0) * 0.3 + nz * (4 + TR.v * 0.6) + p.hz * TR.dir * TR.v * 0.7; }
+    else { P.x += nx * push; P.z += nz * push; }
+    if (TR.v > 1.5 && RAIL.hitT <= 0) {
+      RAIL.hitT = 1.2; AudioSys.crash(clamp(TR.v / 20, 0.3, 1)); state.shake = Math.min(1.2, 0.3 + TR.v * 0.03);
+      if (c) damageCar(c, TR.v * 7, true); else { applyDamage(clamp(TR.v * 3, 8, 95)); player.vy = 5 + TR.v * 0.15; }
+      floatText('🚆 Trene çarptın! Raylardan uzak dur'); RAIL_horn(P.x, P.z, true);
+    }
+  }
+}
+// station ticket machines
+function RAIL_interact() {
+  if (RAIL.ride) {
+    const R = RAIL.ride, g = R.legs[R.k];
+    if (R.phase === 'wait') state.interact = { label: `🚆 ${g.L.n} · tren ${RAIL_mmss(RAIL_next(g.L, g.a, Math.sign(g.L.stops[g.b].s - g.L.stops[g.a].s), RAIL.T).arr)} · E: vazgeç`, fn: () => RAIL_endRide(true) };
+    else state.interact = { label: `⏩ Varışa atla (${RAIL.st[R.to].n})`, fn: RAIL_skip };
+    return;
+  }
+  if (RAIL.drive) { const D = RAIL.drive; state.interact = D.v < 0.3 ? { label: '🚪 Kabinden in', fn: RAIL_endDrive } : null; return; }
+  if (state.interact || state.inCar || state.dead || state.interior) return;
+  for (const S of RAIL.st) if (S.ix !== undefined && Math.hypot(player.pos.x - S.ix, player.pos.z - S.iz) < 2.4) { state.interact = { label: `🚆 VİSTA RAY · Bilet al ($${RAIL_PRICE}) / Bin`, fn: () => { RAIL.at = S.id; openShop('rail'); } }; return; }
+}
+function RAIL_hud() {
+  if ((RAIL.hudT -= state.realDt || 0.016) > 0) return; RAIL.hudT = 0.2;
+  const R = RAIL.ride, D = RAIL.drive;
+  for (const id of ['railUp', 'railDn']) { const b = $(id); if (b) { const v = D && isTouch ? 'flex' : 'none'; if (b.style.display !== v) b.style.display = v; } }
+  if (R) {
+    const g = R.legs[R.k], TR = RAIL.trains[RAIL.lines.indexOf(g.L)], dest = RAIL.st[R.to].n;
+    if (R.phase === 'wait') { const nx = RAIL_next(g.L, g.a, Math.sign(g.L.stops[g.b].s - g.L.stops[g.a].s), RAIL.T);
+      RAIL_hudSet(`🚆 <b>${g.L.n}</b> · ${RAIL.st[g.L.stops[g.a].st].n} → ${dest}<br>Tren ${nx.arr <= 0 ? 'perona giriyor' : RAIL_mmss(nx.arr) + ' sonra'}<div class="rl"><button data-ra="skip">⏩ Varışa atla</button><button class="alt" data-ra="cancel">✕ Vazgeç</button></div>`); }
+    else { const nxSt = TR.at >= 0 ? RAIL.st[g.L.stops[TR.at].st].n : RAIL.st[g.L.stops[TR.nx].st].n;
+      RAIL_hudSet(`🚆 <b>${g.L.n}</b> → ${dest} · ${Math.round(TR.v * 3.6)} km/sa<br>${TR.at >= 0 ? 'Duruyor: ' + nxSt : 'Sonraki durak: ' + nxSt}<div class="rl"><button data-ra="skip">⏩ Varışa atla</button></div>`); }
+    return;
+  }
+  if (D) {
+    const L = D.L, inR = D.tgt >= 0 && D.tgt < L.stops.length, st = inR ? L.stops[D.tgt] : null, dd = st ? (st.s - D.s) * D.dir : 0, lim = L.vm[Math.min(D.last, clamp(D.tgt, 0, L.stops.length - 1))] + 2;
+    const bar = st && Math.abs(dd) < 60 ? `<div class="bar"><u></u><i style="left:${clamp(50 - dd / 60 * 50, 0, 99).toFixed(1)}%"></i></div>` : '';
+    RAIL_hudSet(`🕹 <b>MAKİNİST</b> · ${Math.round(D.v * 3.6)} / ${Math.round(lim * 3.6)} km/sa${D.pen ? ' ⚠' : ''}<br>${st ? `Hedef: ${RAIL.st[st.st].n} · ${dd >= 0 ? Math.round(dd) + ' m' : 'geçtin ' + Math.round(-dd) + ' m'}` : 'Hat sonu'}${bar}<div class="rl">${D.v < 0.3 ? '<button class="alt" data-ra="exit">🚪 Kabinden in</button>' : ''}</div>`);
+    return;
+  }
+  RAIL_hudSet(null);
+}
+PLUG.keys.push(e => { if (e.code === 'KeyX' && RAIL.ride) { RAIL_skip(); return true; } return false; });
+
+// ---------------- phone app: timetable for every station + GPS
+PLUG.apps.rail = {
+  html: head => {
+    const T = RAIL.T, LL = RAIL_L(); let h = head('🚆 Vista Ray', '#0a8a8e') + '<div class="phBody">';
+    h += `<div class="phRow"><div><b>${LL.rides} yolculuk · ${LL.drives} makinist seferi</b><small>Bilet $${RAIL_PRICE} · istasyondaki makineden · ${LL.lic || LL.rides >= RAIL_RIDES_FOR_DRIVE ? '🕹 makinist modu açık' : `🕹 makinist modu ${RAIL_RIDES_FOR_DRIVE} yolculukta açılır`}${LL.tips ? ' · bahşiş $' + LL.tips : ''}</small></div></div>`;
+    for (const L of RAIL.lines) {
+      h += `<div class="phSec" style="color:${L.col}">${L.n}</div>`;
+      L.stops.forEach((p, k) => { const S = RAIL.st[p.st], parts = [];
+        for (const dir of [-1, 1]) { const j = k + dir; if (j < 0 || j >= L.stops.length) continue; const nx = RAIL_next(L, k, Math.sign(L.stops[j].s - p.s), T); parts.push(`→ ${RAIL.st[L.stops[dir > 0 ? L.stops.length - 1 : 0].st].n} ${nx.arr <= 0 ? 'peronda' : RAIL_mmss(nx.arr)}`); }
+        h += `<div class="phRow"><div><b>${S.ic} ${S.n}</b><small>${parts.join(' · ')}</small></div><button class="phBtn" data-railgps="${S.id}">📍 GPS</button></div>`; });
+    }
+    return h + '<p class="phNote">Trenler herkes için aynı tarifeyle çalışır. Hemzemin geçitlerde bariyer inince bekle!</p></div>';
+  },
+  click: d => { if (d.railgps === undefined) return false; const S = RAIL.st[+d.railgps]; if (S) { state.waypoint = { x: S.ix ?? S.x, z: S.iz ?? S.z, label: '🚆 ' + S.n }; floatText(`📍 ${S.n} istasyonu işaretlendi`); } closePhone(); return true; },
+};
+PLUG.dots.push(dot => {
+  if (!RAIL.built || state.interior) return;
+  for (const S of RAIL.st) dot(S.x, S.z, '#0abab5', 6, false);
+  for (const TR of RAIL.trains) dot(TR.x ?? 0, TR.z ?? 0, TR.L.col, 5, false);
+});
+function RAIL_build() {
+  RAIL.T = Date.now() / 1000 + RAIL.tOff;
+  RAIL_findCrossings(); RAIL_profile(); RAIL_cutBarriers();
+  RAIL_buildTrack(); RAIL_buildStations(); RAIL_buildCrossings(); RAIL_buildTrains();
+  RAIL_clearInstances(); RAIL.gReady = true; RAIL_ui(); RAIL.built = true;
+  if (!APPS.some(a => a[0] === 'rail')) { const i = APPS.findIndex(a => a[0] === 'settings'); APPS.splice(i < 0 ? APPS.length : i, 0, ['rail', '🚆', 'Vista Ray', '#0a8a8e']); }
+}
+PLUG.build.push(() => { try { RAIL_build(); } catch (e) { console.error('rail build', e); } });
+PLUG.update.push(RAIL_update);
+
+
 function polMapDots(dot) { const E = PCR.call; if (!E || state.interior) return; const w = state.waypoint; if (w && w.pol) dot(w.x, w.z, Math.sin(state.now * 8) > 0 ? '#3a7aff' : '#ff3040', 10, true); }
 // ---------------- station: rank, vehicles by rank, dispatch toggle
 { const _si = stationItems;
@@ -31451,6 +32269,7 @@ function loop(now) {
 
 initLobby();
 addEventListener('beforeunload', () => { if (MP.on) mpLeave(true); });
+
 
 
 
