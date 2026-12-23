@@ -552,6 +552,22 @@ Yeni aşama türleri: görev içi telefon araması, fark edilmeden takip, sürel
 - **Telefon → 🗺 Kayıp Harita:** toplanan harita parçaları çizimi, bölüm listesi, rekor süreler, "📍 Git" ve bitmiş bölümleri **tekrar oynama** (%30 ödül). Hikâye uygulamasında da bir satır var. İlerleme `life39` anahtarında kaydedilir.
 - Tüm diyaloglar ve arayüz metinleri en/de/es/fr/ru/pt dillerine çevrildi.
 
+## ⚡ Mobil performans ve bellek iyileştirmeleri
+- **Sis ötesi çizim yok:** Ana kamerada, sınır küresinin tamamı sisin uzak düzleminin arkasında kalan nesneler artık çizilmiyor. Bu nesneler zaten tamamen sis renginde görünüyordu. Gökyüzü, okyanus ve parlama shader'ları bu kuralın dışında. Güney kırsalından ya da Batı Çölü'nden şehre bakarken çizim çağrısı sayısı belirgin biçimde düşüyor.
+- **Matris kontrolü:** Bir nesnenin konumu, dönüşü, ölçeği veya ebeveyni değişmediyse matrisi her karede yeniden hesaplanmıyor. Sonuç three.js ile birebir aynı, yalnızca sahnedeki yaklaşık 7000 nesne için gereksiz hesap atlanıyor.
+- **Bellek (sekme çökmesine karşı):** İlk karede, yükleme kararması sırasında, statik dünya geometrileri (≥16 KB; NPC insanlar dahil, araç kopyaları ve GLB şablonları hariç) ile canvas dokuları bir kez ekran kartına yükleniyor. Ardından bunların işlemcideki kopyaları boşaltılıyor. Oyun daha sonra bu canvas'lardan birine yeniden çizerse canvas otomatik olarak eski boyutuna dönüyor. Düşük kalitede JS heap 292 → 183 MB, geometri dizileri 152 → 41 MB, doku canvas pikselleri 81 → 3 MB. Orta kalitede heap 355 → 212 MB. Düşük kalitede mini harita taban canvas'ları da küçültüldü (1400 / 1024 px). WebGL bağlamı kaybolursa oyun kaydedilip sayfa yeniden yükleniyor.
+- **Zayıf telefonlar:** Kayıtlı bir kalite ayarı yoksa 4 veya daha az çekirdekli ya da 4 GB veya daha az belleği olan dokunmatik cihazlar Düşük kaliteyle başlıyor. Dokunmatik cihazlarda piksel oranı Orta'da 1, Ultra'da 1,5 ile sınırlı. Otomatik performans son adımda da yetmezse ve oyuncu kaliteyi kendisi seçmediyse bir sonraki açılış Düşük kaliteyle yapılıyor.
+- **Araç çarpışmaları:** n² çift kontrolünün yerine x eksenine göre sıralayıp tarama yapılıyor ve her karede yeni dizi oluşturulmuyor.
+- **HUD yazıları:** Saat, rütbe, iş, felaket, GPS ve benzeri hap yazıları yalnızca metin gerçekten değiştiğinde güncelleniyor. Karşılaştırma çeviri katmanının çıktısıyla yapılıyor, böylece İngilizce/Almanca oyunda her kare yeniden yazma ve çeviri döngüsü oluşmuyor. Yemek ve su çubuklarının genişliği de yalnızca değiştiğinde yazılıyor.
+- **i18n.js:** MutationObserver önce harf içerip içermediğine bakan ucuz kontrolü yapıyor. Canvas `fillText`, `strokeText` ve `measureText` kancaları artık her çağrıda dizi oluşturmuyor.
+- **⚙ Otomatik performans** (Telefon → Ayarlar, telefonda varsayılan olarak açık): Çözünürlük alt sınıra indiği halde FPS uzun süre 27'nin altında kalırsa sırayla şunlar yapılıyor:
+  1. çözünürlük tabanı düşürülüyor
+  2. gölge haritası 512'ye iniyor, gölge 4 karede bir güncelleniyor ve AO kapanıyor
+  3. çizim mesafesi %78'e iniyor
+  4. bloom ile FXAA kapanıyor ve mini harita yarı hızda çiziliyor
+
+  FPS 52'nin üzerine çıkınca adımlar kademeli olarak geri alınıyor. Her adımda ekranda kısa bir bildirim çıkıyor. Ayar kapatılınca her şey hemen eski haline dönüyor.
+
 ## 🎨 Görsel iyileştirmeler (3D modeller)
 - 🔫 Silahlar artık sınıfına göre farklı görünüyor: tabanca, UZI tipi hafif makineli, dürbünlü taramalı tüfek, ahşap kundaklı pompalı, omuz roketatarı ve parlayan bobinli lazer — elindeki silah seçtiğin silaha göre anında değişiyor (kaplamalar/altın skin aynen çalışıyor).
 - 🧍 Silah artık eldeki avuca oturuyor ve nişan alırken namlu ileri bakıyor (eskiden hazır karakterlerde kolun içinde kayboluyordu); NPC'ler, polisler ve çeteciler de tabanca/UZI/pompalı taşıyor.

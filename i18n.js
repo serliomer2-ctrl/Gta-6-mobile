@@ -73,7 +73,7 @@
   }
   function walk(root) {
     if (!root) return;
-    if (root.nodeType === 3) { if (!skip(root.parentElement)) doText(root); return; }
+    if (root.nodeType === 3) { if ((SRC.has(root) || LETTER.test(root.nodeValue)) && !skip(root.parentElement)) doText(root); return; }
     if (root.nodeType !== 1 && root.nodeType !== 9 && root.nodeType !== 11) return;
     if (root.nodeType === 1 && skip(root)) return;
     if (root.nodeType === 1) doAttrs(root);
@@ -87,7 +87,7 @@
     obs = new MutationObserver(muts => {
       if (I.lang === 'tr' && !I.wasOther) return;
       for (const m of muts) {
-        if (m.type === 'characterData') { if (!skip(m.target.parentElement)) doText(m.target); }
+        if (m.type === 'characterData') { const n = m.target; if ((SRC.has(n) || LETTER.test(n.nodeValue)) && !skip(n.parentElement)) doText(n); }
         else if (m.type === 'attributes') { if (!skip(m.target)) doAttrs(m.target); }
         else for (const n of m.addedNodes) walk(n);
       }
@@ -97,10 +97,11 @@
 
   // ---------------- canvas (minimap, big map, signs, phone screens drawn on canvas)
   const C = CanvasRenderingContext2D.prototype;
-  for (const fn of ['fillText', 'strokeText', 'measureText']) {
+  for (const fn of ['fillText', 'strokeText']) {
     const orig = C[fn];
-    C[fn] = function (t, ...a) { return orig.call(this, I.lang === 'tr' ? t : T(String(t)), ...a); };
+    C[fn] = function (t, x, y, w) { const s = I.lang === 'tr' ? t : T(String(t)); return arguments.length > 3 ? orig.call(this, s, x, y, w) : orig.call(this, s, x, y); };
   }
+  { const orig = C.measureText; C.measureText = function (t) { return orig.call(this, I.lang === 'tr' ? t : T(String(t))); }; }
   // native dialogs
   for (const fn of ['alert', 'confirm', 'prompt']) { const orig = window[fn]; if (orig) window[fn] = function (m, ...a) { return orig.call(window, T(String(m ?? '')), ...a); }; }
 

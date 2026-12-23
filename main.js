@@ -46,11 +46,11 @@ const RI = (a, b) => Math.floor(R(a, b + 1));
 const MR = (a, b) => a + Math.random() * (b - a);
 
 // ============================================================ QUALITY / START
-let QUALITY = isTouch ? 'medium' : 'high';
+let QUALITY = isTouch ? ((navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4 ? 'low' : 'medium') : 'high';   // PERF: weak phones start on low
 try { const sq = JSON.parse(localStorage.getItem('vistabay_settings') || '{}').quality; if (sq) QUALITY = sq; } catch (e) { }
 const qBtns = document.querySelectorAll('.quality button');
 const setQ = q => { QUALITY = q; qBtns.forEach(b => b.classList.toggle('on', b.dataset.q === q)); };
-qBtns.forEach(b => b.addEventListener('click', () => setQ(b.dataset.q)));
+qBtns.forEach(b => b.addEventListener('click', () => { setQ(b.dataset.q); settings.qUser = 1; }));
 setQ(QUALITY);
 
 $('playBtn').addEventListener('click', () => startGame(false));
@@ -1259,7 +1259,7 @@ const merge = list => mergeGeometries(list.map(g => g.index ? g.toNonIndexed() :
 function init() {
   loadHumanTemplates(); loadCarTemplates();
   renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', stencil: false, depth: true });
-  const dpr = Math.min(devicePixelRatio, QUALITY === 'high' ? 2 : QUALITY === 'medium' ? 1.25 : 0.8);
+  const dpr = Math.min(devicePixelRatio, QUALITY === 'high' ? (isTouch ? 1.5 : 2) : QUALITY === 'medium' ? (isTouch ? 1 : 1.25) : 0.8);
   renderer.setPixelRatio(dpr);
   renderer.setSize(innerWidth, innerHeight);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -4741,8 +4741,8 @@ function carSmoke(dt) {
 
 // ============================================================ CAR-CAR COLLISIONS
 function carCollisions() {
-  const act = cars.filter(c => c.active);
-  for (let a = 0; a < act.length; a++) for (let b = a + 1; b < act.length; b++) {
+  const act = PERF_cc();   // PERF: active cars sorted by x (sweep: only pairs less than 6 m apart on x are visited, no allocation)
+  for (let a = 0; a < act.length; a++) for (let b = a + 1; b < act.length && act[b].group.position.x - act[a].group.position.x <= 6; b++) {
     const A = act[a], B = act[b], pa = A.group.position, pb = B.group.position;
     if ((A.mode === 'ai' || A.mode === 'net') && (B.mode === 'ai' || B.mode === 'net')) continue;
     if (A.towed || B.towed) continue;
@@ -4948,7 +4948,7 @@ function updateSky(dt) {
   envTimer += dt;
   if (envTimer > (QUALITY === 'low' ? 25 : QUALITY === 'medium' ? 6 : 3)) { envTimer = 0; if (envRT) envRT.dispose(); envRT = pmrem.fromScene(envScene, 0.02); scene.environment = envRT.texture; }
   const hh = Math.floor(state.time), mm = Math.floor((state.time - hh) * 60);
-  $('clock').textContent = seasonIcon() + ' ' + (WEATHERS[state.weather] ? (state.weather === 'clear' && (hh < 6 || hh >= 20) ? '🌙' : WEATHERS[state.weather].icon) + ' ' : '') + String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0');
+  PERF_txt($('clock'), seasonIcon() + ' ' + (WEATHERS[state.weather] ? (state.weather === 'clear' && (hh < 6 || hh >= 20) ? '🌙' : WEATHERS[state.weather].icon) + ' ' : '') + String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0'));
 }
 
 // ============================================================ CAMERA
@@ -5107,7 +5107,7 @@ function floatText(t) {
 let mapBase, mapCtx, lastStars = -1;
 const MAP = { x0: -HALF - 150, x1: 1720, z0: -860, z1: 1360 }; MAP.size = Math.max(MAP.x1 - MAP.x0, MAP.z1 - MAP.z0);
 function buildMinimapBase() {
-  const D0 = RGMAP.d0, S = Math.round(Math.min(D0.size * 0.887, isTouch ? 2048 : 2600)), k = S / D0.size, X = x => (x - D0.x0) * k, Z = z => (z - D0.z0) * k;
+  const D0 = RGMAP.d0, S = Math.round(Math.min(D0.size * 0.887, isTouch ? (QUALITY === 'low' ? 1400 : 2048) : 2600)), k = S / D0.size, X = x => (x - D0.x0) * k, Z = z => (z - D0.z0) * k;
   mapBase = document.createElement('canvas'); mapBase.width = mapBase.height = S;
   const g = mapBase.getContext('2d');
   g.fillStyle = '#2c4a2a'; g.fillRect(0, 0, S, S);
@@ -5212,7 +5212,7 @@ function updateHUD(dt) {
   else if (ia && isTouch && !ia.fn) { pr.style.display = 'block'; pr.textContent = ia.label; }
   else if (near && !isTouch) { pr.style.display = 'block'; pr.textContent = 'F — Araca bin'; } else pr.style.display = 'none';
   $('navArrow').style.display = 'none'; navUpdate(dt);
-  if (QUALITY !== 'low' || (frame & 1)) drawMinimap();
+  if ((QUALITY !== 'low' && !PERF_.mapHalf) || (frame & 1)) drawMinimap();
 }
 
 // ============================================================ DEATH / BUSTED
@@ -8217,7 +8217,7 @@ function renderPhone(app) {
       ${state.contractOffers.map((o, k) => contractCard(o, k, busy)).join('')}</div>`;
   } else if (app === 'settings') {
     const tg = (k, label, desc) => `<div class="phRow"><div><b>${label}</b><small>${desc}</small></div><button class="phBtn ${settings[k] ? '' : 'off'}" data-set="${k}">${settings[k] ? 'AÇIK' : 'KAPALI'}</button></div>`;
-    h = head('⚙ Ayarlar', '#5a5f6a') + `<div class="phBody">${tg('fps', 'FPS göstergesi', 'Ekranın üstünde kare hızı')}${tg('autoRes', 'Otomatik çözünürlük', `FPS düşünce keskinliği azaltır · şu an ${perf.pr.toFixed(2)}x · ${Math.round(perf.fps)} FPS`)}${tg('vibrate', 'Titreşim', 'Ateş, çarpışma ve para kazanınca')}
+    h = head('⚙ Ayarlar', '#5a5f6a') + `<div class="phBody">${tg('fps', 'FPS göstergesi', 'Ekranın üstünde kare hızı')}${tg('autoRes', 'Otomatik çözünürlük', `FPS düşünce keskinliği azaltır · şu an ${perf.pr.toFixed(2)}x · ${Math.round(perf.fps)} FPS`)}${tg('autoPerf', 'Otomatik performans', `FPS uzun süre düşük kalırsa gölge, çizim mesafesi ve efektleri kademeli azaltır · seviye ${PERF_.lvl}/4`)}${tg('vibrate', 'Titreşim', 'Ateş, çarpışma ve para kazanınca')}
       <div class="phRow"><div><b>Kamera hassasiyeti</b><small>${settings.sens.toFixed(1)}x</small></div><button class="phBtn" data-sens="-1">−</button><button class="phBtn" data-sens="1">+</button></div>
       <div class="phSec">Grafik kalitesi · oyun yeniden yüklenir</div><div class="phRow phQ">${['low', 'medium', 'high'].map((q, i) => `<button class="phBtn ${QUALITY === q ? '' : 'off'}" data-q="${q}">${['Düşük', 'Orta', 'Ultra'][i]}</button>`).join('')}</div>
       <div class="phSec">Kayıt</div><div class="phRow"><div><b>İlerlemeyi sıfırla</b><small>Para, mülkler, araçlar ve hikaye silinir</small></div><button class="phBtn red" data-reset="1">SIFIRLA</button></div></div>`;
@@ -8280,7 +8280,7 @@ function initPhone() {
     else if (d.app) renderPhone(d.app);
     else if (d.set) { settings[d.set] = !settings[d.set]; saveSettings(); $('fps').style.display = settings.fps ? 'block' : 'none'; renderPhone('settings'); }
     else if (d.sens) { settings.sens = clamp(Math.round((settings.sens + 0.2 * +d.sens) * 10) / 10, 0.4, 2.4); saveSettings(); renderPhone('settings'); }
-    else if (d.q) { settings.quality = d.q; saveSettings(); saveGame(); location.reload(); }
+    else if (d.q) { settings.quality = d.q; settings.qUser = 1; saveSettings(); saveGame(); location.reload(); }
     else if (d.reset) { if (confirm('Tüm ilerleme silinsin mi?')) { state.noSave = true; try { localStorage.removeItem(SAVE_KEY); } catch (e) { } location.reload(); } }
     else if (d.call) { if (callCar(cars[+d.call])) closePhone(); else renderPhone('valet'); }
     else if (d.fav) { const c = cars[+d.fav], was = c.fav; for (const o of cars) o.fav = false; c.fav = !was; saveGame(); renderPhone('valet'); }
@@ -10104,6 +10104,7 @@ function updatePerf(rdt) {
   perf.fps = perf.frames / perf.t; perf.t = 0; perf.frames = 0;
   const el = $('fps'); el.style.display = settings.fps ? 'block' : 'none';
   if (settings.fps) el.textContent = `${Math.round(perf.fps)} FPS · ${perf.pr.toFixed(2)}x · ${renderer.info.render.calls} çizim`;
+  PERF_gov();
   if (!settings.autoRes || state.shopOpen || state.phoneOpen || state.dialog) return;
   if (perf.cool > 0) { perf.cool--; return; }
   if (perf.fps < 42 && perf.pr > perf.prMin + 0.01) { applyPixelRatio(Math.max(perf.prMin, perf.pr - 0.12)); perf.cool = 1; }
@@ -10313,7 +10314,7 @@ function repFromEarn(amt, label) { if (!REP_SKIP.test(label) && amt > 0) addRep(
 function updateRankHud() {
   const R = RANKS[myRank()], next = RANKS[myRank() + 1], el = $('rankHud'); if (!el) return;
   const t = `${R.icon} ${R.name} · ${state.rep || 0}${next ? ' / ' + next.rep : ''} itibar`;
-  if (el.textContent !== t) el.textContent = t;
+  if (!PERF_same(el, t)) el.textContent = t;
 }
 // ---------------- weapon skins (shown on the gun in your hand, online too)
 const SKINS = RANKS.map((R, i) => ({ name: R.skin[0], col: R.skin[1], rank: i }));
@@ -10547,7 +10548,7 @@ function updateNews(dt) {
   // talk station: anchor reads headlines & fillers
   if (radioListening() && curStation().id === 'news' && !NEWS.speaking && !NEWS.cur) { NEWS.talkT -= dt; if (NEWS.talkT <= 0) { NEWS.talkT = 14; const txt = newsFiller(); speak(txt); floatText('🎙 ' + txt.slice(0, 70) + (txt.length > 70 ? '…' : '')); } }
   const dock = $('radioChip'), lbl = radioListening() ? `📻 ${curStation().name} · ${curStation().genre}` : '';
-  if (dock.textContent !== lbl) { dock.textContent = lbl; dock.style.display = lbl ? 'block' : 'none'; }
+  if (!PERF_same(dock, lbl)) { dock.textContent = lbl; dock.style.display = lbl ? 'block' : 'none'; }
 }
 // ---------------- VistaGram: share photos, like, earn followers
 const VG = { posts: [], key: 'vistabay_vg_v1' };
@@ -10808,7 +10809,7 @@ function updateAnomaly(dt) {
   if (host && left <= 0) { anomEmit({ t: 'anom', end: 'fail' }); return; }
   if (A.k === 'ufo') updateUfo(dt, A); else updateZombies(dt, A);
   const el = $('anomHud'), txt = A.k === 'ufo' ? `👽 UFO · ${'▮'.repeat(Math.ceil(A.hp / UFO_HP * 10))}${'▯'.repeat(10 - Math.ceil(A.hp / UFO_HP * 10))} ${Math.round(A.hp)} · ${Math.ceil(left / 60)} dk` : `🧟 Sis Adası · ${A.wave ? A.wave + '/3. dalga · ' + ANOM.zs.filter(p => p && !p.dead).length + ' zombi' : 'adaya git (✈ bilet / tekne)'} · ${Math.ceil(left / 60)} dk`;
-  if (el.textContent !== txt) el.textContent = txt;
+  if (!PERF_same(el, txt)) el.textContent = txt;
 }
 function handleAnom(d) {
   switch (d.t) {
@@ -10895,7 +10896,7 @@ function updateNeeds(dt) {
 const wellFed = () => (state.food ?? 100) > 15 && (state.water ?? 100) > 15;
 function updateNeedsHud() {
   const f = $('foodBar'), w = $('waterBar'); if (!f) return;
-  f.firstChild.style.width = (state.food ?? 100) + '%'; w.firstChild.style.width = (state.water ?? 100) + '%';
+  PERF_w(f.firstChild, Math.round((state.food ?? 100) * 10) / 10 + '%'); PERF_w(w.firstChild, Math.round((state.water ?? 100) * 10) / 10 + '%');
   f.classList.toggle('low', state.food < 20); w.classList.toggle('low', state.water < 20);
 }
 function bagItems() {
@@ -11834,7 +11835,7 @@ function updateBaby(dt) {
   const parentNear = [...MP.remotes.values()].some(r => B.parents.includes(r.info.name) && Math.hypot(r.x - player.pos.x, r.z - player.pos.z) < 14);
   WED.growT += dt * (parentNear ? 1 : 0.15); if (WED.growT > 30) { WED.growT = 0; babyGrow(1); }
   const el = $('babyHud'), txt = `${babyStage(B.grow)} · ${Math.floor(B.grow)}% · ${B.parents.join(' & ')} ailesi${parentNear ? ' · 💕 ailenin yanında' : ''}`;
-  if (el.textContent !== txt) el.textContent = txt;
+  if (!PERF_same(el, txt)) el.textContent = txt;
 }
 const babyBlocks = what => { const B = state.baby; if (!B) return false; if (what === 'drive' && B.grow < 70) { floatText('🧒 Araç kullanmak için büyümelisin · yolcu olarak binebilirsin'); return true; } if (what === 'gun' && B.grow < 30) { floatText('👶 Bebekler silah kullanamaz'); return true; } return false; };
 function updateParentCare() {
@@ -12367,7 +12368,7 @@ function updateJail(dt) {
   if (state.interior !== 'jail') putInCell();
   J.left -= dt; state.wanted = 0; state.heat = 0;
   const txt = `⛓ Vista Bay Hapishanesi · ${Math.max(0, Math.ceil(J.left))} sn · 💵 kefalet $${J.bail.toLocaleString('tr-TR')} (E)`;
-  if (el.textContent !== txt) el.textContent = txt; el.style.display = 'block';
+  if (!PERF_same(el, txt)) el.textContent = txt; el.style.display = 'block';
   if (!state.interact) state.interact = { label: `💵 KEFALET ÖDE · $${J.bail.toLocaleString('tr-TR')} · ya da ${Math.ceil(J.left)} sn bekle`, fn: () => releaseFromJail(true) };
   if (J.left <= 0) releaseFromJail(false);
   const G = JAIL.I.guard; if (G) { G.phase += dt; G.g.rotation.y = -Math.PI / 2 + Math.sin(G.phase * 0.3) * 0.8; }
@@ -12516,7 +12517,7 @@ function updateJobs(dt) {
   if (c && c.jobLights) { const on = Math.floor(state.now * 6) % 2; c.jobLights.forEach((m, i) => m.visible = !!(on ^ (i & 1))); }
   if (c && c.dead) { endJob(false); showBig('MESAİ BİTTİ', '#ff5050', 3, 'Görev aracı hurdaya döndü'); return; }
   let txt = `${J.icon} ${J.name} · ${J.ranks[jobLvl(k)]}`;
-  if (!T) { if (el.textContent !== txt) el.textContent = txt; return; }
+  if (!T) { if (!PERF_same(el, txt)) el.textContent = txt; return; }
   T.t += dt;
   const near = (x, z, r) => Math.hypot(player.pos.x - x, player.pos.z - z) < r, carSp = inJobCar ? carSpeed(c) : 99;
   if (T.ext) txt = T.ext(T, dt, txt, { inJobCar, carSp });
@@ -12568,7 +12569,7 @@ function updateJobs(dt) {
     if (F.hp <= 0) { scene.remove(F.light); scene.remove(F.flames); JOB.fire = null; jobPay(300 + Math.max(0, F.t) * 2, 'Yangın söndürüldü', 25); }
     else if (F.t <= 0) { scene.remove(F.light); scene.remove(F.flames); JOB.fire = null; showBig('BİNA KÜLE DÖNDÜ', '#ff5050', 2.5, 'Yangına geç kalındı'); setTimeout(newTask, 3000); JOB.task = null; }
   }
-  if (el.textContent !== txt) el.textContent = txt;
+  if (!PERF_same(el, txt)) el.textContent = txt;
 }
 function jobDoorInteract(d) {
   if (d.jobs) { state.interact = { label: '💼 İŞ KURUMU · meslek seç / mesai', fn: () => openShop('jobs') }; return true; }
@@ -13297,7 +13298,7 @@ function updateDisasters(dt) {
     }
   }
   const txt = `${I.icon} ${I.name} · ${A.spots.filter(s => s.done).length}/${A.spots.length} ${I.verb} · ${Math.max(0, Math.ceil(left / 60))} dk`;
-  const el = $('disHud'); if (el.textContent !== txt) el.textContent = txt;
+  const el = $('disHud'); if (!PERF_same(el, txt)) el.textContent = txt;
 }
 function handleDis(d) {
   if (d.t === 'dis') { onDis(d); if (d.start && Array.isArray(d.done)) for (const i of d.done) { const S = DIS.cur && DIS.cur.spots[i]; if (S && !S.done) { S.done = true; DIS.cur.done++; if (S.g) scene.remove(S.g); } } return true; }
@@ -13388,7 +13389,7 @@ function updateDrift(dt) {
     }
   }
   const txt = DR.active && DR.pts > 50 ? `DRIFT ${Math.round(DR.pts).toLocaleString('tr-TR')} ×${DR.mult}` : '';
-  if (el.textContent !== txt) el.textContent = txt;
+  if (!PERF_same(el, txt)) el.textContent = txt;
 }
 // ---------------- drag strip on the airport taxiway (402 m) + car club podium
 const DRAG = { x0: 0, x1: 0, z: 0, laneA: 0, laneB: 0, cur: null, hold: false, tree: [] };
@@ -18019,7 +18020,7 @@ function updateGps(dt, force) {
   }
   // distance pill under the minimap
   let el = $('gpsPill'); if (!el) { el = document.createElement('div'); el.id = 'gpsPill'; el.addEventListener('click', e => { e.stopPropagation(); openGMap(); }); document.body.appendChild(el); }
-  if (GMAP.route && w) { const t = `🧭 ${w.label || 'Hedef'} · ${fmtDist(gpsLen(GMAP.route))}`; if (el.textContent !== t) el.textContent = t; el.style.display = 'block'; } else el.style.display = 'none';
+  if (GMAP.route && w) { const t = `🧭 ${w.label || 'Hedef'} · ${fmtDist(gpsLen(GMAP.route))}`; if (!PERF_same(el, t)) el.textContent = t; el.style.display = 'block'; } else el.style.display = 'none';
   if (GMAP.open) { if (GMAP.follow) { GMAP.cx = player.pos.x; GMAP.cz = player.pos.z; } drawGMap(); }
 }
 // drawn on the rotating minimap (GTA-style purple line)
@@ -18218,7 +18219,7 @@ function endRev(msg, col) {
 }
 function revWin(amt, txt) { const E = REV.cur, L = L19(); L.done[E.k] = (L.done[E.k] || 0) + 1; L.total++; L.earned += amt; earn(amt, `🔵 ${REV_INFO[E.k].n.replace(/^\S+\s/, '')}`); addRep(8); AudioSys.success(); endRev(`${REV_INFO[E.k].n.split(' ')[0]} +$${amt}`, '#7dff9a'); if (txt) floatText(txt); saveGame(); }
 const runH = (h, x, z, tx, tz, sp, dt) => { const dx = tx - x, dz = tz - z, d = Math.hypot(dx, dz); if (d < 0.05) { animHuman(h, 0, dt, false); return [x, z]; } const r = collide(x + dx / d * Math.min(d, sp * dt), z + dz / d * Math.min(d, sp * dt), 0.35, 0.5); h.g.position.set(r.x, groundY(r.x, r.z), r.z); h.g.rotation.y = Math.atan2(dx, dz); animHuman(h, sp, dt, false); return [r.x, r.z]; };
-function revHud(t) { let el = $('revHud'); if (!el) { el = document.createElement('div'); el.id = 'revHud'; document.body.appendChild(el); } if (el.textContent !== t) el.textContent = t; }
+function revHud(t) { let el = $('revHud'); if (!el) { el = document.createElement('div'); el.id = 'revHud'; document.body.appendChild(el); } if (!PERF_same(el, t)) el.textContent = t; }
 function updateRev(dt) {
   const E = REV.cur;
   if (!E) { if (!revFree() || state.shopOpen) return; REV.nextT -= dt; if (REV.nextT <= 0) { REV.nextT = MR(60, 120); spawnRev(); if (REV.cur) floatText('🔵 Yakında bir şey oluyor · haritadaki mavi noktaya bak'); } return; }
@@ -18637,7 +18638,7 @@ function updateHParty(dt) {
   for (const [hid, R] of HPARTY.remote) if (Date.now() - R.seen > 30000 || !MP.remotes.has(R.id)) { HPARTY.remote.delete(hid); if (V && V.hid === hid) { hpLeave(); if (state.interior === 'home') { showBig('🎉 PARTİ BİTTİ', '#ff40c0', 2.5, 'Ev sahibi ayrıldı'); setTimeout(() => { if (state.interior === 'home' && HPARTY.visit && HPARTY.visit.ending) exitInterior(); }, 1500); } } }
   // party pill
   let el = $('partyPill'); const txt = P ? (P.guest ? `🎉 Parti · ev sahibi ${V ? V.name : ''}` : `🎉 Parti · ${HPARTY.guests.size} misafir`) : (HPARTY.remote.size && !state.interior ? `🎉 ${[...HPARTY.remote.values()][0].name} parti veriyor · haritada pembe nokta` : '');
-  if (txt) { if (!el) { el = document.createElement('div'); el.id = 'partyPill'; document.body.appendChild(el); } if (el.textContent !== txt) el.textContent = txt; el.style.display = 'block'; } else if (el) el.style.display = 'none';
+  if (txt) { if (!el) { el = document.createElement('div'); el.id = 'partyPill'; document.body.appendChild(el); } if (!PERF_same(el, txt)) el.textContent = txt; el.style.display = 'block'; } else if (el) el.style.display = 'none';
   // the host's door
   if (!state.interior && !state.dead && !state.inCar) for (const [hid, R] of HPARTY.remote) { const H = LIFE.homes.find(h => h.id === hid); if (H && Math.hypot(player.pos.x - H.door.x, player.pos.z - H.door.z) < 2) { state.interact = { label: `🎉 PARTİYE KATIL · ${R.name}`, fn: () => hpJoin(hid) }; break; } }
 }
@@ -18992,7 +18993,7 @@ function endPolCall(ok, msg, xp, pay) {
   else showBig('📻 ÇAĞRI KAPANDI', '#ffb040', 2.5, msg);
 }
 const copVehicle = c => c && (c.copVeh || c.kind === 'police' || c.police);
-function polHud(t) { let el = $('polHud'); if (!el) { el = document.createElement('div'); el.id = 'polHud'; document.body.appendChild(el); } el.style.display = 'block'; if (el.textContent !== t) el.textContent = t; }
+function polHud(t) { let el = $('polHud'); if (!el) { el = document.createElement('div'); el.id = 'polHud'; document.body.appendChild(el); } el.style.display = 'block'; if (!PERF_same(el, t)) el.textContent = t; }
 function updatePolCall(dt) {
   const E = PCR.call; if (!E) return;
   if (!state.cop) { endPolCall(false, 'Rozetini çıkardın'); return; }
@@ -19238,7 +19239,7 @@ function retryStory() {
 function retryPill(on) {
   let el = $('storyRetry'); if (!el) { el = document.createElement('button'); el.id = 'storyRetry'; el.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); retryStory(); }); el.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); retryStory(); }, { passive: false }); document.body.appendChild(el); }
   el.style.display = on ? 'block' : 'none';
-  if (on) { const t = `↻ Kontrol noktasından devam · O · ${Math.ceil(STRY.retry.t)} sn`; if (el.textContent !== t) el.textContent = t; }
+  if (on) { const t = `↻ Kontrol noktasından devam · O · ${Math.ceil(STRY.retry.t)} sn`; if (!PERF_same(el, t)) el.textContent = t; }
 }
 function updateStory2(dt) {
   const R = STRY.retry;
@@ -19402,7 +19403,7 @@ function addM68Ach() { ACHIEVEMENTS.push({ id: 'side_all', name: 'Tuhaf Dostlar'
 const ONL = { du: null, th: null, thNext: 200, chest: null, helpers: new Set(), help: null, wpT: 0 };
 const meId = () => myNetId();
 const isMe = id => id === myNetId() || (MP.myId && id === MP.myId);
-function onlPill(on, t) { let el = $('onlPill'); if (!el) { el = document.createElement('div'); el.id = 'onlPill'; document.body.appendChild(el); } el.style.display = on ? 'block' : 'none'; if (on && el.textContent !== t) el.textContent = t; }
+function onlPill(on, t) { let el = $('onlPill'); if (!el) { el = document.createElement('div'); el.id = 'onlPill'; document.body.appendChild(el); } el.style.display = on ? 'block' : 'none'; if (on && !PERF_same(el, t)) el.textContent = t; }
 // ---------------- duel
 function duInvite(id, bet) {
   const r = MP.remotes.get(id); if (!r) return;
@@ -19829,7 +19830,7 @@ const gorevLeft = ms => { const m = Math.max(0, Math.ceil(ms / 60000)), d = Math
 function gorevHud() {
   const el = $('gorevTitle'); if (!el) return;
   const L = L31(), nm = gorevTitleName(), th = L.season != null ? gorevTheme(L.season) : null, t = nm ? `🎖 ${nm} · Sezon Sv.${gorevLvl()}` : '';
-  if (el.textContent !== t) { el.textContent = t; el.style.display = t ? '' : 'none'; if (th) el.style.color = th.col; }
+  if (!PERF_same(el, t)) { el.textContent = t; el.style.display = t ? '' : 'none'; if (th) el.style.color = th.col; }
 }
 // ---------------- telefon uygulaması
 function gorevRow(c, i, kind) {
@@ -22856,7 +22857,7 @@ function ykaDrawMap(dt) {
   g.save(); g.translate(cx, cy); g.fillStyle = '#7dff9a44'; g.beginPath(); g.arc(0, 0, 16 + Math.sin(now * 4) * 3, 0, 7); g.fill(); g.rotate(YKA.headOk && !YKA.sim ? 0 : 0); g.fillStyle = '#7dff9a'; g.strokeStyle = '#08130e'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, -14); g.lineTo(9, 9); g.lineTo(0, 4); g.lineTo(-9, 9); g.closePath(); g.fill(); g.stroke(); g.restore();
   for (const tp of YKA.taps) { const c = Math.cos(rot), s = Math.sin(rot), x = tp.x, y = tp.y; tp.sx = cx + x * c - y * s; tp.sy = cy + x * s + y * c; }
   const L = YKA.L, info = YKA.el.querySelector('#ykaInfo'), txt = `${YKA.sim ? '🧭 Simülasyon' : YKA.gps ? `📍 GPS ±${Math.round(YKA.acc)} m` : '⏳ Konum aranıyor…'} · 💍 ${L.rings} · 🍓 ${L.bait} · ✨ ${L.oz} öz · 👣 ${L.km.toFixed(2)} km`;
-  if (info && info.textContent !== txt) info.textContent = txt;
+  if (info && !PERF_same(info, txt)) info.textContent = txt;
 }
 function ykaMapTap(e) {
   const r = YKA.cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top; let best = null, bd = 34;
@@ -22953,7 +22954,7 @@ function ykaEncStep(dt) {
   const rr = r0 * (2.3 - E.ring * 1.8), good = Math.abs(rr / r0 - 1) < 0.18;
   if (R0) { R0.style.cssText = `width:${r0 * 2}px;height:${r0 * 2}px;transform:translate(${sx - r0}px,${sy - r0}px);border:4px solid ${good && E.hold ? '#7dff9a' : '#7dff9a80'};display:${onScr && !E.gone ? 'block' : 'none'}`; }
   if (R1) { R1.style.cssText = `width:${rr * 2}px;height:${rr * 2}px;transform:translate(${sx - rr}px,${sy - rr}px);border:3px solid ${E.hold ? YKA_R[E.s.r][1] : '#ffffff60'};display:${onScr && !E.gone && !E.busy ? 'block' : 'none'}`; }
-  const hint = YKA.el.querySelector('#ykaHint'); if (hint) { const t = !onScr ? '↔ Yaratık ekranın dışında · telefonu çevir ya da sürükle' : E.busy ? '…' : 'Basılı tut · halka yeşil daireye oturunca bırak'; if (hint.textContent !== t) hint.textContent = t; }
+  const hint = YKA.el.querySelector('#ykaHint'); if (hint) { const t = !onScr ? '↔ Yaratık ekranın dışında · telefonu çevir ya da sürükle' : E.busy ? '…' : 'Basılı tut · halka yeşil daireye oturunca bırak'; if (!PERF_same(hint, t)) hint.textContent = t; }
   E.q = 1 - Math.min(1, Math.abs(rr / r0 - 1) / 0.6); E.onScr = onScr;
   if (E.fly) { const f = E.fly; f.t += dt / 0.4; const k = Math.min(1, f.t); E.ringMesh.position.lerpVectors(f.a, f.b, k); E.ringMesh.position.y += Math.sin(k * Math.PI) * 0.6; E.ringMesh.rotation.x += dt * 14; if (k >= 1) { E.fly = null; ykaResolve(f.q); } }
   if (E.shake) { const s = E.shake; s.t += dt; E.ringMesh.rotation.z = Math.sin(s.t * 18) * 0.5 * (s.t % 0.8 < 0.45 ? 1 : 0); if (s.t >= s.dur) { E.shake = null; s.done(); } }
@@ -23616,7 +23617,7 @@ function rgMapRegionAt(x, z) { for (const R of REGIONS) { const b = R.b; if (b &
 // ---------------- minimap: low-res world canvas under the city detail canvas + region road vectors
 function rgMapBuildFar() {
   RGMAP.far = null; RGMAP.segs = null; if (!REGIONS.length) return;
-  const S = Math.round(Math.min(MAP.size * 0.887, isTouch ? 1536 : 2048)), k = S / MAP.size, X = x => (x - MAP.x0) * k, Z = z => (z - MAP.z0) * k;
+  const S = Math.round(Math.min(MAP.size * 0.887, isTouch ? (QUALITY === 'low' ? 1024 : 1536) : 2048)), k = S / MAP.size, X = x => (x - MAP.x0) * k, Z = z => (z - MAP.z0) * k;
   const cv = document.createElement('canvas'); cv.width = cv.height = S; const g = cv.getContext('2d');
   g.fillStyle = '#2c4a2a'; g.fillRect(0, 0, S, S);
   g.fillStyle = '#d8c48a'; g.fillRect(X(BEACH_X0), 0, S, S);
@@ -26502,7 +26503,7 @@ function rwxEvents(dt) {
     hud = `${I.ic} ${I.n} · köprü ${closed ? 'kapalı' : fall ? 'açılıyor' : 'kapanıyor'} · ${ok}/3 kum torbası · ${Math.max(0, Math.ceil(left / 60))} dk`;
   }
   if (host && E.t >= E.dur && RWX.ev === E) { rwxNet({ t: 'rwx', end: 1 }); rwxEndEv(false); return; }
-  const el = RWX.hudEl; if (el) { const show = !state.interior && !!hud; el.style.display = show ? 'block' : 'none'; if (show && el.textContent !== hud) el.textContent = hud; }
+  const el = RWX.hudEl; if (el) { const show = !state.interior && !!hud; el.style.display = show ? 'block' : 'none'; if (show && !PERF_same(el, hud)) el.textContent = hud; }
 }
 function rwxPut(i) { const E = RWX.ev; if (!E || E.k !== 'fire') return; const m = { t: 'rwx', a: { put: i } }; rwxNet(m); rwxAct(m.a); E.mine++; earn(90, '🔥 Yangın odağı söndürüldü'); addRep(4); try { AudioSys.burst(0.4, 1200, 0.25, 'highpass'); } catch (e) { } floatText(`🧯 Odak söndü · ${E.p.filter(q => q.hp > 0).length} kaldı`); }
 // ---------------- multiplayer
@@ -28458,7 +28459,7 @@ function rstBinoUpdate(dt) {
   const X = $('rstBinoX'); if (X) X.style.borderColor = B.ok ? '#7dff9a' : '#fff8';
   const n = B.m.bn.filter(p => p.done).length, L = $('rstBinoL');
   const txt = B.ok ? `🎯 ${B.ok.n} · İŞARETLE!` : near ? `${n}/${B.m.bn.length} · Sıradaki: ${near.n} · ${wrapA(Math.atan2(near.x - ex, near.z - ez) - B.a) > 0 ? '◀ sola çevir' : 'sağa çevir ▶'}` : '📐 Tamam';
-  if (L && L.textContent !== txt) L.textContent = txt;
+  if (L && !PERF_same(L, txt)) L.textContent = txt;
 }
 { const _uc = updateCamera; updateCamera = function (dt) {
   const B = RST.bino; if (!B) return _uc(dt);
@@ -28507,7 +28508,7 @@ function rstPill(on) {
   if (!el) { el = document.createElement('button'); el.id = 'rstRetry'; el.style.cssText = 'position:fixed;left:50%;bottom:36%;transform:translateX(-50%);z-index:25;display:none;background:#4a3208d8;color:#fff;border:2px solid #f0c060;border-radius:14px;padding:10px 18px;font:800 16px Barlow,sans-serif;cursor:pointer;white-space:nowrap;pointer-events:auto;max-width:94vw;overflow:hidden;text-overflow:ellipsis';
     const f = e => { e.preventDefault(); e.stopPropagation(); rstRetry(); }; el.addEventListener('click', f); el.addEventListener('touchstart', f, { passive: false }); document.body.appendChild(el); }
   el.style.display = on ? 'block' : 'none';
-  if (on && RST.retry) { const t = `↻ ${RST_CH[RST.retry.k].t} · tekrar dene · O · ${Math.ceil(RST.retry.t)} sn`; if (el.textContent !== t) el.textContent = t; }
+  if (on && RST.retry) { const t = `↻ ${RST_CH[RST.retry.k].t} · tekrar dene · O · ${Math.ceil(RST.retry.t)} sn`; if (!PERF_same(el, t)) el.textContent = t; }
 }
 // ---------------- giver NPC, map table, marker sprite
 function rstBuildGiver() {
@@ -28589,6 +28590,175 @@ PLUG.build.push(() => {
   rstBuildGiver();
 });
 PLUG.update.push(rstUpdate);
+
+
+// ============================================================ ⚡ PERF — mobile performance & memory pass (prefix PERF_)
+//   • view-depth culling: meshes whose whole bounding sphere lies beyond the fog's far plane (fully fog-coloured = invisible) are skipped
+//     by the main camera's frustum test (only fog-enabled, non-additive materials; sky / ocean / glow shaders are untouched)
+//   • matrix dirty check: Object3D.updateMatrixWorld recomposes a local matrix only when position / rotation / scale / parent changed
+//   • memory: CPU copies of big static world geometries are released once they are on the GPU (bounding volumes kept)
+//   • allocation-free car collision pairs (static AI–AI pairs skipped up front), DOM text writes compared against the i18n output
+//   • automatic performance governor ("Otomatik performans", phone default): after the resolution floor, step down shadows → draw distance → effects
+const PERF_ = { on: true, cull: false, cx: 0, cy: 0, cz: 0, fx: 0, fy: 0, fz: -1, far: 1e9, culled: 0,
+  act: [], lvl: 0, bad: 0, good: 0, cool: 0, shEvery: 2, mapHalf: false, distK: 1, base: null, freed: 0, freedB: 0, scanT: 1e9, cvSeen: new WeakSet(), cvB: 0, cvN: 0, texQ: [], seen: new WeakSet() };
+if (settings.autoPerf === undefined) settings.autoPerf = !!isTouch;
+
+// ---------------- view-depth culling (main scene + main camera only; shadow pass of that render shares it — far beyond the shadow camera anyway)
+{
+  const FP = THREE.Frustum.prototype, orig = FP.intersectsObject, S = new THREE.Sphere();
+  const fogOK = m => m.fog === true && m.blending !== THREE.AdditiveBlending;
+  FP.intersectsObject = function (o) {
+    if (!PERF_.cull) return orig.call(this, o);
+    let bs = o.boundingSphere;
+    if (bs === undefined) { const g = o.geometry; if (g.boundingSphere === null) g.computeBoundingSphere(); bs = g.boundingSphere; }
+    else if (bs === null) { o.computeBoundingSphere(); bs = o.boundingSphere; }
+    S.copy(bs).applyMatrix4(o.matrixWorld);
+    const c = S.center, depth = (c.x - PERF_.cx) * PERF_.fx + (c.y - PERF_.cy) * PERF_.fy + (c.z - PERF_.cz) * PERF_.fz;
+    if (depth - S.radius > PERF_.far) { const m = o.material; if (m && (Array.isArray(m) ? m.every(fogOK) : fogOK(m))) { PERF_.culled++; return false; } }
+    return this.intersectsSphere(S);
+  };
+}
+// ---------------- matrix dirty check (same result as three's updateMatrixWorld; skips compose + world multiply for unchanged objects)
+{
+  const OP = THREE.Object3D.prototype;
+  OP.updateMatrixWorld = function (force) {
+    if (this.matrixAutoUpdate) {
+      const p = this.position, q = this.quaternion, s = this.scale; let c = this.__pfC;
+      if (c === undefined || this.__pfP !== this.parent || c[0] !== p.x || c[1] !== p.y || c[2] !== p.z || c[3] !== q._x || c[4] !== q._y || c[5] !== q._z || c[6] !== q._w || c[7] !== s.x || c[8] !== s.y || c[9] !== s.z) {
+        if (c === undefined) c = this.__pfC = new Float64Array(10);
+        c[0] = p.x; c[1] = p.y; c[2] = p.z; c[3] = q._x; c[4] = q._y; c[5] = q._z; c[6] = q._w; c[7] = s.x; c[8] = s.y; c[9] = s.z; this.__pfP = this.parent;
+        this.updateMatrix();
+      }
+    } else if (this.__pfC !== undefined) this.__pfC = undefined;
+    if (this.matrixWorldNeedsUpdate || force) {
+      if (this.parent === null) this.matrixWorld.copy(this.matrix); else this.matrixWorld.multiplyMatrices(this.parent.matrixWorld, this.matrix);
+      this.matrixWorldNeedsUpdate = false; force = true;
+    }
+    const ch = this.children;
+    for (let i = 0, l = ch.length; i < l; i++) { const k = ch[i]; if (k.matrixWorldAutoUpdate === true || force === true) k.updateMatrixWorld(force); }
+  };
+}
+// ---------------- release CPU copies of big static geometries after upload
+function PERF_release() { const a = this.array; if (a && a.length) { PERF_.freedB += a.byteLength; this.array = new a.constructor(0); } }
+function PERF_scanGeo() {
+  const skip = new Set(); for (const c of cars) if (c.group) skip.add(c.group);   // car bodies may share template geometry (clones)
+  const keep = new Set(); try { for (const T of [...Object.values(GH.tpl || {}), ...Object.values(GC.tpl || {})]) for (const k in T) { const o = T[k]; if (o && o.isObject3D) o.traverse(x => { if (x.geometry) keep.add(x.geometry); }); } } catch (e) { }
+  const users = new Map(), cand = [];
+  scene.traverse(o => { const g = o.geometry; if (!g) return; users.set(g, (users.get(g) || 0) + 1); if (o.isMesh && !o.isSkinnedMesh && !o.isInstancedMesh && !o.morphTargetInfluences && !PERF_.seen.has(g)) cand.push(o); });
+  for (const o of cand) {
+    const g = o.geometry; if (PERF_.seen.has(g) || users.get(g) !== 1 || keep.has(g)) continue;
+    let ok = true; for (let x = o; x; x = x.parent) if (skip.has(x)) { ok = false; break; }
+    if (!ok || Object.keys(g.morphAttributes).length) continue;
+    let bytes = 0; for (const k in g.attributes) { const a = g.attributes[k]; if (a.isInterleavedBufferAttribute || a.usage !== THREE.StaticDrawUsage || !a.array) { ok = false; break; } bytes += a.array.byteLength; }
+    if (!ok || bytes < 16384) continue;
+    PERF_.seen.add(g); if (g.boundingSphere === null) g.computeBoundingSphere(); if (g.boundingBox === null) g.computeBoundingBox();
+    for (const k in g.attributes) g.attributes[k].onUpload(PERF_release);
+    if (g.index && g.index.array && g.index.usage === THREE.StaticDrawUsage) g.index.onUpload(PERF_release);
+    PERF_.freed++;
+  }
+}
+
+// ---------------- release the pixels of static canvas textures after upload (the GPU copy stays). If game code draws on such a canvas again,
+//   its 2D context restores the full size first (state + transform kept) and the canvas is never released again.
+const PERF_CTX_FN = ['clearRect', 'fillRect', 'strokeRect', 'fillText', 'strokeText', 'drawImage', 'putImageData', 'getImageData', 'fill', 'stroke', 'beginPath', 'rect', 'arc', 'moveTo', 'save', 'translate', 'rotate', 'scale', 'setTransform'];
+const PERF_CTX_ST = ['fillStyle', 'strokeStyle', 'font', 'textAlign', 'textBaseline', 'lineWidth', 'lineCap', 'lineJoin', 'globalAlpha', 'globalCompositeOperation', 'shadowColor', 'shadowBlur', 'shadowOffsetX', 'shadowOffsetY', 'imageSmoothingEnabled', 'filter', 'letterSpacing'];
+function PERF_cvRestore(cv) {
+  const g = cv.__pfG, R = cv.__pfR; if (!R) return; cv.__pfR = null; PERF_.cvB -= R.w * R.h * 4;
+  const st = {}; for (const k of PERF_CTX_ST) st[k] = g[k]; const tf = g.getTransform();
+  cv.width = R.w; cv.height = R.h; for (const k of PERF_CTX_ST) { try { if (st[k] !== undefined) g[k] = st[k]; } catch (e) { } } g.setTransform(tf);
+  for (const fn of PERF_CTX_FN) delete g[fn];
+}
+function PERF_texUp(t) {
+  const cv = t.image, v0 = t.__pfV; t.onUpdate = null;
+  if (!cv || t.version !== v0 || cv.__pfR || cv.__pfDyn) return;
+  const g = cv.getContext && cv.getContext('2d'); if (!g) return;
+  cv.__pfG = g; cv.__pfR = { w: cv.width, h: cv.height }; PERF_.cvB += cv.width * cv.height * 4; PERF_.cvN++;
+  for (const fn of PERF_CTX_FN) { const f = g[fn]; g[fn] = function () { cv.__pfDyn = 1; PERF_cvRestore(cv); return f.apply(g, arguments); }; }
+  cv.width = 1; cv.height = 1;
+}
+function PERF_scanTex() {
+  const users = new Map();
+  scene.traverse(o => { const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; for (const m of ms) for (const k in m) { const t = m[k]; if (t && t.isTexture && t.image && typeof t.image.getContext === 'function') { let u = users.get(t.image); if (!u) users.set(t.image, u = new Set()); u.add(t); } } });
+  for (const [cv, ts] of users) {
+    if (PERF_.cvSeen.has(cv)) continue; PERF_.cvSeen.add(cv);
+    if (ts.size !== 1 || cv.width * cv.height < 16384 || cv.__pfDyn) continue;
+    const t = ts.values().next().value; if (t.onUpdate) continue;
+    t.__pfV = t.version; t.onUpdate = PERF_texUp; PERF_.texQ.push(t);
+  }
+}
+
+// one-time upload pass at the first frame (behind the loading fade): every marked geometry / texture is drawn once, so its CPU copy is released
+// now instead of whenever the player first looks at it (also compiles those shaders up front → fewer hitches when entering a region)
+function PERF_prepass(R, rr, s, c) {
+  const T = performance.now(), objs = [], vis = new Map();
+  scene.traverse(o => { if (o.isMesh && PERF_.seen.has(o.geometry)) objs.push(o); });
+  const keepFC = objs.map(o => o.frustumCulled);
+  for (const o of objs) { o.frustumCulled = false; for (let x = o; x; x = x.parent) { if (!vis.has(x)) vis.set(x, x.visible); x.visible = true; } }
+  const sa = R.shadowMap.autoUpdate, sn = R.shadowMap.needsUpdate; R.shadowMap.autoUpdate = false; R.shadowMap.needsUpdate = false; PERF_.cull = false;
+  try { for (const t of PERF_.texQ) { try { R.initTexture(t); } catch (e) { } } PERF_.texQ.length = 0; rr.call(R, s, c); } finally {
+    objs.forEach((o, i) => o.frustumCulled = keepFC[i]); for (const [x, v] of vis) x.visible = v;
+    R.shadowMap.autoUpdate = sa; R.shadowMap.needsUpdate = sn; PERF_.cull = true;
+  }
+  PERF_.preMs = Math.round(performance.now() - T); PERF_.preN = objs.length;
+}
+
+// ---------------- helpers used by patched HUD code
+function PERF_same(el, t) { const c = el.textContent; return c === t || (c !== '' && window.I18N && I18N.lang !== 'tr' && c === I18N.t(t)); }
+function PERF_txt(el, t) { if (el && !PERF_same(el, t)) el.textContent = t; }
+function PERF_w(el, v) { if (el && el.__pfW !== v) { el.__pfW = v; el.style.width = v; } }
+const PERF_byX = (a, b) => a.group.position.x - b.group.position.x;
+function PERF_cc() {   // active cars, sorted by x for carCollisions' sweep
+  const act = PERF_.act; act.length = 0;
+  for (let i = 0; i < cars.length; i++) if (cars[i].active) act.push(cars[i]);
+  return act.sort(PERF_byX);
+}
+
+// ---------------- governor
+const PERF_STEPS = ['', 'çözünürlük tabanı düşürüldü', 'gölgeler hafifletildi', 'çizim mesafesi kısaltıldı', 'efektler azaltıldı'];
+function PERF_setLvl(l) {
+  const B = PERF_.base || (PERF_.base = { prMin: perf.prMin, sh: sunLight ? sunLight.shadow.mapSize.x : 0, ao: aoPass ? aoPass.enabled : false, bloom: bloomPass ? bloomPass.enabled : false, fxaa: fxaaPass ? fxaaPass.enabled : false });
+  PERF_.lvl = l;
+  perf.prMin = l >= 1 ? Math.max(0.42, B.prMin - 0.15) : B.prMin; if (perf.pr < perf.prMin) applyPixelRatio(perf.prMin);
+  PERF_.shEvery = l >= 2 ? 4 : 2;
+  const sm = l >= 2 ? Math.min(512, B.sh) : B.sh;
+  if (sunLight && B.sh && sunLight.shadow.mapSize.x !== sm) { sunLight.shadow.mapSize.set(sm, sm); mdLitTexel = 2 * sunLight.shadow.camera.right / sm; if (sunLight.shadow.map) { sunLight.shadow.map.dispose(); sunLight.shadow.map = null; } }
+  if (aoPass) aoPass.enabled = l >= 2 ? false : B.ao;
+  PERF_.distK = l >= 3 ? 0.78 : 1;
+  if (bloomPass) bloomPass.enabled = l >= 4 ? false : B.bloom;
+  if (fxaaPass) fxaaPass.enabled = l >= 4 ? false : B.fxaa;
+  PERF_.mapHalf = l >= 4;
+}
+function PERF_gov() {   // called by updatePerf every ~2 s with a fresh perf.fps
+  if (!settings.autoPerf) { if (PERF_.lvl) { PERF_setLvl(0); floatText('⚙ Otomatik performans kapalı · ayarlar geri alındı'); } PERF_.bad = PERF_.good = 0; return; }
+  if (state.shopOpen || state.phoneOpen || state.dialog || state.photo || state.hidden || state.dead) { PERF_.bad = 0; return; }
+  if (PERF_.cool > 0) { PERF_.cool--; return; }
+  const atFloor = !settings.autoRes || perf.pr <= perf.prMin + 0.01;
+  if (perf.fps < 27 && atFloor) { PERF_.good = 0; PERF_.bad += perf.fps < 15 ? 2 : 1;
+    if (PERF_.bad >= 2 && PERF_.lvl < PERF_STEPS.length - 1) { PERF_.bad = 0; PERF_.cool = 1; PERF_setLvl(PERF_.lvl + 1); floatText(`⚙ Otomatik performans: ${PERF_STEPS[PERF_.lvl]}`); }
+    else if (PERF_.bad >= 3 && PERF_.lvl === PERF_STEPS.length - 1 && isTouch && QUALITY !== 'low' && !settings.qUser && settings.quality !== 'low') {   // still slow at the last step: next launch starts on Düşük
+      settings.quality = 'low'; saveSettings(); floatText('⚙ Telefonun için bir sonraki açılışta Düşük kalite kullanılacak'); } }
+  else if (perf.fps > 52) { PERF_.bad = 0; if (++PERF_.good >= 4 && PERF_.lvl > 0) { PERF_.good = 0; PERF_.cool = 3; PERF_setLvl(PERF_.lvl - 1); floatText(PERF_.lvl ? `⚙ Otomatik performans · seviye ${PERF_.lvl}` : '⚙ Otomatik performans: tam kalite'); } }
+  else { PERF_.bad = 0; PERF_.good = 0; }
+}
+
+// ---------------- per frame: draw-distance factor, geometry scan, hook the main render
+PLUG.build.push(() => {
+  const R = renderer, rr = R.render, e = camera.matrixWorld.elements;
+  R.domElement.addEventListener('webglcontextrestored', () => { if (PERF_.freedB || PERF_.cvB) { try { saveGame(); } catch (er) { } location.reload(); } });   // released arrays cannot be re-uploaded
+  R.render = function (s, c) {
+    if (PERF_.on && s === scene && c === camera && scene.fog) {
+      camera.updateMatrixWorld(); const l = Math.hypot(e[8], e[9], e[10]) || 1;
+      PERF_.cx = e[12]; PERF_.cy = e[13]; PERF_.cz = e[14]; PERF_.fx = -e[8] / l; PERF_.fy = -e[9] / l; PERF_.fz = -e[10] / l;
+      PERF_.far = Math.min(scene.fog.far * 1.02 + 2, camera.far); PERF_.cull = true;
+      if (PERF_.scanT > 1e8) { PERF_.scanT = 20; try { PERF_scanGeo(); PERF_scanTex(); PERF_prepass(this, rr, s, c); } catch (er) { console.warn('perf scan', er); } }   // first main render: before anything is uploaded
+    }
+    try { return rr.apply(this, arguments); } finally { PERF_.cull = false; }
+  };
+});
+PLUG.update.push(dt => {
+  if (PERF_.distK !== 1 && scene.fog) { scene.fog.far *= PERF_.distK; scene.fog.near *= PERF_.distK; if (ocean && ocean.material.uniforms.uFogFar) { ocean.material.uniforms.uFogFar.value = scene.fog.far; ocean.material.uniforms.uFogNear.value = scene.fog.near; } }
+  if (PERF_.scanT < 1e8 && (PERF_.scanT -= dt) <= 0) { PERF_.scanT = 20; try { PERF_scanGeo(); PERF_scanTex(); } catch (e) { console.warn('perf scan', e); } }
+});
 
 
 function polMapDots(dot) { const E = PCR.call; if (!E || state.interior) return; const w = state.waypoint; if (w && w.pol) dot(w.x, w.z, Math.sin(state.now * 8) > 0 ? '#3a7aff' : '#ff3040', 10, true); }
@@ -32740,7 +32910,7 @@ function loop(now) {
   updateCopHud();
   updateRankHud();
   AudioSys.update(dt, pd);
-  if (!renderer.shadowMap.autoUpdate && frame % 2 === 0) renderer.shadowMap.needsUpdate = true;
+  if (!renderer.shadowMap.autoUpdate && frame % PERF_.shEvery === 0) renderer.shadowMap.needsUpdate = true;
   updateGlbAll(dt);
   if (composer) composer.render(); else renderer.render(scene, camera);
   cineAfterRender();
@@ -32752,4 +32922,5 @@ addEventListener('beforeunload', () => { if (MP.on) mpLeave(true); });
 
 // start screen: the menu is live now (index.html shows a loading note and catches load errors until this point)
 window.VB_MAIN_READY = true; document.documentElement.classList.remove('vbLoading'); { const m = $('vbLoadMsg'); if (m) m.className = ''; }
+
 
