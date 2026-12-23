@@ -686,3 +686,111 @@ body.cinemode #polHud{display:none!important}
   .btn{background:#000a}
   #start::before{display:none}
 }
+
+/* ---------- HLAY · phone HUD layout: nothing overlaps on small phones (Galaxy S9+ 740×360 … 915×412 landscape, 360×740 / 390×844 portrait).
+   Base CSS + media queries only — the HUD editor (hudx, #hudxDyn) still adds its translate / scale / opacity on top of these positions. ---------- */
+/* touch buttons honour the notch / rounded-corner insets (the old var(--sr,0px) fallbacks were always 0 inside #touch) */
+#touch{--sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px);--sb:env(safe-area-inset-bottom,0px)}
+/* train cab: fire / weapon / jump do nothing there and sat under the ▲ GAZ / ▼ FREN buttons */
+body.railDrive #bFire,body.railDrive #bWeapon,body.railDrive #bJump{display:none!important}
+/* horse: gallop button takes the hand-brake slot (it covered the weapon button), dismount takes the enter slot, no skateboard button while riding */
+#touch>#hrsSpr{right:calc(126px + var(--sr));bottom:calc(110px + var(--sb));width:66px;height:66px}
+body.hrsRiding #touch>#hrsBtn{right:calc(112px + var(--sr));bottom:calc(196px + var(--sb))}
+body.hrsRiding #touch .btn.hov{display:none}
+body.talking #bFood,body.talking #bCrv{display:none!important}   /* story dialog: the food / camper buttons stayed on top of the dialog box */
+body.incar:not(.hudxEdit) #touch>#hrsBtn{display:none!important}   /* 🐴 BİN next to the car seat duplicated 🚗 and sat on FREN */
+
+/* ===== short landscape phones (height ≤ 500 px) ===== */
+@media (orientation:landscape) and (max-height:500px){
+  /* right thumb cluster, built bottom-up so it ends below the stats column:
+     col 1 (edge)   ATEŞ · silah
+     col 2          ZIPLA/GAZ/DAL/ALÇAL · EL FRENİ/kaykay/YÜKSEL/dörtnala · 🚗 bin/in
+     col 3          FREN / at çağır · NİTRO/kartopu/TEKER */
+  #bFire{right:calc(18px + var(--sr));bottom:calc(16px + var(--sb));width:80px;height:80px;font-size:16px}
+  #bWeapon{right:calc(32px + var(--sr));bottom:calc(108px + var(--sb));width:52px;height:52px;font-size:22px}
+  #bJump,#bGas,#bDive,#bDown,#bPass{right:calc(110px + var(--sr));bottom:calc(12px + var(--sb));width:60px;height:60px}
+  #bBrake{right:calc(180px + var(--sr));bottom:calc(10px + var(--sb));width:58px;height:58px}
+  #bHand,#bHover,#bUp,#touch>#hrsSpr{right:calc(108px + var(--sr));bottom:calc(84px + var(--sb));width:56px;height:56px}
+  #bEnter,body.hrsRiding #touch>#hrsBtn{right:calc(100px + var(--sr));bottom:calc(150px + var(--sb));width:56px;height:56px;font-size:24px}
+  #bNitro,#bSnow,#bGear{right:calc(164px + var(--sr));bottom:calc(150px + var(--sb));width:54px;height:54px;font-size:11px}
+  #touch>#hrsBtn{right:calc(180px + var(--sr));bottom:calc(12px + var(--sb));width:58px;height:58px}
+  body>#railUp{right:calc(20px + env(safe-area-inset-right,0px));bottom:calc(104px + env(safe-area-inset-bottom,0px));width:70px;height:70px}
+  body>#railDn{right:calc(104px + env(safe-area-inset-right,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));width:70px;height:70px}
+  /* action pill / info prompt: just above the bottom row, never wider than the gap between joystick and cluster (long labels wrap) */
+  #bAct,#prompt{bottom:calc(92px + env(safe-area-inset-bottom,0px));max-width:calc(100vw - 344px - 2 * max(env(safe-area-inset-left,0px), env(safe-area-inset-right,0px)));
+    width:max-content;height:auto;min-height:44px;padding:4px 18px;font-size:15px;line-height:1.1;white-space:normal;text-align:center;letter-spacing:.5px}
+  #prompt{min-height:0;font-size:14px}
+  /* left: joystick hint lower / smaller, side buttons in one row under the health bars */
+  #joyHint{left:calc(36px + var(--sl));bottom:calc(16px + var(--sb));width:104px;height:104px}
+  #bRadio,#bPhone,#bTasks,#bChat,#bFw,#admBtn{top:calc(216px + env(safe-area-inset-top,0px));bottom:auto;right:auto;width:40px;height:40px;font-size:19px;border-radius:12px}
+  #bRadio{left:calc(14px + env(safe-area-inset-left,0px))}
+  #bPhone{left:calc(62px + env(safe-area-inset-left,0px))}
+  #bTasks{left:calc(110px + env(safe-area-inset-left,0px))}
+  #bChat{left:calc(158px + env(safe-area-inset-left,0px))}
+  #bFw{left:calc(206px + env(safe-area-inset-left,0px))}
+  #admBtn{left:calc(254px + env(safe-area-inset-left,0px))}
+  #mpPill{left:auto;right:calc(16px + env(safe-area-inset-right,0px));top:calc(172px + env(safe-area-inset-top,0px));bottom:auto;transform:none;padding:3px 10px;font-size:13px}
+  /* top-centre texts stay between the minimap and the stats column */
+  #mission{width:max-content;max-width:calc(100vw - 380px - 2 * max(env(safe-area-inset-left,0px), env(safe-area-inset-right,0px)));white-space:normal;text-align:center;font-size:15px;padding:4px 12px}
+  #agHud,#revHud,#polHud,#gwHud,#onlPill,#modeHud,#jailHud,#zoneHud,#copHud,#anomHud,#babyHud,#jobHud,#rentHud,#disHud,#hud>#hrsHud{max-width:calc(100vw - 360px);overflow:hidden;text-overflow:ellipsis}
+  body>#railHud{width:max-content;max-width:calc(100vw - 380px);font-size:12px;padding:5px 10px}
+  /* incoming call card: top-right over the stats column instead of on top of the buttons */
+  #callUI{right:calc(10px + env(safe-area-inset-right,0px));bottom:auto;top:calc(6px + env(safe-area-inset-top,0px));width:min(280px,40vw);padding:8px}
+}
+@media (orientation:landscape) and (max-height:420px){
+  /* compact stats column (it reached down into the 🚗 / weapon buttons) */
+  #clock{font-size:19px;letter-spacing:1px}
+  #money{font-size:27px}
+  #rankHud{font-size:11px;margin:-1px 0 1px}
+  #stars{font-size:19px}
+  #weapon{font-size:13px;margin-top:1px}
+  #bRadio,#bPhone,#bTasks,#bChat,#bFw,#admBtn{top:calc(184px + env(safe-area-inset-top,0px))}
+  #mpPill{top:calc(122px + env(safe-area-inset-top,0px))}
+  #hud>div:not([id]):not([class]){font-size:20px!important;max-width:60vw;text-align:right}
+  /* hudx left-handed mode mirrors the buttons but not the minimap / bars: keep the mirrored cluster below the bars */
+  body.hlayLeft #bEnter,body.hlayLeft.hrsRiding #touch>#hrsBtn{right:calc(172px + var(--sr));bottom:calc(84px + var(--sb))}
+  body.hlayLeft #bNitro,body.hlayLeft #bSnow,body.hlayLeft #bGear{right:calc(236px + var(--sr));bottom:calc(84px + var(--sb))}
+  body.hlayLeft #bAct,body.hlayLeft #prompt{bottom:calc(146px + env(safe-area-inset-bottom,0px));max-width:calc(100vw - 340px)}
+  body.hlayLeft #radioChip{bottom:calc(196px + env(safe-area-inset-bottom,0px))}
+}
+
+/* ===== portrait phones ===== */
+@media (orientation:portrait) and (max-width:500px){
+  #stars{font-size:24px}
+  #joyHint{left:calc(34px + var(--sl));bottom:calc(24px + var(--sb));width:112px;height:112px}
+  /* left column above the joystick */
+  #bPhone{bottom:calc(166px + env(safe-area-inset-bottom,0px))}
+  #bTasks{bottom:calc(224px + env(safe-area-inset-bottom,0px))}
+  #bFw{bottom:calc(276px + env(safe-area-inset-bottom,0px))}
+  #bChat{bottom:calc(328px + env(safe-area-inset-bottom,0px));width:44px;height:44px;font-size:21px}
+  #admBtn{left:calc(70px + env(safe-area-inset-left,0px));right:auto;top:auto;bottom:calc(276px + env(safe-area-inset-bottom,0px))}
+  #mpPill{left:calc(70px + env(safe-area-inset-left,0px));bottom:calc(230px + env(safe-area-inset-bottom,0px));transform:none;padding:4px 10px}
+  /* right thumb: col 1 = ATEŞ · silah · radyo · nitro/kartopu/teker, col 2 = ZIPLA/GAZ · FREN/kaykay/YÜKSEL · EL FRENİ/at · 🚗 */
+  #bJump,#bGas,#bDive,#bDown,#bPass{right:calc(128px + var(--sr));bottom:calc(22px + var(--sb));width:66px;height:66px}
+  #bBrake,#bHover,#bUp{right:calc(131px + var(--sr));bottom:calc(96px + var(--sb));width:60px;height:60px}
+  #bHand,#touch>#hrsSpr,#touch>#hrsBtn{right:calc(131px + var(--sr));bottom:calc(164px + var(--sb));width:60px;height:60px}
+  #bEnter,body.hrsRiding #touch>#hrsBtn{right:calc(129px + var(--sr));bottom:calc(232px + var(--sb));width:62px;height:62px}
+  #bNitro,#bSnow,#bGear{right:calc(38px + var(--sr));bottom:calc(266px + var(--sb));width:54px;height:54px}
+  body>#railUp{right:calc(24px + env(safe-area-inset-right,0px));bottom:calc(112px + env(safe-area-inset-bottom,0px))}
+  body>#railDn{right:calc(128px + env(safe-area-inset-right,0px));bottom:calc(30px + env(safe-area-inset-bottom,0px))}
+  #bAct,#prompt{bottom:calc(324px + env(safe-area-inset-bottom,0px));max-width:calc(100vw - 152px);width:max-content;height:auto;min-height:46px;padding:4px 16px;font-size:15px;line-height:1.1;white-space:normal;text-align:center}
+  #prompt{min-height:0}
+  /* speedometer under the stats column, radio chip / plane info above the action pill (the bottom centre is button land) */
+  #speedo{left:auto;right:calc(16px + env(safe-area-inset-right,0px));top:calc(176px + env(safe-area-inset-top,0px));bottom:auto;transform:none}
+  #speedo b{font-size:40px}
+  #radioChip{left:calc(14px + env(safe-area-inset-left,0px));transform:none;top:calc(216px + env(safe-area-inset-top,0px));bottom:auto;max-width:calc(100vw - 130px);overflow:hidden;text-overflow:ellipsis}
+  body:not(.incar) #radioChip{left:auto;right:calc(16px + env(safe-area-inset-right,0px));top:calc(176px + env(safe-area-inset-top,0px))}   /* club / party music on foot: where the speedometer is in a car */
+  #planeHud{top:calc(310px + env(safe-area-inset-top,0px));bottom:auto}
+  body.navDock.incar #navPanel{max-width:calc(100vw - 190px)}
+  /* top-centre texts start below the minimap / stats instead of between them */
+  #mission{white-space:normal;text-align:center;width:max-content;max-width:calc(100vw - 32px);font-size:15px}
+  #mission,#agHud,#revHud,#polHud,#gwHud,#onlPill,#modeHud,#jailHud,#zoneHud,#copHud,#anomHud{margin-top:198px}
+  body.incar #mission{margin-top:240px}   /* in a vehicle: below the speedometer */
+  /* vehicle panels below the (moved) mission bar */
+  #hud>#hrsHud{top:calc(276px + env(safe-area-inset-top,0px))}
+  body>#railHud{top:calc(276px + env(safe-area-inset-top,0px));bottom:auto;width:max-content;max-width:calc(100vw - 24px)}
+  body #orxHud{top:calc(276px + env(safe-area-inset-top,0px));width:max-content;max-width:calc(100vw - 24px)}
+  body #orxHud .oT{font-size:28px;margin:0}body #orxHud .oM{display:none}body #orxHud .oN,body #orxHud .oR{font-size:12px}body #orxHud button{min-height:28px;font-size:13px}
+  #callUI{bottom:auto;top:calc(176px + env(safe-area-inset-top,0px))}
+  #hud>div:not([id]):not([class]){font-size:22px!important;max-width:70vw;text-align:right}
+}

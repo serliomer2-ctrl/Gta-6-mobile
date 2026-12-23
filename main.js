@@ -20527,7 +20527,7 @@ function navLayout() {
   if (document.body.classList.contains('navDock') !== NAV.dock) { document.body.classList.toggle('navDock', NAV.dock); NAV.txt.ty = null; }
   const small = !NAV.dock && (innerHeight < 520 || (land && innerHeight < 700));   // landscape phones: compact panel, smaller marker and edge arrow (portrait keeps the docked size)
   if (document.body.classList.contains('navSmall') !== small) document.body.classList.toggle('navSmall', small);
-  if (NAV.dock) { const yL = Math.max(10 + NAV.inset.t, yl - 34); NAV.pw = NAV.el.panel.offsetWidth || 200; NAV.ph = NAV.el.panel.offsetHeight || 52; NAV.topT = Math.min(yL, innerHeight * 0.32); yl = NAV.topT + NAV.ph + 40; }
+  if (NAV.dock) { const yL = Math.max(10 + NAV.inset.t, yl - 34); NAV.pw = NAV.el.panel.offsetWidth || 200; NAV.ph = NAV.el.panel.offsetHeight || 52; NAV.topT = Math.min(yL, innerHeight * 0.45); yl = NAV.topT + NAV.ph + 40; }
   else NAV.topT = Math.min(y, innerHeight * 0.45);
   NAV.yl = Math.min(yl, innerHeight * 0.55); NAV.yr = Math.min(yr, innerHeight * 0.55);
   if (document.body.classList.contains('navLand') !== land) document.body.classList.toggle('navLand', land);
@@ -30658,6 +30658,33 @@ function MEM2_keep() { }
   }; }
 
 
+// ============================================================ 📐 HLAY · phone HUD layout helper
+//   The small-screen layout itself is plain CSS (style.css "HLAY" block: media queries, hudx offsets still apply on top).
+//   Only one thing CSS can't know: the train / rally / horse / plane panels share the top-centre column with the mission bar,
+//   so while both are visible the panel slides down under the mission text (margin-top, like navLayout does for the pills).
+const HLAY = { ids: ['railHud', 'orxHud', 'hrsHud', 'planeHud'] };
+function hlayStack() {
+  const m = $('mission'); let mb = null;
+  if (m && m.offsetHeight) { const r = m.getBoundingClientRect(); if (r.width > 0 && r.bottom > 0) mb = r; }
+  for (const id of HLAY.ids) {
+    const e = document.getElementById(id); if (!e) continue;
+    const cur = parseFloat(e.style.marginTop) || 0; let want = 0;
+    if (mb && e.offsetHeight) {
+      const r = e.getBoundingClientRect(), top = r.top - cur;
+      if (r.left < mb.right && r.right > mb.left && top < mb.bottom + 6 && top + r.height > mb.top) want = Math.ceil(mb.bottom + 6 - top);
+    }
+    if (Math.abs(want - cur) > 1) e.style.marginTop = want > 0 ? want + 'px' : '';
+  }
+}
+// 4×/s between frames (inside the frame some updaters hide the mission bar and show it again later in the same frame)
+//   + body.hlayLeft mirrors the hudx left-handed option, so the CSS can keep the mirrored thumb cluster clear of the health bars.
+setInterval(() => {
+  if (document.hidden || !document.body.classList.contains('playing')) return;
+  try { hlayStack(); const lh = !!(isTouch && HUDX && HUDX.cfg && HUDX.cfg.d.left); if (document.body.classList.contains('hlayLeft') !== lh) { document.body.classList.toggle('hlayLeft', lh); hudxApply(); } } catch (e) { }
+}, 250);
+
+
+
 function polMapDots(dot) { const E = PCR.call; if (!E || state.interior) return; const w = state.waypoint; if (w && w.pol) dot(w.x, w.z, Math.sin(state.now * 8) > 0 ? '#3a7aff' : '#ff3040', 10, true); }
 // ---------------- station: rank, vehicles by rank, dispatch toggle
 { const _si = stationItems;
@@ -34819,6 +34846,7 @@ addEventListener('beforeunload', () => { if (MP.on) mpLeave(true); });
 
 // start screen: the menu is live now (index.html shows a loading note and catches load errors until this point)
 window.VB_MAIN_READY = true; document.documentElement.classList.remove('vbLoading'); { const m = $('vbLoadMsg'); if (m) m.className = ''; }
+
 
 
 

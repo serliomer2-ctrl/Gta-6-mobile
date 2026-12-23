@@ -628,6 +628,17 @@ Yeni aşama türleri: görev içi telefon araması, fark edilmeden takip, sürel
   - **Orta, doğuşta:** 548 → 340 MB (−38%) İngilizce, 466 → 333 MB (−28%) Türkçe.
   - **Üç bölge gezilip şehre dönünce:** Düşük'te 432 → 222 MB, Orta'da 570 → 358 MB.
 
+## 📐 Küçük telefonlarda arayüz yerleşimi (HLAY)
+
+- **Sorun:** Galaxy S9+ (740×360) gibi kısa ekranlarda 🚗 bin düğmesi itibar satırının ve aranma yıldızlarının, silah düğmesi "TABANCA ∞" yazısının üstüne biniyordu; 📻 sağlık barlarının, 📱/📋 joystick halkasının, ⚙ TEKER / ▲ YÜKSEL 🚗'nin, 🏇 DÖRTNALA silah düğmesinin, tren ▲ GAZ / ▼ FREN düğmeleri ATEŞ / ZIPLA'nın üstündeydi.
+- **Yatay, yükseklik ≤ 500 px:** sağ başparmak düğmeleri aşağıdan yukarı üç sütunda dizilir (ATEŞ · silah | ZIPLA/GAZ · EL FRENİ/dörtnala · 🚗 | FREN/at çağır · NİTRO/TEKER), istatistik sütununun altında biter. Telefon / görevler / radyo / sohbet / havai fişek / admin düğmeleri barların altında tek sıra; joystick halkası biraz küçük ve aşağıda. Eylem düğmesi ve ipucu yazısı joystick ile düğmeler arasına sığar, uzun yazı iki satıra iner.
+- **Yükseklik ≤ 420 px:** saat / para / rütbe / yıldızlar / silah sütunu küçülür; bildirim yazıları 20 px.
+- **Dikey telefon (genişlik ≤ 500 px):** düğmeler iki sütun (ATEŞ · silah · radyo · nitro | ZIPLA/GAZ · FREN · EL FRENİ/at · 🚗), görev çubuğu ve bilgi baloncukları mini haritanın altından başlar (araçta hız göstergesinin altından), hız göstergesi istatistiklerin altına, radyo etiketi sola taşınır; tren / ralli / at panelleri görev çubuğunun altındadır.
+- **Her boyutta:** tren kabininde (makinist) ATEŞ / silah / ZIPLA gizlenir; at binerken 🏇 el freni yerine, 🐴 İN 🚗 yerine geçer, kaykay düğmesi gizlenir; araçtayken 🐴 BİN gösterilmez; gelen arama kartı kısa ekranda sağ üste çıkar; diyalogda 🍔 / 🚐 gizlenir; dokunmatik düğmeler çentik / köşe boşluklarına (safe-area) uyar.
+- **Arayüz düzenleyici (🎨 hudx):** yeni yerleşim sadece temel CSS + medya sorgusu; kullanıcının taşıma / büyütme / gizleme ayarları aynen üstüne uygulanır. Solak modda aynalanan düğmeler can barlarına çarpmaz.
+- Görev çubuğu ile aynı yerdeki tren / ralli / at / uçak panelleri görev yazısı görünürken otomatik olarak onun altına kayar.
+- Test: 640×360, 740×360, 800×360, 844×390, 915×412 yatay, 360×740, 390×844 dikey; yürürken, araçta, rallide, uçakta, atta, tren yolculuğunda ve makinistken → düğme çakışması 394 → **0**; masaüstü 1000×600 değişmedi.
+
 ## 🎨 Görsel iyileştirmeler (3D modeller)
 - 🔫 Silahlar artık sınıfına göre farklı görünüyor: tabanca, UZI tipi hafif makineli, dürbünlü taramalı tüfek, ahşap kundaklı pompalı, omuz roketatarı ve parlayan bobinli lazer — elindeki silah seçtiğin silaha göre anında değişiyor (kaplamalar/altın skin aynen çalışıyor).
 - 🧍 Silah artık eldeki avuca oturuyor ve nişan alırken namlu ileri bakıyor (eskiden hazır karakterlerde kolun içinde kayboluyordu); NPC'ler, polisler ve çeteciler de tabanca/UZI/pompalı taşıyor.
