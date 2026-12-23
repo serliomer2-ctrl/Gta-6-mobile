@@ -543,6 +543,15 @@ Yeni aşama türleri: görev içi telefon araması, fark edilmeden takip, sürel
 - **Harita & telefon:** mini haritada ve büyük haritada hat çizgisi, istasyon noktaları ve trenler; aramada "🚆 … İstasyonu". Telefonda **🚆 Vista Ray** uygulaması: tüm istasyonların sıradaki kalkışları + GPS. Her peronda canlı kalkış tabelası.
 - Panel ve tren düğmeleri 🎨 Arayüz düzenleyicisinde taşınabilir / gizlenebilir.
 
+## 🗺 Kayıp Harita — yeni bölgelerde 8 bölümlük hikâye
+- **Feyyaz Bey** (emekli haritacı, 🧭) kırk yıl önce çizdiği ve dörde bölünen "Kayıp Harita"nın peşine seni takar. Rakip: eski çırağı **"Tilki" Necmi** 🦊; yardımcı: çiftçi **Nurhan Abla** 👩‍🌾. Üçünün de el çizimi portresi var.
+- Feyyaz her bölümde farklı yerde bekler (üstünde dönen 🗺 işareti, masası ve haritası): Kaktüs Kavşağı → Gümüşkaya girişi → Çam Kamp Alanı → Yeşilköy meydanı → Altınbaşak Çiftliği. Mini haritada/büyük haritada sarı yanıp sönen nokta, büyük harita arama listesinde "Kayıp Harita: …".
+- **Bölümler:** 1) *Hayalet Kasaba* — Feyyaz'ın 67 model klasik arabasıyla Gümüşkaya'ya sür, E basılı tutarak 3 noktada ipucu ara · 2) *Kanyon Kovalamacası* — Tilki'nin arabasını Kızıl Kanyon otoyolunda kovala, %50 hasarla durdur, adamları indir, parçayı geri al · 3) *Ay Suya Düşünce* — gece çöker; Ayna Göl'de kayık kirala (ya da yüz), dereyi izleyip şelalenin arkasındaki mağarayı ara · 4) *Kartal Gözü* — gözetleme kulesine tırman, dürbün mini oyunuyla 3 noktayı nişanla (pusula şeridi, sürükle/ok tuşları, E/İŞARETLE) · 5) *Eski Kareler* — saat kulesi, yel değirmeni ve istasyonun fotoğrafını çek (kamerayı nesneye çevir), istasyonda parçayı bul · 6) *Çiftlik Baskını* — çiftliği 60 sn boyunca saldırı dalgalarına karşı savun · 7) *Sahil Konvoyu* — Feyyaz'ın arabasını Sahil Yolu boyunca koru, arkadan gelen Tilki arabalarını durdur · 8) *Kartal Tepesi'nin Sırrı* — zirvede 3 noktayı kaz, sandık + sürpriz son (hazineyi Feyyaz'ın kendisi gömüp unutmuş!), ardından Tilki'nin çetesiyle çatışma.
+- Görev çubuğu, navigasyon paneli ve GPS rotası her aşamada hedefi gösterir (bölge yollarıyla). Ödül: $3.000–12.000 + itibar.
+- **Başarısızlık:** 30 sn boyunca "↻ … tekrar dene" düğmesi (ya da O tuşu) son kontrol noktasından devam ettirir. Düğme Arayüz düzenleyicisine de kayıtlı.
+- **Telefon → 🗺 Kayıp Harita:** toplanan harita parçaları çizimi, bölüm listesi, rekor süreler, "📍 Git" ve bitmiş bölümleri **tekrar oynama** (%30 ödül). Hikâye uygulamasında da bir satır var. İlerleme `life39` anahtarında kaydedilir.
+- Tüm diyaloglar ve arayüz metinleri en/de/es/fr/ru/pt dillerine çevrildi.
+
 ## 🎨 Görsel iyileştirmeler (3D modeller)
 - 🔫 Silahlar artık sınıfına göre farklı görünüyor: tabanca, UZI tipi hafif makineli, dürbünlü taramalı tüfek, ahşap kundaklı pompalı, omuz roketatarı ve parlayan bobinli lazer — elindeki silah seçtiğin silaha göre anında değişiyor (kaplamalar/altın skin aynen çalışıyor).
 - 🧍 Silah artık eldeki avuca oturuyor ve nişan alırken namlu ileri bakıyor (eskiden hazır karakterlerde kolun içinde kayboluyordu); NPC'ler, polisler ve çeteciler de tabanca/UZI/pompalı taşıyor.

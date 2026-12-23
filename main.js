@@ -28111,6 +28111,486 @@ PLUG.build.push(() => { try { RAIL_build(); } catch (e) { console.error('rail bu
 PLUG.update.push(RAIL_update);
 
 
+// ============================================================ 🗺 KAYIP HARİTA — 8-chapter story campaign across the three new regions (prefix rst / RST, save key life39)
+// Feyyaz Bey, a retired cartographer, waits at a different spot per chapter (Kaktüs Kavşağı → Gümüşkaya → Çam Kamp Alanı → Yeşilköy → Altınbaşak Çiftliği).
+// Missions run on the heist mission engine (type 'h2' + STAGE_X): built-in kinds (getcar, getin, shootout, collect, defend) + new 'rst_*' kinds:
+// rst_goto (GPS waypoint), rst_search (hold E at spots, also digging), rst_row (row / swim), rst_climb, rst_bino (binocular triangulation mini-game),
+// rst_photo (aim the camera at a landmark), rst_chase (canyon chase on the desert highway), rst_convoy (protect Feyyaz's car on the coast road), rst_talk.
+// Fail → 30 s retry from the last checkpoint (button / O). Phone app 🗺 "Kayıp Harita" (chapters, map pieces, best times, replay), minimap/big-map markers.
+const RST_L = () => { const L = state.life39 || (state.life39 = { v: 1, ch: 0, done: {}, best: {}, plays: 0 }); L.done = L.done || {}; L.best = L.best || {}; return L; };
+PLUG.save.push('life39');
+const RST = { npc: null, props: null, sprite: null, retry: null, bino: null, vcar: null, dig: [], spk: [], gSp: null, mSp: null, v3: null, cars: [], tmpUI: null };
+Object.assign(CHARS, { rst_fey: { name: 'Feyyaz Bey', icon: '🧭', col: '#f0c060' }, rst_tilki: { name: '"Tilki" Necmi', icon: '🦊', col: '#ff8a4a' }, rst_nur: { name: 'Nurhan Abla', icon: '👩‍🌾', col: '#8ad04a' } });
+{ const INK = '#14161b', W = (bg, body) => `<svg viewBox="0 0 96 96" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><circle cx="48" cy="48" r="48" fill="${bg}"/><g stroke="${INK}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round">${body}</g></svg>`;
+  // Feyyaz: retired cartographer · flat cap, round glasses, white beard, tweed jacket, brass compass on a chain
+  PORTRAITS.rst_fey = W('#e8c27a', `<path d="M12 96c3-17 15-25 36-25s33 8 36 25z" fill="#7a6040"/><path d="M38 72l10 12 10-12" fill="#efe6d2"/><path d="M30 78l8-6 6 20h-10zM66 78l-8-6-6 20h10z" fill="#5e4a30"/>
+<circle cx="61" cy="86" r="4.5" fill="#e0b040"/><path d="M58 80q-6-6-10-8" fill="none" stroke-width="1.4"/><rect x="41" y="56" width="14" height="14" rx="4" fill="#e2b48e"/>
+<ellipse cx="48" cy="45" rx="16" ry="19" fill="#ecc09a"/><path d="M33 50q2 20 15 22 13-2 15-22-4 6-7 6h-16q-3 0-7-6z" fill="#f4f2ec"/><path d="M41 55q7-3 14 0" fill="none" stroke-width="1.8"/>
+<circle cx="41" cy="44" r="5" fill="#fff" fill-opacity=".35"/><circle cx="55" cy="44" r="5" fill="#fff" fill-opacity=".35"/><path d="M46 44h4"/><circle cx="41" cy="44" r="1.2" fill="${INK}"/><circle cx="55" cy="44" r="1.2" fill="${INK}"/>
+<path d="M36 37q4-2 8 0M52 37q4-2 8 0" fill="none" stroke="#f4f2ec" stroke-width="2.4"/><path d="M29 34c1-10 9-15 19-15s18 5 19 15c-6-3-12-4-19-4s-13 1-19 4z" fill="#6a5a44"/><path d="M27 35q21-6 44 0" fill="none" stroke-width="2.6"/>`);
+  // Tilki Necmi: rival treasure hunter · fox-red quiff, thin moustache, smirk, leather jacket
+  PORTRAITS.rst_tilki = W('#ff8a4a', `<path d="M12 96c3-17 15-25 36-25s33 8 36 25z" fill="#2a2420"/><path d="M38 72l10 10 10-10v24h-20z" fill="#d8d0c0"/><path d="M34 74l14 12M62 74l-14 12" fill="none" stroke="#5a4a3a" stroke-width="2"/>
+<rect x="41" y="56" width="14" height="14" rx="4" fill="#d8a070"/><ellipse cx="48" cy="45" rx="15" ry="19" fill="#e2ac7c"/><path d="M33 40c-2-14 6-22 16-22 9 0 17 6 15 18-3-5-6-7-9-7l-4 4-3-5c-5 1-10 5-15 12z" fill="#c8481a"/>
+<path d="M38 44q3-3 6 0M52 44q3-3 6 0" fill="none"/><path d="M38 38l7 2M58 38l-7 2" fill="none" stroke-width="2.4"/><path d="M40 55q8-4 16 0" fill="none" stroke="#8a2a10" stroke-width="2.6"/><path d="M43 59q6 3 12-2" fill="none" stroke-width="1.6"/>`);
+  // Nurhan: farmer · green floral headscarf, rosy cheeks, checked shirt
+  PORTRAITS.rst_nur = W('#9ad66a', `<path d="M12 96c3-17 15-25 36-25s33 8 36 25z" fill="#c84a3a"/><path d="M24 84h48M20 92h56M36 74v22M60 74v22" fill="none" stroke="#f4e8d8" stroke-width="1.6"/>
+<rect x="41" y="56" width="14" height="14" rx="4" fill="#d8a070"/><ellipse cx="48" cy="46" rx="15" ry="18" fill="#e8b48a"/><circle cx="39" cy="52" r="3.5" fill="#f08a7a" stroke="none"/><circle cx="57" cy="52" r="3.5" fill="#f08a7a" stroke="none"/>
+<path d="M28 50c-2-22 8-32 20-32s22 10 20 32c-3-12-9-20-20-20s-17 8-20 20z" fill="#3a8a3a"/><circle cx="38" cy="26" r="2.4" fill="#ffd23a"/><circle cx="56" cy="25" r="2.4" fill="#fff"/><circle cx="47" cy="21" r="2.2" fill="#ff8ac0"/>
+<path d="M28 50q-4 10 4 16M68 50q4 10-4 16" fill="none" stroke="#3a8a3a" stroke-width="4"/><path d="M40 44h0M56 44h0" stroke-width="3.6"/><path d="M42 56q6 5 12 0" fill="none"/>`);
+}
+// ---------------- places (all on region roads / pads)
+const RST_SP = { kaktus: [-606, 52], gumus: [-1712, 340], kamp: [-500, -1400], koy: [-548, 1300], ciftlik: [-1372, 1122] };
+const RST_SPN = { kaktus: 'Kaktüs Kavşağı', gumus: 'Gümüşkaya girişi', kamp: 'Çam Kamp Alanı', koy: 'Yeşilköy meydanı', ciftlik: 'Altınbaşak Çiftliği' };
+const RST_NUR = { skin: '#e8b48a', shirt: '#c84a3a', jacket: null, pants: '#3a4a6a', hair: '#3a2418', longHair: true, shoes: '#3a2a1a', cap: '#3a8a3a' };
+const RST_FEYL = { skin: '#ecc09a', shirt: '#efe6d2', jacket: '#7a6040', pants: '#4a4038', hair: '#f2f2f2', shoes: '#3a2a1a', glasses: true, cap: '#6a5a44' };
+// ---------------- chapters
+const RST_CH = [
+  { t: 'Hayalet Kasaba', at: 'kaktus', reward: 3000, rep: 30, region: '🏜 Batı Çölü',
+    intro: [['rst_fey', 'Hah! Sonunda biri geldi. Ben Feyyaz, emekli haritacı. Kırk yıl bu toprakların haritasını çizdim.'], ['rst_fey', 'Gençken "Kayıp Harita" diye bir harita çizmiştim. Dört parçaya bölündü, dördü de kayboldu.'],
+      ['you', 'Ne var o haritada?'], ['rst_fey', 'Bilsem sana mı sorardım evlat! Al, 67 model Kumru\'mun anahtarı. Gümüşkaya\'ya sür, ilk parça orada.']],
+    setup: m => { rstVintage(); m.vcar = RST.vcar; },
+    stages: () => [{ kind: 'getcar', car: m => m.vcar || RST.vcar, text: 'Feyyaz\'ın klasik arabasına bin' },
+      { kind: 'rst_goto', pos: [-1712, 505], r: 30, lbl: 'Gümüşkaya', text: 'Gümüşkaya Hayalet Kasabası\'na sür' },
+      { kind: 'rst_search', text: 'Kasabada ipuçlarını ara (E basılı tut)', spots: [
+        { x: -1724, z: 514, n: 'Eski saloonun verandası', msg: '🃏 Tozlu bir iskambil: arkasında "Maden, 3. kiriş" yazıyor' },
+        { x: -1734.4, z: 648, n: 'Maden vagonu', msg: '🧭 Vagona çakılmış paslı bir pusula… kuzeyi değil, madeni gösteriyor' },
+        { x: -1740, z: 670.5, n: 'Maden girişi, 3. kiriş', msg: '🧩 Kayıp Harita\'nın 1. parçası!', key: true }] }],
+    outro: [['rst_fey', 'Parçayı buldun mu? Harikasın! Kenarında bir şiir var: "Ay suya düşünce kapı açılır."'], ['rst_fey', 'Orada bekle, ben de geliyorum. Kasabanın girişinde, otoyolun yanında buluşalım.']] },
+  { t: 'Kanyon Kovalamacası', at: 'gumus', reward: 4000, rep: 40, region: '🏜 Batı Çölü',
+    intro: [['rst_fey', 'Göster bakalım… Evet! Benim el yazım bu. Kırk yıl sonra hâlâ ne güzel.'], ['rst_tilki', 'Teşekkürler ihtiyar, gerisini ben hallederim!'],
+      ['rst_fey', 'Tilki Necmi! Parçayı kaptı! Peşlerine düş evlat, kanyona kaçıyorlar!']],
+    stages: () => [{ kind: 'getin', what: 'car', text: 'Bir araca bin, hırsızların peşine düş', noCpNext: true },
+      { kind: 'rst_chase', from: [-1665, 300], text: 'Tilki\'nin adamlarının arabasını durdur (%50 hasar)', noCp: true },
+      { kind: 'shootout', n: 2, pos: m => m.chaseAt || [player.pos.x + 8, player.pos.z], text: 'Arabadan inen adamları etkisiz hale getir' },
+      { kind: 'collect', n: 1, radius: 1, item: 'Harita parçası', center: () => { const m = state.mission; return m && m.chaseAt ? [m.chaseAt[0] + 2.5, m.chaseAt[1]] : [player.pos.x + 3, player.pos.z]; }, text: 'Harita parçasını geri al' }],
+    outro: [['rst_fey', 'Tilki eskiden benim çırağımdı. Şimdi hazineye göz dikmiş, utanmaz!'], ['rst_fey', 'Şiiri çözdüm: "Ay suya düşünce" demek gece, Ayna Göl demek. Kuzeyde, Çam Kamp Alanı\'nda buluşalım.']] },
+  { t: 'Ay Suya Düşünce', at: 'kamp', reward: 4500, rep: 45, region: '🌲 Kuzey Ormanları',
+    intro: [['rst_fey', 'Gece oldu, ay göle düştü. Tam vakti!'], ['rst_fey', 'İskeleden bir kayık kirala, dere ağzına kürek çek. Dereyi takip et, şelaleye çıkar.'],
+      ['you', 'Ya kayık parası yoksa?'], ['rst_fey', 'Yüzersin evlat, yüzersin. Ben de gençken yüzerdim… sanırım.']],
+    setup: m => { if (!MP.on && state.time > 5 && state.time < 20.5) { state.time = 22.2; showBig('🌙 GECE ÇÖKTÜ', '#9ab8ff', 2.5, 'Ay, Ayna Göl\'ün üstünde'); } },
+    stages: () => [{ kind: 'rst_goto', pos: [-136, -1490], r: 10, lbl: 'Ayna Göl İskelesi', text: 'Ayna Göl İskelesi\'ne git' },
+      { kind: 'rst_row', pos: [-262, -1568], r: 16, text: 'Kayıkla (ya da yüzerek) dere ağzına git' },
+      { kind: 'rst_goto', pos: [-134, -1800], r: 12, lbl: 'Şelale', text: 'Dereyi takip edip şelaleye çık' },
+      { kind: 'rst_search', text: 'Şelalenin arkasındaki mağarayı ara', spots: [
+        { x: -141, z: -1811, n: 'Kayaların dibi', msg: '🐸 Sadece bir kurbağa. Vırak.' },
+        { x: -132.6, z: -1819.6, n: 'Şelalenin arkası', msg: '🧩 2. parça! Mumlu bir tüpün içinde, kupkuru.', key: true, r: 2.8 }] }],
+    outro: [['rst_fey', 'İkinci parça! Arkasında bir pusula tablosu var. Üç işaret, tek bir çizgi.'], ['rst_fey', 'Gözetleme kulesine çıkmamız lazım. Kampta buluşalım, bir çay demlerim.']] },
+  { t: 'Kartal Gözü', at: 'kamp', reward: 4000, rep: 40, region: '🌲 Kuzey Ormanları',
+    intro: [['rst_fey', 'Tablo diyor ki: "İskele, kamp ateşi ve kartalın tepesi. Üçünü gördüğün yerden çizgi güneye iner."'], ['rst_fey', 'Gözetleme kulesine tırman, dürbünle bu üç noktayı bul ve işaretle.']],
+    stages: () => [{ kind: 'rst_goto', pos: [95, -1144], r: 7, lbl: 'Gözetleme kulesi', text: 'Gözetleme kulesine git' },
+      { kind: 'rst_climb', text: 'Kuleye tırman (merdivende E)' },
+      { kind: 'rst_bino', text: 'Dürbünle 3 noktayı bul ve işaretle', pts: [{ n: 'Ayna Göl İskelesi', x: -122, z: -1490, y: 7 }, { n: 'Kamp ateşi', x: -512, z: -1412, y: 8 }, { n: 'Kartal Tepesi', x: -20, z: -2050, y: 139 }] },
+      { kind: 'rst_talk', lines: [['rst_fey', '(telsizden) Üç çizgi kesişti… ve güneyi gösteriyor: Yeşilköy!'], ['you', 'Kuzeyden güneye… Bu harita beni bayağı gezdiriyor.'], ['rst_fey', 'Haritacılık budur evlat: bacaklar ve sabır.']], text: 'Feyyaz telsizde' }],
+    outro: [['rst_fey', 'Yeşilköy\'de eski bir dostun torunu yaşıyor. Meydanda buluşalım, telefonunun kamerasını hazırla!']] },
+  { t: 'Eski Kareler', at: 'koy', reward: 4500, rep: 45, region: '🌾 Güney Kırsalı',
+    intro: [['rst_fey', 'Parçanın arkasında üç eski fotoğraf var: saat kulesi, yel değirmeni ve istasyon.'], ['rst_fey', 'Aynı yerlerin fotoğrafını çek. Kareler tutarsa üçüncü parçanın yeri belli olur.']],
+    stages: () => [{ kind: 'rst_photo', text: 'Üç yerin fotoğrafını çek (kamerayı çevir, E)', R: 95, pts: [{ n: 'Saat Kulesi', x: -560, z: 1247 }, { n: 'Yel Değirmeni', x: -300, z: 1480 }, { n: 'Eski İstasyon', x: -1014, z: 1770 }] },
+      { kind: 'rst_search', text: 'İstasyonda parçayı ara', spots: [
+        { x: -1020, z: 1763.4, n: 'Peron bankı', msg: '🎫 1984 tarihli bir bilet: "Yeşilköy → Hiçbir yer"' },
+        { x: -1008, z: 1764.6, n: 'Bilet gişesi', msg: '🧩 3. parça! Gişenin çekmecesinde kırk yıl beklemiş.', key: true },
+        { x: -974, z: 1767.4, n: 'Su kulesi', msg: '🕊 Bir güvercin yuvası. Güvercin pek memnun değil.' }] }],
+    outro: [['rst_fey', 'Üçüncü parça! Sonuncusu eski ortağım İsmet\'teydi.'], ['rst_fey', 'Torunu Nurhan, Altınbaşak Çiftliği\'ni işletiyor. Hemen gidelim!']] },
+  { t: 'Çiftlik Baskını', at: 'ciftlik', reward: 5000, rep: 50, region: '🌾 Güney Kırsalı',
+    intro: [['rst_nur', 'Feyyaz Amca! Dedem hep senden bahsederdi: "O haritayı birlikte çizdik" derdi.'], ['rst_nur', 'Son parça bende. Ama dün geceden beri çiftliğin etrafında tipler dolaşıyor.'],
+      ['rst_tilki', '(telsizden) Çiftliği sarın çocuklar! Parçayı getirene ikramiye var!'], ['rst_fey', 'Yine Tilki! Evlat, çiftliği savun!']],
+    stages: () => [{ kind: 'defend', t: 60, waves: 2, pos: () => [RGS.farm.x - 6, RGS.farm.z + 18], text: 'Çiftliği Tilki\'nin adamlarından koru' },
+      { kind: 'rst_talk', lines: [['rst_nur', 'Gittiler! İnekler bile alkışlıyor.'], ['rst_nur', 'Al, dördüncü parça. Dedemin vasiyetiydi.']], text: 'Nurhan seninle konuşuyor' }],
+    outro: [['rst_fey', 'Dört parça tamam! Ama Tilki pes etmez, yolda bekler.'], ['rst_nur', 'Ben de geliyorum! Dedemin haritası, benim de maceram.'], ['rst_fey', 'Yeşilköy meydanında buluşalım. Sahil yolundan şehre konvoyla gideceğiz.']] },
+  { t: 'Sahil Konvoyu', at: 'koy', reward: 5500, rep: 55, region: '🌾 Güney Kırsalı',
+    intro: [['rst_fey', 'Ben Kumru\'yla önden giderim, Nurhan da yanımda. Sen arkamızı kolla.'], ['rst_nur', 'Tilki\'nin arabaları bizi sıkıştırırsa onları durdur, tamam mı?'], ['you', 'Sahil yolunda kimse size dokunamaz.']],
+    stages: () => [{ kind: 'getin', what: 'car', text: 'Bir araca bin', noCpNext: true },
+      { kind: 'rst_convoy', text: 'Feyyaz\'ın arabasını Sahil Yolu boyunca koru', noCp: true }],
+    outro: [['rst_nur', 'Vay be! Kurşun yağmurunda sahil manzarası. Bir daha asla!'], ['rst_fey', 'Harita birleşti… Bakın! X işareti: Kartal Tepesi\'nin zirvesi!'], ['rst_fey', 'Kuzeydeki kampta buluşalım. Kazmaları ben getiririm.']] },
+  { t: 'Kartal Tepesi\'nin Sırrı', at: 'kamp', reward: 12000, rep: 120, region: '🌲 Kuzey Ormanları',
+    intro: [['rst_fey', 'Kırk yıl… kırk yıl bu anı bekledim. Hadi evlat, zirveye!'], ['rst_nur', 'Ben de kazarım! Çiftlikte kazmadığım yer kalmadı.']],
+    stages: () => [{ kind: 'rst_goto', pos: [-20, -2042], r: 18, lbl: 'Kartal Tepesi zirvesi', text: 'Kartal Tepesi zirvesine çık' },
+      { kind: 'rst_search', dig: true, text: 'Haritadaki X\'i kaz (3 nokta)', spots: [
+        { x: -12, z: -2045, n: 'Kazı noktası', msg: '🪨 Sadece taş. Bol bol taş.' },
+        { x: -27, z: -2057, n: 'Kazı noktası', msg: '🥫 Bir konserve kutusu… 1985 tarihli. Hazine değil.' },
+        { x: -25, z: -2041, n: 'Kazı noktası', msg: '📦 Bir sandık!', key: true }] },
+      { kind: 'rst_talk', lines: [['you', 'Sandıkta bir mektup var: "Feyyaz, hazineyi SEN gömdün. Unutacağını biliyordum. — İsmet"'],
+        ['rst_fey', 'Ben mi?! …Ah. Doğru ya! Kırk yıl önce gömdüm, haritayı da güvende olsun diye dörde böldüm.'], ['rst_nur', 'Yani bütün bu macera senin unutkanlığın yüzünden mi?'],
+        ['rst_fey', 'En iyi haritacı bile kendi hafızasının haritasını çizemez kızım!'], ['rst_tilki', 'Ne dokunaklı! Şimdi sandığı bırakın, yoksa zirveden yuvarlanırsınız!']], text: 'Sandığı aç' },
+      { kind: 'shootout', n: 5, pos: () => [-2, -2052], text: 'Tilki ve adamlarını durdur' }],
+    outro: [['rst_tilki', 'Tamam, tamam, teslim! Ustam, affet… Hazinecilik haritacılıktan çok kazandırır sandım.'], ['rst_fey', 'Affederim, ama sandığı aşağı sen taşıyacaksın!'],
+      ['rst_nur', 'Altınların yarısını Yeşilköy okuluna verelim. Dedem de bunu isterdi.'], ['rst_fey', 'Anlaştık. Payını al evlat, haritayı da sakla. Belki bir gün sen de unutursun!']] },
+];
+// ---------------- helpers
+const rstFree = () => !state.mission && !state.dead && !state.interior && !(typeof onMoon === 'function' && onMoon());
+const rstGiver = () => { const L = RST_L(); const C = RST_CH[L.ch]; return C ? RST_SP[C.at] : null; };
+function rstVintage() {
+  const c0 = RST.vcar; if (c0 && cars.includes(c0) && !c0.dead) { if (c0 !== state.inCar && Math.hypot(c0.group.position.x - player.pos.x, c0.group.position.z - player.pos.z) > 120) { const [x, z] = RST_SP.kaktus; c0.group.position.set(x - 10, groundY(x - 10, z + 8), z + 8); c0.y = c0.group.position.y; c0.vx = c0.vz = 0; c0.active = true; c0.group.visible = true; } return c0; }
+  const [x, z] = RST_SP.kaktus, c = createCar('sedan', '#e8d8a8', x - 10, z + 8, Math.PI / 2, 'free'); c.driver = false; c.rstV = true; c.y = groundY(x - 10, z + 8); c.group.position.y = c.y;
+  try { const chrome = new THREE.MeshStandardMaterial({ color: 0xd8dde2, metalness: 0.9, roughness: 0.25 }), g = merge([new THREE.BoxGeometry(0.18, 0.16, 1.9).translate(2.36, 0.5, 0), new THREE.BoxGeometry(0.18, 0.16, 1.9).translate(-2.32, 0.5, 0), new THREE.BoxGeometry(1.4, 0.06, 1.2).translate(-0.4, 1.42, 0)]); c.group.add(new THREE.Mesh(g, chrome)); } catch (e) { }
+  RST.vcar = c; return c;
+}
+function rstFlash() { const f = document.createElement('div'); f.style.cssText = 'position:fixed;inset:0;background:#fff;z-index:70;pointer-events:none;transition:opacity .5s'; document.body.appendChild(f); setTimeout(() => { f.style.opacity = '0'; }, 40); setTimeout(() => f.remove(), 600); }
+function rstToast(html) {
+  let el = $('rstToast'); if (!el) { el = document.createElement('div'); el.id = 'rstToast'; el.style.cssText = 'position:fixed;left:50%;top:22%;transform:translateX(-50%) rotate(-3deg);z-index:62;pointer-events:none;background:#fbf6ea;color:#2a2218;border-radius:6px;padding:10px 12px 14px;box-shadow:0 8px 30px #0008;font:700 15px Barlow,sans-serif;text-align:center;transition:opacity .4s;max-width:80vw'; document.body.appendChild(el); }
+  el.innerHTML = html; el.style.opacity = '1'; el.style.display = 'block'; clearTimeout(RST.toastT); RST.toastT = setTimeout(() => { el.style.opacity = '0'; setTimeout(() => { el.style.display = 'none'; }, 450); }, 2200);
+}
+const rstSet = (m, x, z, y) => { m.tx = x; m.tz = z; markerGroup.visible = true; markerGroup.position.set(x, y ?? groundY(x, z), z); };
+function rstWay(x, z, lbl) { state.waypoint = { x, z, label: '🗺 ' + lbl, rst: 1 }; }
+function rstWayClear() { if (state.waypoint && state.waypoint.rst) state.waypoint = null; }
+// generic kinematic path follower (desert highway lane / coast road)
+function rstPath(pts) { const s = [0]; for (let i = 1; i < pts.length; i++) s.push(s[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])); return { pts, s, L: s[s.length - 1] }; }
+function rstPlace(o, dt, off = 0) {
+  const P = o.P, c = o.c, S = P.s; let i = o.i || 0;
+  if (S[i] > o.s) i = 0; while (i < S.length - 2 && S[i + 1] < o.s) i++; o.i = i;
+  const t = clamp((o.s - S[i]) / Math.max(1e-3, S[i + 1] - S[i]), 0, 1), a = P.pts[i], b = P.pts[i + 1], h = Math.atan2(b[0] - a[0], b[1] - a[1]);
+  const x = a[0] + (b[0] - a[0]) * t + Math.cos(h) * off, z = a[1] + (b[1] - a[1]) * t - Math.sin(h) * off;
+  c.h = dt ? c.h + wrapA(h - c.h) * Math.min(1, dt * 6) : h;
+  const y = groundY(x, z); c.vx = Math.sin(c.h) * o.v; c.vz = Math.cos(c.h) * o.v;
+  c.group.position.set(x, y, z); c.y = y; c.group.rotation.set(0, c.h, 0);
+  c.spin = (c.spin || 0) + o.v * dt / (c.spec.wr || 0.36); for (const sp of c.spinners || []) { if (c.spec.bike) sp.rotation.x = c.spin; else sp.rotation.z = -c.spin; }
+}
+function rstEnemyCar(kind, col) { const c = createCar(kind, col, 0, 0, 0, 'rst'); c.driver = true; c.event = true; c.health = c.maxHealth = 150; c.active = true; c.group.visible = true; RST.cars.push(c); return c; }
+function rstDropCars(all) { for (const c of RST.cars.slice()) { if (c === state.inCar) continue; if (all || c.dead || c.mode !== 'rst') { removeCar(c); RST.cars.splice(RST.cars.indexOf(c), 1); } } }
+function rstShootAt(o, dt, from) {
+  o.shT = (o.shT ?? 1.5) - dt; if (o.shT > 0 || state.dead) return; o.shT = MR(1.4, 2.4);
+  const p = from.group.position, hit = Math.random() < 0.25;
+  FX.tracer(p.x, p.y + 1.3, p.z, player.pos.x + (hit ? 0 : MR(-2.5, 2.5)), player.pos.y + 1.2, player.pos.z + (hit ? 0 : MR(-2.5, 2.5)), true); AudioSys.shot(0.35);
+  if (hit) { if (state.inCar) damageCar(state.inCar, 4); else applyDamage(5); }
+}
+// ---------------- new stage kinds (registered in PLUG.build: STAGE_X is declared further down in main.js)
+const RST_STAGES = {
+  rst_goto: {
+    setup(m, st) { const [x, z] = st.pos; m.tx = x; m.tz = z; setMarker(x, z, 'race'); rstWay(x, z, st.lbl || st.text); },
+    tick(dt, m, st) { const [x, z] = st.pos, P = state.inCar ? state.inCar.group.position : player.pos, d = Math.hypot(P.x - x, P.z - z); m.tx = x; m.tz = z; markerGroup.visible = true; return { ok: d < st.r, extra: ` · ${Math.round(d)} m` }; },
+    end() { rstWayClear(); },
+  },
+  rst_search: {
+    setup(m, st) {
+      if (!RST.gSp) { RST.gSp = new THREE.OctahedronGeometry(0.28, 0); RST.mSp = new THREE.MeshBasicMaterial({ color: 0xffd040 }); RST.gRing = new THREE.RingGeometry(0.9, 1.15, 24).rotateX(-Math.PI / 2); RST.mRing = new THREE.MeshBasicMaterial({ color: 0xffd040, transparent: true, opacity: 0.65, depthWrite: false }); }
+      m.sp = st.spots.map(s => { const g = new THREE.Group(), y = groundY(s.x, s.z); g.position.set(s.x, y, s.z); const o = new THREE.Mesh(RST.gSp, RST.mSp); o.position.y = 1.2; g.add(o, new THREE.Mesh(RST.gRing, RST.mRing)); scene.add(g); return { ...s, g, y, done: false, p: 0 }; });
+      RST.spk = m.sp.map(s => s.g); m.hold = 0;
+      const c = m.sp.reduce((a, s) => [a[0] + s.x / m.sp.length, a[1] + s.z / m.sp.length], [0, 0]); if (Math.hypot(player.pos.x - c[0], player.pos.z - c[1]) > 80) rstWay(c[0], c[1], st.text);
+    },
+    tick(dt, m, st) {
+      const left = m.sp.filter(s => !s.done); if (!left.length) return { ok: true };
+      let n = null, nd = 1e9; for (const s of left) { s.g.children[0].rotation.y += dt * 2.5; s.g.children[0].position.y = 1.2 + Math.sin(state.now * 3 + s.x) * 0.12; const d = Math.hypot(player.pos.x - s.x, player.pos.z - s.z); if (d < nd) { nd = d; n = s; } }
+      rstSet(m, n.x, n.z, n.y);
+      const need = st.dig ? 2.6 : 1.4;
+      if (nd < (n.r || 2.2) && !state.inCar) {
+        const hold = !!(keys.KeyE || keys.TA); m.hold = hold ? m.hold + dt : Math.max(0, m.hold - dt * 2);
+        RST.ia = { label: `${st.dig ? '⛏ KAZ' : '🔍 ARA'}: ${n.n} · basılı tut ${Math.round(Math.min(1, m.hold / need) * 100)}%`, fn: () => { } };
+        if (st.dig && hold) { if (!n.mound) { n.mound = new THREE.Mesh(new THREE.ConeGeometry(0.9, 0.6, 8), RST.mDirt || (RST.mDirt = new THREE.MeshStandardMaterial({ color: 0x6a4a2a, roughness: 1 }))); n.mound.position.set(n.x + 0.9, n.y, n.z); scene.add(n.mound); RST.dig.push(n.mound); }
+          n.mound.scale.setScalar(0.3 + Math.min(1, m.hold / need)); if (Math.random() < dt * 4) AudioSys.burst && AudioSys.burst(0.05, 900, 0.15, 'lowpass'); state.shake = Math.max(state.shake || 0, 0.04); }
+        if (m.hold >= need) {
+          m.hold = 0; n.done = true; scene.remove(n.g); AudioSys.pickup(); floatText(n.msg); rstToast(`<div style="font-size:12px;opacity:.6">${esc(n.n)}</div>${esc(n.msg)}`);
+          if (n.key) { AudioSys.success(); haptic([30, 30, 80]); if (st.dig) rstChest(n.x, n.y, n.z); }
+          if (st.dig && n.mound) n.mound.scale.set(1.3, 0.5, 1.3);
+        }
+      }
+      return { extra: ` · ${m.sp.length - left.length}/${m.sp.length} · ${Math.round(nd)} m` };
+    },
+    end(m) { for (const s of m.sp || []) scene.remove(s.g); RST.spk = []; rstWayClear(); },
+  },
+  rst_row: {
+    setup(m, st) { const [x, z] = st.pos; setMarker(x, z, 'race'); m.tx = x; m.tz = z; },
+    tick(dt, m, st) { const [x, z] = st.pos, P = state.inCar ? state.inCar.group.position : player.pos, d = Math.hypot(P.x - x, P.z - z), wet = !!(RGN.row || state.swim || (state.inCar && state.inCar.spec.boat));
+      rstSet(m, x, z, RGN_WL); return { ok: d < st.r && wet, extra: ` · ${Math.round(d)} m${wet ? '' : ' · 🚣 iskeleden kayık kirala ya da yüz'}` }; },
+  },
+  rst_climb: {
+    setup(m) { setMarker(RGN_TOWER[0], RGN_TOWER[1], 'race'); },
+    tick(dt, m) { const top = RGN.towerTop || 18, on = player.pos.y > top - 1.2 && Math.hypot(player.pos.x - RGN_TOWER[0], player.pos.z - RGN_TOWER[1]) < 4; rstSet(m, RGN_TOWER[0], RGN_TOWER[1], top); return { ok: on, extra: on ? '' : ' · 🗼 merdivenin dibinde E' }; },
+  },
+  rst_bino: {
+    setup(m, st) { m.bn = st.pts.map(p => ({ ...p, done: false })); },
+    tick(dt, m, st) {
+      const top = RGN.towerTop || 18, on = player.pos.y > top - 1.5 && Math.hypot(player.pos.x - RGN_TOWER[0], player.pos.z - RGN_TOWER[1]) < 4.5, n = m.bn.filter(p => p.done).length;
+      m.tx = RGN_TOWER[0]; m.tz = RGN_TOWER[1];
+      if (RST.bino) { if (!on && !RST.bino.lock) rstBinoClose(); }
+      else if (n >= m.bn.length) return { ok: true };
+      else if (!on) return { extra: ' · 🗼 kuleye geri çık' };
+      else RST.ia = { label: '🔭 DÜRBÜNLE BAK', fn: () => rstBinoOpen(m) };
+      return { extra: ` · 🎯 ${n}/${m.bn.length}` };
+    },
+    end() { rstBinoClose(); },
+  },
+  rst_photo: {
+    setup(m, st) { m.ph = st.pts.map(p => ({ ...p, done: false })); m.pt = 0; },
+    tick(dt, m, st) {
+      const left = m.ph.filter(p => !p.done); if (!left.length) return { ok: m.pt > 0.9 };
+      m.pt = 0; const P = state.inCar ? state.inCar.group.position : player.pos;
+      let n = left[0], nd = 1e9; for (const p of left) { const d = Math.hypot(P.x - p.x, P.z - p.z); if (d < nd) { nd = d; n = p; } }
+      rstSet(m, n.x, n.z); if (nd > 160) { if (!state.waypoint || state.waypoint.x !== n.x) rstWay(n.x, n.z, n.n); } else rstWayClear();
+      let aim = false;
+      if (nd < st.R && !state.inCar) {
+        const v = RST.v3 || (RST.v3 = new THREE.Vector3()); camera.getWorldDirection(v);
+        const da = Math.abs(wrapA(Math.atan2(n.x - camera.position.x, n.z - camera.position.z) - Math.atan2(v.x, v.z))); aim = da < 0.32;
+        RST.ia = aim ? { label: `📷 FOTOĞRAF ÇEK: ${n.n}`, fn: () => { n.done = true; rstFlash(); AudioSys.tone(1800, 0.06, 0.1, 'square'); AudioSys.tone(900, 0.12, 0.06, 'sine', 1, 0.07); const k = m.ph.filter(p => p.done).length; floatText(`📸 ${n.n} ${k}/${m.ph.length}`); rstToast(`<div style="width:150px;height:92px;margin:0 auto 6px;background:linear-gradient(#8ab8d8,#d8c898);border-radius:3px;display:flex;align-items:center;justify-content:center;font-size:44px">📷</div>${esc(n.n)}<div style="font-size:11px;opacity:.6">Eski kareyle aynı açı ✓</div>`); if (k >= m.ph.length) m.pt = 1; } }
+          : { label: `📷 ${n.n} · kamerayı çevir`, fn: null };
+      }
+      return { ok: false, extra: ` · 📸 ${m.ph.length - left.length}/${m.ph.length} · ${Math.round(nd)} m${nd < st.R ? (state.inCar ? ' · araçtan in' : aim ? ' · ✔ kadraj' : ' · ↔ kamerayı çevir') : ''}` };
+    },
+    end() { rstWayClear(); },
+  },
+  rst_talk: {
+    setup(m, st) { m.tk = false; setTimeout(() => { if (state.mission === m) showDialog(st.lines, () => { m.tk = true; }); }, 60); },
+    tick(dt, m) { m.tx = player.pos.x; m.tz = player.pos.z; return { ok: m.tk }; },
+  },
+  rst_chase: {
+    setup(m, st) {
+      rstDropCars(false);
+      const P0 = typeof RGW !== 'undefined' && RGW.paths && RGW.paths[0]; if (!P0) { m.chaseAt = [player.pos.x + 10, player.pos.z]; m.chErr = true; return; }
+      const half = P0.pts.length >> 1; let bi = half, bd = 1e9; for (let i = half; i < P0.pts.length; i++) { const d = Math.hypot(P0.pts[i][0] - st.from[0], P0.pts[i][1] - st.from[1]); if (d < bd) { bd = d; bi = i; } }
+      const c = rstEnemyCar('sport', '#2a1a14'); m.ch = { c, P: P0, s: P0.s[bi], i: bi, v: 6 }; rstPlace(m.ch, 0); m.chT = 0;
+      showBig('🦊 KOVALAMACA!', '#ff8a4a', 2.4, 'Arabayı hasar vererek durdur · şehre kaçmasın');
+    },
+    tick(dt, m, st) {
+      if (m.chErr) return { ok: true };
+      const o = m.ch, c = o.c; m.chT += dt;
+      if (!cars.includes(c)) return { fail: 'Hırsızların arabası kayboldu' };
+      const p = c.group.position, Pp = state.inCar ? state.inCar.group.position : player.pos, d = Math.hypot(Pp.x - p.x, Pp.z - p.z), hp = c.dead ? 0 : c.health / c.maxHealth;
+      if (hp <= 0.5) { c.mode = c.dead ? c.mode : 'free'; c.vx = c.vz = 0; c.driver = false; m.chaseAt = [p.x, p.z]; floatText('💥 Araç durdu!'); AudioSys.crash && AudioSys.crash(0.6); return { ok: true }; }
+      const vt = m.chT < 2 ? 14 : d > 150 ? 13 : d > 80 ? 20 : d < 22 ? 31 : 26;
+      o.v = damp(o.v, vt, vt < o.v ? 2 : 1.2, dt); o.s += o.v * dt; rstPlace(o, dt);
+      if (d < 45) rstShootAt(o, dt, c);
+      rstSet(m, p.x, p.z, c.y);
+      if (p.x > -540 || o.s > o.P.L - 5) return { fail: 'Tilki\'nin adamları şehre kaçtı' };
+      if (d > 330) return { fail: 'Hırsızları gözden kaybettin' };
+      return { extra: ` · ${Math.round(d)} m · hasar %${Math.round((1 - hp) * 100)}/50${state.inCar ? '' : ' · araca bin!'}` };
+    },
+    end(m) { const o = m.ch; if (o && o.c && cars.includes(o.c) && o.c.mode === 'rst') { o.c.mode = 'free'; o.c.vx = o.c.vz = 0; } setTimeout(() => { if (!state.mission || state.mission.rst == null) rstDropCars(true); }, 15000); },
+  },
+  rst_convoy: {
+    setup(m, st) {
+      rstDropCars(false);
+      const R = typeof RGS_ROADS !== 'undefined' && RGS_ROADS[0]; if (!R) { m.cvErr = true; return; }
+      const pts = R.sp.slice().reverse(); let k0 = 0, bd = 1e9; for (let i = 0; i < pts.length; i++) { const d = Math.hypot(pts[i][0] - RST_SP.koy[0], pts[i][1] - RST_SP.koy[1]); if (d < bd) { bd = d; k0 = i; } }
+      const P = rstPath(pts.slice(k0)), f = rstEnemyCar('sedan', '#e8d8a8'); f.driver = true; f.health = f.maxHealth = 99999; f.rstFey = true;
+      m.cv = { f: { c: f, P, s: 12, i: 0, v: 0 }, hp: 100, atk: [], wave: 0, P, far: 0 }; rstPlace(m.cv.f, 0, -2.2);
+      showBig('🚗 KONVOY', '#f0c060', 2.4, 'Feyyaz\'ın arabasını takip et · saldırganları durdur');
+    },
+    tick(dt, m, st) {
+      if (m.cvErr) return { ok: true };
+      const V = m.cv, F = V.f, fp = F.c.group.position, Pp = state.inCar ? state.inCar.group.position : player.pos, d = Math.hypot(Pp.x - fp.x, Pp.z - fp.z), prog = F.s / V.P.L;
+      if (!cars.includes(F.c)) return { fail: 'Feyyaz\'ın arabası kayboldu' };
+      const alive = V.atk.filter(o => !o.out);
+      const vt = d > 110 ? 0 : d > 70 ? 7 : alive.length ? 12 : 15;
+      F.v = damp(F.v, Math.min(vt, F.s > V.P.L - 40 ? 6 : 99), 1.5, dt); F.s = Math.min(V.P.L - 1, F.s + F.v * dt); rstPlace(F, dt, -2.2);
+      // waves of Tilki's cars from behind
+      if ((V.wave === 0 && prog > 0.2) || (V.wave === 1 && prog > 0.58)) {
+        V.wave++; const n = V.wave === 1 ? 2 : 2;
+        for (let i = 0; i < n; i++) { const c = rstEnemyCar(i ? 'suv' : 'pickup', i ? '#1a1a1e' : '#5a2a1a'); const o = { c, P: V.P, s: Math.max(0, F.s - 90 - i * 25), i: 0, v: 20, lane: i ? 1.6 : -2.2, out: false }; rstPlace(o, 0, o.lane); V.atk.push(o); }
+        showBig('⚠ TİLKİ\'NİN ARABALARI!', '#ff5030', 2.2, 'Feyyaz\'a çarpmadan önce durdur'); AudioSys.tone(520, 0.25, 0.07, 'square');
+      }
+      let ram = 0;
+      for (const o of V.atk) {
+        if (o.out) continue; const c = o.c;
+        if (!cars.includes(c)) { o.out = true; continue; }
+        const hp = c.dead ? 0 : c.health / c.maxHealth;
+        if (hp <= 0.5) { o.out = true; if (!c.dead) { c.mode = 'free'; c.driver = false; } c.vx = c.vz = 0; floatText('💥 Saldırgan durdu!'); AudioSys.crash && AudioSys.crash(0.5); continue; }
+        const gap = F.s - o.s, vt2 = gap > 40 ? 27 : gap > 9 ? F.v + 6 : F.v; o.v = damp(o.v, vt2, 2, dt); o.s = Math.min(F.s - 6.5, o.s + o.v * dt); rstPlace(o, dt, o.lane);
+        if (gap < 10) { ram++; o.ramT = (o.ramT ?? 1) - dt; if (o.ramT <= 0) { o.ramT = MR(1.2, 2); if (Math.hypot(Pp.x - fp.x, Pp.z - fp.z) < 160) { AudioSys.crash && AudioSys.crash(0.35); } } }
+        if (Math.hypot(Pp.x - c.group.position.x, Pp.z - c.group.position.z) < 40) rstShootAt(o, dt, c);
+      }
+      V.hp -= ram * dt * 3.2;
+      if (V.hp <= 0) return { fail: 'Tilki Feyyaz\'ın arabasını durdurdu' };
+      if (d > 260) { V.far += dt; if (V.far > 8) return { fail: 'Konvoydan koptun' }; } else V.far = 0;
+      const tgt = alive[0] ? alive[0].c.group.position : fp; rstSet(m, tgt.x, tgt.z);
+      const done = F.s >= V.P.L - 2 && !alive.length;
+      return { ok: done, extra: ` · 🚗 Feyyaz %${Math.max(0, Math.round(V.hp))} · yol %${Math.round(prog * 100)}${alive.length ? ` · 🦊 ${alive.length}` : ''}${d > 110 ? ' · ⚠ Feyyaz seni bekliyor' : ''}` };
+    },
+    end(m) { const V = m.cv; if (V) { for (const o of V.atk) if (cars.includes(o.c) && o.c.mode === 'rst') { o.c.mode = 'free'; o.c.vx = o.c.vz = 0; } } setTimeout(() => { if (!state.mission || state.mission.rst == null) rstDropCars(true); }, 12000); },
+  },
+};
+function rstChest(x, y, z) {
+  const g = new THREE.Group(), wood = new THREE.MeshStandardMaterial({ color: 0x7a4a22, roughness: 0.8 }), gold = new THREE.MeshStandardMaterial({ color: 0xe8b830, metalness: 0.8, roughness: 0.3, emissive: 0x3a2a00 });
+  g.add(new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.6, 0.7).translate(0, 0.3, 0), wood), new THREE.Mesh(new THREE.BoxGeometry(1.14, 0.12, 0.74).translate(0, 0.55, 0), gold), new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.18, 0.7).translate(0, 0.8, -0.25).rotateX(-0.6), wood));
+  g.position.set(x, y + 0.05, z); scene.add(g); RST.dig.push(g);
+}
+// ---------------- binocular mini-game (camera override while open)
+const RST_BINO_FOV = 16;
+function rstBinoOpen(m) {
+  if (RST.bino) return;
+  try { document.exitPointerLock && document.exitPointerLock(); } catch (e) { }
+  const t0 = m.bn.find(p => !p.done) || m.bn[0], ex = player.pos.x, ez = player.pos.z;
+  RST.bino = { m, a: Math.atan2(t0.x - ex, t0.z - ez) + 0.7, p: 0, pos: player.pos.clone(), drag: null, ok: null, markT: 0 };
+  let el = $('rstBino');
+  if (!el) {
+    el = document.createElement('div'); el.id = 'rstBino';
+    el.style.cssText = 'position:fixed;inset:0;z-index:80;touch-action:none;user-select:none;cursor:grab;font:700 14px Barlow,sans-serif;color:#fff';
+    el.innerHTML = `<svg id="rstBinoV" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none"></svg>
+<div id="rstBinoX" style="position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px 0 0 -28px;border:2px solid #fff8;border-radius:50%;pointer-events:none"><i style="position:absolute;left:50%;top:-12px;bottom:-12px;border-left:2px solid #fff8"></i><i style="position:absolute;top:50%;left:-12px;right:-12px;border-top:2px solid #fff8"></i></div>
+<div style="position:absolute;left:50%;top:10px;transform:translateX(-50%);width:min(70vw,520px);height:38px;background:#000a;border:1px solid #fff4;border-radius:8px;overflow:hidden;pointer-events:none"><div id="rstBinoS" style="position:absolute;inset:0"></div><i style="position:absolute;left:50%;top:0;bottom:0;border-left:2px solid #ffd040"></i></div>
+<div id="rstBinoL" style="position:absolute;left:50%;bottom:62px;transform:translateX(-50%);text-align:center;background:#000a;border-radius:10px;padding:6px 12px;white-space:nowrap;pointer-events:none"></div>
+<div style="position:absolute;left:50%;bottom:12px;transform:translateX(-50%);display:flex;gap:10px"><button data-rb="mark" style="white-space:nowrap;font:800 15px Barlow,sans-serif;padding:9px 18px;border-radius:12px;border:2px solid #ffd040;background:#3a2a08e0;color:#fff">🎯 İŞARETLE · E</button><button data-rb="x" style="white-space:nowrap;font:800 15px Barlow,sans-serif;padding:9px 16px;border-radius:12px;border:2px solid #fff6;background:#000c;color:#fff">✖ KAPAT</button></div>`;
+    const stop = e => e.stopPropagation();
+    el.addEventListener('pointerdown', e => { const b = e.target.closest('button'); stop(e); if (b) { e.preventDefault(); if (b.dataset.rb === 'mark') rstBinoMark(); else rstBinoClose(); return; } if (RST.bino) { RST.bino.drag = [e.clientX, e.clientY, e.pointerId]; try { el.setPointerCapture(e.pointerId); } catch (er) { } } });
+    el.addEventListener('pointermove', e => { const B = RST.bino; if (!B || !B.drag || B.drag[2] !== e.pointerId) return; const k = (RST_BINO_FOV / 60) * 0.006; B.a -= (e.clientX - B.drag[0]) * k; B.p = clamp(B.p + (e.clientY - B.drag[1]) * k, -0.5, 0.5); B.drag[0] = e.clientX; B.drag[1] = e.clientY; });
+    const up = e => { if (RST.bino) RST.bino.drag = null; }; el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+    for (const ev of ['touchstart', 'touchmove', 'touchend', 'click', 'wheel']) el.addEventListener(ev, stop, { passive: true });
+    document.body.appendChild(el);
+  }
+  { const w = innerWidth, h = innerHeight, R = Math.min(w * 0.3, h * 0.4), d = R * 0.62, V = $('rstBinoV');
+    V.setAttribute('viewBox', `0 0 ${w} ${h}`); V.innerHTML = `<defs><mask id="rstBinoM"><rect width="${w}" height="${h}" fill="#fff"/><circle cx="${w / 2 - d}" cy="${h / 2}" r="${R}" fill="#000"/><circle cx="${w / 2 + d}" cy="${h / 2}" r="${R}" fill="#000"/></mask></defs><rect width="${w}" height="${h}" fill="#000" fill-opacity=".97" mask="url(#rstBinoM)"/>`; }
+  el.style.display = 'block'; if (player.human) player.human.g.visible = false; AudioSys.tone(300, 0.08, 0.05, 'triangle');
+}
+function rstBinoClose() {
+  if (!RST.bino) return; RST.bino = null; const el = $('rstBino'); if (el) el.style.display = 'none';
+  if (player.human) player.human.g.visible = true; camera.fov = 60; camera.updateProjectionMatrix();
+}
+function rstBinoMark() {
+  const B = RST.bino; if (!B) return; const t = B.ok;
+  if (!t) { floatText('🔭 Kadrajda işaret yok · hedefi ortala'); AudioSys.tone(200, 0.1, 0.05, 'square'); return; }
+  t.done = true; AudioSys.pickup(); haptic(40); const n = B.m.bn.filter(p => p.done).length; floatText(`🎯 ${t.n} işaretlendi ${n}/${B.m.bn.length}`);
+  if (n >= B.m.bn.length) { B.lock = true; showBig('📐 ÜÇGEN TAMAM', '#ffd040', 2.2, 'Çizgiler kesişti'); setTimeout(rstBinoClose, 1300); }
+}
+function rstBinoUpdate(dt) {
+  const B = RST.bino; if (!B) return;
+  player.pos.copy(B.pos); player.vy = 0;
+  const kx = (keys.ArrowLeft || keys.KeyA ? 1 : 0) - (keys.ArrowRight || keys.KeyD ? 1 : 0), ky = (keys.ArrowUp || keys.KeyW ? 1 : 0) - (keys.ArrowDown || keys.KeyS ? 1 : 0);
+  B.a += kx * dt * 0.45; B.p = clamp(B.p + ky * dt * 0.3, -0.5, 0.5);
+  if (input.lookDX || input.lookDY) { B.a -= input.lookDX * 0.25; B.p = clamp(B.p - input.lookDY * 0.25, -0.5, 0.5); input.lookDX = input.lookDY = 0; }
+  if (keys.KeyE && !B.eDown) rstBinoMark(); B.eDown = !!keys.KeyE;
+  const ex = player.pos.x, ey = player.pos.y + 1.65, ez = player.pos.z; B.ok = null; let html = '', near = null, nd = 9;
+  for (const t of B.m.bn) {
+    const b = Math.atan2(t.x - ex, t.z - ez), da = wrapA(b - B.a), dist = Math.hypot(t.x - ex, t.z - ez), pe = Math.atan2(t.y - ey, dist), dp = pe - B.p;
+    if (!t.done && Math.abs(da) < 0.045 && Math.abs(dp) < 0.09) B.ok = t;
+    if (!t.done && Math.abs(da) < nd) { nd = Math.abs(da); near = t; }
+    if (Math.abs(da) < 0.75) html += `<span style="position:absolute;top:4px;left:${50 - da / 0.75 * 50}%;transform:translateX(-50%);font-size:12px;color:${t.done ? '#7dff9a' : '#ffd040'};white-space:nowrap">${t.done ? '✔' : '◆'} ${esc(t.n)}</span>`;
+  }
+  const deg = Math.round(((Math.PI - B.a) * 180 / Math.PI % 360 + 360) % 360), dirs = ['K', 'KD', 'D', 'GD', 'G', 'GB', 'B', 'KB'];
+  html += `<span style="position:absolute;bottom:2px;left:50%;transform:translateX(-50%);font-size:11px;opacity:.75">${deg}° ${dirs[Math.round(deg / 45) % 8]}</span>`;
+  const S = $('rstBinoS'); if (S && S.dataset.h !== html) { S.dataset.h = html; S.innerHTML = html; }
+  const X = $('rstBinoX'); if (X) X.style.borderColor = B.ok ? '#7dff9a' : '#fff8';
+  const n = B.m.bn.filter(p => p.done).length, L = $('rstBinoL');
+  const txt = B.ok ? `🎯 ${B.ok.n} · İŞARETLE!` : near ? `${n}/${B.m.bn.length} · Sıradaki: ${near.n} · ${wrapA(Math.atan2(near.x - ex, near.z - ez) - B.a) > 0 ? '◀ sola çevir' : 'sağa çevir ▶'}` : '📐 Tamam';
+  if (L && L.textContent !== txt) L.textContent = txt;
+}
+{ const _uc = updateCamera; updateCamera = function (dt) {
+  const B = RST.bino; if (!B) return _uc(dt);
+  const ex = player.pos.x, ey = player.pos.y + 1.65, ez = player.pos.z, cp = Math.cos(B.p);
+  camera.position.set(ex, ey, ez); camera.lookAt(ex + Math.sin(B.a) * cp, ey + Math.sin(B.p), ez + Math.cos(B.a) * cp);
+  camera.fov = damp(camera.fov, RST_BINO_FOV, 6, dt); camera.updateProjectionMatrix();
+}; }
+// ---------------- start / win / fail / retry
+function rstStart(k, from = 0, replay = false, keep = null) {
+  const C = RST_CH[k]; if (!C) return;
+  if (state.mission) { floatText('Önce mevcut görevi bitir'); return; }
+  const go = () => {
+    if (state.mission) return;
+    const L = RST_L(), stages = C.stages();
+    const m = { type: 'h2', title: C.t, stages, si: from - 1, x: player.pos.x, z: player.pos.z, tx: player.pos.x, tz: player.pos.z, time: 9999, icon: '🗺', rst: k, rstRep: replay,
+      reward: replay ? Math.round(C.reward * 0.3 / 10) * 10 : C.reward, rstT0: keep ? state.now - keep.el : state.now, tries: keep ? keep.tries : 0, winMsg: `Bölüm ${k + 1}/8 · ${C.t}`, onWin: rstWin };
+    state.mission = m; if (!keep) L.plays = (L.plays || 0) + 1;
+    if (C.setup) C.setup(m);
+    showBig(`🗺 Bölüm ${k + 1}: ${C.t}`, '#f0c060', 2.6, keep ? `↻ Kontrol noktası · aşama ${from + 1}/${stages.length}` : `${C.region} · ödül $${m.reward.toLocaleString('tr-TR')}${replay ? ' · tekrar oynama' : ''}`);
+    nextH2(m);
+  };
+  if (from > 0 || keep) go(); else showDialog(C.intro, go);
+}
+function rstWin(m) {
+  const k = m.rst, C = RST_CH[k], L = RST_L(), el = Math.round(state.now - m.rstT0), first = !L.done[k];
+  L.done[k] = 1; if (!m.rstRep && k === L.ch) L.ch = k + 1;
+  const rec = !L.best[k] || el < L.best[k]; if (rec) L.best[k] = el;
+  addRep(m.rstRep ? Math.round(C.rep / 3) : C.rep, '🗺 Kayıp Harita');
+  rstDropCars(false); saveGame();
+  setTimeout(() => {
+    const after = () => {
+      if (k === RST_CH.length - 1 && first) { showBig('🗺 KAYIP HARİTA TAMAMLANDI', '#f0c060', 5, 'Feyyaz Bey\'in efsanesi artık senin de efsanen'); AudioSys.success(); for (const o of RST.dig) scene.remove(o); RST.dig = []; return; }
+      for (const o of RST.dig) scene.remove(o); RST.dig = [];
+      const N = RST_CH[L.ch]; if (!m.rstRep && N) floatText(`🗺 Sıradaki: ${N.t} · ${RST_SPN[N.at]}`);
+    };
+    rstToast(`<div style="font-size:12px;opacity:.6">🗺 Bölüm ${k + 1}/8</div>⏱ ${tFmt(el)}${rec ? ' · 🆕 rekor' : ''}`);
+    if (!state.dialog) showDialog(C.outro, after); else after();
+  }, 2600);
+}
+function rstRetry() {
+  const R = RST.retry; if (!R || state.mission || state.dead) return;
+  RST.retry = null; rstPill(false); rstStart(R.k, R.si, R.rep, { el: R.el, tries: R.tries });
+}
+function rstPill(on) {
+  let el = $('rstRetry');
+  if (!el) { el = document.createElement('button'); el.id = 'rstRetry'; el.style.cssText = 'position:fixed;left:50%;bottom:36%;transform:translateX(-50%);z-index:25;display:none;background:#4a3208d8;color:#fff;border:2px solid #f0c060;border-radius:14px;padding:10px 18px;font:800 16px Barlow,sans-serif;cursor:pointer;white-space:nowrap;pointer-events:auto;max-width:94vw;overflow:hidden;text-overflow:ellipsis';
+    const f = e => { e.preventDefault(); e.stopPropagation(); rstRetry(); }; el.addEventListener('click', f); el.addEventListener('touchstart', f, { passive: false }); document.body.appendChild(el); }
+  el.style.display = on ? 'block' : 'none';
+  if (on && RST.retry) { const t = `↻ ${RST_CH[RST.retry.k].t} · tekrar dene · O · ${Math.ceil(RST.retry.t)} sn`; if (el.textContent !== t) el.textContent = t; }
+}
+// ---------------- giver NPC, map table, marker sprite
+function rstBuildGiver() {
+  RST.npc = makeHuman(RST_FEYL); scene.add(RST.npc.g); RST.npc.g.visible = false;
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), parts = [];
+  const bx = (w, h, d, x, y, z, col) => parts.push(colorize(new THREE.BoxGeometry(w, h, d).translate(x, y, z), col));
+  bx(1.6, 0.06, 0.9, 0, 0.82, 0, '#8a6a42'); for (const [a, b] of [[-0.72, -0.38], [0.72, -0.38], [-0.72, 0.38], [0.72, 0.38]]) bx(0.06, 0.8, 0.06, a, 0.4, b, '#5a4430');
+  bx(0.4, 0.45, 0.4, 1.3, 0.22, 0.5, '#6a5a44'); bx(0.05, 2.4, 0.05, -0.9, 1.2, -0.5, '#d8d0c0');
+  const umb = new THREE.ConeGeometry(1.5, 0.5, 8).translate(-0.9, 2.45, -0.5); parts.push(colorize(umb, '#c84a2a'));
+  const tex = canvasTex(256, 160, (g, w, h) => { g.fillStyle = '#e8dcb8'; g.fillRect(0, 0, w, h); g.strokeStyle = '#8a6a42'; g.lineWidth = 4; g.strokeRect(4, 4, w - 8, h - 8); g.strokeStyle = '#3a7ab8'; g.lineWidth = 3; g.beginPath(); g.moveTo(20, 120); g.bezierCurveTo(80, 60, 140, 140, 236, 40); g.stroke(); g.strokeStyle = '#7a5a3a'; g.setLineDash([6, 5]); g.beginPath(); g.moveTo(30, 30); g.lineTo(120, 90); g.lineTo(200, 120); g.stroke(); g.setLineDash([]); g.strokeStyle = '#c82020'; g.lineWidth = 6; g.beginPath(); g.moveTo(186, 60); g.lineTo(206, 80); g.moveTo(206, 60); g.lineTo(186, 80); g.stroke(); g.fillStyle = '#3a2a18'; g.font = 'bold 18px Georgia'; g.fillText('N ↑', 22, 150); });
+  const G = new THREE.Group(); G.add(new THREE.Mesh(merge(parts), mat)); const mp = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.8).rotateX(-Math.PI / 2).translate(0, 0.86, 0), new THREE.MeshBasicMaterial({ map: tex })); mp.rotation.y = 0.15; G.add(mp);
+  G.visible = false; scene.add(G); RST.props = G;
+  RST.sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: canvasTex(128, 128, g => { g.fillStyle = '#f0c060'; g.beginPath(); g.arc(64, 64, 58, 0, 7); g.fill(); g.strokeStyle = '#4a3208'; g.lineWidth = 6; g.stroke(); g.font = '72px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('🗺', 64, 70); }), depthTest: true }));
+  // the hidden cave mouth behind the waterfall (chapter 3)
+  { const [fx, fz] = RGN_FALLS, ux = 0.33, uz = -0.94, cx = fx + ux * 5.4, cz = fz + uz * 5.4, y = groundY(fx + ux * 3.5, fz + uz * 3.5); const cave = new THREE.Mesh(new THREE.CircleGeometry(1.9, 12, 0, Math.PI), new THREE.MeshBasicMaterial({ color: 0x07080a }));
+    cave.scale.y = 1.4; cave.position.set(cx, y - 0.3, cz); cave.rotation.y = Math.atan2(-ux, -uz); scene.add(cave); RST.cave = cave; }
+  RST.sprite.scale.set(1.1, 1.1, 1); RST.sprite.visible = false; scene.add(RST.sprite);
+}
+function rstUpdate(dt) {
+  if (!RST.npc) return;
+  rstBinoUpdate(dt);
+  if (RST.ia) { if (!state.dialog && (!state.interact || /KULE/.test(state.interact.label || ''))) state.interact = RST.ia; RST.ia = null; }
+  // retry window
+  const R = RST.retry;
+  if (R) { if (state.mission) { RST.retry = null; rstPill(false); } else if (!state.dead) { R.t -= dt; if (R.t <= 0) { RST.retry = null; rstPill(false); } else rstPill(true); } else rstPill(false); }
+  // giver
+  const L = RST_L(), C = RST_CH[L.ch], sp = C && RST_SP[C.at], P = player.pos, show = !!sp && rstFree() && Math.hypot(P.x - sp[0], P.z - sp[1]) < 150;
+  RST.npc.g.visible = RST.props.visible = RST.sprite.visible = show; if (!show) return;
+  const [x, z] = sp, y = groundY(x, z);
+  RST.props.position.set(x + 1.6, groundY(x + 1.6, z + 0.4), z + 0.4);
+  RST.npc.g.position.set(x, y, z); RST.npc.g.rotation.y = Math.atan2(P.x - x, P.z - z); animHuman(RST.npc, 0, dt, false);
+  RST.sprite.position.set(x, y + 3.3 + Math.sin(state.now * 2.2) * 0.12, z);
+  if (Math.hypot(P.x - x, P.z - z) < 3.2 && !state.interact && !state.dead) state.interact = state.inCar ? { label: '🗺 Feyyaz Bey için araçtan in', fn: null } : { label: `🗺 KAYIP HARİTA · Bölüm ${L.ch + 1}/8: ${C.t}`, fn: () => rstStart(L.ch) };
+}
+// ---------------- phone app
+function rstPieces(n) {
+  const cells = [[6, 6], [50, 6], [6, 40], [50, 40]];
+  return `<svg viewBox="0 0 96 76" width="120" height="95" style="flex:none"><rect x="2" y="2" width="92" height="72" rx="4" fill="#3a2e1e"/>${cells.map(([x, y], i) => i < n
+    ? `<rect x="${x}" y="${y}" width="40" height="30" fill="#e8dcb8" stroke="#8a6a42"/>${i === 0 ? '<path d="M10 30q12-14 26-6" stroke="#3a7ab8" stroke-width="2" fill="none"/>' : i === 1 ? '<path d="M54 30l10-12 8 6 10-12" stroke="#7a5a3a" stroke-width="2" fill="none"/>' : i === 2 ? '<circle cx="26" cy="55" r="6" fill="#8ad04a"/>' : '<path d="M68 48l8 8M76 48l-8 8" stroke="#c82020" stroke-width="3"/>'}`
+    : `<rect x="${x}" y="${y}" width="40" height="30" fill="none" stroke="#e8dcb855" stroke-dasharray="3 3"/><text x="${x + 20}" y="${y + 20}" fill="#e8dcb855" font-size="13" text-anchor="middle">?</text>`).join('')}</svg>`;
+}
+function rstApp(head) {
+  const L = RST_L(), n = Math.min(RST_CH.length, L.ch), pieces = L.ch >= 6 ? 4 : L.ch >= 5 ? 3 : L.ch >= 3 ? 2 : L.ch >= 1 ? 1 : 0, cur = RST_CH[L.ch];
+  let h = head('🗺 Kayıp Harita', '#b07a2a') + `<div class="phBody"><div class="phBal" style="display:flex;gap:10px;align-items:center">${rstPieces(pieces)}<div><small>Feyyaz Bey'in hikâyesi</small><b>${n}/${RST_CH.length} bölüm</b><small>🧩 ${pieces}/4 harita parçası</small></div></div>`;
+  if (cur) h += `<div class="phRow"><i class="phIc">🧭</i><div><b>Sıradaki: ${cur.t}</b><small>${cur.region} · ${RST_SPN[cur.at]} · ödül $${cur.reward.toLocaleString('tr-TR')}</small></div><button class="phBtn" data-rstgo="1">📍 Git</button></div>`;
+  else h += `<p class="phNote">🎉 Kayıp Harita tamamlandı! Bölümleri tekrar oynayıp rekor kır.</p>`;
+  if (RST.retry) h += `<div class="phRow"><i class="phIc">↻</i><div><b>${RST_CH[RST.retry.k].t}</b><small>Kontrol noktasından devam et</small></div><button class="phBtn" data-rstretry="1">↻ Devam</button></div>`;
+  h += `<div class="phSec">BÖLÜMLER</div>`;
+  RST_CH.forEach((C, k) => {
+    const done = !!L.done[k];
+    h += done ? `<div class="phRow"><i class="phIc">✅</i><div><b>${k + 1}. ${C.t}</b><small>${C.region}${L.best[k] ? ' · rekor ' + tFmt(L.best[k]) : ''}</small></div><button class="phBtn" data-rstrep="${k}">↻ Oyna</button></div>`
+      : `<div class="phRow"><i class="phIc">${k === L.ch ? '▶' : '🔒'}</i><div><b>${k + 1}. ${k === L.ch ? C.t : '???'}</b><small>${k === L.ch ? C.region + ' · ' + RST_SPN[C.at] : 'Kilitli'}</small></div></div>`;
+  });
+  return h + '</div>';
+}
+function rstAppClick(d) {
+  if (d.rstgo) { const p = rstGiver(); if (p) { state.waypoint = { x: p[0], z: p[1], label: '🗺 Feyyaz Bey' }; floatText('📍 Feyyaz Bey işaretlendi'); } closePhone(); return true; }
+  if (d.rstretry) { closePhone(); rstRetry(); return true; }
+  if (d.rstrep != null) { const k = +d.rstrep; closePhone(); if (state.inCar) { floatText('Tekrar oynamak için araçtan in'); return true; } rstStart(k, 0, true); return true; }
+  return false;
+}
+{ const i = APPS.findIndex(a => a[0] === 'settings'); APPS.splice(i < 0 ? APPS.length : i, 0, ['rst', '🗺', 'Kayıp Harita', '#b07a2a']); }
+PLUG.apps.rst = { html: rstApp, click: rstAppClick };
+HUDX_REG.push(hudxR('rstRetry', '💬 Kayıp Harita tekrar', 'pill', 'dt')); HUDX_BY.rstRetry = HUDX_REG[HUDX_REG.length - 1];
+// ---------------- map markers
+PLUG.dots.push(dot => { if (state.interior) return; const p = rstGiver(); if (p && !state.mission) dot(p[0], p[1], '#f0c060', 9, true); });
+// ---------------- wiring (STAGE_X / missionEnd / story app / big map are defined later in main.js → hook up once the world is built)
+PLUG.build.push(() => {
+  Object.assign(STAGE_X, RST_STAGES);
+  { const _me = missionEnd; missionEnd = function (ok, sub) {
+    const m = state.mission, r = _me(ok, sub);
+    if (m && m.rst != null && !ok) { RST.retry = { k: m.rst, si: (() => { let s = Math.max(0, m.si); while (s > 0 && (m.stages[s].noCp || (m.stages[s - 1] && m.stages[s - 1].noCpNext && m.stages[s].noCp))) s--; return s; })(), rep: !!m.rstRep, t: 30, tries: (m.tries || 0) + 1, el: state.now - m.rstT0 }; rstBinoClose(); }
+    return r;
+  }; }
+  { const _sp = storyPhoneHtml; storyPhoneHtml = function (head) { const L = RST_L(), C = RST_CH[L.ch]; return _sp(head).replace(/<\/div>$/, `<div class="phSec">🗺 KAYIP HARİTA · ${Math.min(L.ch, 8)}/8</div><div class="phRow"><i class="phIc">🧭</i><div><b>${C ? C.t : 'Tamamlandı ✅'}</b><small>${C ? 'Feyyaz Bey · ' + RST_SPN[C.at] : 'Tüm bölümler bitti'}</small></div>${C ? '<button class="phBtn" data-rstgo="1">📍 Git</button>' : ''}</div></div>`); }; }
+  { const _sc = storyPhoneClick; storyPhoneClick = function (d) { if (d.rstgo) return rstAppClick(d); return _sc(d); }; }
+  { const _g = gatherPOIs; gatherPOIs = function () { const P = _g(), L = RST_L(), C = RST_CH[L.ch]; if (C && !state.mission) { const [x, z] = RST_SP[C.at]; P.push({ n: `Kayıp Harita: ${C.t}`, cat: 'gorev', ic: '🗺', x, z, sub: `Feyyaz Bey seni bekliyor · ${RST_SPN[C.at]}` }); } return P; }; }
+  document.addEventListener('keydown', e => { if (e.code === 'KeyO' && RST.retry && !state.mission && !state.shopOpen && !state.dialog && !state.phoneOpen) rstRetry(); });
+  rstBuildGiver();
+});
+PLUG.update.push(rstUpdate);
+
+
 function polMapDots(dot) { const E = PCR.call; if (!E || state.interior) return; const w = state.waypoint; if (w && w.pol) dot(w.x, w.z, Math.sin(state.now * 8) > 0 ? '#3a7aff' : '#ff3040', 10, true); }
 // ---------------- station: rank, vehicles by rank, dispatch toggle
 { const _si = stationItems;
@@ -32272,3 +32752,4 @@ addEventListener('beforeunload', () => { if (MP.on) mpLeave(true); });
 
 // start screen: the menu is live now (index.html shows a loading note and catches load errors until this point)
 window.VB_MAIN_READY = true; document.documentElement.classList.remove('vbLoading'); { const m = $('vbLoadMsg'); if (m) m.className = ''; }
+
