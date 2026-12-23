@@ -784,6 +784,43 @@ Mevcut **💼 Meslekler → 🚒 İtfaiyeci** mesleğinin büyütülmüş hâli:
 - **Performans:** İstasyon yaklaşınca kuruluyor (`MEM2.zone 'ffx.st'`) ve tek birleşik mesh (≈ 90 KB). Tüm yangınlar ortak bir çizim sistemini kullanıyor: tek InstancedMesh alev (düşük kalitede en fazla 40, diğerlerinde 110 alev; kameraya en yakınlar çizilir) ve iki havuzlu parçacık sistemi (düşükte 180 / 260, diğerlerinde 420 / 560 parçacık). Kare başına parçacık sayısı da sınırlı. Orman ızgarası saniyede bir hesaplanıyor (400 hücre), yanık zemin tek InstancedMesh. Işık eklenmediği için shader'lar yeniden derlenmiyor. En ağır durumda (araç + orman yangını + helikopter) eklenen GPU geometrisi ≈ 1,1 MB.
 - **Teknik:** önek `ffx` / `FFX`, kayıt anahtarı `life47`, MP paketi `ffx` (`on` / `s` / `w` / `v` / `x`, yangın kimliği `f` alanında). `patch.py`: eski tek-bina yangını `JOBX.fire`'a devrediliyor, ATEŞ önce `ffxFire()`'a soruluyor, `decorateJobCar` yeni aracın kendi lambalarını kullanıyor, `costumeHatParts` itfaiyeci kaskını çiziyor, uzun araçlar `spec.camD` ile kamera mesafesi seçebiliyor. Test: `ffxForce('bld' | 'car' | 'npc' | 'wild')`.
 
+## 🏝 Doğu Adaları (şehrin doğusunda, açık denizde takımada)
+- **Konum:** Şehrin doğusundaki açık denizde, Fener ve Sis adalarının ötesinde (x 1930…2580, z −120…720). Üç ada var: **Lagün Adası** (büyük ada), **Kayalı Burun** (fenerli kayalık) ve **Martı Adacığı**. Lagün Adası ile Kayalı Burun arasında yürüyerek geçilebilen sığ bir **Kum Dili** var. Lagün Adası ile Martı Adacığı arasındaki sığ resifte **Yakamoz** batığı yatıyor.
+- **Nasıl gidilir:**
+  - **⛴ Ada Hattı:** Ana iskelenin güneyinde yeni bir yüzer iskele var. Buradan kalkan yolcu teknesi Mavi Koy İskelesi'ne gider. Bilet **$15**, yolculuk yaklaşık 2 dakika sürüyor. Sefer saatleri gerçek saate bağlı (feribottaki gibi), bu yüzden online'da herkes tekneyi aynı yerde görür. Tekne iki uçta da burnunu iskeleye vererek yanaşır, kalkarken geri çıkıp döner. İskelenin ucunda E'ye (dokunmatikte eylem düğmesine) basarak binersin. Yolculukta ön güvertedeki bankta oturursun. Varınca otomatik olarak iskeleye inersin. Tekne kalkmadan inmek istersen E'ye bas, ama bilet parası iade edilmez.
+  - **Kendi aracınla:** Tekneler artık adalara kadar gidebiliyor. Ada sığlığına ve iskeleye çarpınca duruyorlar. Deniz uçağı ve helikopterle de gelebilirsin. Yüzerek gelmek de mümkün, çünkü yüzme sınırı adalara kadar uzatıldı.
+- **Mavi Koy Tatil Köyü (Lagün Adası, batı kıyısı):** Burada T başlı ahşap bir iskele, giriş kemeri ve resepsiyon binası var. Ayrıca sazdan çatılı 6 bungalov, plajda şezlonglar ve hasır şemsiyeler, sokak lambaları ve palmiye koruları bulunuyor. Geceleri pencereler ve fenerler yanar.
+- **🍹 Hindistan Cevizi Bar:** Plajda, yükseltilmiş güverte üzerinde sazdan çatılı bir bar. Barmene yaklaşınca menü açılır:
+  - **Hindistan cevizi suyu:** susuzluk +40.
+  - **Izgara balık tabağı:** açlık +45.
+  - **Mango dondurma:** açlık +10, can +5.
+  - **🍹 Mercan Kokteyli ($25):** **🫧 Derin Nefes** etkisi verir. 5 dakika boyunca dalışta oksijen 2 kat yavaş biter.
+  - **🍍 Ananas Smoothie ($20):** **🌺 Ada Enerjisi** etkisi verir. 5 dakika boyunca can yenilenir, açlık ve susuzluk azalmaz.
+  - Etkiler gerçek zamanla sayılır ve kayıtta saklanır. En fazla 15 dakika birikebilir. Etkinin bitmesine 1 dakika kala ve bittiğinde ekranda uyarı çıkar.
+- **🌴 Tropik Patika:** İskeleden başlayıp köyün içinden geçer, ormanın içinden **Papağan Tepesi**'ne (26 m) çıkar. Tepede ahşap bir seyir terası var ve ilk çıkışta **+$150** ödül verir. Patika oradan doğu sahiline iner, Kum Dili'nden geçer ve **Fener Yolu** ile Kayalı Burun'un tepesine ulaşır. Ormanda şehirdeki palmiyelerle aynı modeller kullanılıyor (geometri paylaşılıyor), bunların yanında tropik ağaçlar ve çalılar da var.
+- **🗼 Kayalı Burun Feneri:** Doğu yüzü sarp kayalıklarla denize iner. Yaklaşık 24 m yükseklikteki düzlükte kırmızı-beyaz bantlı bir fener ve bekçi kulübesi var. Fenerin batıdaki kapısında E'ye basınca galeriye çıkarsın. Galeride ilk kez manzaraya bakınca **+$100** kazanırsın. Lamba yakıldıktan sonra fener her gece döner ve iki ışık huzmesi yayar.
+- **Fenerci Rıza'nın 3 görevi** (bekçi kulübesinin önünde, haritada sarı nokta):
+  1. **Kayıp Mercekler ($400):** Fırtınada dağılan 3 mercek sandığını topla. Biri patikadaki yıkık kulübede, biri Martı Adacığı'nda, biri Kum Dili'nde. Sandıklar mavi ışık sütunlarıyla, haritada ve GPS'te işaretli.
+  2. **Işığı Yak ($600):** Akşam saat 19:00'dan sonra fenerin tepesine çık ve lambayı yak. Online'da saat beklemeden yakabilirsin.
+  3. **Yakamoz'un Seyir Defteri ($1.500):** Batığa dal, kıç taraftaki güvertede duran seyir defterini al ve Rıza'ya götür. Ödül olarak 10 batık hazinesinin yeri haritana altın noktalarla işlenir.
+  - Aktif görev ekranın üstünde görev çubuğunda yazar. Hedef GPS'e otomatik olarak işaretlenir.
+- **🤿 Yakamoz batığı ve 10 hazine:** Kırık ahşap gemi yaklaşık 7 m derinlikteki resifte yatıyor, direkleri su yüzüne kadar uzanıyor. Etrafına 10 hazine dağılmış: sikke kesesi, kadeh, inci kutusu, amfora, pusula, kolye, mücevher sandığı, dürbün, gemi çanı ve yüzük. Hazinelerin her biri $200–450 değerinde. Hepsini toplayınca **+$2.500** bonus kazanırsın. Hazineleri bulmak için mevcut yüzme ve dalış sistemi kullanılıyor (C/🤿 ile dal). Hazinelerin üstünde altın parıltılar var.
+- **Harita:** Mini haritada ve Vista Haritalar'da şunlar görünür: ada kıyıları, sığlıklar, resif, Kum Dili, orman, iskele, bungalovlar, bar, fener, batık ve Ada Hattı'nın kesikli rotası. Haritada şu etiketler var: Lagün Adası, Mavi Koy, Papağan Tepesi, Kayalı Burun Feneri, Martı Adacığı, Yakamoz batığı ve Kum Dili. Aramada 5 yer çıkar. Patikalar GPS ağına dahil. Haritada teknenin anlık konumu da gösterilir.
+- **Bellek:** Adaların bütün içeriği (arazi, köy, fener, batık, bitki örtüsü) bir `MEM2.zone('isl', …, { free: true })` bölgesi. Oyuncu yaklaşınca kuruluyor, uzaklaşınca boşaltılıyor. İki NPC (Rıza ve barmen) ertelenen ayrı bir bölgede kuruluyor. Başlangıçta yalnızca tekne ve şehirdeki iskele kuruluyor (yaklaşık 0,2 MB).
+  - Arazi geometrisi yalnızca −16 m'den yukarıda kalan hücreler için kuruluyor. Düşük kalitede 6 m'lik, diğer kalitelerde 3 m'lik ızgara kullanılıyor. Düşük kalitede ağaç sayısı azalıyor ve çalılar kapanıyor.
+  - Düşük kalitede adalardaki geometri yaklaşık **0,9 MB** tutuyor.
+- **Teknik:**
+  - Önek `ISL` / `ISL_`, kayıt anahtarı `life45`.
+  - Çok oyunculu paket yok, tekne gerçek saatle senkron çalışıyor.
+  - Zemin yüksekliği, arazi ağıyla aynı 3 m'lik üçgen ızgaradan okunuyor.
+  - Bölge `REGIONS`'a `mode: 'max'` olarak kayıtlı.
+  - `patch.py` 5 küçük kanca ekliyor:
+    - şehir iskelesinin zemini,
+    - `collide` için adalar, yüzme sınırı ve iskele,
+    - tekne sınırının uzatılması ve ada sığlığı çarpışması,
+    - yolcu modu,
+    - yolculukta araca binmenin engellenmesi.
+
 ## 🎨 Görsel iyileştirmeler (3D modeller)
 - 🔫 Silahlar artık sınıfına göre farklı görünüyor: tabanca, UZI tipi hafif makineli, dürbünlü taramalı tüfek, ahşap kundaklı pompalı, omuz roketatarı ve parlayan bobinli lazer — elindeki silah seçtiğin silaha göre anında değişiyor (kaplamalar/altın skin aynen çalışıyor).
 - 🧍 Silah artık eldeki avuca oturuyor ve nişan alırken namlu ileri bakıyor (eskiden hazır karakterlerde kolun içinde kayboluyordu); NPC'ler, polisler ve çeteciler de tabanca/UZI/pompalı taşıyor.

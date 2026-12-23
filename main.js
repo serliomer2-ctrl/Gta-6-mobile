@@ -2130,7 +2130,7 @@ function groundY(x, z) {
   let g = x > SHORE_X ? sandHeight(x) : (blockAt(x, z) ? 0.25 : 0);
   if (z < -365) { const hh = hillHeight(x, z); if (hh > g) g = hh; }
   { const r = rampHeight(x, z); if (r > g) g = r; }
-  if (x > BEACH_X0 && onDock(x, z)) g = Math.max(g, DOCK.y);
+  if (x > BEACH_X0 && (onDock(x, z) || ISL_pont(x, z))) g = Math.max(g, DOCK.y);
   return REGIONS.length ? regionGround(x, z, g) : g;
 }
 // ============================================================ 🗺 REGION REGISTRY: new map areas outside the original city hook in here (see agents brief).
@@ -2174,6 +2174,7 @@ function collide(x, z, r, y = 0, bounds = true) {
   // world bounds
   const isl = bounds === true && x > WATERLINE + 150 ? islandAt(x, z, 40) : null;
   if (isl) { const dx = x - isl.x, dz = z - isl.z, d = Math.hypot(dx, dz), m = isl.R - 2 - r; if (d > m) { x = isl.x + dx / d * m; z = isl.z + dz / d * m; hitRes.hit = true; hitRes.nx -= dx / d; hitRes.nz -= dz / d; } }
+  else if (bounds && x > BOUNDS.x1 - 1 && (hitRes.q = ISL_coll(x, z, r, bounds, y))) { x = hitRes.q[0]; z = hitRes.q[1]; }
   else if (bounds === true && onYacht(x, z, 2)) { x = clamp(x, YACHT.x - YACHT.hx + r, YACHT.x + YACHT.hx - r); z = clamp(z, YACHT.z - YACHT.hz + r, YACHT.z + YACHT.hz - 1 - r); }
   else if (bounds) {
     if (x < BOUNDS.x0) { x = BOUNDS.x0; hitRes.hit = true; hitRes.nx += 1; } if (bounds === 'sea') { if (x > SHORE_X + 1450) { x = SHORE_X + 1450; hitRes.hit = true; } } else if (x > BOUNDS.x1) { if (x < DOCK.x1 && Math.abs(z - DOCK.z) < DOCK.w / 2 + r) z = clamp(z, DOCK.z - DOCK.w / 2 + r, DOCK.z + DOCK.w / 2 - r); else { x = x < DOCK.x1 + 1 && Math.abs(z - DOCK.z) < DOCK.w / 2 ? DOCK.x1 : BOUNDS.x1; hitRes.hit = true; hitRes.nx -= 1; } }
@@ -3607,7 +3608,7 @@ function spawnPlayer() {
 function enterCar() {
   if (typeof hrsEnter === 'function' && hrsEnter()) return;   // 🐴 mount / dismount a horse
   if (state.drone) { landDrone('🛸 Drone indi'); return; }
-  if (CABLE.ride || state.towerView) return;
+  if (CABLE.ride || state.towerView || ISL.ride) return;
   if (state.cabin || state.sky || state.metro || state.ferris || state.coaster) return;
   if (state.passenger) { exitPassenger(); return; }
   if (state.inCar) { exitCar(false); return; }
@@ -8466,7 +8467,8 @@ function boatPhysics(c, dt, thr, steer) {
   let x = c.group.position.x + c.vx * dt, z = c.group.position.z + c.vz * dt;
   const xmin = WATERLINE + 3.5;
   if (x < xmin) { x = xmin; c.vx = Math.abs(c.vx) * 0.2; if (Math.abs(vF) > 8 && c.mode === 'player') { AudioSys.crash(0.5); damageCar(c, Math.abs(vF)); } }
-  x = Math.min(x, SHORE_X + 1500); z = clamp(z, -2800, 2800);
+  x = Math.min(x, SHORE_X + 2500); z = clamp(z, -2800, 2800);
+  { const q = ISL_boatHit(x, z, c); if (q) { x = q[0]; z = q[1]; } }
   for (const I of ISLES) { const dx = x - I.x, dz = z - I.z, dd = Math.hypot(dx, dz); if (dd < I.R + 3) { x = I.x + dx / dd * (I.R + 3); z = I.z + dz / dd * (I.R + 3); c.vx *= 0.5; c.vz *= 0.5; } }
   if (onYacht(x, z, 2.5)) { x = YACHT.x + Math.sign(x - YACHT.x || 1) * (YACHT.hx + 2.5); c.vx *= 0.3; c.vz *= 0.6; }
   if (x < DOCK.x1 + 1.5 && Math.abs(z - DOCK.z) < DOCK.w / 2 + 1.4) { const sd = z >= DOCK.z ? 1 : -1; if (x > DOCK.x1 - 0.5) x = DOCK.x1 + 1.5; else z = DOCK.z + sd * (DOCK.w / 2 + 1.4); c.vz *= -0.3; }
@@ -33939,6 +33941,675 @@ PLUG.update.push(dt => {
 // test / admin helpers
 function ffxForce(k) { FFX.force = k; if (JOB.cur !== 'fire') startJob('fire', true); else newTask(); return JOB.task && JOB.task.ffx; }
 
+// ============================================================ 🏝 DOĞU ADALARI — east archipelago in the open sea east of the city (x 1930..2580, z -120..720)
+//   Lagün Adası (Mavi Koy beach resort: pier, bungalows, reception, Hindistan Cevizi Bar, palm groves, Tropik Patika jungle trail up to Papağan Tepesi),
+//   Kayalı Burun (cliff with a lighthouse + keeper's hut, reached over the Kum Dili sandbar), Martı Adacığı (sandy islet), the Yakamoz wreck on a shallow reef
+//   with 10 sunken treasures, a 3-mission lighthouse keeper chain, drink buffs at the bar and the Ada Hattı passenger boat from a new city pontoon.
+//   Prefix ISL / ISL_ · save key life45 · no multiplayer packets: the boat runs on the real clock (like the car ferry), so everyone sees it in the same place.
+//   Heavy content is a freeable MEM2 zone ('isl'); the two NPCs live in a deferred zone ('isl.npc'); boat + city pontoon are tiny and built at start.
+const ISL_B = { x0: 1930, x1: 2580, z0: -120, z1: 720 };
+const ISL_CS = 3;                                       // height grid cell (m)
+const ISL_IS = [
+  { id: 'lagun', x: 2160, z: 300, rx: 165, rz: 120, rot: 0.15, s: 1.0 },
+  { id: 'fener', x: 2448, z: 132, rx: 70, rz: 62, rot: 0.4, s: 2.0 },
+  { id: 'marti', x: 2338, z: 578, rx: 46, rz: 38, rot: 0.9, s: 3.0 },
+];
+const ISL_WRECK = { x: 2272, z: 478, yaw: 0.7 }, ISL_BARP = [[2300, 252], [2392, 160]], ISL_LH = { x: 2458, z: 126 }, ISL_HILL = { x: 2215, z: 288 };
+const ISL_PIER = { x0: 1963, x1: 2016, z: 300, w: 3.6, y: 0.95, hx0: 1963, hx1: 1968, hw: 13 };   // deck + T-head at the sea end
+const ISL_BAR = { x: 2032, z: 330, h: 7, y: 1.85 };      // beach bar deck (half size h)
+const ISL_REC = { x: 2066, z: 284, w: 13, d: 9 };
+const ISL_BUNG = [[2042, 236], [2058, 229], [2074, 238], [2042, 364], [2058, 371], [2074, 362]];
+const ISL_TRAIL = [[1963, 300], [2016, 300], [2045, 300], [2070, 302], [2100, 296], [2128, 281], [2158, 292], [2188, 281], [2215, 288], [2244, 276], [2270, 262], [2300, 252]];
+const ISL_FPATH = [[2392, 160], [2410, 151], [2427, 141], [2445, 129]];
+const ISL_LENS = [[2142, 279.5], [2322, 562], [2348, 205]];                // M1 crates: trail ruin, Martı Adacığı, sandbar
+const ISL_TRS = [[-3, 6, 'Altın sikke kesesi', 220], [4, -7, 'Gümüş kadeh', 260], [9, 3, 'İnci kutusu', 340], [-10, -4, 'Antik amfora', 200], [14, 12, 'Kaptan pusulası', 280],
+  [-16, 9, 'Altın kolye', 420], [6, 18, 'Mücevher sandığı', 450], [-6, -17, 'Kaptan dürbünü', 240], [20, -6, 'Bronz gemi çanı', 300], [-22, -14, 'Zümrüt yüzük', 380]];
+const ISL_PONT = { x0: 468, x1: 508.5, z: 118, w: 2.8, y: 0.7 };          // city pontoon (Ada Hattı stop), south of the main pier
+const ISL = { G: null, w: null, npc: null, boat: null, ride: null, top: false, mats: {}, hudOn: false, t: 0, chk: 0, buffT: 0, wasIn: false, line: null };
+const ISL_L = () => { const L = state.life45 || (state.life45 = {}); if (!L.v) Object.assign(L, { v: 1, tr: 0, q: 0, a: 0, lens: 0, lamp: 0, log: 0, map: 0, rides: 0, seen: 0, bf: {} }); if (!L.bf) L.bf = {}; return L; };
+PLUG.save.push('life45');
+CHARS.islRiza = { name: 'Fenerci Rıza', icon: '👴', col: '#ffd23a' };
+const ISL_bit = (m, i) => (m >> i) & 1, ISL_cnt = m => { let n = 0; for (; m; m >>= 1) n += m & 1; return n; };
+
+// ---------------- terrain shape (natural heights; the baked 3 m grid is what the ground query and the mesh share)
+function ISL_rho(I, x, z) {
+  const dx = x - I.x, dz = z - I.z, c = Math.cos(I.rot), s = Math.sin(I.rot), u = (dx * c + dz * s) / I.rx, v = (-dx * s + dz * c) / I.rz, a = Math.atan2(v, u);
+  return Math.hypot(u, v) / ISL_shape(I, a);
+}
+const ISL_shape = (I, a) => 1 + 0.07 * Math.sin(a * 3 + I.s) + 0.045 * Math.sin(a * 5 + I.s * 2.1) + 0.025 * Math.sin(a * 9 + I.s * 0.7);
+const ISL_sOf = (I, x, z) => (1 - ISL_rho(I, x, z)) * (I.rx + I.rz) / 2;     // ≈ metres inland from the shoreline (negative: out at sea)
+const ISL_sea = s => Math.max(-28, -0.2 + s * 0.11 - Math.max(0, -s - 32) * 0.42);
+function ISL_nat(x, z) {
+  let h = -28;
+  { // Lagün Adası: beach ring, grass, jungle hill, flattened village on the west shore
+    const I = ISL_IS[0], s = ISL_sOf(I, x, z);
+    if (s > -95) {
+      let y;
+      if (s < 0) y = ISL_sea(s);
+      else {
+        y = Math.min(1.5, -0.2 + s * 0.075) + smooth(18, 50, s) * (0.9 + 0.8 * Math.sin(x * 0.045 + 1) * Math.sin(z * 0.05 + 2));
+        const dh = Math.hypot(x - ISL_HILL.x, z - ISL_HILL.z); y += 24 * Math.exp(-dh * dh / (2 * 52 * 52)) * smooth(8, 40, s);
+        const vw = smooth(26, 8, Math.max(Math.abs(x - 2045) - 42, Math.abs(z - 300) - 70, 0)); if (vw > 0) y = lerp(y, Math.min(y, 1.7), vw);
+      }
+      h = Math.max(h, y);
+    }
+  }
+  { // Kayalı Burun: west beach, steep east cliffs, plateau at 24 m
+    const I = ISL_IS[1], s = ISL_sOf(I, x, z);
+    if (s > -95) {
+      const east = smooth(-0.3, 0.75, Math.cos(Math.atan2(z - I.z, x - I.x) - 0.25));
+      let y;
+      if (s < 0) y = Math.max(-28, -0.2 + s * lerp(0.11, 0.5, east) - Math.max(0, -s - 30) * 0.42);
+      else { const bw = lerp(16, 0.5, east), k = lerp(0.5, 2.6, east); y = s < bw ? -0.2 + s * 0.08 : Math.min(24 + 0.6 * Math.sin(x * 0.2) * Math.sin(z * 0.17), -0.2 + bw * 0.08 + (s - bw) * k); }
+      h = Math.max(h, y);
+    }
+  }
+  { // Martı Adacığı: low sandy islet
+    const I = ISL_IS[2], s = ISL_sOf(I, x, z);
+    if (s > -95) h = Math.max(h, s < 0 ? ISL_sea(s) : Math.min(1.4, -0.2 + s * 0.08) + smooth(14, 32, s) * 1.6);
+  }
+  { // reef shelf around the wreck (shallow lagoon, ~5–6 m deep)
+    const d = Math.hypot(x - ISL_WRECK.x, z - ISL_WRECK.z); if (d < 110) h = Math.max(h, lerp(-28, -7.4 + 0.5 * Math.sin(x * 0.11) * Math.sin(z * 0.13) + d * 0.02, smooth(105, 55, d)));
+  }
+  { // Kum Dili sandbar from Lagün Adası to Kayalı Burun (wade across)
+    const [a, b] = ISL_BARP, dx = b[0] - a[0], dz = b[1] - a[1], t = clamp(((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz), 0, 1), d = Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t);
+    if (d < 40) h = Math.max(h, lerp(-14, -0.5 + 0.18 * Math.sin(t * 19), smooth(34, 7, d)));
+  }
+  return h;
+}
+function ISL_bake() {
+  const nx = Math.round((ISL_B.x1 - ISL_B.x0) / ISL_CS) + 1, nz = Math.round((ISL_B.z1 - ISL_B.z0) / ISL_CS) + 1, H = new Float32Array(nx * nz);
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) H[j * nx + i] = ISL_nat(ISL_B.x0 + i * ISL_CS, ISL_B.z0 + j * ISL_CS);
+  ISL.G = { nx, nz, H };
+}
+function ISL_grid(x, z) {     // same triangles as the terrain mesh (diagonal from (i, j+1) to (i+1, j))
+  if (!ISL.G) ISL_bake();
+  const G = ISL.G, fx = (x - ISL_B.x0) / ISL_CS, fz = (z - ISL_B.z0) / ISL_CS, i = clamp(Math.floor(fx), 0, G.nx - 2), j = clamp(Math.floor(fz), 0, G.nz - 2), u = clamp(fx - i, 0, 1), v = clamp(fz - j, 0, 1), k = j * G.nx + i, H = G.H;
+  const h00 = H[k], h10 = H[k + 1], h01 = H[k + G.nx], h11 = H[k + G.nx + 1];
+  return u + v <= 1 ? h00 + (h10 - h00) * u + (h01 - h00) * v : h11 + (h01 - h11) * (1 - u) + (h10 - h11) * (1 - v);
+}
+const ISL_inB = (x, z, m = 0) => x > ISL_B.x0 - m && x < ISL_B.x1 + m && z > ISL_B.z0 - m && z < ISL_B.z1 + m;
+function ISL_galY() { return ISL.lhY + 16.25; }
+function ISL_ground(x, z) {
+  if (!ISL_inB(x, z)) return null;
+  const g = ISL_grid(x, z);
+  if (Math.abs(z - ISL_PIER.z) < ISL_PIER.w / 2 && x > ISL_PIER.x0 && x < ISL_PIER.x1) return Math.max(g, ISL_PIER.y);
+  if (x > ISL_PIER.hx0 && x < ISL_PIER.hx1 && Math.abs(z - ISL_PIER.z) < ISL_PIER.hw / 2) return Math.max(g, ISL_PIER.y);
+  if (Math.abs(x - ISL_BAR.x) < ISL_BAR.h && Math.abs(z - ISL_BAR.z) < ISL_BAR.h) return Math.max(g, ISL_BAR.y);
+  if (ISL.top && ISL.lhY != null && Math.hypot(x - ISL_LH.x, z - ISL_LH.z) < 3.1) return ISL_galY();
+  return g < -27.5 ? null : g;
+}
+// city pontoon (called from groundY via patch.py; literal numbers so it is safe before this block has run)
+function ISL_pont(x, z) { return x > 468 && x < 508.5 && Math.abs(z - 118) < 1.4; }
+// collide() hook (patch.py): free movement inside the archipelago box, the swim limit reaches the islands, pontoon keeps walkers on its deck
+function ISL_coll(x, z, r, bounds, y) {
+  if (ISL_inB(x, z)) return [x, z];
+  if (bounds === 'sea') return x > 1929 ? [Math.min(x, 2980), clamp(z, -2800, 2800)] : null;
+  if (bounds === true && y > ISL_PONT.y - 0.35 && x < ISL_PONT.x1 + 0.6 && Math.abs(z - ISL_PONT.z) < ISL_PONT.w / 2 + r + 0.6) return [Math.min(x, ISL_PONT.x1 - r), clamp(z, ISL_PONT.z - ISL_PONT.w / 2 + r, ISL_PONT.z + ISL_PONT.w / 2 - r)];
+  return null;
+}
+// boatPhysics hook (patch.py): keep boats off the island shallows and the pier
+function ISL_boatHit(x, z, c) {
+  const inP = (px, pz) => px < ISL_PONT.x1 + 1.6 && Math.abs(pz - ISL_PONT.z) < ISL_PONT.w / 2 + 1.5;   // city pontoon
+  if (inP(x, z) && !inP(c.group.position.x, c.group.position.z)) { c.vx *= -0.2; c.vz *= -0.2; return [c.group.position.x, c.group.position.z]; }
+  if (!ISL_inB(x, z, 2)) return null;
+  const shallow = ISL_grid(clamp(x, ISL_B.x0, ISL_B.x1), clamp(z, ISL_B.z0, ISL_B.z1)) > -1.1, pier = x > ISL_PIER.x0 - 2 && x < ISL_PIER.x1 && Math.abs(z - ISL_PIER.z) < (x < ISL_PIER.hx1 + 1 ? ISL_PIER.hw / 2 : ISL_PIER.w / 2) + 1.6;
+  if (!shallow && !pier) return null;
+  const ox = c.group.position.x, oz = c.group.position.z;
+  if (ISL_grid(clamp(ox, ISL_B.x0, ISL_B.x1), clamp(oz, ISL_B.z0, ISL_B.z1)) > -1.1 && !pier) return null;   // already beached: let it slide off
+  if (Math.hypot(c.vx, c.vz) > 9 && c.mode === 'player' && !c.dead) { AudioSys.crash(0.4); damageCar(c, Math.hypot(c.vx, c.vz) * 0.5); }
+  c.vx *= -0.2; c.vz *= -0.2; return [ox, oz];
+}
+function ISL_segD(P, x, z) { let b = 1e9; for (let i = 0; i < P.length - 1; i++) { const [ax, az] = P[i], dx = P[i + 1][0] - ax, dz = P[i + 1][1] - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1); b = Math.min(b, Math.hypot(x - ax - dx * t, z - az - dz * t)); } return b; }
+function ISL_spline(P, step) {
+  const out = [];
+  for (let i = 0; i < P.length - 1; i++) {
+    const p0 = P[Math.max(0, i - 1)], p1 = P[i], p2 = P[i + 1], p3 = P[Math.min(P.length - 1, i + 2)], n = Math.max(1, Math.ceil(Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) / step));
+    for (let k = 0; k < n; k++) { const t = k / n, t2 = t * t, t3 = t2 * t, f = (a, b, c, d) => 0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3); out.push([f(p0[0], p1[0], p2[0], p3[0]), f(p0[1], p1[1], p2[1], p3[1])]); }
+  }
+  out.push(P[P.length - 1].slice()); return out;
+}
+
+// ---------------- ⛴ Ada Hattı: city pontoon ⇄ Mavi Koy pier (bow-in at both ends; it backs out while turning, then cruises)
+const ISL_ROUTE = [[515.5, 118], [545, 124], [600, 160], [760, 190], [1100, 215], [1500, 240], [1800, 262], [1900, 290], [1930, 299], [1956, 300]];
+const ISL_LN = (() => {
+  const P = ISL_spline(ISL_ROUTE, 6), n = P.length, s = new Float32Array(n);
+  for (let i = 1; i < n; i++) s[i] = s[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]);
+  const L = s[n - 1], D = 35, v = 16, turn = 9, T = L / v * 1.25 + turn;
+  return { P, s, L, D, v, turn, T, Per: 2 * (D + T), fare: 15, land: [[506.8, 118], [1964.6, 300]], seat: [0.75, 3.1] };
+})();
+function ISL_ls(now = Date.now() / 1000) {
+  const N = ISL_LN, t = ((now % N.Per) + N.Per) % N.Per;
+  if (t < N.D) return { at: 0, left: N.D - t };
+  if (t < N.D + N.T) return { at: -1, leg: 0, tl: t - N.D, eta: N.D + N.T - t };
+  if (t < 2 * N.D + N.T) return { at: 1, left: 2 * N.D + N.T - t };
+  return { at: -1, leg: 1, tl: t - 2 * N.D - N.T, eta: N.Per - t };
+}
+function ISL_routeAt(s, o) {
+  const N = ISL_LN, S = N.s, n = S.length; s = clamp(s, 0, N.L);
+  let lo = 0, hi = n - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (S[m] <= s) lo = m; else hi = m; }
+  const t = (s - S[lo]) / ((S[hi] - S[lo]) || 1), a = N.P[lo], b = N.P[hi];
+  o.x = a[0] + (b[0] - a[0]) * t; o.z = a[1] + (b[1] - a[1]) * t; o.yaw = Math.atan2(b[0] - a[0], b[1] - a[1]); return o;
+}
+function ISL_pose(S, o = {}) {
+  const N = ISL_LN;
+  if (S.at === 0) { ISL_routeAt(0, o); o.yaw += Math.PI; }
+  else if (S.at === 1) ISL_routeAt(N.L, o);
+  else { const f = clamp(S.tl / N.T, 0, 1), e = f * f * (3 - 2 * f), turn = Math.PI * (1 - smooth(0, N.turn, S.tl)); ISL_routeAt(S.leg ? N.L * (1 - e) : N.L * e, o); o.yaw += (S.leg ? Math.PI : 0) + turn; }
+  o.yaw = wrapA(o.yaw); o.y = WATER_Y + Math.sin(state.now * 1.1) * 0.06; return o;
+}
+function ISL_l2w(lx, lz, P) { const c = Math.cos(P.yaw), s = Math.sin(P.yaw); return [P.x + lx * c + lz * s, P.z - lx * s + lz * c]; }
+function ISL_buildLine() {
+  const HQ = mdSeaHQ(), L = [], G = [], C = (g, hex) => L.push(colorize(g, hex));
+  const P = { z0: -6.6, z1: 6.8, B: 2.15, ys: 1.25, yc: 0.4, yk: -0.6, rise: 0.45, tw: 0.82, full: 0.5, rake: 1.5, fine: 0.7, flare: 0.92, gun: 0.1, n: HQ ? 10 : 6 };
+  const H = mdSeaHull(P);
+  C(H.top, '#f4f4f0'); C(H.bot, '#c0302a'); C(H.transom, '#f4f4f0'); C(H.cap, '#1f5aa8');
+  C(mdSeaDeck(P, 0.02, 0.97, 0.12, 0.18), '#c8b48c');
+  // cabin with a wrap-around window band, roof with overhang, bow benches, stern bench, railings
+  C(new THREE.BoxGeometry(3.3, 2.0, 5.2).translate(0, 2.07, -1.6), '#f4f4f0');
+  C(new THREE.BoxGeometry(3.32, 0.7, 5.22).translate(0, 2.35, -1.6), '#223448');
+  C(new THREE.BoxGeometry(3.9, 0.14, 7.2).translate(0, 3.12, -1.9), '#1f5aa8');
+  C(new THREE.BoxGeometry(3.34, 0.18, 5.24).translate(0, 1.55, -1.6), '#1f5aa8');
+  for (const s of [-1, 1]) { C(new THREE.BoxGeometry(1.3, 0.42, 0.5).translate(s * 0.75, 1.28, 3.1), '#7a5a3a'); C(new THREE.BoxGeometry(1.3, 0.5, 0.08).translate(s * 0.75, 1.55, 2.83), '#7a5a3a'); }
+  C(new THREE.BoxGeometry(2.6, 0.42, 0.5).translate(0, 1.28, -5.3), '#7a5a3a');
+  for (const sd of [-1, 1]) { const pts = []; for (let i = 0; i <= 8; i++) { const q = H.sec(0.08 + i * 0.1); pts.push([sd * (q.hb - 0.08), q.ys, q.zs]); } L.push(colorize(mdSeaRail(pts, 0.75, 0.03, true, 2), '#d6dade')); }
+  for (const lz of [-3.2, 0]) C(new THREE.TorusGeometry(0.28, 0.07, 5, 12).rotateY(Math.PI / 2).translate(1.66, 2.0, lz), '#ff5a1a');
+  C(mdSeaTube([0, 3.2, -0.4], [0, 4.6, -0.4], 0.06, 5), '#d6dade'); C(new THREE.SphereGeometry(0.1, 6, 4).translate(0, 4.65, -0.4), '#ffffff');
+  const g = new THREE.Group(), mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.08 });
+  const body = new THREE.Mesh(merge(L), mat); body.castShadow = HQ; g.add(body);
+  const tex = signTexM(256, 64, '#1f5aa8', '#ffffff', '⛴ ADA HATTI', 'Doğu Adaları'), sm = new THREE.MeshBasicMaterial({ map: tex });
+  for (const s of [-1, 1]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.65), sm); m.position.set(s * 1.67, 1.85 - 0.25 + 0.0, -1.6); m.position.y = 1.78; m.rotation.y = s * Math.PI / 2; g.add(m); }
+  scene.add(g); ISL.boat = g;
+  // city pontoon: floating walkway on posts + sign + timetable board
+  const PL = [], pw = ISL_PONT, len = pw.x1 - pw.x0, cx = (pw.x0 + pw.x1) / 2;
+  PL.push(colorize(new THREE.BoxGeometry(len, 0.22, pw.w).translate(cx, pw.y - 0.11, pw.z), '#9a7a56'));
+  for (let x = pw.x0 + 0.4; x < pw.x1 - 0.2; x += 0.9) PL.push(colorize(new THREE.BoxGeometry(0.06, 0.012, pw.w - 0.05).translate(x, pw.y + 0.006, pw.z), '#6a5038'));
+  for (let x = pw.x0 + 2; x <= pw.x1; x += 4.5) for (const s of [-1, 1]) PL.push(colorize(new THREE.CylinderGeometry(0.14, 0.16, 3.2, 6).translate(x, pw.y - 1.5, pw.z + s * (pw.w / 2 + 0.05)), '#5a4630'));
+  for (const s of [-1, 1]) PL.push(colorize(mdSeaRail([[pw.x0 + 8, pw.y, pw.z + s * (pw.w / 2 - 0.05)], [pw.x1 - 1.5, pw.y, pw.z + s * (pw.w / 2 - 0.05)]], 0.9, 0.03, true, 3), '#e8e4dc'));
+  PL.push(colorize(new THREE.BoxGeometry(0.12, 2.6, 0.12).translate(pw.x0 + 4, pw.y + 1.3, pw.z - pw.w / 2 + 0.1), '#2a2d33'), colorize(new THREE.BoxGeometry(0.12, 2.6, 0.12).translate(pw.x1 - 1.2, pw.y + 1.3, pw.z - pw.w / 2 + 0.1), '#2a2d33'));
+  const pm = new THREE.Mesh(merge(PL), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 })); pm.receiveShadow = true; scene.add(pm);
+  const st = new THREE.MeshBasicMaterial({ map: signTexM(256, 64, '#1f5aa8', '#ffffff', '⛴ ADA HATTI', `Doğu Adaları · $${ISL_LN.fare}`), side: THREE.DoubleSide });
+  for (const x of [pw.x0 + 4, pw.x1 - 1.2]) { const s = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.6), st); s.position.set(x, pw.y + 2.75, pw.z - pw.w / 2 + 0.1); scene.add(s); }
+}
+function ISL_lineUpdate(dt) {
+  const S = ISL_ls(), P = ISL_pose(S, ISL.pose || (ISL.pose = {})); ISL.S = S;
+  const g = ISL.boat; if (!g) return;
+  g.position.set(P.x, P.y, P.z); g.rotation.set(Math.sin(state.now * 0.8) * 0.012, P.yaw, Math.sin(state.now * 0.9 + 1) * 0.02);
+  const cp = camera.position; g.visible = Math.hypot(cp.x - P.x, cp.z - P.z) < MEM2_far() + 150;
+  if (S.at < 0 && g.visible && Math.hypot(cp.x - P.x, cp.z - P.z) < 260 && Math.random() < dt * 12) { const back = S.tl < ISL_LN.turn ? 1 : -1, [wx, wz] = ISL_l2w(MR(-1.5, 1.5), back * 6.8, P); FX.norm.spawn(wx, 0.1, wz, MR(-0.6, 0.6), MR(0.4, 1.1), MR(-0.6, 0.6), 0.9, 0.6, 1.5, 0.95, 0.97, 1, 0.6, 2); }
+  if (ISL.ride || state.dead || state.inCar || state.interact || state.swim) return;
+  for (const side of [0, 1]) {
+    const [lx, lz] = ISL_LN.land[side]; if (Math.hypot(player.pos.x - lx, player.pos.z - lz) > 3.2 || player.pos.y < (side ? ISL_PIER.y : ISL_PONT.y) - 0.6) continue;
+    const dest = side ? 'Vista Bay' : 'Doğu Adaları';
+    if (S.at === side) state.interact = { label: `⛴ ADA HATTI · ${dest} · $${ISL_LN.fare} · ${Math.ceil(S.left)} sn sonra kalkıyor`, fn: () => ISL_board(side) };
+    else state.interact = { label: `⛴ Ada Hattı ${S.at === -1 ? (S.leg === (side ? 0 : 1) ? `yaklaşıyor · ${Math.ceil(S.eta)} sn` : `karşı kıyıya gidiyor · ~${Math.ceil(S.eta + ISL_LN.D + ISL_LN.T)} sn`) : `karşıda · ~${Math.ceil(S.left + ISL_LN.T)} sn`}`, fn: null };
+    return;
+  }
+}
+function ISL_board(side) {
+  if (state.money < ISL_LN.fare) { floatText(`💸 $${ISL_LN.fare} gerekli`); AudioSys.fail && AudioSys.fail(); return; }
+  state.money -= ISL_LN.fare; state.shownMoney = state.money; ledger('⛴ Ada Hattı bileti', -ISL_LN.fare); ISL_L().rides++;
+  ISL.ride = { side, started: false }; ISL.top = false;
+  AudioSys.tone(330, 0.6, 0.12, 'sawtooth'); AudioSys.tone(262, 0.9, 0.12, 'sawtooth', 1, 0.7);
+  floatText(side ? '⛴ Güvertedesin · Vista Bay\'e dönüyorsun' : '⛴ Güvertedesin · Doğu Adaları\'na keyifli yolculuklar');
+}
+function ISL_unboard(side, arrived) {
+  ISL.ride = null; const [x, z] = ISL_LN.land[side];
+  player.pos.set(x + (side ? 2.2 : -2.2), (side ? ISL_PIER.y : ISL_PONT.y) + 0.05, z); player.vy = 0; player.onGround = true; player.yaw = side ? Math.PI / 2 : -Math.PI / 2;
+  const h = player.human; if (h) { h.g.rotation.set(0, player.yaw, 0); h.legL.rotation.x = h.legR.rotation.x = 0; h.kneeL.rotation.x = h.kneeR.rotation.x = 0; }
+  if (arrived) showBig(side ? '🏝 DOĞU ADALARI' : '🏙 VISTA BAY', '#40c0ff', 2.6, side ? 'Mavi Koy İskelesi · Hindistan Cevizi Bar · Kayalı Burun Feneri' : 'Ada Hattı yanaştı · iyi günler');
+}
+// rider (dispatcher hook in patch.py, instead of updatePlayerFoot while aboard)
+function ISL_rider(dt) {
+  const R = ISL.ride, S = ISL.S || ISL_ls(), P = ISL.pose || ISL_pose(S);
+  if (state.dead) { ISL.ride = null; return; }
+  if (!R.started && S.at === -1) { R.started = true; floatText('⛴ Ada Hattı kalktı'); }
+  if (R.started && S.at >= 0) { ISL_unboard(S.at, true); return; }
+  const [x, z] = ISL_l2w(ISL_LN.seat[0], ISL_LN.seat[1], P);
+  player.pos.set(x, P.y + 1.25, z); player.vy = 0; player.yaw = P.yaw; player.onGround = true;
+  const h = player.human; if (h) { h.g.visible = true; h.g.position.set(x, P.y + 1.12, z); h.g.rotation.set(0, P.yaw, 0); animHuman(h, 0, dt, false); h.legL.rotation.x = h.legR.rotation.x = -1.45; h.kneeL.rotation.x = h.kneeR.rotation.x = 1.4; }
+}
+function ISL_riderLabel() {   // after updateShops cleared the prompt
+  const R = ISL.ride, S = ISL.S; if (!R || !S || state.interact) return;
+  const dest = R.side ? 'Vista Bay' : 'Doğu Adaları';
+  state.interact = S.at === -1 ? { label: `⛴ Ada Hattı · ${dest} · varışa ${Math.ceil(S.eta)} sn`, fn: null } : { label: `⛴ Kalkışa ${Math.ceil(S.left)} sn · E: iskeleye in`, fn: () => { ISL_unboard(R.side, false); floatText('⛴ Tekneden indin · bilet iade edilmez'); } };
+}
+
+// ---------------- minimap / big map
+function ISL_poly(g, X, Z, I, f) {
+  const c = Math.cos(I.rot), s = Math.sin(I.rot); g.beginPath();
+  for (let i = 0; i <= 72; i++) { const a = i / 72 * Math.PI * 2, r = ISL_shape(I, a) * f, u = Math.cos(a) * r * I.rx, v = Math.sin(a) * r * I.rz, x = I.x + u * c - v * s, z = I.z + u * s + v * c; i ? g.lineTo(X(x), Z(z)) : g.moveTo(X(x), Z(z)); }
+  g.closePath();
+}
+function ISL_mapDraw(g, X, Z, k, theme) {
+  const L = theme === 'gmap', line = (P, col, w, dash) => { g.strokeStyle = col; g.lineWidth = w; g.setLineDash(dash || []); g.lineJoin = g.lineCap = 'round'; g.beginPath(); P.forEach(([x, z], i) => i ? g.lineTo(X(x), Z(z)) : g.moveTo(X(x), Z(z))); g.stroke(); g.setLineDash([]); };
+  // boat line
+  line(ISL_ROUTE, L ? 'rgba(26,115,232,0.55)' : 'rgba(90,170,255,0.5)', Math.max(1.5, 3 * k), [8, 6]);
+  // shallows: reef + rings + sandbar
+  g.fillStyle = L ? '#bfe9f2' : '#2a7f9a';
+  for (const I of ISL_IS) { ISL_poly(g, X, Z, I, 1.3); g.fill(); }
+  g.beginPath(); g.arc(X(ISL_WRECK.x), Z(ISL_WRECK.z), 62 * k, 0, 7); g.fill();
+  line(ISL_BARP, L ? '#bfe9f2' : '#2a7f9a', Math.max(2, 30 * k)); line(ISL_BARP, L ? '#efe2b8' : '#b8a878', Math.max(1.5, 9 * k));
+  // land
+  for (const I of ISL_IS) {
+    ISL_poly(g, X, Z, I, 1.0); g.fillStyle = L ? '#f3e7c4' : '#c8b47e'; g.fill();
+    ISL_poly(g, X, Z, I, I.id === 'marti' ? 0.6 : 0.82); g.fillStyle = I.id === 'fener' ? (L ? '#d5d9c8' : '#6c7462') : (L ? '#c8e6b4' : '#3f7a2e'); g.fill();
+  }
+  { const gr = g.createRadialGradient(X(ISL_HILL.x), Z(ISL_HILL.z), 0, X(ISL_HILL.x), Z(ISL_HILL.z), 70 * k); gr.addColorStop(0, L ? '#a9d494' : '#2e6022'); gr.addColorStop(1, L ? 'rgba(200,230,180,0)' : 'rgba(63,122,46,0)'); g.fillStyle = gr; g.beginPath(); g.arc(X(ISL_HILL.x), Z(ISL_HILL.z), 70 * k, 0, 7); g.fill(); }
+  // paths, pier, buildings
+  line(ISL_TRAIL.slice(2), L ? '#d9c49a' : '#9a7a50', Math.max(1.2, 3 * k), [4, 3]); line(ISL_FPATH, L ? '#d9c49a' : '#9a7a50', Math.max(1.2, 3 * k), [4, 3]);
+  g.fillStyle = L ? '#b89a70' : '#8a6a46'; g.fillRect(X(ISL_PIER.x0), Z(ISL_PIER.z - ISL_PIER.w / 2), (ISL_PIER.x1 - ISL_PIER.x0) * k, Math.max(1.5, ISL_PIER.w * k)); g.fillRect(X(ISL_PIER.hx0), Z(ISL_PIER.z - ISL_PIER.hw / 2), (ISL_PIER.hx1 - ISL_PIER.hx0) * k, ISL_PIER.hw * k);
+  g.fillStyle = L ? '#e0d6c6' : '#e8e0d0';
+  for (const [x, z] of ISL_BUNG) g.fillRect(X(x - 2.5), Z(z - 2.5), 5 * k, 5 * k);
+  g.fillRect(X(ISL_REC.x - ISL_REC.w / 2), Z(ISL_REC.z - ISL_REC.d / 2), ISL_REC.w * k, ISL_REC.d * k);
+  g.fillStyle = L ? '#e8a050' : '#d08a3a'; g.fillRect(X(ISL_BAR.x - ISL_BAR.h), Z(ISL_BAR.z - ISL_BAR.h), ISL_BAR.h * 2 * k, ISL_BAR.h * 2 * k);
+  g.fillStyle = '#ffffff'; g.beginPath(); g.arc(X(ISL_LH.x), Z(ISL_LH.z), Math.max(2, 3 * k), 0, 7); g.fill(); g.strokeStyle = '#d8202a'; g.lineWidth = Math.max(1, 1.5 * k); g.stroke();
+  // wreck outline
+  g.save(); g.translate(X(ISL_WRECK.x), Z(ISL_WRECK.z)); g.rotate(-ISL_WRECK.yaw); g.fillStyle = L ? 'rgba(110,90,60,0.6)' : 'rgba(60,40,20,0.7)'; g.beginPath(); g.ellipse(0, 0, Math.max(1.5, 2.8 * k), Math.max(3, 8.5 * k), 0, 0, 7); g.fill(); g.restore();
+  // city pontoon
+  g.fillStyle = L ? '#b89a70' : '#8a6a46'; g.fillRect(X(ISL_PONT.x0), Z(ISL_PONT.z - 1.4), (ISL_PONT.x1 - ISL_PONT.x0) * k, Math.max(1.5, 2.8 * k));
+  if (L) {
+    const lbl = (t, x, z, col, size) => { g.font = `600 ${size}px "Barlow Semi Condensed", Arial`; g.textAlign = 'center'; g.lineWidth = 5; g.strokeStyle = '#ffffffcc'; g.fillStyle = col; g.strokeText(t, X(x), Z(z)); g.fillText(t, X(x), Z(z)); };
+    lbl('Lagün Adası', 2150, 410, '#2e7d32', 22); lbl('Mavi Koy', 2045, 262, '#a05a20', 18); lbl('Papağan Tepesi ▲ 26 m', ISL_HILL.x, ISL_HILL.z - 14, '#5f6368', 16);
+    lbl('Kayalı Burun Feneri', ISL_LH.x, ISL_LH.z - 22, '#5f6368', 18); lbl('Martı Adacığı', 2338, 640, '#2e7d32', 16); lbl('⚓ Yakamoz batığı', ISL_WRECK.x - 40, ISL_WRECK.z + 34, '#1a73e8', 16); lbl('Kum Dili', 2368, 222, '#a07a30', 14);
+    lbl('⛴ Ada Hattı', 1200, 202, '#1a73e8', 16);
+  }
+}
+REGIONS.push({ id: 'isl', name: 'Doğu Adaları', ic: '🏝', sub: 'Mavi Koy · Kayalı Burun Feneri · Yakamoz batığı', b: ISL_B, ground: ISL_ground, mode: 'max', labelX: 2250, labelZ: 40, mapColor: '#0b7a8a',
+  roads: [{ pts: ISL_TRAIL, w: 4, name: 'Tropik Patika' }, { pts: [ISL_TRAIL[ISL_TRAIL.length - 1], ...ISL_BARP], w: 5, name: 'Kum Dili' }, { pts: ISL_FPATH, w: 3, name: 'Fener Yolu' }],
+  mapDraw: ISL_mapDraw,
+  pois: [{ n: 'Mavi Koy Tatil Köyü', sub: 'Plaj · bungalovlar · iskele', cat: 'eglence', ic: '🏝', x: 2045, z: 300 },
+    { n: 'Hindistan Cevizi Bar', sub: 'Kokteyl · smoothie · dalış iksiri', cat: 'yemek', ic: '🍹', x: ISL_BAR.x, z: ISL_BAR.z },
+    { n: 'Kayalı Burun Feneri', sub: 'Fenerci Rıza · 3 görev', cat: 'eglence', ic: '🗼', x: ISL_LH.x, z: ISL_LH.z },
+    { n: 'Yakamoz Batığı', sub: 'Dalış · 10 batık hazinesi', cat: 'eglence', ic: '🤿', x: ISL_WRECK.x, z: ISL_WRECK.z },
+    { n: 'Ada Hattı İskelesi', sub: `Doğu Adaları teknesi · $${ISL_LN.fare}`, cat: 'ulasim', ic: '⛴', x: ISL_LN.land[0][0], z: ISL_LN.land[0][1] }] });
+PLUG.dots.push(dot => {
+  const P = ISL.pose; if (P) dot(P.x, P.z, '#1f8ad8', 5, false);
+  dot(ISL_LN.land[0][0], ISL_LN.land[0][1], '#1f8ad8', 3, false);
+  const L = state.life45; if (!L || !L.v) { dot(ISL_LH.x, ISL_LH.z, '#ffd23a', 6, false); return; }
+  if (L.q < 3) dot(ISL_LH.x - 10, ISL_LH.z + 9, '#ffd23a', 6, !L.a);
+  dot(ISL_BAR.x, ISL_BAR.z, '#ff8a3d', 5, false);
+  if (L.a && L.q === 0) ISL_LENS.forEach(([x, z], i) => { if (!ISL_bit(L.lens, i)) dot(x, z, '#40e0ff', 5, true); });
+  if (L.a && L.q === 2 && !L.log) dot(ISL_WRECK.x, ISL_WRECK.z, '#40e0ff', 6, true);
+  if (L.map) ISL_TRS.forEach((t, i) => { if (!ISL_bit(L.tr, i)) { const [x, z] = ISL_trPos(i); dot(x, z, '#ffc830', 3, false); } });
+});
+function ISL_trPos(i) { const t = ISL_TRS[i], c = Math.cos(ISL_WRECK.yaw), s = Math.sin(ISL_WRECK.yaw); return [ISL_WRECK.x + t[0] * c + t[1] * s, ISL_WRECK.z - t[0] * s + t[1] * c]; }
+
+// ---------------- world build (MEM2 zone, freed again when far away)
+function ISL_tex() {
+  const lo = QUALITY === 'low';
+  const detail = canvasTex(128, 128, (g, w, h) => { g.fillStyle = '#dcdcdc'; g.fillRect(0, 0, w, h); for (let i = 0; i < 1400; i++) { const v = 170 + Math.random() * 85 | 0; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 2, 1 + Math.random() * 2); } });
+  detail.wrapS = detail.wrapT = THREE.RepeatWrapping;
+  const sz = lo ? 256 : 512, sh = lo ? 64 : 128;
+  return { detail, sign: (bg, fg, t1, t2) => signTexM(sz, sh, bg, fg, t1, t2) };
+}
+function ISL_palmSrc() {   // the city's palm instanced meshes (trunk, fronds): their geometry + material are shared, never copied
+  const fI = scene.children.find(o => o.isInstancedMesh && o.material && o.material.map && o.material.map.userData && o.material.map.userData.mdNatPalm);
+  if (!fI) return null; const tI = scene.children[scene.children.indexOf(fI) - 1];
+  return tI && tI.isInstancedMesh ? [tI, fI] : null;
+}
+function ISL_build() {
+  const T = ISL_tex(), lo = QUALITY === 'low', hi = QUALITY === 'high', HQ = !lo, MM = ISL.mats = {}, W = ISL.w = { treas: null, crates: [], beam: null, lamp: null, wins: null, lens: [], log: null, spark: null };
+  if (!ISL.G) ISL_bake();
+  const gy = (x, z) => ISL_grid(x, z);
+  MM.vc = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
+  MM.win = new THREE.MeshStandardMaterial({ vertexColors: true, emissive: 0xffb060, emissiveIntensity: 0, roughness: 0.5 });
+  const S = [], WIN = [], B = (L, w, h, d, col, x, y, z, ry = 0) => { const g = colorize(new THREE.BoxGeometry(w, h, d), col); if (ry) g.rotateY(ry); g.translate(x, y, z); L.push(g); return g; };
+  const Cy = (L, r1, r2, h, col, x, y, z, seg = 8) => { const g = colorize(new THREE.CylinderGeometry(r1, r2, h, seg), col); g.translate(x, y, z); L.push(g); return g; };
+  const roof = (L, r, h, col, x, y, z, seg = 4, ry = Math.PI / 4) => { const g = colorize(new THREE.ConeGeometry(r, h, seg), col); g.rotateY(ry); g.translate(x, y + h / 2, z); L.push(g); };
+  const add = (list, mat, cast = true) => { if (!list.length) return null; const m = new THREE.Mesh(merge(list), mat); m.castShadow = cast && !lo; m.receiveShadow = true; scene.add(m); return m; };
+  const sign = (x, y, z, ry, w, h, bg, fg, t1, t2) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: T.sign(bg, fg, t1, t2), side: THREE.DoubleSide })); m.position.set(x, y, z); m.rotation.y = ry; scene.add(m); return m; };
+
+  // ---- terrain: one mesh, only cells that reach above -16 m (the open sea floor stays the ocean's)
+  {
+    const G = ISL.G, st = lo ? 2 : 1, H = G.H, IX = [], JZ = [];
+    for (let i = 0; i < G.nx; i += st) IX.push(i); if (IX[IX.length - 1] !== G.nx - 1) IX.push(G.nx - 1);
+    for (let j = 0; j < G.nz; j += st) JZ.push(j); if (JZ[JZ.length - 1] !== G.nz - 1) JZ.push(G.nz - 1);
+    const ni = IX.length, nj = JZ.length, map = new Int32Array(ni * nj).fill(-1), pos = [], col = [], uv = [], idx = [], c = new THREE.Color(), t2 = new THREE.Color();
+    const sand = new THREE.Color('#e6d6a2'), wet = new THREE.Color('#c9b27e'), deep = new THREE.Color('#7fa496'), grass = new THREE.Color('#62a03e'), jungle = new THREE.Color('#3c7a2c'), rock = new THREE.Color('#8f877c'), dry = new THREE.Color('#86a04e'), dirt = new THREE.Color('#a3845a');
+    const vert = (a, b) => {
+      const k = b * ni + a; if (map[k] >= 0) return map[k];
+      const gi = IX[a], gj = JZ[b], x = ISL_B.x0 + gi * ISL_CS, z = ISL_B.z0 + gj * ISL_CS, h = H[gj * G.nx + gi];
+      const hx = H[gj * G.nx + Math.min(G.nx - 1, gi + 1)] - H[gj * G.nx + Math.max(0, gi - 1)], hz = H[Math.min(G.nz - 1, gj + 1) * G.nx + gi] - H[Math.max(0, gj - 1) * G.nx + gi], slope = Math.hypot(hx, hz) / (2 * ISL_CS);
+      const n1 = Math.sin(x * 0.07 + 1) * Math.sin(z * 0.06) * 0.5 + 0.5 * Math.sin(x * 0.19 - z * 0.15);
+      if (h < -0.7) c.copy(wet).lerp(deep, smooth(-0.7, -16, h)); else if (h < 0.15) c.copy(wet).lerp(sand, smooth(-0.7, 0.15, h)); else c.copy(sand);
+      if (h > 0.9) {
+        const sF = ISL_sOf(ISL_IS[1], x, z) > -2, sL = ISL_sOf(ISL_IS[0], x, z);
+        if (sF) { t2.copy(slope > 0.85 ? rock : dry); if (slope > 0.6 && slope <= 0.85) t2.lerp(rock, (slope - 0.6) / 0.25); }
+        else { t2.copy(grass); if (sL > 30) t2.lerp(jungle, smooth(30, 60, sL)); }
+        c.lerp(t2, smooth(0.9, 1.6, h));
+        if (Math.max(Math.abs(x - 2045) - 40, Math.abs(z - 300) - 72) < 0) c.lerp(sand, 0.45);
+      }
+      if (h > -0.4) { const dp = Math.min(ISL_segD(ISL_TRAIL, x, z), ISL_segD(ISL_FPATH, x, z)); if (dp < 2.6 && x > 2018) c.lerp(dirt, smooth(2.6, 1.0, dp) * 0.9); }
+      c.multiplyScalar(0.94 + n1 * 0.06);
+      map[k] = pos.length / 3; pos.push(x, h, z); col.push(c.r, c.g, c.b); uv.push(x / 7, z / 7); return map[k];
+    };
+    for (let b = 0; b < nj - 1; b++) for (let a = 0; a < ni - 1; a++) {
+      const h0 = H[JZ[b] * G.nx + IX[a]], h1 = H[JZ[b] * G.nx + IX[a + 1]], h2 = H[JZ[b + 1] * G.nx + IX[a]], h3 = H[JZ[b + 1] * G.nx + IX[a + 1]];
+      if (Math.max(h0, h1, h2, h3) < -16) continue;
+      const v00 = vert(a, b), v10 = vert(a + 1, b), v01 = vert(a, b + 1), v11 = vert(a + 1, b + 1);
+      idx.push(v00, v01, v10, v01, v11, v10);
+    }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geo.setIndex(pos.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(idx, 1) : new THREE.Uint16BufferAttribute(idx, 1)); geo.computeVertexNormals();
+    const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, map: T.detail, roughness: 0.95 })); m.receiveShadow = true; scene.add(m); ISL.terrN = pos.length / 3;
+  }
+
+  // ---- Mavi Koy: pier, reception, bungalows, beach bar, sunbeds, palapas, lamps, signs
+  {
+    const P = ISL_PIER, len = P.x1 - P.x0, D = P.y;
+    B(S, len, 0.2, P.w, '#a07c56', (P.x0 + P.x1) / 2, D - 0.1, P.z); B(S, P.hx1 - P.hx0, 0.2, P.hw, '#a07c56', (P.hx0 + P.hx1) / 2, D - 0.1, P.z);
+    if (HQ) for (let x = P.x0 + 0.45; x < P.x1; x += 0.9) B(S, 0.05, 0.012, P.w - 0.04, '#6a5038', x, D + 0.006, P.z);
+    for (let x = P.x0 + 1; x < P.x1; x += 4) for (const s of [-1, 1]) Cy(S, 0.16, 0.18, 6, '#5a4630', x, D - 2.6, P.z + s * (P.w / 2 + 0.06), 6);
+    for (const z of [P.z - P.hw / 2 + 0.3, P.z + P.hw / 2 - 0.3]) for (const x of [P.hx0 + 0.3, P.hx1 - 0.3]) Cy(S, 0.18, 0.2, 6, '#5a4630', x, D - 2.6, z, 6);
+    for (const z of [P.z - 4.5, P.z + 4.5]) Cy(S, 0.18, 0.22, 0.5, '#2a2d33', P.hx0 + 0.5, D + 0.25, z, 8);
+    for (const s of [-1, 1]) S.push(colorize(mdSeaRail([[P.hx1 + 0.2, D, P.z + s * (P.w / 2 - 0.05)], [P.x1 - 2, D, P.z + s * (P.w / 2 - 0.05)]], 0.9, 0.035, true, 4), '#e8dcc4'));
+    for (const x of [P.x0 + 14, P.x0 + 30, P.x1 - 2]) { Cy(S, 0.06, 0.08, 3.2, '#2a2d33', x, D + 1.6, P.z - P.w / 2 + 0.2, 6); WIN.push(colorize(new THREE.SphereGeometry(0.2, 8, 6).translate(x, D + 3.3, P.z - P.w / 2 + 0.2), '#fff0c0')); }
+    Cy(S, 0.1, 0.1, 3.0, '#2a2d33', P.hx0 + 2.5, D + 1.5, P.z + P.hw / 2 - 0.4, 6);
+    sign(P.hx0 + 2.5, D + 3.25, P.z + P.hw / 2 - 0.3, 0, 2.6, 0.65, '#1f5aa8', '#ffffff', '⛴ ADA HATTI', 'Vista Bay şehir');
+    // entrance arch at the beach end
+    for (const s of [-1, 1]) Cy(S, 0.18, 0.22, 4.2, '#8a6440', P.x1 + 1, gy(P.x1 + 1, P.z) + 2.1, P.z + s * 2.6, 6);
+    B(S, 0.4, 0.5, 6.0, '#8a6440', P.x1 + 1, gy(P.x1 + 1, P.z) + 4.3, P.z);
+    sign(P.x1 + 0.75, gy(P.x1 + 1, P.z) + 3.45, P.z, -Math.PI / 2, 4.4, 1.1, '#0b6a7a', '#fff6d8', '🏝 MAVİ KOY', 'Doğu Adaları · Lagün Adası');
+    // reception
+    { const R = ISL_REC, y = gy(R.x, R.z); B(S, R.w, 4.4, R.d, '#f4f0e6', R.x, y + 2.2, R.z); B(S, R.w + 1.4, 0.3, R.d + 1.4, '#1f6a9a', R.x, y + 4.55, R.z); B(S, R.w * 0.5, 0.8, 0.3, '#1f6a9a', R.x, y + 3.8, R.z + R.d / 2 + 0.6);
+      for (let i = 0; i < 4; i++) WIN.push(colorize(new THREE.BoxGeometry(1.4, 1.2, 0.06).translate(R.x - R.w / 2 + 1.8 + i * 3.1, y + 2.4, R.z + R.d / 2 + 0.03), '#7a8a9a'));
+      for (let i = 0; i < 4; i++) WIN.push(colorize(new THREE.BoxGeometry(0.06, 1.2, 1.4).translate(R.x - R.w / 2 - 0.03, y + 2.4, R.z - R.d / 2 + 1.5 + i * 2.0), '#7a8a9a'));
+      B(S, 0.06, 2.2, 1.6, '#5a4030', R.x - R.w / 2 - 0.04, y + 1.1, R.z + 2.5);
+      addSolid(R.x - R.w / 2, R.x + R.w / 2, R.z - R.d / 2, R.z + R.d / 2, y + 4.7);
+      sign(R.x - R.w / 2 - 0.08, y + 3.6, R.z - 1, -Math.PI / 2, 4.2, 1.0, '#f4f0e6', '#1f6a9a', 'MAVİ KOY RESEPSİYON', 'Bungalov · dalış turu · bilgi'); }
+    // bungalows
+    for (const [x, z] of ISL_BUNG) {
+      const y = gy(x, z), fr = z > 300 ? -1 : 1;
+      B(S, 5, 0.4, 5, '#8a6a48', x, y + 0.2, z); B(S, 4.6, 2.6, 4.6, '#f2ece0', x, y + 1.7, z); roof(S, 4.3, 2.4, '#c8a25a', x, y + 3.0, z);
+      B(S, 0.06, 2.0, 1.1, '#6a4a30', x, y + 1.4, z + fr * 2.33);
+      WIN.push(colorize(new THREE.BoxGeometry(1.0, 0.8, 0.06).translate(x + 1.3, y + 2.0, z + fr * 2.33), '#7a8a9a'), colorize(new THREE.BoxGeometry(0.06, 0.8, 1.2).translate(x - 2.33, y + 2.0, z), '#7a8a9a'));
+      B(S, 3.0, 0.15, 1.6, '#9a7a56', x, y + 0.35, z + fr * 3.2);
+      addSolid(x - 2.4, x + 2.4, z - 2.4, z + 2.4, y + 3.2);
+    }
+    // beach bar: raised deck, thatched roof on posts, U counter, stools, shelves, lanterns
+    { const R = ISL_BAR, y0 = R.y, x = R.x, z = R.z;
+      B(S, R.h * 2, 0.3, R.h * 2, '#9a7a56', x, y0 - 0.15, z); for (const sx of [-1, 1]) for (const sz of [-1, 1]) Cy(S, 0.15, 0.15, 2.2, '#5a4630', x + sx * (R.h - 0.3), y0 - 1.2, z + sz * (R.h - 0.3), 6);
+      if (HQ) for (let xx = x - R.h + 0.5; xx < x + R.h; xx += 1) B(S, 0.05, 0.012, R.h * 2 - 0.05, '#6a5038', xx, y0 + 0.006, z);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) Cy(S, 0.14, 0.16, 3.4, '#6a4a30', x + sx * (R.h - 1), y0 + 1.7, z + sz * (R.h - 1), 6);
+      roof(S, R.h * 1.35, 3.0, '#c8a25a', x, y0 + 3.3, z); roof(S, R.h * 1.4, 0.35, '#a8843e', x, y0 + 3.2, z);
+      B(S, 7, 1.1, 0.7, '#7a5232', x, y0 + 0.55, z - 2.2); B(S, 0.7, 1.1, 4, '#7a5232', x - 3.15, y0 + 0.55, z - 0.5); B(S, 0.7, 1.1, 4, '#7a5232', x + 3.15, y0 + 0.55, z - 0.5);
+      B(S, 7.3, 0.08, 0.9, '#d8c49a', x, y0 + 1.14, z - 2.2);
+      B(S, 6, 1.6, 0.4, '#6a4a30', x, y0 + 1.0, z + 1.6); for (let i = 0; i < 12; i++) Cy(S, 0.07, 0.07, 0.32, ['#2a8a4a', '#e8c040', '#c84030', '#3a6ab8'][i % 4], x - 2.6 + i * 0.47, y0 + 1.98, z + 1.6, 5);
+      for (let i = 0; i < 5; i++) { Cy(S, 0.22, 0.2, 0.08, '#c8a060', x - 2.6 + i * 1.3, y0 + 0.85, z - 3.2, 8); Cy(S, 0.05, 0.05, 0.8, '#3a2a1e', x - 2.6 + i * 1.3, y0 + 0.42, z - 3.2, 4); }
+      for (const [lx, lz] of [[-4, -4], [4, -4], [-4, 4], [4, 4], [0, -5.5]]) WIN.push(colorize(new THREE.SphereGeometry(0.22, 8, 6).translate(x + lx, y0 + 2.7, z + lz), '#ffb050'));
+      // steps up from the sand on the sea side
+      for (let i = 0; i < 3; i++) B(S, 2.4, 0.2, 0.5, '#8a6a48', x - R.h - 0.25 - i * 0.5, y0 - 0.25 - i * 0.28, z - 3);
+      sign(x, y0 + 2.75, z - R.h + 0.6, Math.PI, 4.4, 1.05, '#ff8a3d', '#fff6d8', '🍹 HİNDİSTAN CEVİZİ BAR', 'Kokteyl · smoothie · ızgara'); }
+    // sunbeds + palapa umbrellas on the beach
+    const beds = []; for (let z = 248; z < 292; z += 4.2) beds.push([2017, z]); for (let z = 312; z < 360; z += 4.2) if (Math.abs(z - ISL_BAR.z) > 9) beds.push([2015.5, z]);
+    for (const [x, z] of beds) { const y = gy(x, z); B(S, 1.8, 0.12, 0.7, '#f4f4f0', x, y + 0.35, z, 0); B(S, 0.5, 0.1, 0.7, '#f4f4f0', x - 1.05, y + 0.52, z); Cy(S, 0.03, 0.03, 0.35, '#c0c0c8', x - 0.7, y + 0.18, z, 4); Cy(S, 0.03, 0.03, 0.35, '#c0c0c8', x + 0.7, y + 0.18, z, 4);
+      B(S, 1.5, 0.04, 0.6, ['#2ec4d6', '#ff6a3a', '#ffd23a', '#f4f4f0'][Math.abs(Math.round(z)) % 4], x + 0.1, y + 0.43, z); }
+    for (let i = 0; i < beds.length; i += 2) { const [x, z0] = beds[i], z = z0 + 2.1, y = gy(x + 1.6, z); Cy(S, 0.06, 0.06, 2.6, '#8a6440', x + 1.6, y + 1.3, z, 5); roof(S, 1.7, 0.9, '#c8a25a', x + 1.6, y + 2.45, z, 8, 0); }
+    // lamp posts along the village path
+    for (const [x, z] of [[2024, 297], [2036, 297], [2048, 303], [2058, 303], [2030, 317], [2050, 258], [2052, 344]]) { const y = gy(x, z); Cy(S, 0.06, 0.09, 3.2, '#2a2d33', x, y + 1.6, z, 6); WIN.push(colorize(new THREE.SphereGeometry(0.2, 8, 6).translate(x, y + 3.3, z), '#fff0c0')); }
+  }
+
+  // ---- Tropik Patika: ruined hut (lens crate 1), Papağan Tepesi viewpoint deck
+  {
+    const [rx, rz] = ISL_LENS[0], y = gy(rx, rz + 3);
+    B(S, 4, 1.4, 0.4, '#9a958a', rx, y + 0.7, rz + 4.5); B(S, 0.4, 2.2, 3.6, '#9a958a', rx - 2, y + 1.1, rz + 2.7); B(S, 0.4, 0.8, 2.0, '#8a857a', rx + 2, y + 0.4, rz + 3.4); B(S, 2.4, 0.15, 1.6, '#6a5a40', rx - 0.6, y + 2.0, rz + 3.6, 0.3);
+    const hx = ISL_HILL.x, hz = ISL_HILL.z, hy = gy(hx, hz);
+    B(S, 6, 0.3, 6, '#8a6a48', hx, hy + 0.45, hz); for (const sx of [-1, 1]) for (const sz of [-1, 1]) Cy(S, 0.12, 0.12, 1.2, '#5a4630', hx + sx * 2.8, hy + 0.1, hz + sz * 2.8, 5);
+    const rp = [[hx - 2.9, hy + 0.6, hz - 2.9], [hx + 2.9, hy + 0.6, hz - 2.9], [hx + 2.9, hy + 0.6, hz + 2.9], [hx - 2.9, hy + 0.6, hz + 2.9]]; S.push(colorize(mdSeaRail(rp, 1.0, 0.04, true, 1), '#8a6a48'));
+    B(S, 2.2, 0.12, 0.5, '#7a5a3a', hx, hy + 1.05, hz + 1.8); B(S, 0.1, 0.5, 0.5, '#5a4630', hx - 1, hy + 0.8, hz + 1.8); B(S, 0.1, 0.5, 0.5, '#5a4630', hx + 1, hy + 0.8, hz + 1.8);
+    Cy(S, 0.08, 0.08, 2.6, '#5a4630', hx - 3.6, hy + 1.3, hz - 3.6, 5);
+    sign(hx - 3.6, hy + 2.5, hz - 3.5, Math.PI * 0.75, 2.8, 0.7, '#2e5a2a', '#f4f0e0', '🦜 PAPAĞAN TEPESİ', 'Doğu Adaları manzarası');
+  }
+
+  // ---- Kayalı Burun: lighthouse (white/red bands, gallery, lamp room, rotating beam) + keeper's hut
+  {
+    const L = ISL_LH, y = ISL.lhY = gy(L.x, L.z), bands = 6;
+    for (let i = 0; i < bands; i++) { const r0 = lerp(2.6, 1.95, i / bands), r1 = lerp(2.6, 1.95, (i + 1) / bands); Cy(S, r1, r0, 16 / bands, i % 2 ? '#d8202a' : '#f4f4f0', L.x, y + (i + 0.5) * 16 / bands, L.z, 16); }
+    Cy(S, 2.9, 2.9, 0.6, '#9a958a', L.x, y + 0.3, L.z, 16);
+    Cy(S, 3.0, 3.0, 0.28, '#2a2d33', L.x, y + 16.1, L.z, 20);
+    { const rp = []; for (let i = 0; i <= 20; i++) { const a = i / 20 * Math.PI * 2; rp.push([L.x + Math.cos(a) * 2.9, y + 16.24, L.z + Math.sin(a) * 2.9]); } S.push(colorize(mdSeaRail(rp, 1.0, 0.035, true, 2), '#2a2d33')); }
+    Cy(S, 1.55, 1.55, 0.3, '#2a2d33', L.x, y + 16.4, L.z, 12); Cy(S, 1.65, 1.65, 0.25, '#2a2d33', L.x, y + 18.75, L.z, 12);
+    roof(S, 1.75, 1.3, '#d8202a', L.x, y + 18.85, L.z, 12, 0); Cy(S, 0.05, 0.05, 0.9, '#2a2d33', L.x, y + 20.5, L.z, 4);
+    B(S, 0.2, 2.1, 1.2, '#3a3026', L.x - 2.5, y + 1.05, L.z, 0);
+    for (const yy of [6, 10.5]) B(S, 0.12, 0.9, 0.6, '#223448', L.x - lerp(2.6, 1.95, yy / 16) + 0.02, y + yy, L.z);
+    addSolid(L.x - 2.3, L.x + 2.3, L.z - 2.3, L.z + 2.3, y + 15.9);
+    MM.glass = new THREE.MeshStandardMaterial({ color: 0x9adfff, roughness: 0.05, metalness: 0.3, transparent: true, opacity: 0.35, depthWrite: false });
+    const gl = new THREE.Mesh(new THREE.CylinderGeometry(1.45, 1.45, 2.1, 12, 1, true).translate(L.x, y + 17.6, L.z), MM.glass); scene.add(gl);
+    MM.lamp = new THREE.MeshBasicMaterial({ color: 0x5a5040 }); const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.45, 12, 8).translate(L.x, y + 17.6, L.z), MM.lamp); scene.add(lamp);
+    MM.beam = new THREE.MeshBasicMaterial({ color: 0xfff0b0, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: true });
+    const bg = new THREE.Group(); bg.position.set(L.x, y + 17.6, L.z);
+    for (const s of [-1, 1]) bg.add(new THREE.Mesh(new THREE.ConeGeometry(5, lo ? 70 : 110, 12, 1, true).translate(0, -(lo ? 35 : 55), 0).rotateZ(s * Math.PI / 2), MM.beam));
+    bg.visible = false; scene.add(bg); W.beam = bg;
+    sign(L.x - 2.75, y + 3.0, L.z, -Math.PI / 2, 3.0, 0.75, '#f4f4f0', '#d8202a', '🗼 KAYALI BURUN FENERİ', 'Fenerci Rıza · 1887');
+    // keeper's hut
+    const kx = L.x - 11, kz = L.z + 9, ky = gy(kx, kz); ISL.hut = [kx, kz, ky];
+    B(S, 6, 2.8, 5, '#c8c0b0', kx, ky + 1.4, kz); S.push(colorize(new THREE.CylinderGeometry(1, 1, 6.6, 3).rotateZ(Math.PI / 2).rotateX(-Math.PI / 2).scale(1, 1.6 / 1.5, 5.8 / 1.732).translate(kx, ky + 2.8 + 1.6 / 3, kz), '#a83a2a'));
+    B(S, 0.6, 1.6, 0.6, '#8a8278', kx + 1.8, ky + 3.9, kz + 1); B(S, 0.06, 2.0, 1.0, '#5a4030', kx - 3.03, ky + 1.0, kz + 1.0);
+    WIN.push(colorize(new THREE.BoxGeometry(0.06, 0.8, 1.0).translate(kx - 3.03, ky + 1.7, kz - 1.2), '#7a8a9a'), colorize(new THREE.BoxGeometry(1.0, 0.8, 0.06).translate(kx, ky + 1.7, kz + 2.53), '#7a8a9a'));
+    B(S, 1.8, 0.1, 0.45, '#7a5a3a', kx - 3.5, gy(kx - 3.5, kz - 1.0) + 0.45, kz - 1.0); for (const dx of [-0.8, 0.8]) B(S, 0.1, 0.45, 0.4, '#5a4630', kx - 3.5 + dx, gy(kx - 3.5, kz - 1.0) + 0.22, kz - 1.0); addSolid(kx - 3, kx + 3, kz - 2.5, kz + 2.5, ky + 3.6);
+    ISL.door = [L.x - 3.3, L.z];
+  }
+
+  // ---- Yakamoz wreck (wooden, broken, on the reef) + 10 treasures + logbook
+  {
+    const r = mulberry32(4545), wood = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide });
+    const P = { z0: -8.2, z1: 9.4, B: 2.9, ys: 2.8, yc: 1.0, yk: -0.5, rise: 1.4, tw: 0.75, full: 0.4, rake: 2.6, fine: 0.7, flare: 0.82, gun: 0.15, n: HQ ? 12 : 7 };
+    const H = mdSeaHull(P), L = [];
+    L.push(colorize(H.top, '#b8a688'), colorize(H.bot, '#7a7a68'), colorize(H.transom, '#a89878'), colorize(H.cap, '#988868'));
+    L.push(colorize(mdSeaDeck(P, 0.0, 0.3, 0.12, 0.2), '#a09078'), colorize(mdSeaDeck(P, 0.6, 0.96, 0.12, 0.25), '#a09078'));
+    for (let t = 0.32; t < 0.58; t += 0.045) { const q = H.sec(t), up = (r() - 0.3) * 0.9; L.push(colorize(merge([mdSeaTube([-q.hb + 0.1, q.ys + up, q.zs], [-q.cw * 0.6, q.yk + 0.4, q.zs], 0.1, 4), mdSeaTube([-q.cw * 0.6, q.yk + 0.4, q.zs], [q.cw * 0.6, q.yk + 0.4, q.zs], 0.1, 4), mdSeaTube([q.cw * 0.6, q.yk + 0.4, q.zs], [q.hb - 0.1, q.ys - up, q.zs], 0.1, 4)]), '#7a6a58')); }
+    L.push(colorize(new THREE.BoxGeometry(4.6, 2.0, 3.6).translate(0, P.ys + 0.8, P.z0 + 1.9), '#a89878'), colorize(new THREE.BoxGeometry(4.8, 0.25, 3.9).translate(0, P.ys + 1.9, P.z0 + 1.9), '#7a6a58'));
+    for (const [zz, hh, lean] of [[3.8, 9.5, 0.12], [-2.4, 7.0, 0.9]]) L.push(colorize(mdSeaTube([0, P.ys - 0.5, zz], [Math.sin(lean) * hh, P.ys + Math.cos(lean) * hh, zz + 0.6], 0.2, 6), '#8a7a64'));
+    L.push(colorize(mdSeaTube([0, P.ys + 0.5, P.z1 - 0.5], [0, P.ys + 2.2, P.z1 + 3], 0.12, 5), '#8a7a64'));
+    for (const sd of [-1, 1]) for (let k = 0; k < 3; k++) { const q = H.sec(0.25 + k * 0.12); L.push(colorize(new THREE.CylinderGeometry(0.16, 0.2, 1.4, 6).rotateX(Math.PI / 2).rotateY(sd * Math.PI / 2).translate(sd * (q.hb + 0.2), P.ys - 0.6, q.zs), '#2a2622')); }
+    if (HQ) for (let k = 0; k < 14; k++) { const x = (r() - 0.5) * 12, z = (r() - 0.5) * 24, hh = 1.2 + r() * 2; L.push(colorize(new THREE.PlaneGeometry(0.35, hh, 1, 3).translate(0, hh / 2, 0).rotateY(r() * 3).translate(x, -0.3, z), r() < 0.5 ? '#3a6a3a' : '#5a7a34')); }
+    const wy = gy(ISL_WRECK.x, ISL_WRECK.z), g = new THREE.Group(); g.position.set(ISL_WRECK.x, wy + 0.2, ISL_WRECK.z); g.rotation.set(0.04, ISL_WRECK.yaw, 0.28);
+    g.add(new THREE.Mesh(merge(L), wood)); scene.add(g);
+    // logbook in the stern castle (world position from the wreck's frame)
+    g.updateMatrixWorld(true); const lb = new THREE.Vector3(0.6, P.ys - 0.12, P.z0 + 4.4).applyMatrix4(g.matrixWorld); ISL.logP = [lb.x, lb.y, lb.z];
+    const book = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.12, 0.6), new THREE.MeshStandardMaterial({ color: 0x6a2a1a, emissive: 0x3a1a08, emissiveIntensity: 0.6, roughness: 0.7 })); book.position.copy(lb); book.rotation.y = ISL_WRECK.yaw + 0.4; scene.add(book); W.log = book;
+    // treasures: one instanced chest/urn shape (vertex colour) + gold sparkles
+    const tg = merge([colorize(new THREE.BoxGeometry(0.9, 0.5, 0.6).translate(0, 0.25, 0), '#6a4024'), colorize(new THREE.BoxGeometry(0.92, 0.22, 0.62).translate(0, 0.6, 0), '#5a3418'), colorize(new THREE.BoxGeometry(0.94, 0.06, 0.64).translate(0, 0.42, 0), '#ffc830'), colorize(new THREE.BoxGeometry(0.1, 0.72, 0.64).translate(0, 0.36, 0), '#ffc830'), colorize(new THREE.BoxGeometry(0.5, 0.1, 0.35).translate(0, 0.76, 0), '#ffd84a')]);
+    const ti = new THREE.InstancedMesh(tg, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.35, emissive: 0x3a2a00, emissiveIntensity: 0.5 }), ISL_TRS.length);
+    const sp = new Float32Array(ISL_TRS.length * 3), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
+    ISL.trY = []; ISL_TRS.forEach((t, i) => { const [x, z] = ISL_trPos(i), y = gy(x, z) - 0.05; ISL.trY[i] = y; m4.compose(v.set(x, y, z), q.setFromEuler(e.set((r() - 0.5) * 0.3, r() * 6, (r() - 0.5) * 0.3)), one); ti.setMatrixAt(i, m4); sp[i * 3] = x; sp[i * 3 + 1] = y + 1.1; sp[i * 3 + 2] = z; });
+    ti.castShadow = false; scene.add(ti); W.treas = ti;
+    const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(sp, 3));
+    const spark = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffe070, size: 0.7, sizeAttenuation: true, transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending, map: ISL_dotTex() })); spark.frustumCulled = false; scene.add(spark); W.spark = spark;
+  }
+
+  // ---- lens crates (mission 1) + objective beams
+  {
+    const cg = merge([colorize(new THREE.BoxGeometry(0.9, 0.6, 0.6).translate(0, 0.3, 0), '#2a5a8a'), colorize(new THREE.BoxGeometry(0.94, 0.08, 0.64).translate(0, 0.45, 0), '#e8e8e0'), colorize(new THREE.CylinderGeometry(0.18, 0.18, 0.05, 12).rotateX(Math.PI / 2).translate(0, 0.32, 0.31), '#9adfff')]);
+    const cm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }); MM.mark = new THREE.MeshBasicMaterial({ color: 0x40e0ff, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    const bm = new THREE.CylinderGeometry(0.6, 0.6, 30, 10, 1, true).translate(0, 15, 0);
+    ISL_LENS.forEach(([x, z], i) => { const y = Math.max(gy(x, z), WATER_Y - 0.35), m = new THREE.Mesh(cg, cm); m.position.set(x, y, z); m.rotation.y = i * 1.3; scene.add(m); const b = new THREE.Mesh(bm, MM.mark); b.position.set(x, y, z); scene.add(b); W.lens.push({ m, b, x, z, y }); });
+    const lb = new THREE.Mesh(bm, MM.mark); lb.position.set(ISL_WRECK.x, gy(ISL_WRECK.x, ISL_WRECK.z), ISL_WRECK.z); lb.scale.set(2.5, 1, 2.5); scene.add(lb); W.logBeam = lb;
+  }
+
+  // ---- vegetation: city palm geometry (instanced, shared), jungle trees + shrubs (own small instanced shapes)
+  {
+    const r = mulberry32(45045), palms = [], trees = [], bushes = [], nP = lo ? 70 : hi ? 190 : 130, nT = lo ? 60 : hi ? 210 : 140, nB = lo ? 0 : hi ? 260 : 160;
+    const blocked = (x, z, m) => {
+      if (Math.max(Math.abs(x - 2045) - 44, Math.abs(z - 300) - 75) < 0 && !(z < 228 || z > 372)) return true;
+      if (ISL_segD(ISL_TRAIL, x, z) < 3 + m || ISL_segD(ISL_FPATH, x, z) < 3 + m) return true;
+      if (Math.hypot(x - ISL_HILL.x, z - ISL_HILL.z) < 6 + m || Math.hypot(x - ISL_LH.x, z - ISL_LH.z) < 20 || Math.hypot(x - ISL_LENS[0][0], z - ISL_LENS[0][1]) < 6) return true;
+      return false;
+    };
+    const tryN = (n, fn) => { for (let t = 0, c = 0; t < n * 6 && c < n; t++) if (fn()) c++; };
+    tryN(nP, () => { const I = r() < 0.86 ? ISL_IS[0] : ISL_IS[2], a = r() * Math.PI * 2, rr = Math.sqrt(r()) * 0.95, u = Math.cos(a) * rr * ISL_shape(I, a) * I.rx, v = Math.sin(a) * rr * ISL_shape(I, a) * I.rz, c = Math.cos(I.rot), s = Math.sin(I.rot), x = I.x + u * c - v * s, z = I.z + u * s + v * c;
+      const sL = ISL_sOf(I, x, z), h = gy(x, z); if (sL < 7 || h < 0.6 || blocked(x, z, 0.5) || (I === ISL_IS[0] && sL > 55 && r() < 0.7)) return false; palms.push([x, h, z, r() * 6.28, 0.8 + r() * 0.5]); return true; });
+    tryN(nT, () => { const I = ISL_IS[0], x = I.x + (r() - 0.5) * 2 * I.rx, z = I.z + (r() - 0.5) * 2 * I.rz, sL = ISL_sOf(I, x, z), h = gy(x, z); if (sL < 28 || blocked(x, z, 1.5)) return false; trees.push([x, h, z, r() * 6.28, 0.8 + r() * 0.6]); return true; });
+    tryN(nB, () => { const I = r() < 0.8 ? ISL_IS[0] : ISL_IS[1], x = I.x + (r() - 0.5) * 2 * I.rx, z = I.z + (r() - 0.5) * 2 * I.rz, sL = ISL_sOf(I, x, z), h = gy(x, z); if (sL < 14 || h < 1 || blocked(x, z, 0.2)) return false; bushes.push([x, h, z, r() * 6.28, 0.6 + r() * 0.8]); return true; });
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+    const inst = (geo, mat, list, sway) => { if (!list.length) return null; const im = new THREE.InstancedMesh(geo, mat, list.length); list.forEach(([x, y, z, a, s], i) => im.setMatrixAt(i, m4.compose(v.set(x, y - 0.1, z), q.setFromAxisAngle(up, a), sc.set(s, s, s)))); im.castShadow = !lo; im.receiveShadow = true; im.computeBoundingSphere(); scene.add(im); if (sway != null) mdNatSway(im, sway); return im; };
+    const src = ISL_palmSrc();
+    if (src) { inst(src[0].geometry, src[0].material, palms, 2); const f = inst(src[1].geometry, src[1].material, palms, 1); if (f) { const c = new THREE.Color(); for (let i = 0; i < palms.length; i++) f.setColorAt(i, c.setHSL(0.2 + r() * 0.07, 0.3 + r() * 0.2, 0.8 + r() * 0.1)); } }
+    else { const pg = merge([colorize(new THREE.CylinderGeometry(0.18, 0.3, 8, 6).translate(0.5, 4, 0), '#8e7556'), colorize(new THREE.IcosahedronGeometry(2.2, 0).scale(1.4, 0.45, 1.4).translate(1, 8.2, 0), '#4a8a3a')]); inst(pg, MM.vc, palms); }
+    const jg = merge([colorize(new THREE.CylinderGeometry(0.25, 0.42, 6.5, 6).translate(0, 3.25, 0), '#5a4430'), colorize(new THREE.IcosahedronGeometry(2.6, 0).translate(0, 7.2, 0), '#2f6a28'), colorize(new THREE.IcosahedronGeometry(2.0, 0).translate(1.6, 6.0, 0.6), '#3a7a30'), colorize(new THREE.IcosahedronGeometry(1.9, 0).translate(-1.4, 6.3, -0.8), '#285e22')]);
+    inst(jg, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, flatShading: true }), trees, 3);
+    const bgeo = merge([colorize(new THREE.IcosahedronGeometry(0.9, 0).scale(1.3, 0.75, 1.1).translate(0, 0.5, 0), '#3f7a2e'), colorize(new THREE.IcosahedronGeometry(0.6, 0).translate(0.7, 0.45, 0.3), '#4f8a34')]);
+    inst(bgeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: true }), bushes, 4);
+    // rocks on Kayalı Burun's cliff foot and around the islet
+    const rocks = []; for (let i = 0; i < (lo ? 14 : 30); i++) { const I = i % 3 ? ISL_IS[1] : ISL_IS[2], a = r() * Math.PI * 2, f = 1.02 + r() * 0.06, u = Math.cos(a) * f * ISL_shape(I, a) * I.rx, vv = Math.sin(a) * f * ISL_shape(I, a) * I.rz, c = Math.cos(I.rot), s = Math.sin(I.rot), x = I.x + u * c - vv * s, z = I.z + u * s + vv * c; rocks.push([x, gy(x, z) + 0.3, z, r() * 6.28, 0.8 + r() * 1.6]); }
+    inst(colorize(new THREE.DodecahedronGeometry(1.2, 0).scale(1.2, 0.7, 1), '#8a8478'), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true }), rocks);
+  }
+
+  add(S, MM.vc); W.wins = add(WIN, MM.win, false);
+  ISL_refresh();
+}
+function ISL_dotTex() { return canvasTex(32, 32, c => { const gr = c.createRadialGradient(16, 16, 0, 16, 16, 16); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.4, 'rgba(255,240,180,0.6)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = gr; c.fillRect(0, 0, 32, 32); }); }
+// visibility of collected treasures / quest props
+function ISL_refresh() {
+  const W = ISL.w; if (!W) return; const L = ISL_L();
+  if (W.treas) { const m4 = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3(); for (let i = 0; i < ISL_TRS.length; i++) if (ISL_bit(L.tr, i)) { W.treas.getMatrixAt(i, m4); m4.decompose(p, q, s); W.treas.setMatrixAt(i, m4.compose(p, q, s.set(0, 0, 0))); } W.treas.instanceMatrix.needsUpdate = true; }
+  if (W.spark) { const a = W.spark.geometry.attributes.position; for (let i = 0; i < ISL_TRS.length; i++) if (ISL_bit(L.tr, i)) a.setY(i, -500); a.needsUpdate = true; }
+  const m1 = !!L.a && L.q === 0; W.lens.forEach((c, i) => { const on = m1 && !ISL_bit(L.lens, i); c.m.visible = on || (!ISL_bit(L.lens, i) && L.q === 0); c.b.visible = on; });
+  if (W.log) W.log.visible = !L.log && L.q <= 2; if (W.logBeam) W.logBeam.visible = !!(L.a && L.q === 2 && !L.log);
+}
+function ISL_buildNpc() {
+  if (!ISL.G) ISL_bake();
+  const N = ISL.npc = {};
+  try {
+    const kx = ISL_LH.x - 14.6, kz = ISL_LH.z + 10, k = makeHuman({ skin: '#d8a880', shirt: '#2a4a7a', jacket: '#1f2a40', pants: '#2a2a30', hair: '#d8d8d8', shoes: '#2a2018', beard: true, cap: '#1f2a40' });
+    k.g.position.set(kx, ISL_grid(kx, kz), kz); k.g.rotation.y = -Math.PI / 2; scene.add(k.g); N.keeper = { h: k, x: kx, z: kz };
+    const bx = ISL_BAR.x, bz = ISL_BAR.z - 0.8, b = makeHuman({ skin: '#a8724a', shirt: '#ff8a3d', pants: '#f2efe6', hair: '#101010', shoes: '#6a4a30', glasses: true });
+    b.g.position.set(bx, ISL_BAR.y, bz); b.g.rotation.y = Math.PI; scene.add(b.g); N.bar = { h: b, x: bx, z: bz };
+  } catch (e) { console.error('isl npc', e); }
+}
+PLUG.build.push(() => {
+  try { ISL_buildLine(); } catch (e) { console.error('isl line', e); }
+  MEM2.zone('isl', ISL_B, ISL_build, { free: true, drop: () => { ISL.w = null; ISL.top = false; } });
+  MEM2.zone('isl.npc', { x0: 2020, x1: 2470, z0: 110, z1: 345 }, ISL_buildNpc);
+});
+
+// ---------------- 🗼 Fenerci Rıza: 3 small missions
+const ISL_Q = [
+  { t: 'Kayıp Mercekler', reward: 400,
+    intro: [['islRiza', 'Hoş geldin evlat! Ben Rıza, kırk yıldır Kayalı Burun Feneri\'nin bekçisiyim.'], ['islRiza', 'Geçen haftaki fırtına yedek mercek sandıklarımı adalara savurdu. Üç tane: biri patikadaki yıkık kulübede, biri Martı Adacığı\'nda, biri de Kum Dili\'nde.'], ['islRiza', 'Onları bana getirirsen fenerimi yeniden yakabilirim.']],
+    outro: [['islRiza', 'İşte bunlar! Camları bile çizilmemiş.'], ['islRiza', 'Al şu harçlığı, hak ettin. Yarın gene uğra, işim bitmedi.']] },
+  { t: 'Işığı Yak', reward: 600,
+    intro: [['islRiza', 'Mercekler yerinde ama benim dizler artık o merdivenleri çıkmıyor.'], ['islRiza', 'Hava kararınca (19:00\'dan sonra) fenerin tepesine çık ve lambayı yak. Gemiler yollarını bulsun.']] },
+  { t: 'Yakamoz\'un Seyir Defteri', reward: 1500,
+    intro: [['islRiza', 'Tepeden lagünün dibindeki gölgeyi gördün mü? Orada eski Yakamoz yatar.'], ['islRiza', 'Babam o geminin tayfasıydı. Kaptanın seyir defteri hâlâ kıç kamarasında olmalı.'], ['islRiza', 'Dal ve onu bana getir. Karşılığında defterdeki hazine haritasını senin haritana işlerim.']],
+    outro: [['islRiza', 'Babamın el yazısı… Sağ ol evlat.'], ['islRiza', 'Bak, kaptan batığın çevresine dağılan hazineleri tek tek işaretlemiş. Haritan artık hepsini gösterecek.']] },
+];
+function ISL_objective() {
+  const L = ISL_L(); if (!L.a) return null;
+  if (L.q === 0) return ISL_cnt(L.lens) >= 3 ? '🔦 Mercek sandıklarını Fenerci Rıza\'ya götür' : `🔦 Kayıp mercek sandıklarını topla · ${ISL_cnt(L.lens)}/3`;
+  if (L.q === 1) return '🗼 Akşam olunca (19:00 sonrası) fenerin tepesine çık ve lambayı yak';
+  if (L.q === 2) return L.log ? '📖 Seyir defterini Fenerci Rıza\'ya götür' : '📖 Yakamoz batığına dal, kıç kamarasındaki seyir defterini bul';
+  return null;
+}
+function ISL_mark() {
+  const L = ISL_L(); if (!L.a) return;
+  let t = null;
+  if (L.q === 0) { let bd = 1e9; ISL_LENS.forEach(([x, z], i) => { if (ISL_bit(L.lens, i)) return; const d = Math.hypot(player.pos.x - x, player.pos.z - z); if (d < bd) { bd = d; t = { x, z, label: '🔦 Mercek sandığı' }; } }); if (!t) t = { x: ISL.npc && ISL.npc.keeper ? ISL.npc.keeper.x : ISL_LH.x, z: ISL_LH.z + 10, label: '🗼 Fenerci Rıza' }; }
+  else if (L.q === 1) t = { x: ISL_LH.x, z: ISL_LH.z, label: '🗼 Kayalı Burun Feneri' };
+  else if (L.q === 2) t = L.log ? { x: ISL_LH.x - 14, z: ISL_LH.z + 10, label: '🗼 Fenerci Rıza' } : { x: ISL_WRECK.x, z: ISL_WRECK.z, label: '⚓ Yakamoz batığı' };
+  if (t) state.waypoint = t;
+}
+function ISL_talk() {
+  const L = ISL_L(), Q = ISL_Q[L.q];
+  if (L.q >= 3) { showDialog([['islRiza', 'Fenerim her gece yanıyor, babamın defteri elimde. Ne zaman istersen gel, çay hazır.']]); return; }
+  if (!L.a) { showDialog(Q.intro, () => { L.a = 1; ISL_refresh(); ISL_mark(); showBig(`🗼 ${Q.t.toLocaleUpperCase('tr')}`, '#ffd23a', 2.6, `Fenerci Rıza · görev ${L.q + 1}/3 · 💵 $${Q.reward}`); AudioSys.tone(520, 0.2, 0.1, 'triangle'); }); return; }
+  const ready = (L.q === 0 && ISL_cnt(L.lens) >= 3) || (L.q === 2 && L.log);
+  if (ready) { showDialog(Q.outro, () => ISL_done()); return; }
+  showDialog([['islRiza', L.q === 0 ? `Daha ${3 - ISL_cnt(L.lens)} sandık kaldı. Haritanda işaretledim.` : L.q === 1 ? 'Akşamı bekle, sonra fenerin tepesine çık. Kapı batı tarafta.' : 'Yakamoz lagünün dibinde, Martı Adacığı\'na giderken solda. Nefesini iyi ayarla!']], () => ISL_mark());
+}
+function ISL_done() {
+  const L = ISL_L(), Q = ISL_Q[L.q]; earn(Q.reward, `🗼 ${Q.t}`); AudioSys.success && AudioSys.success(); AudioSys.cash && AudioSys.cash(); haptic([30, 30, 60]);
+  if (L.q === 2) L.map = 1;
+  L.q++; L.a = 0; state.waypoint = null;
+  showBig('✅ GÖREV TAMAMLANDI', '#7dff9a', 3, `${Q.t} · +$${Q.reward}${L.q === 3 ? ' · 🗺 batık hazineleri haritanda' : ` · ${L.q}/3 · Rıza'nın yeni bir işi var`}`);
+  ISL_refresh();
+}
+function ISL_takeTreasure(i) {
+  const L = ISL_L(); if (ISL_bit(L.tr, i)) return; L.tr |= 1 << i; const t = ISL_TRS[i], n = ISL_cnt(L.tr);
+  earn(t[3], '💰 Yakamoz hazinesi'); AudioSys.cash && AudioSys.cash(); AudioSys.pickup && AudioSys.pickup(); haptic([30, 30, 60]);
+  if (n >= ISL_TRS.length) { earn(2500, '💰 Yakamoz · tüm hazineler'); showBig('🏆 TÜM HAZİNELER!', '#ffc830', 4, `${t[2]} +$${t[3]} · 10/10 · bonus +$2.500`); AudioSys.success && AudioSys.success(); }
+  else showBig(`💰 HAZİNE ${n}/10`, '#ffc830', 2.5, `${t[2]} · +$${t[3]}`);
+  ISL_refresh();
+}
+
+// ---------------- 🍹 Hindistan Cevizi Bar
+const ISL_BUFF = { o2: ['🫧 Derin Nefes', 300], en: ['🌺 Ada Enerjisi', 300] };
+function ISL_buffLeft(k) { const L = ISL_L(), u = L.bf[k] || 0; return Math.max(0, (u - Date.now()) / 1000); }
+function ISL_giveBuff(k) { const L = ISL_L(), sec = ISL_BUFF[k][1]; L.bf[k] = Math.max(Date.now(), L.bf[k] || 0) + sec * 1000; L.bf[k] = Math.min(L.bf[k], Date.now() + 900 * 1000); floatText(`${ISL_BUFF[k][0]} · ${Math.round(ISL_buffLeft(k) / 60)} dk`); }
+PLUG.shops.islBar = { title: '🍹 HİNDİSTAN CEVİZİ BAR', items: () => {
+  const it = [{ sec: '🏝 Mavi Koy · Lagün Adası' }], fmt = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+  it.push({ name: '🥥 Hindistan cevizi suyu', desc: 'Susuzluk +40 · taze kesilmiş', price: 6, buy: () => { state.water = Math.min(100, (state.water ?? 100) + 40); floatText('🥥 Serinledin'); } });
+  it.push({ name: '🍹 Mercan Kokteyli', desc: '🫧 Derin Nefes · 5 dk dalışta oksijen 2 kat yavaş biter', price: 25, buy: () => { state.water = Math.min(100, (state.water ?? 100) + 15); ISL_giveBuff('o2'); } });
+  it.push({ name: '🍍 Ananas Smoothie', desc: '🌺 Ada Enerjisi · 5 dk can yenilenir, açlık ve susuzluk azalmaz', price: 20, buy: () => { state.water = Math.min(100, (state.water ?? 100) + 20); ISL_giveBuff('en'); } });
+  it.push({ name: '🐟 Izgara balık tabağı', desc: 'Açlık +45 · limon ve roka ile', price: 14, buy: () => { state.food = Math.min(100, (state.food ?? 100) + 45); floatText('🐟 Afiyet olsun!'); } });
+  it.push({ name: '🍦 Mango dondurma', desc: 'Açlık +10 · can +5', price: 5, buy: () => { state.food = Math.min(100, (state.food ?? 100) + 10); state.health = Math.min(100, state.health + 5); } });
+  const o = ISL_buffLeft('o2'), e = ISL_buffLeft('en');
+  it.push({ sec: `🫧 Derin Nefes: ${o ? fmt(o) : '—'} · 🌺 Ada Enerjisi: ${e ? fmt(e) : '—'}` });
+  return it;
+} };
+
+// ---------------- per frame
+function ISL_update(dt) {
+  ISL_lineUpdate(dt); ISL_riderLabel();
+  const L = ISL_L(), p = player.pos;
+  // buffs (real-time, saved)
+  ISL.buffT -= dt;
+  const bo = ISL_buffLeft('o2'), be = ISL_buffLeft('en');
+  if (bo > 0 && state.swim && state.swim.under) state.swim.o2 = Math.min(O2_MAX, state.swim.o2 + dt * 0.5);
+  if (be > 0 && !state.dead) { state.health = Math.min(100, state.health + dt * 0.6); state.food = Math.min(100, (state.food ?? 100) + dt * 100 / 2100); state.water = Math.min(100, (state.water ?? 100) + dt * 100 / 1500); }
+  if (ISL.buffT <= 0) { ISL.buffT = 1; for (const k of ['o2', 'en']) { const s = ISL_buffLeft(k), was = ISL['b' + k] || 0; if (was > 60 && s <= 60 && s > 0) floatText(`${ISL_BUFF[k][0]} · 1 dk kaldı`); if (was > 0 && s === 0) floatText(`${ISL_BUFF[k][0]} etkisi geçti`); ISL['b' + k] = s; } }
+  const near = ISL_inB(p.x, p.z, 250);
+  // mission HUD
+  const obj = near && !state.mission && !state.interior ? ISL_objective() : null;
+  if (obj) { const el = $('mission'), tx = `🗼 ${ISL_Q[L.q].t} · ${obj}`; el.style.display = 'block'; el.style.borderLeftColor = '#ffd23a'; if (ISL.hudTx !== tx || el.dataset.isl !== '1') { el.textContent = tx; el.dataset.isl = '1'; ISL.hudTx = tx; } ISL.hudOn = true; }
+  else if (ISL.hudOn) { ISL.hudOn = false; ISL.hudTx = null; const el = $('mission'); el.dataset.isl = ''; if (!state.mission) el.style.display = 'none'; }
+  const W = ISL.w; if (!W) return;
+  ISL.t += dt;
+  // lights
+  const nf = typeof nightF === 'number' ? nightF : 0;
+  ISL.mats.win.emissiveIntensity = nf * 1.3;
+  const lit = !!L.lamp && nf > 0.3; if (W.beam) { W.beam.visible = lit; if (lit) W.beam.rotation.y += dt * 0.8; } if (ISL.mats.lamp) ISL.mats.lamp.color.setHex(L.lamp ? (nf > 0.3 ? 0xfff6c8 : 0xc8b880) : 0x5a5040);
+  if (W.spark) W.spark.material.opacity = 0.55 + 0.35 * Math.sin(ISL.t * 3.1);
+  if (W.logBeam && W.logBeam.visible) MM_islPulse(W.logBeam);
+  for (const c of W.lens) if (c.b.visible) MM_islPulse(c.b);
+  if (!ISL_inB(p.x, p.z, 30) || state.dead || state.inCar || ISL.ride) { ISL.top = false; return; }
+  // NPC idle + face the player
+  const N = ISL.npc;
+  if (N) for (const k of ['keeper', 'bar']) { const o = N[k]; if (!o) continue; const d = Math.hypot(p.x - o.x, p.z - o.z); if (d < 40) { animHuman(o.h, 0, dt, false); if (d < 8) o.h.g.rotation.y = damp(o.h.g.rotation.y, Math.atan2(p.x - o.x, p.z - o.z), 4, dt); } }
+  // lighthouse gallery
+  if (ISL.top) {
+    const dx = p.x - ISL_LH.x, dz = p.z - ISL_LH.z, d = Math.hypot(dx, dz) || 1, cl = clamp(d, 1.75, 2.7);
+    if (p.y < ISL_galY() - 2 || state.swim) ISL.top = false;
+    else {
+      if (cl !== d) { p.x = ISL_LH.x + dx / d * cl; p.z = ISL_LH.z + dz / d * cl; }
+      if (!state.interact) {
+        const night = state.time >= 19 || state.time < 5.5;
+        if (L.a && L.q === 1 && !L.lamp) state.interact = night || MP.on ? { label: '🔥 FENERİ YAK', fn: () => { L.lamp = 1; AudioSys.tone(392, 0.4, 0.12, 'triangle'); AudioSys.tone(523, 0.6, 0.12, 'triangle', 0, 0.25); ISL_done(); showBig('🗼 FENER YANDI!', '#fff0a0', 3.5, `+$${ISL_Q[1].reward} · Kayalı Burun Feneri artık her gece yanacak`); } } : { label: `🌙 Lamba gece yakılır · saat 19:00'u bekle (şimdi ${clockStr()})`, fn: null };
+        else state.interact = { label: '⬇ FENERDEN İN', fn: () => { ISL.top = false; p.set(ISL.door[0] - 0.6, ISL_grid(ISL.door[0] - 0.6, ISL.door[1]) + 0.1, ISL.door[1]); player.vy = 0; } };
+      }
+      return;
+    }
+  }
+  if (state.interact) return;
+  const dd = (x, z) => Math.hypot(p.x - x, p.z - z);
+  // treasures + logbook (diving)
+  if (state.swim) {
+    for (let i = 0; i < ISL_TRS.length; i++) { if (ISL_bit(L.tr, i)) continue; const [x, z] = ISL_trPos(i); if (dd(x, z) < 2.4 && Math.abs(p.y - ISL.trY[i]) < 3) { state.interact = { label: `💰 HAZİNEYİ AL · ${ISL_TRS[i][2]}`, fn: () => ISL_takeTreasure(i) }; return; } }
+    if (L.a && L.q === 2 && !L.log && ISL.logP && dd(ISL.logP[0], ISL.logP[2]) < 3 && Math.abs(p.y - ISL.logP[1]) < 3) { state.interact = { label: '📖 SEYİR DEFTERİNİ AL', fn: () => { L.log = 1; ISL_refresh(); ISL_mark(); showBig('📖 SEYİR DEFTERİ', '#ffd23a', 3, 'Yakamoz · 1923 · Fenerci Rıza\'ya götür'); AudioSys.pickup && AudioSys.pickup(); } }; return; }
+    return;
+  }
+  if (state.swim) return;
+  // lens crates
+  if (L.a && L.q === 0) for (let i = 0; i < 3; i++) { if (ISL_bit(L.lens, i)) continue; const [x, z] = ISL_LENS[i]; if (dd(x, z) < 2.3) { state.interact = { label: '🔦 MERCEK SANDIĞINI AL', fn: () => { L.lens |= 1 << i; const n = ISL_cnt(L.lens); AudioSys.pickup && AudioSys.pickup(); showBig(`🔦 MERCEK ${n}/3`, '#40e0ff', 2.4, n >= 3 ? 'Hepsi tamam · Fenerci Rıza\'ya götür' : 'Sıradaki sandık haritanda'); ISL_refresh(); ISL_mark(); } }; return; } }
+  if (N && N.keeper && dd(N.keeper.x, N.keeper.z) < 2.6) { const nw = L.q < 3 && !L.a; state.interact = { label: `${nw ? '❗' : '💬'} FENERCİ RIZA${nw ? ` · ${ISL_Q[L.q].t} (${L.q + 1}/3)` : ''}`, fn: ISL_talk }; return; }
+  if (N && N.bar && dd(ISL_BAR.x, ISL_BAR.z - 3.4) < 2.6 && p.y > ISL_BAR.y - 0.5) { state.interact = { label: '🍹 HİNDİSTAN CEVİZİ BAR', fn: () => openShop('islBar') }; return; }
+  if (ISL.door && dd(ISL.door[0], ISL.door[1]) < 1.9) { state.interact = { label: '🗼 FENERİN TEPESİNE ÇIK', fn: () => { ISL.top = true; p.set(ISL_LH.x - 2.3, ISL_galY() + 0.05, ISL_LH.z); player.vy = 0; if (!ISL_bit(L.seen, 1)) { L.seen |= 2; earn(100, '🗼 Fener manzarası'); floatText('🗼 Kayalı Burun manzarası · +$100'); } } }; return; }
+  if (!ISL_bit(L.seen, 0) && dd(ISL_HILL.x, ISL_HILL.z) < 6) { L.seen |= 1; earn(150, '🦜 Papağan Tepesi'); showBig('🦜 PAPAĞAN TEPESİ', '#7dff9a', 3, 'Doğu Adaları manzarası · +$150'); }
+}
+function MM_islPulse(m) { m.material.opacity = 0.25 + 0.15 * Math.sin(ISL.t * 4); }
+PLUG.update.push(ISL_update);
+
 function polMapDots(dot) { const E = PCR.call; if (!E || state.interior) return; const w = state.waypoint; if (w && w.pol) dot(w.x, w.z, Math.sin(state.now * 8) > 0 ? '#3a7aff' : '#ff3040', 10, true); }
 // ---------------- station: rank, vehicles by rank, dispatch toggle
 { const _si = stationItems;
@@ -37975,7 +38646,7 @@ function loop(now) {
   updateSky(dt);
   if (state.dead) { state.deadTimer -= dt; if (state.deadTimer <= 0) respawn(); }
   else {
-    if (state.fly && !state.inCar && isAdmin()) updateFly(dt); else if (state.cabin && !state.cabin.jumped) updateCabin(dt); else if (state.sky) updateSkydive(dt); else if (state.passenger) updatePassenger(dt); else if (state.ferris) updateFerrisPlayer(dt); else if (state.coaster) updateCoasterPlayer(dt); else if (state.drone) updateDronePilot(dt); else if (CABLE.ride) updateCableRider(dt); else if (state.towerView) { } else if (FERRY.ride) updateFerryRider(dt); else if (SPACE.flight) updateFlight(dt); else if (state.metro) updateMetroPlayer(dt); else if (state.inCar) updatePlayerCar(dt); else updatePlayerFoot(dt);
+    if (state.fly && !state.inCar && isAdmin()) updateFly(dt); else if (state.cabin && !state.cabin.jumped) updateCabin(dt); else if (state.sky) updateSkydive(dt); else if (state.passenger) updatePassenger(dt); else if (state.ferris) updateFerrisPlayer(dt); else if (state.coaster) updateCoasterPlayer(dt); else if (state.drone) updateDronePilot(dt); else if (CABLE.ride) updateCableRider(dt); else if (state.towerView) { } else if (FERRY.ride) updateFerryRider(dt); else if (ISL.ride) ISL_rider(dt); else if (SPACE.flight) updateFlight(dt); else if (state.metro) updateMetroPlayer(dt); else if (state.inCar) updatePlayerCar(dt); else updatePlayerFoot(dt);
     if (input.fire && !WPH.cam) fire();
   }
   if (state.fireCd > 0) state.fireCd -= dt;
