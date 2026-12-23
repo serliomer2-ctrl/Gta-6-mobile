@@ -591,6 +591,25 @@ Yeni aşama türleri: görev içi telefon araması, fark edilmeden takip, sürel
 - **Telefon 🚐 Karavan:** durum (akü, su, buzdolabı, dinlenmiş), 📍 bul, 📞 yanıma getir ($150), donanım & boya, kartpostal albümü. Mini/büyük haritada karavanın (turuncu), galeri ve kamp noktaları.
 - **Online:** Park halindeki karavanın diğer oyunculara görünür (kendi aracınla sürerken normal araç senkronu); kamp eşyaları yereldir.
 
+## 🧪 Kalite kontrol: modüller arası hata düzeltmeleri
+
+- 🐴🚆 At sırtındayken istasyondan bilet alınca ya da makinist kabinine geçince at binişi artık kendiliğinden bitiyor: karakter perondaki
+  yerinde görünüyor (önceden atın kemiğine bağlı kalıp haritanın dışında çiziliyordu), at göstergesi ve dokunmatik E düğmesini gizleyen
+  binicilik modu peronda açık kalmıyor.
+- 🤠 Rodeo sırasında ölünce ya da attan inince rodeo durumu temizleniyor. Önceden bu durumda F / E ile hiçbir araca binilemiyordu
+  (oyun yeniden açılana kadar).
+- 🚐🚆 Trende ya da makinist kabinindeyken telefondan karavan çağrılamıyor; önceden karavan hareket eden trenin yanına, rayların
+  üstüne bırakılıyordu.
+- 🔭📱 Kayıp Harita dürbünü açıkken P / Tab telefonu dürbün ekranının altında, görünmez şekilde açıyordu (dokunmatik düğmeler de
+  gizleniyordu); artık dürbün açıkken telefon açılmıyor.
+- 📱 Telefon yatay ekran: trende beklerken, trende giderken ve makinist kabinindeyken "📣 ÇAĞIR" at düğmesi artık görünmüyor.
+  Ata binince "🏇 DÖRTNALA" silah düğmesinin tam üstüne geliyordu; kabinde "▲ GAZ" silah düğmesini, "▼ FREN" ZIPLA düğmesini
+  kapatıyordu. Bu modlarda kullanılmayan bu düğmeler artık gizleniyor.
+- 🌍 Çeviri: "km/s", "km/sa", "Sv." gibi kısaltmalar uzun yazıların içinde de çevriliyor (ör. at göstergesi İngilizcede
+  "Sv.1 · 0 km/s" yerine "Lv.1 · 0 km/h" gösteriyor).
+- 🧪 42 senaryoluk otomatik test (masaüstü + telefon yatay): at, tren, karavan, ralli, hikâye, bölge havası, kayıt / yükleme,
+  oyun içinde dil değiştirme, çok oyunculu paketler, tuş çakışmaları, açık kalan göstergeler ve zamanlayıcı sızıntıları.
+
 ## 🎨 Görsel iyileştirmeler (3D modeller)
 - 🔫 Silahlar artık sınıfına göre farklı görünüyor: tabanca, UZI tipi hafif makineli, dürbünlü taramalı tüfek, ahşap kundaklı pompalı, omuz roketatarı ve parlayan bobinli lazer — elindeki silah seçtiğin silaha göre anında değişiyor (kaplamalar/altın skin aynen çalışıyor).
 - 🧍 Silah artık eldeki avuca oturuyor ve nişan alırken namlu ileri bakıyor (eskiden hazır karakterlerde kolun içinde kayboluyordu); NPC'ler, polisler ve çeteciler de tabanca/UZI/pompalı taşıyor.

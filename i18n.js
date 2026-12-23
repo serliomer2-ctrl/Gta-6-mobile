@@ -43,7 +43,7 @@
       const kt = k.trim(); I.map.set(kt, v.trim());
       const ku = kt.toLocaleUpperCase('tr'); if (ku !== kt && !dict[ku]) I.umap.set(ku, v.trim().toLocaleUpperCase(I.pending || 'en'));
       const kn = kt.match(NUM); if (kn) { const vn = v.match(NUM); if (vn && vn.length === kn.length) I.nmap.set(kt.replace(NUM, '{n}'), v.trim().replace(NUM, '{n}')); }
-      if (kt.length >= 3 && /[A-Za-zÀ-ÿĀ-ž]{3}/.test(kt) && !/[{}]/.test(kt)) ph.push(kt);
+      if (kt.length >= 3 && (/[A-Za-zÀ-ÿĀ-ž]{3}/.test(kt) || /^[A-Za-zÀ-ÿĀ-ž]{1,3}[./][A-Za-zÀ-ÿĀ-ž]{0,3}$/.test(kt)) && !/[{}]/.test(kt)) ph.push(kt);
     }
     ph.sort((a, b) => b.length - a.length);
     // word boundaries only on the sides that start/end with a letter or digit ("%12 indirim", "'ya büyüt" still match inside sentences)

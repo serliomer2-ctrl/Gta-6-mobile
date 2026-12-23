@@ -8169,7 +8169,7 @@ function cleanupRico(m) {
 const APPS = [['call', '📞', 'Telefon', '#1a8a3a'], ['maps', '🗺', 'Haritalar', '#1a73e8'], ['web', '🌐', 'İnternet', '#4a5ad8'], ['valet', '🚗', 'Vale', '#1e6ad8'], ['bank', '🏦', 'Banka', '#1a9a50'], ['contracts', '🎯', 'Kontrat', '#c8283a'], ['props', '🏠', 'Emlak', '#d88a10'], ['world', '🗺', 'Dünya', '#6a3ac8'], ['wallet', '🪪', 'Cüzdan', '#3a5a8a'], ['photo', '📷', 'Foto', '#3a3a48'], ['vg', '📸', 'VistaGram', '#c13584'], ['news', '📰', 'Haberler', '#b01822'], ['family', '👪', 'Aile', '#c8508a'], ['jobs', '💼', 'Meslek', '#1a5a9a'], ['pets', '🐾', 'Evcil', '#2a6a3a'], ['biz', '🏢', 'Şirket', '#3a4a8a'], ['city', '🏛', 'Belediye', '#7a5a1a'], ['tech', '📱', 'Tekno', '#0a4a7a'], ['cine', '🎬', 'Sinema', '#8a1a2a'], ['story', '📖', 'Hikaye', '#7a3ac8'], ['online', '🌐', 'Online', '#2a5ad8'], ['settings', '⚙', 'Ayarlar', '#5a5f6a']];
 function togglePhone() { if (state.phoneOpen) closePhone(); else openPhone(); }
 function openPhone() {
-  if (state.shopOpen || state.dead || state.dialog || state.photo) return;
+  if (state.shopOpen || state.dead || state.dialog || state.photo || RST.bino) return;
   state.phoneOpen = true; try { document.exitPointerLock && document.exitPointerLock(); } catch (e) { }
   for (const k in keys) keys[k] = false;
   touchState.joyId = touchState.lookId = null; touchState.jdx = touchState.jdy = 0; $('joy').style.display = 'none';
@@ -26805,6 +26805,7 @@ function hrsMount(H, rodeo = false) {
 }
 function hrsDismount(silent) {
   const H = HRS.ride; if (!H) return;
+  if (HRS.rodeo && HRS.rodeo.H === H) { HRS.rodeo = null; H.noGraze = false; H.calm = 25; }
   HRS.ride = null; H.mode = 'idle'; H.rider = null; H.buck = 0; H.rodeoArm = 0;
   const h = player.human; scene.add(h.g); h.g.rotation.set(0, H.yaw, 0); h.legL.rotation.z = h.legR.rotation.z = 0; h.armL.rotation.z = 0.06; h.armR.rotation.z = -0.06;
   if (!silent) {
@@ -27139,7 +27140,7 @@ function hrsDom() {
 #hrsHud .rd{position:relative;height:14px;margin-top:5px;border-radius:7px;background:linear-gradient(90deg,#ff4040 0,#ffb030 22%,#2ee66b 40%,#2ee66b 60%,#ffb030 78%,#ff4040 100%)}#hrsHud .rd b{position:absolute;top:-3px;width:4px;height:20px;margin-left:-2px;background:#fff;box-shadow:0 0 4px #000}
 #hrsBtn{right:calc(206px + var(--sr,0px));bottom:110px;font-size:24px;background:#8a5a2a66;border-color:#ffd08a;display:none}
 #hrsSpr{right:calc(26px + var(--sr,0px));bottom:138px;width:74px;height:74px;font-size:13px;background:#c8781a66;border-color:#ffd08a;display:none}
-body.hrsRiding #hrsSpr{display:flex}body.hrsRiding #bEnter{display:none}
+body.hrsRiding #hrsSpr{display:flex}body.hrsRiding #bEnter,body.hrsRiding #bWeapon{display:none}
 @media (max-height:500px){#hrsBtn{bottom:96px}#hrsSpr{bottom:128px}}
 @media (orientation:portrait){#hrsHud{top:calc(200px + var(--st,0px))}}`;
   document.head.appendChild(st);
@@ -27168,7 +27169,7 @@ function hrsHud() {
   if (h !== HRS.hudH) { HRS.hudH = h; el.innerHTML = h; }
   el.style.display = h ? 'block' : 'none';
   if (HRS.btn) {
-    const L = HRS_L(), near = !HRS.ride && hrsNearMount(), far = !HRS.ride && !near && (L.cur || HRS.rentH) && !state.inCar;
+    const L = HRS_L(), near = !HRS.ride && hrsNearMount(), far = !HRS.ride && !near && (L.cur || HRS.rentH) && !state.inCar && !RAIL.ride && !RAIL.drive;
     const k = HRS.rodeo ? '' : HRS.ride ? 'in' : near ? 'bin' : far ? 'call' : '';
     if (k !== HRS.btnK) { HRS.btnK = k; HRS.btn.style.display = k ? 'flex' : 'none'; HRS.btn.innerHTML = k === 'in' ? '🐴<br><small>İN</small>' : k === 'bin' ? '🐴<br><small>BİN</small>' : '📣<br><small>ÇAĞIR</small>'; HRS.btn.style.fontSize = '20px'; }
   }
@@ -27214,7 +27215,7 @@ function hrsUpdate(dt) {
   if (!HRS.built) return;
   HRS.t += dt; if (HRS.msgT > 0) HRS.msgT = Math.max(0, HRS.msgT - dt); else HRS.msgT = 0;
   const L = HRS_L();
-  if (HRS.ride && (state.dead || state.interior || state.inCar)) hrsDismount(true);
+  if (HRS.ride && (state.dead || state.interior || state.inCar || RAIL.ride || RAIL.drive)) hrsDismount(true);
   // owned / rented horses
   if (HRS.cur && HRS.cur !== HRS.ride) hrsIdleUpdate(HRS.cur, dt);
   if (HRS.rentH && HRS.rentH !== HRS.ride) hrsIdleUpdate(HRS.rentH, dt);
@@ -27821,7 +27822,7 @@ function RAIL_ui() {
 #railHud button{background:#0a8a8e;color:#fff;border:0;border-radius:7px;padding:6px 11px;font:700 13px Arial,sans-serif;cursor:pointer}
 #railHud button.alt{background:#5a3a3a}#railHud .bar{position:relative;height:8px;background:#ffffff22;border-radius:4px;margin-top:5px}#railHud .bar i{position:absolute;top:-2px;width:4px;height:12px;background:#ffd23a;border-radius:2px}#railHud .bar u{position:absolute;left:44%;width:12%;top:0;bottom:0;background:#7dff9a55}
 .railBtn{position:fixed;z-index:26;display:none;width:74px;height:74px;border-radius:50%;background:#0b1418cc;border:2px solid #0a9396;color:#fff;font:800 15px Arial,sans-serif;align-items:center;justify-content:center;text-align:center;line-height:1.1;user-select:none;touch-action:none}
-.railBtn.down{background:#0a9396}#railUp{right:24px;bottom:120px}#railDn{right:110px;bottom:40px}
+.railBtn.down{background:#0a9396}#railUp{right:24px;bottom:120px}#railDn{right:110px;bottom:40px}body.railDrive #bWeapon,body.railDrive #bJump{display:none}
 @media (orientation:portrait){#railHud{top:auto;bottom:205px;font-size:12px}}`; document.head.appendChild(st); }
   const hud = document.createElement('div'); hud.id = 'railHud'; document.body.appendChild(hud); RAIL.hud = hud;
   hud.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const a = b.dataset.ra; if (a === 'skip') RAIL_skip(); else if (a === 'cancel') RAIL_endRide(true); else if (a === 'exit') RAIL_endDrive(); });
@@ -29763,7 +29764,7 @@ function crvFreeSpot() {
 }
 function crvCall() {
   const L = CRV_L(); if (!L.cur) { floatText('🚐 Önce bir karavan al · Karavan Galerisi'); return false; }
-  if (state.interior || state.inCar) { floatText('🚐 Önce dışarı çık / araçtan in'); return false; }
+  if (state.interior || state.inCar || RAIL.ride || RAIL.drive) { floatText('🚐 Önce dışarı çık / araçtan in'); return false; }
   if (state.money < 150) { floatText('🚐 Çekici ücreti $150'); AudioSys.fail(); return false; }
   state.money -= 150; S().spent += 150; ledger('🚐 Karavan çekici', -150);
   const [x, z, h] = crvFreeSpot(); let c = CRV.car;
