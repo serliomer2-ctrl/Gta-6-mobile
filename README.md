@@ -821,6 +821,40 @@ Mevcut **💼 Meslekler → 🚒 İtfaiyeci** mesleğinin büyütülmüş hâli:
     - yolcu modu,
     - yolculukta araca binmenin engellenmesi.
 
+## 🧪 Kalite kontrol 3 (ortam sesleri, kış festivali, bellek turu 3, doğa fotoğrafçılığı, itfaiye, Doğu Adaları)
+
+- 📸⛴ Ada Hattı teknesinde, trende, feribotta, teleferikte, metroda, yolcu koltuğunda, dönme dolapta ya da hız trende Z (ya da 📸) artık
+  doğa kamerasını açmıyor, "Şu an doğa kamerası açılamaz" diyor. Önceden kamera açıldığı noktaya sabitleniyordu: tekne ya da tren
+  giderken görüntü denizin ya da rayın üstünde havada asılı kalıyordu (tekne 2 saniyede ~37 m uzaklaşıyordu).
+- 🏝💀 Ada Hattı teknesinde ölünce (vurulma, açlık…) yolculuk artık bitiyor. Önceden hastanede doğduktan hemen sonra oyuncu yeniden
+  teknenin bankına, açık denizin ortasına ışınlanıyordu.
+- 🚒🌍 Yangının yanından ayrılınca dokunmatik ATEŞ düğmesi, "💦 SU" olmadan önceki dilin yazısında kalıyordu. Örneğin İngilizceden
+  Almancaya ya da Türkçeye geçince düğmede hâlâ "FIRE" yazıyordu. Artık her zaman seçili dilde "ATEŞ" yazıyor.
+- 🌍⌨ PC'de ve oyun kolunda "E — …" istemindeki sayılı yazılar (ör. "⛴ Kalkışa 32 sn · E: iskeleye in",
+  "⛴ ADA HATTI · … · 41 sn sonra kalkıyor") hiçbir dilde çevrilmiyordu. Tuş ipucu ile yazı artık ayrı parçalar, böylece yazı çevriliyor.
+- 🌍🧭 GPS panelindeki meslek eki "· İş" her dilde Türkçe kalıyordu (ör. "🏢 Building fire · İş"). Artık o da çevriliyor.
+- 🌍⚙ Ayarlar'daki "FPS göstergesi", "Ekranın üstünde kare hızı", "FPS düşünce keskinliği azaltır · şu an …" ve
+  "Ateş, çarpışma ve para kazanınca" yazıları 6 dilin hiçbirinde yoktu. Çevirileri eklendi.
+- ❄📱 Telefon ya da bir mağaza açıkken G'ye basınca arkada kar topu yapılıyor ya da atılıyordu. Artık atılmıyor.
+- 🚒🌐 Online'da odadaki bir oyuncunun Güney Kırsalı'ndaki tarla yangını, bildirimde ve 🚒 İtfaiye uygulamasında
+  "🌲 Orman yangını" diye görünüyordu. Artık "🌾 Tarla yangını" diye görünüyor.
+- 📐 Dikey telefonda (390×844) ortak yangın / helikopter paneli 30 px genişliğe sıkışıyordu, yalnızca "🤝" okunuyordu.
+  Artık 360 px'e kadar genişliyor.
+- 📐 Çok kısa yatay ekranda (658×320) meslek çubuğu ("🚒 İtfaiyeci · Komutan Yrd. · Bina yangını …") FREN / GAZ düğmelerinin, ortak yangın
+  paneli de ÇAĞIR / ZIPLA düğmelerinin altında kalıyordu. İkisi de artık GPS panelinin hemen altında duruyor.
+- 🧪 32 senaryoluk otomatik test dört ekranda düzeltmelerden önce ve sonra çalıştırıldı: masaüstü 1000×600, yatay telefon 844×390, Galaxy S9+
+  yatay 658×320 ve dikey 390×844. Ayrıca kayıt / yeniden yükleme testi yapıldı (life44–life47, ayarlar, tekne yolculuğu ortasında kayıt) ve
+  iki sayfa yerel PeerJS sunucusuyla bağlanarak online test edildi (ortak bina ve orman yangını, hediye / dergi / nadir tür bildirimleri, tekne
+  konumu, itfaiye aracı ve kask). Kapsanan konular:
+  - Z, G, N, Q ve E tuşlarının her modda davranışı: yürürken, araçta, atta, teknede, trende, kamerada, telefonda ve büyük haritada
+  - itfaiye suyu ile silahlar, orman yangınının bölge ve göl / nehir sınırları, bölgelerin boşaltılıp yeniden kurulması
+  - mural LOD, 5 sn arka plan, grafik bağlantısı kopması mesajı (İngilizce ve Almanca)
+  - festivali açıp kapatma, ortam sesleri her bölgede ve su altında
+- Bilinen sınırlar (değiştirilmedi):
+  - Tekne yolculuğu kayda yazılmıyor. Yolculuk ortasında kaydedip yeniden açarsan normal doğuş noktasında başlarsın ve bilet parası geri gelmez.
+  - Herhangi bir yangının 30 m yakınında ATEŞ silah yerine yangın tüpü sıkar. Orman yangınında bu alan 200 m'lik ızgaranın tamamı ve çevresidir.
+  - Kanvasa yazılmış 3D tabelalar (Ada Hattı, festival tabelası) oyun açılırken seçili dilde çizilir. Dil değişince yeniden çizilmez.
+
 ## 🎨 Görsel iyileştirmeler (3D modeller)
 - 🔫 Silahlar artık sınıfına göre farklı görünüyor: tabanca, UZI tipi hafif makineli, dürbünlü taramalı tüfek, ahşap kundaklı pompalı, omuz roketatarı ve parlayan bobinli lazer — elindeki silah seçtiğin silaha göre anında değişiyor (kaplamalar/altın skin aynen çalışıyor).
 - 🧍 Silah artık eldeki avuca oturuyor ve nişan alırken namlu ileri bakıyor (eskiden hazır karakterlerde kolun içinde kayboluyordu); NPC'ler, polisler ve çeteciler de tabanca/UZI/pompalı taşıyor.

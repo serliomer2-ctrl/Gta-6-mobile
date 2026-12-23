@@ -815,3 +815,9 @@ body.incar:not(.hudxEdit) #touch>#hrsBtn{display:none!important}   /* 🐴 BİN 
   body #orxHud button{min-height:24px}
   body.railDrive #bAct{display:none!important}   /* the train panel has its own 🚪 Kabinden in button */
 }
+
+/* QA3: job bar + co-op fire panel clear of the bottom buttons on very short landscape phones */
+@media (orientation:landscape) and (max-height:350px){
+  #jobHud{top:calc(128px + env(safe-area-inset-top,0px))}
+  #ffxHud{top:calc(174px + env(safe-area-inset-top,0px))!important;max-width:calc(100vw - 400px)!important}
+}

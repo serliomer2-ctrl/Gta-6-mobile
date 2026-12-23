@@ -5212,7 +5212,7 @@ function updateHUD(dt) {
   const ia = state.interact, act = $('bAct');
   if (ia) { act.style.display = ia.fn ? 'flex' : 'none'; act.textContent = ia.label; }
   else act.style.display = 'none';
-  if (ia && !isTouch) { pr.style.display = 'block'; pr.textContent = ia.fn ? 'E — ' + ia.label : ia.label; }
+  if (ia && !isTouch) { pr.style.display = 'block'; if (ia.fn) pr.replaceChildren('E — ', ia.label); else pr.textContent = ia.label; }
   else if (ia && isTouch && !ia.fn) { pr.style.display = 'block'; pr.textContent = ia.label; }
   else if (near && !isTouch) { pr.style.display = 'block'; pr.textContent = 'F — Araca bin'; } else pr.style.display = 'none';
   $('navArrow').style.display = 'none'; navUpdate(dt);
@@ -14266,7 +14266,7 @@ function throwSnowball(x, y, z, vx, vy, vz, mine, from) {
   SEASON.balls.push({ m, vx, vy, vz, mine, from, t: 0 });
 }
 function playerThrow() {
-  if (!(isWinter() || wfxOn()) || state.inCar || state.interior || state.dead || SEASON.throwCd > 0) return;
+  if (!(isWinter() || wfxOn()) || state.inCar || state.interior || state.dead || state.phoneOpen || state.shopOpen || SEASON.throwCd > 0) return;
   if (!(state.snowballs > 0)) { state.snowballs = 3; SEASON.throwCd = 0.8; floatText('❄ 3 kar topu yaptın · G / ❄ ile at'); AudioSys.tone(300, 0.15, 0.05, 'triangle'); return; }
   state.snowballs--; SEASON.throwCd = 0.45;
   const a = camYaw + Math.PI, p = Math.max(-0.2, Math.min(0.6, camPitch * 0.6)), s = 19, x = player.pos.x + Math.sin(a) * 0.5, z = player.pos.z + Math.cos(a) * 0.5, y = player.pos.y + 1.5;
@@ -20611,7 +20611,7 @@ function navUpdate(dt) {
   navSet('cls', E.panel, 'on' + (arrived ? ' done' : near ? ' near' : back ? ' back' : ''), 'className');
   navSet('dist', E.dist, navFmt(d));
   navSet('badge', E.badge, arrived ? '✔ ULAŞTIN' : d < 12 ? 'BURADA' : near ? 'YAKINDA' : back ? '↩ ARKANDA' : '');
-  navSet('lbl', E.lbl, arrived ? `Hedefe ulaştın · sıradaki: ${T.ic} ${T.lbl}` : `${T.ic} ${T.lbl}${T.sub ? ' · ' + T.sub : ''}`);
+  navSet('lbl', E.lbl, arrived ? `Hedefe ulaştın · sıradaki: ${T.ic} ${T.lbl}` : `${T.ic} ${T.lbl}${T.sub ? ' · ' + (window.I18N ? I18N.t(T.sub) : T.sub) : ''}`);
   // turn-by-turn while driving (road route), straight-line advice on foot
   let H = null;
   const car = state.inCar, road = car && !car.spec.plane && !car.spec.heli && !car.spec.boat && !onMoon() && !state.interior;
@@ -30958,7 +30958,7 @@ updateHUD = (f => function (dt) {
   f(dt);
   if (!GPAD.on) return;
   const pr = $('prompt'), ia = state.interact;
-  if (ia && ia.fn) { pr.style.display = 'block'; pr.textContent = GPAD_g('X') + ' — ' + ia.label; }
+  if (ia && ia.fn) { pr.style.display = 'block'; pr.replaceChildren(GPAD_g('X') + ' — ', ia.label); }
   else if (pr.style.display === 'block' && pr.textContent.startsWith('F — ')) pr.textContent = GPAD_g('Y') + ' — Araca bin';
 })(updateHUD);
 renderPhone = (f => function (app) {
@@ -32931,7 +32931,7 @@ const wphStarStr = s => '★'.repeat(wphStars(s)) + '☆'.repeat(5 - wphStars(s)
 function wphCanOpen() {
   if (state.inCar) return 'Doğa kamerası için araçtan in';
   if (state.interior) return 'Doğa kamerası dışarıda kullanılır';
-  if (state.dead || state.swim || state.photo || (typeof CINE !== 'undefined' && CINE.on) || (typeof HRS !== 'undefined' && HRS.ride) || state.sky || state.drone || state.towerView || (typeof RST !== 'undefined' && RST.bino)) return 'Şu an doğa kamerası açılamaz';
+  if (state.dead || state.swim || state.photo || (typeof CINE !== 'undefined' && CINE.on) || (typeof HRS !== 'undefined' && HRS.ride) || state.sky || state.drone || state.towerView || (typeof RST !== 'undefined' && RST.bino) || ISL.ride || FERRY.ride || CABLE.ride || state.metro || state.passenger || state.ferris || state.coaster || state.cabin || SPACE.flight || RAIL.ride || RAIL.drive) return 'Şu an doğa kamerası açılamaz';
   return null;
 }
 function wphOpen() {
@@ -33771,7 +33771,7 @@ PLUG.packets.push(d => {
         if (d.ty === 'bld') { if (!Array.isArray(s.b) || !Array.isArray(s.foci)) return true; o.b = { x0: s.b[0], x1: s.b[1], z0: s.b[2], z1: s.b[3], h: s.b[4] }; o.face = s.face; o.foci = s.foci.slice(0, 12); o.refill = s.refill; }
         else if (d.ty === 'car') o.p = s.p; else if (d.ty === 'wild') { if (!Array.isArray(s.g) || s.g[3] * s.g[4] > 900) return true; o.g = s.g; o.rid = s.rid === 'north' ? 'north' : 'rgS'; o.road = Array.isArray(s.road) ? s.road.slice(0, 40) : null; o.refill = s.refill; } else return true;
         F = ffxMakeFire(d.ty, o); F.name = String(d.n || nameOf(who) || 'Oyuncu').slice(0, 24); F.t = +d.el || 0;
-        floatText(`📻 ${F.name} · ${{ bld: '🏢 Bina yangını', car: '🚗 Araç yangını', wild: '🌲 Orman yangını' }[F.ty]} · yardım edebilirsin (🚒 İtfaiye uygulaması)`);
+        floatText(`📻 ${F.name} · ${{ bld: '🏢 Bina yangını', car: '🚗 Araç yangını', wild: F.g && F.g.rid !== 'north' ? '🌾 Tarla yangını' : '🌲 Orman yangını' }[F.ty]} · yardım edebilirsin (🚒 İtfaiye uygulaması)`);
       } catch (e) { console.warn('ffx on', e); return true; }
     } else if (F.ty === 'bld' && Array.isArray(d.s.foci)) { while (F.foci.length < Math.min(12, d.s.foci.length)) { const q = d.s.foci[F.foci.length]; F.foci.push({ x: q[0], y: q[1], z: q[2], hp: 100, r: 3.2, s: 1.25, hit: -9 }); } }
     F.seen = performance.now(); return true;
@@ -33838,7 +33838,7 @@ function ffxAppHtml(head) {
   let h = head('🚒 İtfaiye', '#b01e1a') + `<div class="phBody"><div class="phRow"><i class="phIc">⛑</i><div><b>${ffxRankN(l)}</b><small>${x} XP${nx ? ' / ' + nx : ' · en üst rütbe'} · ${JOB.cur === 'fire' ? '🟢 mesaide' : 'mesai dışı'}</small></div><button class="phBtn" data-ffxst="1">📍 İSTASYON</button></div>`;
   if (F) h += `<div class="phRow"><i class="phIc">🔥</i><div><b>${JOB.task && JOB.task.label || 'Yangın'}</b><small>${Math.round(ffxD(F.x, F.z))} m</small></div><button class="phBtn" data-ffxgo="${F.id}">📍 GİT</button></div>`;
   const rem = [...FFX.fires.values()].filter(R => !R.own);
-  h += `<div class="phSec">🤝 Ortak yangın çağrıları</div>` + (rem.length ? rem.map(R => `<div class="phRow"><i class="phIc">${{ bld: '🏢', car: '🚗', wild: '🌲' }[R.ty]}</i><div><b data-noi18n>${R.name}</b><small>${Math.round(ffxD(R.x, R.z))} m · su sık, ödülü paylaş</small></div><button class="phBtn" data-ffxgo="${R.id}">📍 KATIL</button></div>`).join('') : `<div class="phRow"><div><small>${MP.on ? 'Şu an odada yangın çağrısı yok' : 'Online odada diğer itfaiyecilerin çağrılarına katılabilirsin'}</small></div></div>`);
+  h += `<div class="phSec">🤝 Ortak yangın çağrıları</div>` + (rem.length ? rem.map(R => `<div class="phRow"><i class="phIc">${R.ty === 'wild' && R.g && R.g.rid !== 'north' ? '🌾' : { bld: '🏢', car: '🚗', wild: '🌲' }[R.ty]}</i><div><b data-noi18n>${R.name}</b><small>${Math.round(ffxD(R.x, R.z))} m · su sık, ödülü paylaş</small></div><button class="phBtn" data-ffxgo="${R.id}">📍 KATIL</button></div>`).join('') : `<div class="phRow"><div><small>${MP.on ? 'Şu an odada yangın çağrısı yok' : 'Online odada diğer itfaiyecilerin çağrılarına katılabilirsin'}</small></div></div>`);
   h += `<div class="phSec">Ayarlar</div><div class="phRow"><div><b>${L.out ? '🧥 Kıyafet giyili' : '👕 Kıyafet'}</b><small>İtfaiyeci kıyafeti + rütbe kaskı</small></div><button class="phBtn ${L.out ? '' : 'off'}" data-ffxout="1">${L.out ? 'ÇIKAR' : 'GİY'}</button></div>
     <div class="phRow"><div><b>🚨 Siren sesi</b><small>${isTouch ? 'Görevdeyken araçta otomatik' : 'Araçta N tuşu da açar/kapatır'}</small></div><button class="phBtn ${L.siren ? '' : 'off'}" data-ffxsir="1">${L.siren ? 'AÇIK' : 'KAPALI'}</button></div>
     <div class="phRow"><div><b>💦 Hortum</b><small>${isTouch ? 'ATEŞ düğmesi: kameranın baktığı yere su sık' : 'Sol tık / Q: nişangâha su sık'} · yaya iken aracına 22 m yakın ol</small></div></div></div>`;
@@ -33871,7 +33871,7 @@ PLUG.build.push(() => {
   MEM2.zone('ffx.st', FFX_LOT, ffxBuildStation, { m: 120 });
   if (!APPS.some(a => a[0] === 'ffx')) APPS.splice(Math.max(0, APPS.findIndex(a => a[0] === 'settings')), 0, ['ffx', '🚒', 'İtfaiye', '#b01e1a']);
   const el = document.createElement('div'); el.id = 'ffxHud';
-  el.style.cssText = "position:absolute;left:50%;transform:translateX(-50%);top:calc(282px + env(safe-area-inset-top,0px));z-index:12;background:#4a120ee6;border:1px solid #ff8a6a;color:#ffe8e0;font:700 13px 'Barlow Semi Condensed','Noto Emoji',sans-serif;padding:4px 10px;border-radius:9px;pointer-events:none;white-space:nowrap;max-width:calc(100vw - 360px);overflow:hidden;text-overflow:ellipsis";
+  el.style.cssText = "position:absolute;left:50%;transform:translateX(-50%);top:calc(282px + env(safe-area-inset-top,0px));z-index:12;background:#4a120ee6;border:1px solid #ff8a6a;color:#ffe8e0;font:700 13px 'Barlow Semi Condensed','Noto Emoji',sans-serif;padding:4px 10px;border-radius:9px;pointer-events:none;white-space:nowrap;max-width:max(calc(100vw - 360px), min(94vw, 360px));overflow:hidden;text-overflow:ellipsis";
   document.getElementById('hud') ? document.getElementById('hud').appendChild(el) : document.body.appendChild(el); el.style.display = 'none'; FFX.hud = el;
   ACHIEVEMENTS.push(
     { id: 'ffx_1', name: 'İlk Hortum', desc: 'İtfaiyeci olarak ilk yangını söndür', reward: 500, test: () => FFX_L().n >= 1 },
@@ -33930,7 +33930,7 @@ PLUG.update.push(dt => {
   ffxNet(dt);
   // touch button label + co-op / heli HUD
   const mode = (c && (c.jobCar === 'fire' || c.ffxHeli)) || (!c && ffxHoseMode()), b = document.getElementById('bFire');
-  if (b) { if (mode && FFX.btnTxt == null) { FFX.btnTxt = b.textContent; b.textContent = c && c.ffxHeli ? '🪣 SU' : '💦 SU'; } else if (!mode && FFX.btnTxt != null) { b.textContent = FFX.btnTxt === '💦 SU' || FFX.btnTxt === '🪣 SU' ? 'ATEŞ' : FFX.btnTxt; FFX.btnTxt = null; } }
+  if (b) { if (mode && FFX.btnTxt == null) { FFX.btnTxt = b.textContent; b.textContent = c && c.ffxHeli ? '🪣 SU' : '💦 SU'; } else if (!mode && FFX.btnTxt != null) { b.textContent = 'ATEŞ'; FFX.btnTxt = null; } }
   FFX.uiT -= dt; if (FFX.uiT <= 0 && FFX.hud) {
     FFX.uiT = 0.25; let t = '';
     if (c && c.ffxHeli) t = `🚁 Yangın helikopteri · ${L.up.bucket ? (c.ffxW ? '🪣 kova dolu · yangının üstünde ATEŞ' : '🪣 kova boş · su üstünde alçal') : '🪣 kova yok (istasyon dolabı)'}`;
@@ -34551,6 +34551,7 @@ PLUG.shops.islBar = { title: '🍹 HİNDİSTAN CEVİZİ BAR', items: () => {
 
 // ---------------- per frame
 function ISL_update(dt) {
+  if (ISL.ride && state.dead) ISL.ride = null;
   ISL_lineUpdate(dt); ISL_riderLabel();
   const L = ISL_L(), p = player.pos;
   // buffs (real-time, saved)
