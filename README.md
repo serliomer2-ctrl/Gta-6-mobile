@@ -675,6 +675,20 @@ Yeni aşama türleri: görev içi telefon araması, fark edilmeden takip, sürel
 - Oda sahibi ayrılırsa yarış **devam eder** (yarış mantığı herkeste ayrı yürür, oyuncular rastgele yarışçı anahtarıyla tanınır, oda göçünde kimlikler değişse de kopmaz). Lobi kurucusu sessizce ayrılırsa lobi listedeki sıradaki oyuncuya geçer; kimse kalmazsa iptal edilir.
 - Düzeltmeler: deniz uçağı gövdesindeki NaN köşeler ("computeBoundingSphere(): Computed radius is NaN") giderildi; odadan "ayrıl" diyen istemcinin sessizce odaya geri bağlanması (PeerJS "ID is taken") düzeltildi.
 
+## 🔊 Ortam sesleri (AMB)
+- Her yerin kendi sesi var; hepsi Web Audio API ile anlık üretiliyor (ses dosyası yok). Mevcut `AudioSys.ctx` / `AudioSys.noise` / `AudioSys.master` kullanılır, yani 🔇 "Tüm sesler kapalı" modu ortam seslerini de susturur.
+- **Şehir:** uzak trafik uğultusu (gece daha sessiz), gündüz merkezde kalabalık uğultusu, ara sıra uzak korna ve siren, gece kenar mahallelerde köpek havlaması ve cırcır böcekleri.
+- **Sahil / deniz:** dalga sesi okyanus dalgalarıyla aynı fazda kabarıp çekilir (martılar mevcut sistemden gelir).
+- **Batı Çölü:** ani esintilerle kabaran kuru rüzgâr, kuşların üstünde dönen şahin çığlığı, öğlen ağustos böcekleri, gece cırcır böcekleri ve uzaktan çakal benzeri uluma.
+- **Kuzey Ormanı:** gündüz ötüşen kuşlar (4 farklı prosedürel ötüş, şafakta daha sık), ağaçkakan, yaprak hışırtısı, şelale / dere / göl kıyısı su sesi, gece baykuş, cırcır böcekleri ve göl kurbağaları. Doğa parkı tepesi de hafif orman sesi alır.
+- **Güney Kırsalı:** en yakın traktörün yönünden gelen motor uğultusu, çiftlikte inek ve koyun sesleri, Yeşilköy saat kulesi her saat başı saat kadar çan çalar, şafakta horoz, gece nehir ve gölcük kenarında kurbağalar.
+- **İç mekân / araç / su altı:** dış sesler kısılıp boğuklaşır (iç mekânda 480 Hz, kapalı araçta 1,9 kHz, su altında 320 Hz alçak geçiren). Motosiklet, bisiklet ve teknede açık kalır.
+- **Hava:** yağmur, kum fırtınası ve dağ fırtınası başlayınca ortam sesleri kısılır (mevcut yağmur / kum hışırtısı / gök gürültüsü öne çıkar), kuşlar ve böcekler susar.
+- Tek seferlik sesler bulunduğun yöne ve uzaklığa göre sağa/sola kayar, uzaktaysa tizleri kesilir.
+- **Ayarlar:** Telefon → ⚙ Ayarlar → "🔊 Ortam sesleri": AÇIK/KAPALI düğmesi ve 0–100% ses düzeyi kaydırıcısı (varsayılan 60%). `settings.amb` / `settings.ambV` (vistabay_settings) içinde saklanır.
+- Mobil: ses ilk dokunuş/tıklamada açılır, sekme geri gelince devam eder.
+- Performans: katmanlar yalnızca duyulurken kurulur, ~12 sn sessiz kalınca kapatılır; tek seferlik sesler en fazla 8 (düşük kalitede 5) ses / 64 (40) düğümle sınırlı, her tick en fazla 2 yeni ses. Mantık saniyede 5 kez çalışır, kare başına bellek ayırmaz.
+
 ## 🎨 Görsel iyileştirmeler (3D modeller)
 - 🔫 Silahlar artık sınıfına göre farklı görünüyor: tabanca, UZI tipi hafif makineli, dürbünlü taramalı tüfek, ahşap kundaklı pompalı, omuz roketatarı ve parlayan bobinli lazer — elindeki silah seçtiğin silaha göre anında değişiyor (kaplamalar/altın skin aynen çalışıyor).
 - 🧍 Silah artık eldeki avuca oturuyor ve nişan alırken namlu ileri bakıyor (eskiden hazır karakterlerde kolun içinde kayboluyordu); NPC'ler, polisler ve çeteciler de tabanca/UZI/pompalı taşıyor.

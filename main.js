@@ -31755,6 +31755,367 @@ PLUG.build.push(() => { mprHudBuild(); MPR.built = true; });
 PLUG.update.push(dt => { if (MPR.built) mprUpdate(dt); });
 
 
+// ============================================================ 🔊 AMB · ORTAM SESLERİ (procedural ambient soundscapes)
+//   Every place sounds different: city hum / horns / far sirens / downtown crowd, surf in step with the ocean waves, desert wind gusts + hawk +
+//   cicadas + night howls, forest birdsong + woodpecker + leaves + creek / waterfall + owl, countryside tractor + cows / sheep + clock-tower bell
+//   on the hour + dawn rooster + night frogs by the river. Everything is synthesized with the Web Audio API (no audio files), reusing
+//   AudioSys.ctx / AudioSys.noise and routed through AudioSys.master (so the 🔇 sound mode mutes it too).
+//   Graph: beds (looped noise / oscillators, created only while their layer is audible, dropped after ~12 s of silence) and short one-shot
+//   voices (air low-pass + stereo pan by direction/distance, capped in count and node budget, disconnected on 'ended')
+//   → AMB.bus (volume · weather duck · interior) → AMB.lp (muffle indoors / in cars / under water) → AudioSys.master (+ small send to AudioSys.verb).
+//   Logic runs 5×/s (no per-frame work beyond an accumulator, no per-frame allocation). Settings: phone ⚙ Ayarlar → "🔊 Ortam sesleri"
+//   (settings.amb on/off, settings.ambV 0–100, default 60). Debug / tests: AMB.st (counters), AMB.g (current layer targets), AMB.w (region weights).
+const AMB = {
+  bus: null, lp: null, lpf: 0, send: null, beds: {}, acc: 0, shotN: 0, live: false, offT: 0, hour: -1, bellN: 0, bellT: 0, clock: null,
+  maxV: 8, maxN: 64, m4: null, ph: 0,
+  tm: { horn: 6, siren: 40, hawk: 20, howl: 25, bird: 2, wood: 12, owl: 8, cow: 6, sheep: 9, rooster: 10, frog: 1, dog: 30 },
+  g: { hum: 0, mur: 0, surf: 0, wind: 0, leaf: 0, water: 0, cic: 0, cri: 0, trac: 0 },
+  w: { city: 0, down: 0, sea: 0, des: 0, for: 0, cty: 0, day: 1, calm: 1, duck: 1, muff: 0, bus: 0 },
+  st: { voices: 0, nodes: 0, beds: 0, bedNodes: 0, made: 0, ended: 0, shots: 0, peakV: 0, peakN: 0, ticks: 0, us: 0, usMax: 0, err: 0, last: '', by: {} },
+  V: { out: null, t: 0, c: null, d: 0 },
+};
+const ambOn = () => settings.amb !== false;
+const ambVol = () => clamp(settings.ambV ?? 60, 0, 100);
+const ambR = (a, b) => a + Math.random() * (b - a);
+// 1 inside the box (more than `inn` m from the edge) → 0 at `out` m outside it
+function ambRW(b, x, z, inn, out) {
+  const ox = Math.max(b.x0 - x, 0, x - b.x1), oz = Math.max(b.z0 - z, 0, z - b.z1);
+  const sd = ox || oz ? Math.hypot(ox, oz) : -Math.min(x - b.x0, b.x1 - x, z - b.z0, b.z1 - z);
+  return 1 - smooth(-inn, out, sd);
+}
+const AMB_CITY = { x0: -HALF - 30, x1: WATERLINE, z0: -HALF - 30, z1: HALF + 30 };
+// ---------------- graph
+function ambBuild() {
+  const A = AudioSys, c = A.ctx; if (!c || !A.master || AMB.bus) return !!AMB.bus;
+  try {
+    AMB.bus = c.createGain(); AMB.bus.gain.value = 0;
+    AMB.lp = c.createBiquadFilter(); AMB.lp.type = 'lowpass'; AMB.lp.frequency.value = 18000; AMB.lp.Q.value = 0.5;
+    AMB.bus.connect(AMB.lp); AMB.lp.connect(A.master);
+    if (A.verb) { AMB.send = c.createGain(); AMB.send.gain.value = 0.3; AMB.lp.connect(AMB.send); AMB.send.connect(A.verb); }
+    AMB.m4 = new THREE.Matrix4(); AMB.maxV = QUALITY === 'low' ? 5 : 8; AMB.maxN = QUALITY === 'low' ? 40 : 64;   // quality is final once the game runs
+    return true;
+  } catch (e) { AMB.bus = null; AMB.st.err++; return false; }
+}
+function ambNoiseSrc(c, rate) { const s = c.createBufferSource(); s.buffer = AudioSys.noise; s.loop = true; s.playbackRate.value = rate; s.start(0, Math.random() * 1.9); return s; }
+function ambFilt(c, type, f, q) { const b = c.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; return b; }
+function ambBed(k) {   // build one continuous layer on demand
+  const c = AudioSys.ctx, g = c.createGain(); g.gain.value = 0; g.connect(AMB.bus);
+  const B = { k, g, f: null, n: [g], s: [], zero: 0, pan: null, v: 0, fq: 0 };
+  const noise = (rate, type, f, q) => { const s = ambNoiseSrc(c, rate), fl = ambFilt(c, type, f, q); s.connect(fl); B.s.push(s); B.n.push(s, fl); B.f = fl; return fl; };
+  const lfo = (type, fr, depth, param) => { const o = c.createOscillator(), lg = c.createGain(); o.type = type; o.frequency.value = fr; lg.gain.value = depth; o.connect(lg); lg.connect(param); o.start(); B.s.push(o); B.n.push(o, lg); return o; };
+  if (k === 'hum') noise(0.5, 'lowpass', 170, 0.7).connect(g);
+  else if (k === 'mur') noise(0.9, 'bandpass', 430, 0.9).connect(g);
+  else if (k === 'surf') noise(1, 'lowpass', 900, 0.5).connect(g);
+  else if (k === 'wind') noise(0.8, 'bandpass', 520, 1.3).connect(g);
+  else if (k === 'leaf') noise(1.3, 'highpass', 2100, 0.6).connect(g);
+  else if (k === 'water') noise(1.1, 'bandpass', 1400, 0.55).connect(g);
+  else if (k === 'cic') { const am = c.createGain(); am.gain.value = 0.55; noise(1, 'bandpass', 5600, 7).connect(am); am.connect(g); B.n.push(am); lfo('sine', 0.23, 0.45, am.gain); }
+  else if (k === 'cri') { const o = c.createOscillator(), am = c.createGain(); o.type = 'sine'; o.frequency.value = 4350; am.gain.value = 0.5; o.connect(am); am.connect(g); o.start(); B.s.push(o); B.n.push(o, am); const l = lfo('square', 2.7, 0.5, am.gain), fg = c.createGain(); fg.gain.value = 90; l.connect(fg); fg.connect(o.frequency); B.n.push(fg); }
+  else if (k === 'trac') { const o = c.createOscillator(), lp = ambFilt(c, 'lowpass', 240, 1.2), am = c.createGain(); o.type = 'sawtooth'; o.frequency.value = 34; am.gain.value = 0.7; o.connect(lp); lp.connect(am); o.start(); B.s.push(o); B.n.push(o, lp, am); lfo('sine', 8.5, 0.3, am.gain);
+    if (c.createStereoPanner) { B.pan = c.createStereoPanner(); g.disconnect(); am.connect(g); g.connect(B.pan); B.pan.connect(AMB.bus); B.n.push(B.pan); } else am.connect(g); }
+  AMB.st.beds++; AMB.st.bedNodes += B.n.length;
+  return B;
+}
+function ambFq(B, f, tc) { if (B && B.f && Math.abs(f - B.fq) > B.fq * 0.04) { B.fq = f; B.f.frequency.setTargetAtTime(f, AudioSys.ctx.currentTime, tc); } }
+function ambDrop(B) {
+  for (const s of B.s) { try { s.stop(); } catch (e) { } }
+  for (const n of B.n) { try { n.disconnect(); } catch (e) { } }
+  AMB.st.beds--; AMB.st.bedNodes -= B.n.length; delete AMB.beds[B.k];
+}
+function ambDropAll() { for (const k in AMB.beds) ambDrop(AMB.beds[k]); }
+// set a layer's level (builds the bed when it becomes audible, drops it after a while at zero)
+function ambSet(k, v, tc, dt) {
+  AMB.g[k] = v; let B = AMB.beds[k];
+  if (!B) { if (v < 0.0008 || !AMB.live) return null; B = AMB.beds[k] = ambBed(k); }
+  if (Math.abs(v - B.v) > 0.0002 + v * 0.03) { B.v = v; B.g.gain.setTargetAtTime(v, AudioSys.ctx.currentTime, tc); }   // only real changes → few automation events
+  if (v < 0.0008) { if ((B.zero += dt) > 12) { ambDrop(B); return null; } } else B.zero = 0;
+  return B;
+}
+// ---------------- one-shot voices (positional)
+function ambVoice(x, z, vol, ref, maxD, nEst) {
+  const c = AudioSys.ctx, S = AMB.st; if (!AMB.live || !c || c.state !== 'running') return null;
+  if (S.voices >= AMB.maxV || S.nodes + nEst + 3 > AMB.maxN) return null;
+  const cp = camera.position, dx = x - cp.x, dz = z - cp.z, d = Math.hypot(dx, dz); if (d > maxD) return null;
+  const gd = vol / (1 + d / ref) * (1 - smooth(maxD * 0.6, maxD, d)); if (gd < 0.0005) return null;
+  try {
+    const e = camera.matrixWorld.elements, out = c.createGain(), air = ambFilt(c, 'lowpass', clamp(15000 / (1 + d / 45), 650, 15000), 0.6);
+    out.gain.value = gd; out.connect(air); let tail = air;
+    if (c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = d > 1 ? clamp((dx * e[0] + dz * e[2]) / d, -1, 1) * 0.85 : 0; air.connect(p); tail = p; }
+    tail.connect(AMB.bus);
+    const V = AMB.V; V.out = out; V.tail = tail; V.t = c.currentTime + 0.03; V.c = c; V.d = d; return V;
+  } catch (e) { S.err++; return null; }
+}
+function ambEnd() { const S = AMB.st; S.voices--; S.nodes -= this._ambN || 0; S.ended++; try { this._ambT.disconnect(); } catch (e) { } this._ambT = null; }
+function ambFin(V, src, n, name) {   // n = nodes made by the caller (voice adds 3)
+  const S = AMB.st; src._ambN = n + 3; src._ambT = V.tail; src.onended = ambEnd;
+  S.voices++; S.nodes += n + 3; S.made += n + 3; S.shots++; S.last = name; S.by[name] = (S.by[name] || 0) + 1; if (S.voices > S.peakV) S.peakV = S.voices; if (S.nodes > S.peakN) S.peakN = S.nodes;
+}
+const ambOsc = (c, type, f) => { const o = c.createOscillator(); o.type = type; o.frequency.value = f; return o; };
+const ambEnv = (c, v = 0) => { const g = c.createGain(); g.gain.value = v; return g; };
+function ambNote(p, g, t, d, f0, f1, a = 0.2, v = 1) {   // frequency glide + attack/decay envelope on shared nodes
+  p.setValueAtTime(f0, t); if (f1 !== f0) p.exponentialRampToValueAtTime(f1, t + d);
+  g.setValueAtTime(0, t); g.linearRampToValueAtTime(v, t + d * a); g.linearRampToValueAtTime(0, t + d);
+}
+const AMB_SFX = {
+  bird(x, z) {   // procedural songbird: trill / two-note whistle / cascade / chips — one oscillator, all notes automated
+    const V = ambVoice(x, z, 0.055, 30, 140, 2); if (!V) return; const { c, out } = V, o = ambOsc(c, 'sine', 3000), g = ambEnv(c); o.connect(g); g.connect(out);
+    let t = V.t; const sp = Math.random() * 4 | 0, b = ambR(2600, 4200);
+    if (sp === 0) { const n = 6 + (Math.random() * 7 | 0); for (let i = 0; i < n; i++) { ambNote(o.frequency, g.gain, t, 0.045, b * (i % 2 ? 1.18 : 1), b * (i % 2 ? 1.05 : 1.12)); t += 0.07; } }
+    else if (sp === 1) { const n = 2 + (Math.random() * 2 | 0); for (let i = 0; i < n; i++) { ambNote(o.frequency, g.gain, t, 0.2, b * 0.85, b * 1.15, 0.3); ambNote(o.frequency, g.gain, t + 0.26, 0.22, b * 1.1, b * 0.8, 0.3); t += 0.75; } }
+    else if (sp === 2) { const n = 5 + (Math.random() * 4 | 0); for (let i = 0; i < n; i++) { const f = b * 1.4 * Math.pow(0.9, i); ambNote(o.frequency, g.gain, t, 0.08, f, f * 0.93, 0.25); t += 0.1; } }
+    else { const n = 2 + (Math.random() * 3 | 0); for (let i = 0; i < n; i++) { ambNote(o.frequency, g.gain, t, 0.035, b * 1.3, b * 0.9, 0.15); t += ambR(0.12, 0.3); } }
+    o.start(V.t); o.stop(t + 0.05); ambFin(V, o, 2, 'bird');
+  },
+  wood(x, z) {   // woodpecker: a quick roll of filtered noise taps
+    const V = ambVoice(x, z, 0.12, 30, 160, 3); if (!V) return; const { c, out } = V, s = c.createBufferSource(), f = ambFilt(c, 'bandpass', ambR(1300, 2000), 4), g = ambEnv(c);
+    s.buffer = AudioSys.noise; s.connect(f); f.connect(g); g.connect(out);
+    const n = 10 + (Math.random() * 8 | 0), iv = ambR(0.05, 0.07); let t = V.t;
+    for (let i = 0; i < n; i++) { g.gain.setValueAtTime(1 - i / n * 0.5, t); g.gain.setTargetAtTime(0, t + 0.004, 0.007); t += iv; }
+    s.start(V.t, Math.random()); s.stop(t + 0.1); ambFin(V, s, 3, 'wood');
+  },
+  owl(x, z) {   // hoo … hoo-hoo … hoooo
+    const V = ambVoice(x, z, 0.09, 40, 200, 2); if (!V) return; const { c, out } = V, o = ambOsc(c, 'sine', 390), g = ambEnv(c); o.connect(g); g.connect(out);
+    const f = ambR(340, 420), t = V.t;
+    for (const [dt, d, k] of [[0, 0.32, 1], [0.62, 0.16, 1.02], [0.84, 0.16, 1.02], [1.15, 0.75, 1]]) ambNote(o.frequency, g.gain, t + dt, d, f * k, f * k * 0.93, 0.25);
+    o.start(t); o.stop(t + 2); ambFin(V, o, 2, 'owl');
+  },
+  hawk(x, z) {   // raptor scream: kee-eeeerr, falling, with a rough flutter
+    const V = ambVoice(x, z, 0.06, 60, 420, 5); if (!V) return; const { c, out } = V, o = ambOsc(c, 'sawtooth', 2200), f = ambFilt(c, 'bandpass', 2500, 2.2), g = ambEnv(c), l = ambOsc(c, 'sine', 32), lg = ambEnv(c, 70);
+    l.connect(lg); lg.connect(o.frequency); o.connect(f); f.connect(g); g.connect(out); const t = V.t;
+    o.frequency.setValueAtTime(2100, t); o.frequency.exponentialRampToValueAtTime(3000, t + 0.12); o.frequency.exponentialRampToValueAtTime(1500, t + 1.3);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1, t + 0.06); g.gain.setValueAtTime(1, t + 0.5); g.gain.linearRampToValueAtTime(0, t + 1.3);
+    o.start(t); l.start(t); o.stop(t + 1.35); l.stop(t + 1.35); ambFin(V, o, 5, 'hawk');
+  },
+  howl(x, z) {   // distant canine howl (coyote-like) rising, wavering and falling, then two yips
+    const V = ambVoice(x, z, 0.07, 120, 700, 5); if (!V) return; const { c, out } = V, o = ambOsc(c, 'triangle', 420), f = ambFilt(c, 'lowpass', 1700, 0.8), g = ambEnv(c), l = ambOsc(c, 'sine', 5.5), lg = ambEnv(c, 14);
+    l.connect(lg); lg.connect(o.frequency); o.connect(f); f.connect(g); g.connect(out); const t = V.t, b = ambR(0.9, 1.15);
+    o.frequency.setValueAtTime(430 * b, t); o.frequency.exponentialRampToValueAtTime(780 * b, t + 0.7); o.frequency.setValueAtTime(780 * b, t + 1.6); o.frequency.exponentialRampToValueAtTime(480 * b, t + 2.6);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1, t + 0.4); g.gain.setValueAtTime(0.9, t + 1.9); g.gain.linearRampToValueAtTime(0, t + 2.6);
+    for (let i = 0; i < 2; i++) ambNote(o.frequency, g.gain, t + 2.9 + i * 0.22, 0.11, 950 * b, 1150 * b, 0.3, 0.7);
+    o.start(t); l.start(t); o.stop(t + 3.5); l.stop(t + 3.5); ambFin(V, o, 5, 'howl');
+  },
+  cow(x, z) {   // mmm-ooo: buzzy saw through a moving formant
+    const V = ambVoice(x, z, 0.13, 25, 260, 3); if (!V) return; const { c, out } = V, o = ambOsc(c, 'sawtooth', 115), f = ambFilt(c, 'bandpass', 320, 1.3), g = ambEnv(c);
+    o.connect(f); f.connect(g); g.connect(out); const t = V.t, d = ambR(1.1, 1.7), b = ambR(0.85, 1.15);
+    o.frequency.setValueAtTime(118 * b, t); o.frequency.linearRampToValueAtTime(104 * b, t + d);
+    f.frequency.setValueAtTime(300, t); f.frequency.linearRampToValueAtTime(720, t + d * 0.45); f.frequency.linearRampToValueAtTime(420, t + d);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1, t + 0.18); g.gain.setValueAtTime(1, t + d * 0.7); g.gain.linearRampToValueAtTime(0, t + d);
+    o.start(t); o.stop(t + d + 0.05); ambFin(V, o, 3, 'cow');
+  },
+  sheep(x, z) {   // baa-a-a with a goat-like vibrato
+    const V = ambVoice(x, z, 0.08, 20, 220, 5); if (!V) return; const { c, out } = V, o = ambOsc(c, 'sawtooth', 320), f = ambFilt(c, 'bandpass', 1150, 1.6), g = ambEnv(c), l = ambOsc(c, 'sine', ambR(6, 8)), lg = ambEnv(c, 22);
+    l.connect(lg); lg.connect(o.frequency); o.connect(f); f.connect(g); g.connect(out); const t = V.t, d = ambR(0.6, 0.9), b = ambR(0.85, 1.2);
+    ambNote(o.frequency, g.gain, t, d, 330 * b, 290 * b, 0.15);
+    o.start(t); l.start(t); o.stop(t + d + 0.05); l.stop(t + d + 0.05); ambFin(V, o, 5, 'sheep');
+  },
+  rooster(x, z) {   // cock-a-doodle-doo
+    const V = ambVoice(x, z, 0.09, 40, 420, 3); if (!V) return; const { c, out } = V, o = ambOsc(c, 'sawtooth', 700), f = ambFilt(c, 'bandpass', 1500, 2), g = ambEnv(c);
+    o.connect(f); f.connect(g); g.connect(out); const t = V.t;
+    ambNote(o.frequency, g.gain, t, 0.13, 680, 900, 0.2); ambNote(o.frequency, g.gain, t + 0.18, 0.12, 900, 1000, 0.2); ambNote(o.frequency, g.gain, t + 0.36, 0.14, 980, 1060, 0.2);
+    o.frequency.setValueAtTime(1080, t + 0.56); o.frequency.linearRampToValueAtTime(1260, t + 0.85); o.frequency.exponentialRampToValueAtTime(820, t + 1.45);
+    g.gain.setValueAtTime(0, t + 0.56); g.gain.linearRampToValueAtTime(1, t + 0.62); g.gain.setValueAtTime(0.9, t + 1.1); g.gain.linearRampToValueAtTime(0, t + 1.45);
+    o.start(t); o.stop(t + 1.5); ambFin(V, o, 3, 'rooster');
+  },
+  frog(x, z) {   // ribbit: a short pulsed croak (pulses scheduled on one gain)
+    const V = ambVoice(x, z, 0.07, 12, 120, 3); if (!V) return; const { c, out } = V, o = ambOsc(c, 'square', ambR(170, 280)), f = ambFilt(c, 'lowpass', 850, 3), g = ambEnv(c);
+    o.connect(f); f.connect(g); g.connect(out); let t = V.t; const n = 1 + (Math.random() * 2 | 0);
+    for (let k = 0; k < n; k++) { for (let i = 0; i < 6; i++) { g.gain.setValueAtTime(1, t); g.gain.setTargetAtTime(0, t + 0.004, 0.006); t += 0.022; } t += 0.08; }
+    o.start(V.t); o.stop(t + 0.05); ambFin(V, o, 3, 'frog');
+  },
+  dog(x, z) {   // far bark (city outskirts / village at night)
+    const V = ambVoice(x, z, 0.06, 40, 400, 3); if (!V) return; const { c, out } = V, o = ambOsc(c, 'sawtooth', 300), f = ambFilt(c, 'bandpass', 900, 1.5), g = ambEnv(c);
+    o.connect(f); f.connect(g); g.connect(out); let t = V.t; const n = 1 + (Math.random() * 3 | 0), b = ambR(0.8, 1.2);
+    for (let i = 0; i < n; i++) { ambNote(o.frequency, g.gain, t, 0.12, 420 * b, 260 * b, 0.12); t += ambR(0.25, 0.4); }
+    o.start(V.t); o.stop(t + 0.05); ambFin(V, o, 3, 'dog');
+  },
+  horn(x, z) {   // far car horn, sometimes a double honk
+    const V = ambVoice(x, z, 0.05, 60, 420, 5); if (!V) return; const { c, out } = V, b = ambR(0.85, 1.15), o1 = ambOsc(c, 'square', 400 * b), o2 = ambOsc(c, 'square', 505 * b), f = ambFilt(c, 'lowpass', 1500, 0.7), g = ambEnv(c);
+    o1.connect(f); o2.connect(f); f.connect(g); g.connect(out); let t = V.t; const n = Math.random() < 0.35 ? 2 : 1;
+    for (let i = 0; i < n; i++) { const d = i ? 0.45 : ambR(0.18, 0.5); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1, t + 0.015); g.gain.setValueAtTime(1, t + d - 0.03); g.gain.linearRampToValueAtTime(0, t + d); t += d + 0.12; }
+    o1.start(V.t); o2.start(V.t); o1.stop(t); o2.stop(t); ambFin(V, o1, 5, 'horn');
+  },
+  siren(x, z) {   // far emergency siren wailing past
+    const V = ambVoice(x, z, 0.035, 120, 650, 2); if (!V) return; const { c, out } = V, o = ambOsc(c, 'triangle', 650), g = ambEnv(c); o.connect(g); g.connect(out);
+    const t = V.t, yelp = Math.random() < 0.3, n = yelp ? 14 : 3, p = yelp ? 0.32 : 1.9;
+    for (let i = 0; i < n; i++) { o.frequency.setValueAtTime(640, t + i * p); o.frequency.linearRampToValueAtTime(1300, t + i * p + p * 0.5); o.frequency.linearRampToValueAtTime(640, t + (i + 1) * p); }
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1, t + 1); g.gain.setValueAtTime(1, t + n * p - 1.4); g.gain.linearRampToValueAtTime(0, t + n * p);
+    o.start(t); o.stop(t + n * p + 0.05); ambFin(V, o, 2, 'siren');
+  },
+  bell(x, z) {   // church-bell-like strike: hum / prime / minor third / fifth / nominal partials, long decays
+    const V = ambVoice(x, z, 0.12, 120, 1300, 10); if (!V) return; const { c, out } = V, t = V.t, f0 = 311; let first = null;
+    for (const [m, a, d] of [[0.5, 0.45, 4.5], [1, 1, 3.4], [1.19, 0.55, 2.4], [1.5, 0.3, 1.9], [2, 0.42, 1.5]]) {
+      const o = ambOsc(c, 'sine', f0 * m), g = ambEnv(c); o.connect(g); g.connect(out);
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(a, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0005, t + d);
+      o.start(t); o.stop(t + 4.6); if (!first) first = o;
+    }
+    ambFin(V, first, 10, 'bell');
+  },
+};
+function ambShot(k, x, z) { if (AMB.shotN >= 2) return; AMB.shotN++; try { AMB_SFX[k](x, z); } catch (e) { AMB.st.err++; } }   // ≤ 2 new voices per tick: no burst of node creation in one frame
+function ambAround(k, r0, r1) { const cp = camera.position, a = Math.random() * 6.283, r = ambR(r0, r1); ambShot(k, cp.x + Math.cos(a) * r, cp.z + Math.sin(a) * r); }
+// ---------------- distances to water features (cheap, 5×/s)
+function ambSegD(P, x, z) {
+  let m = 1e9;
+  for (let i = 0; i < P.length - 1; i++) {
+    const ax = P[i][0], az = P[i][1], bx = P[i + 1][0] - ax, bz = P[i + 1][1] - az, l2 = bx * bx + bz * bz || 1;
+    const t = clamp(((x - ax) * bx + (z - az) * bz) / l2, 0, 1), d = Math.hypot(x - ax - bx * t, z - az - bz * t); if (d < m) m = d;
+  }
+  return m;
+}
+// ---------------- main tick
+function ambTick(T) {
+  const A = AudioSys, c = A.ctx, W = AMB.w, G = AMB.g, tm = AMB.tm;
+  const want = !!c && c.state === 'running' && ambOn() && ambVol() > 0 && state.soundMode !== 2 && !state.dead && !onMoon() && !(typeof SPACE !== 'undefined' && SPACE.flight);
+  if (!want) {   // fade out, then free every bed so nothing keeps running
+    if (AMB.bus && W.bus !== 0) { AMB.bus.gain.setTargetAtTime(0, c.currentTime, 0.3); W.bus = 0; }
+    if ((AMB.offT += T) > 3 && AMB.live) { ambDropAll(); AMB.live = false; }
+    return;
+  }
+  AMB.offT = 0; AMB.shotN = 0;
+  if (!ambBuild()) return;
+  AMB.live = true;
+  const now = c.currentTime, cp = camera.position, x = cp.x, z = cp.z, h = state.time;
+  // ---- region weights
+  const wD = typeof RGW !== 'undefined' ? ambRW(RGW.b, x, z, 140, 120) : 0;
+  const wN = typeof RGN_B !== 'undefined' ? ambRW(RGN_B, x, z, 140, 120) : 0;
+  const wS = typeof RGS !== 'undefined' ? ambRW(RGS.b, x, z, 140, 120) : 0;
+  const wPark = 1 - smooth(HILL.R * 0.5, HILL.R + 60, Math.hypot(x - HILL.x, z - HILL.z));
+  const reg = Math.max(wD, wN, wS), wC = ambRW(AMB_CITY, x, z, 40, 280) * (1 - reg) * (1 - wPark * 0.6);
+  const wDT = wC * (1 - smooth(90, 230, Math.hypot(x, z)));
+  const shoreD = WATERLINE - x, wSea = shoreD < 0 ? 0.65 * (1 - smooth(0, 900, -shoreD)) + 0.35 * (1 - smooth(0, 60, -shoreD)) : 1 - smooth(20, 240, shoreD);
+  const wF = Math.min(1, wN + wPark * 0.7);
+  const nf = typeof nightF === 'number' ? nightF : 0, day = 1 - nf;
+  const noon = smooth(10, 12.5, h) * (1 - smooth(15.5, 17.5, h)), dawn = smooth(4.7, 5.5, h) * (1 - smooth(7, 8.2, h)), busy = smooth(6.5, 9, h) * (1 - smooth(21, 23.5, h));
+  const RA = typeof RWX !== 'undefined' && RWX.amt ? RWX.amt : null, sand = RA ? RA.sand : 0, thun = RA ? RA.thunder : 0;
+  const calm = 1 - clamp(Math.max(state.rain * 1.5, sand * 1.4, thun * 1.1), 0, 1);   // birds / insects hide in bad weather
+  const duck = 1 - 0.7 * (1 - calm);                                                      // the weather systems' own rain / sand / roar take over
+  W.city = wC; W.down = wDT; W.sea = wSea; W.des = wD; W.for = wF; W.cty = wS; W.day = day; W.calm = calm; W.duck = duck;
+  // ---- bus: volume, ducking, muffling (interior / closed car / under water)
+  const car = state.inCar, open = !car || car.spec.bike || car.spec.pedal || car.spec.boat || car.spec.scooter;
+  const inside = !!state.interior || !!(state.metro && state.metro.phase === 'ride') || !!state.cabin;
+  const under = !!underwaterFx.on;
+  const muff = under ? 2 : inside ? 1 : open ? 0 : 0.5; W.muff = muff;
+  const vol = ambVol() / 60 * duck * (under ? 0.45 : inside ? 0.4 : open ? 1 : 0.65);
+  if (Math.abs(vol - W.bus) > 0.01) { W.bus = vol; AMB.bus.gain.setTargetAtTime(vol, now, 0.6); }
+  const lpf = under ? 320 : inside ? 480 : open ? 17000 : 1900; if (lpf !== AMB.lpf) { AMB.lpf = lpf; AMB.lp.frequency.setTargetAtTime(lpf, now, 0.35); }
+  // ---- gusts (two slow sines) & ocean swell (same phase term as waveH at the shoreline)
+  const tt = state.now, gust = clamp(0.5 + 0.5 * Math.sin(tt * 0.13) * Math.sin(tt * 0.31 + 1.7) + 0.25 * Math.sin(tt * 0.9), 0, 1);
+  const sw = Math.sin((WATERLINE + 20) * 0.045 + tt * 0.8 + z * 0.004), swell = 0.3 + 0.7 * Math.pow(Math.max(0, sw), 1.5);
+  // ---- beds
+  ambSet('hum', 0.05 * wC * (0.42 + 0.58 * busy) * (1 - 0.55 * wSea), 0.8, T);
+  const mur = ambSet('mur', 0.045 * wDT * (0.08 + 0.92 * busy) * (0.75 + 0.5 * Math.random()), 0.35, T);
+  ambFq(mur, ambR(360, 560), 0.3);
+  const surf = ambSet('surf', 0.12 * wSea * swell, 0.35, T);
+  ambFq(surf, 500 + 1500 * swell * swell, 0.35);
+  const wind = ambSet('wind', (0.065 * wD * (0.45 + 0.55 * gust) + 0.018 * wS * gust + 0.012 * wF) * (1 - 0.6 * sand), 0.7, T);
+  ambFq(wind, 330 + 520 * gust, 0.6);
+  ambSet('leaf', 0.032 * Math.min(1, wF + wS * 0.35) * (0.25 + 0.75 * gust) * (1 - 0.4 * nf), 0.6, T);
+  // water: north waterfall + creek + lake shore, south river + pond
+  let wv = 0, wfq = 1500;
+  if (wN > 0.05) {
+    const dF = Math.hypot(x - RGN_FALLS[0], z - RGN_FALLS[1]), dC = ambSegD(RGN_RIVER, x, z), dL = Math.max(0, (Math.hypot((x - RGN_LAKE.x) / RGN_LAKE.rx, (z - RGN_LAKE.z) / RGN_LAKE.rz) - 1) * Math.min(RGN_LAKE.rx, RGN_LAKE.rz));
+    const vF = 0.13 * (1 - smooth(12, 230, dF)), vC = 0.06 * (1 - smooth(4, 80, dC)), vL = 0.025 * (1 - smooth(2, 50, dL));
+    wv = Math.max(vF, vC, vL); wfq = wv === vF ? 850 : wv === vC ? 2100 : 700;
+  }
+  let dR = 1e9;
+  let atLake = false;
+  if (wS > 0.05 && typeof rgSRiverE === 'function' && RGS.riverL) { dR = Math.max(0, rgSRiverE(x, z)); atLake = Math.hypot(x - RGS.lake.x, z - RGS.lake.z) - RGS.lake.R <= dR + 0.5; const vR = 0.05 * (1 - smooth(3, 90, dR)); if (vR > wv) { wv = vR; wfq = 1800; } }
+  const wat = ambSet('water', wv * Math.min(1, (wN + wS) * 1.25), 0.6, T);
+  ambFq(wat, wfq, 0.8);
+  ambSet('cic', 0.016 * noon * calm * (wD + wS * 0.7 + wF * 0.3 + wC * 0.08 * (1 - wDT)), 1.2, T);
+  ambSet('cri', 0.0075 * smooth(0.3, 0.85, nf) * calm * (wD * 0.8 + wF + wS + wC * 0.3 * (1 - wDT)), 1.2, T);
+  // tractor: nearest instanced tractor in the countryside (reads its instance matrix, no allocation)
+  let tv = 0;
+  if (wS > 0.05 && RGS.vehI && RGS.vehI[0] && AMB.m4) {
+    const im = RGS.vehI[0], e = AMB.m4.elements; let bd = 1e9, bx = 0, bz = 0;
+    for (let i = 0; i < im.count; i++) { im.getMatrixAt(i, AMB.m4); if (e[0] === 0 && e[1] === 0 && e[2] === 0) continue; const d = Math.hypot(e[12] - x, e[14] - z); if (d < bd) { bd = d; bx = e[12]; bz = e[14]; } }
+    tv = 0.06 * (1 - smooth(15, 380, bd)) * wS;
+    const B = ambSet('trac', Math.max(tv, 0.006 * wS * day), 0.5, T);
+    if (B && B.pan && bd < 1e8) { const me = camera.matrixWorld.elements, dx = bx - x, dz = bz - z; B.pan.pan.setTargetAtTime(clamp((dx * me[0] + dz * me[2]) / (bd || 1), -1, 1) * 0.8, now, 0.3); }
+  } else ambSet('trac', 0, 0.5, T);
+  // ---- one-shots
+  for (const k in tm) tm[k] -= T;
+  if (wC > 0.3 && tm.horn < 0) { tm.horn = busy > 0.5 ? ambR(5, 15) : ambR(18, 40); if (calm > 0.2 || Math.random() < 0.5) ambAround('horn', 70, 300); }
+  if (wC > 0.3 && tm.siren < 0) { tm.siren = ambR(50, 130); ambAround('siren', 260, 560); }
+  if ((wC > 0.2 || wS > 0.4) && tm.dog < 0) { tm.dog = ambR(25, 60); if (nf > 0.5 && calm > 0.5 && (wS > 0.4 || wDT < 0.3)) ambAround('dog', 120, 380); }
+  if (calm > 0.4) {
+    if (wD > 0.35 && tm.hawk < 0) { tm.hawk = ambR(22, 55); if (day > 0.6) { const L = RGW.birdS; if (L && L.length) { const B = L[Math.random() * L.length | 0]; ambShot('hawk', B.cx + Math.cos(B.a) * B.r, B.cz + Math.sin(B.a) * B.r); } else ambAround('hawk', 80, 260); } }
+    if (wD > 0.35 && tm.howl < 0) { tm.howl = ambR(35, 80); if (nf > 0.6) ambAround('howl', 280, 620); }
+    if (wF > 0.3 && tm.bird < 0) { tm.bird = (dawn > 0.3 ? ambR(0.7, 2.2) : ambR(1.8, 5.5)) / Math.max(0.4, wF); if (day > 0.5) ambAround('bird', 12, 75); }
+    if (wS > 0.4 && tm.bird < 0) { tm.bird = ambR(4, 10); if (day > 0.5) ambAround('bird', 20, 90); }
+    if (wN > 0.4 && tm.wood < 0) { tm.wood = ambR(14, 40); if (day > 0.5) ambAround('wood', 25, 110); }
+    if (wF > 0.3 && tm.owl < 0) { tm.owl = ambR(10, 28); if (nf > 0.6) ambAround('owl', 30, 150); }
+    if (wS > 0.3 && RGS.animals && RGS.animals.length) {
+      const cw = RGS.cows, sh = RGS.sheep;
+      if (tm.cow < 0) { tm.cow = ambR(7, 18) * (nf > 0.6 ? 3 : 1); const a = RGS.animals[Math.random() * RGS.animals.length | 0]; if (cw && Math.hypot(x - (cw.x0 + cw.x1) / 2, z - (cw.z0 + cw.z1) / 2) < 320) ambShot('cow', a.kind === 0 ? a.x : (cw.x0 + cw.x1) / 2, a.kind === 0 ? a.z : (cw.z0 + cw.z1) / 2); }
+      if (tm.sheep < 0) { tm.sheep = ambR(6, 15) * (nf > 0.6 ? 3 : 1); if (sh && Math.hypot(x - (sh.x0 + sh.x1) / 2, z - (sh.z0 + sh.z1) / 2) < 260) { const a = RGS.animals[Math.random() * RGS.animals.length | 0]; if (a.kind === 1) ambShot('sheep', a.x, a.z); else ambShot('sheep', (sh.x0 + sh.x1) / 2, (sh.z0 + sh.z1) / 2); } }
+      if (tm.rooster < 0) { tm.rooster = ambR(14, 35); if (dawn > 0.25) { const P = Math.random() < 0.6 ? RGS.farm : RGS.town; ambShot('rooster', P.x + ambR(-40, 40), P.z + ambR(-40, 40)); } }
+    }
+    if (tm.frog < 0) {
+      tm.frog = ambR(0.5, 2.2);
+      if (nf > 0.55) {
+        if (dR < 130 && atLake) { const a = Math.random() * 6.283; ambShot('frog', RGS.lake.x + Math.cos(a) * RGS.lake.R, RGS.lake.z + Math.sin(a) * RGS.lake.R); }
+        else if (dR < 130 && RGS_Q.sg) ambShot('frog', RGS_Q.px + ambR(-15, 15), RGS_Q.pz + ambR(-15, 15));
+        else if (wN > 0.3 && Math.hypot((x - RGN_LAKE.x) / RGN_LAKE.rx, (z - RGN_LAKE.z) / RGN_LAKE.rz) < 1.8) { const a = Math.random() * 6.283; ambShot('frog', RGN_LAKE.x + Math.cos(a) * RGN_LAKE.rx, RGN_LAKE.z + Math.sin(a) * RGN_LAKE.rz); }
+      }
+    }
+  }
+  // ---- Yeşilköy clock tower: strike the hour (1–12), ~1.7 s apart
+  const hr = Math.floor(h);
+  if (AMB.hour < 0) AMB.hour = hr;
+  else if (hr !== AMB.hour) {
+    AMB.hour = hr;
+    if (typeof RGS !== 'undefined' && wS > 0.1) { if (!AMB.clock) AMB.clock = ambClock(); if (Math.hypot(x - AMB.clock.x, z - AMB.clock.z) < 1300) { AMB.bellN = hr % 12 || 12; AMB.bellT = 0; } }
+  }
+  if (AMB.bellN > 0 && (AMB.bellT -= T) <= 0) { AMB.bellN--; AMB.bellT = 1.7; ambShot('bell', AMB.clock.x, AMB.clock.z); }
+}
+function ambClock() {
+  const F = RGS.clockFaces; if (!F || !F.length) return { x: RGS.town.x, z: RGS.town.z };
+  let sx = 0, sz = 0; for (const f of F) { sx += f.x; sz += f.z; } return { x: sx / F.length, z: sz / F.length };
+}
+function ambUpdate(dt) {
+  AMB.acc += dt; if (AMB.acc < 0.2) return;
+  const T = Math.min(AMB.acc, 1); AMB.acc = 0;
+  const t0 = performance.now();
+  try { ambTick(T); } catch (e) { AMB.st.err++; if (AMB.st.err < 4) console.warn('amb', e); }
+  const us = (performance.now() - t0) * 1000, S = AMB.st; S.ticks++; S.us = S.us ? S.us * 0.9 + us * 0.1 : us; if (us > S.usMax) S.usMax = us;
+}
+PLUG.update.push(ambUpdate);
+// ---------------- mobile autoplay: resume after a user gesture and when the tab comes back
+function ambResume() { const c = AudioSys.ctx; if (c && c.state !== 'running' && c.state !== 'closed' && !document.hidden) { try { const p = c.resume(); if (p && p.catch) p.catch(() => { }); } catch (e) { } } }
+for (const ev of ['pointerdown', 'touchend', 'keydown', 'click']) addEventListener(ev, ambResume, { capture: true, passive: true });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(ambResume, 250); });
+// ---------------- phone ⚙ Ayarlar row: on/off + volume slider
+function ambRowHtml() {
+  const on = ambOn(), v = ambVol();
+  return `<div class="phRow" data-ambrow><div><b>🔊 Ortam sesleri</b><small>Şehir, sahil, çöl, orman ve köy sesleri · gece ve gündüz farklı</small>
+    <div class="ambSl"><input type="range" min="0" max="100" step="5" value="${v}" data-ambv aria-label="🔊 Ortam sesleri"><span data-ambvl>${v}%</span></div></div>
+    <button class="phBtn ${on ? '' : 'off'}" data-amb="1">${on ? 'AÇIK' : 'KAPALI'}</button></div>`;
+}
+(function ambPhoneHook() {
+  const sc = $('phScreen'); if (!sc) return;
+  if (!document.getElementById('ambCss')) { const st = document.createElement('style'); st.id = 'ambCss'; st.textContent = '.ambSl{display:flex;align-items:center;gap:8px;margin-top:5px}.ambSl input{flex:1;min-width:0;max-width:220px;height:26px;accent-color:#1e6ad8;touch-action:pan-x}.ambSl span{font:700 13px sans-serif;min-width:38px;text-align:right;color:#fff}'; document.head.appendChild(st); }
+  new MutationObserver(() => {
+    if (state.phoneApp !== 'settings' || sc.querySelector('[data-ambrow]')) return;
+    const body = sc.querySelector('.phBody'); if (!body) return;
+    const sec = body.querySelector('.phSec'); if (sec) sec.insertAdjacentHTML('beforebegin', ambRowHtml()); else body.insertAdjacentHTML('beforeend', ambRowHtml());
+  }).observe(sc, { childList: true });
+  sc.addEventListener('click', e => {
+    const b = e.target.closest('[data-ambrow] [data-amb]'); if (!b) return;
+    e.stopPropagation(); e.preventDefault();
+    settings.amb = !ambOn(); saveSettings(); ambResume();
+    b.classList.toggle('off', !settings.amb); b.textContent = settings.amb ? 'AÇIK' : 'KAPALI';
+    try { AudioSys.tone(settings.amb ? 880 : 440, 0.06, 0.06, 'sine'); } catch (er) { }
+  }, true);
+  const inp = e => {
+    const r = e.target.closest && e.target.closest('[data-ambv]'); if (!r) return;
+    settings.ambV = clamp(+r.value || 0, 0, 100); const l = sc.querySelector('[data-ambvl]'); if (l) l.textContent = settings.ambV + '%';
+    AMB.acc = 1;   // apply on the next frame
+    if (e.type === 'change') saveSettings();
+  };
+  sc.addEventListener('input', inp); sc.addEventListener('change', inp);
+})();
+
 function polMapDots(dot) { const E = PCR.call; if (!E || state.interior) return; const w = state.waypoint; if (w && w.pol) dot(w.x, w.z, Math.sin(state.now * 8) > 0 ? '#3a7aff' : '#ff3040', 10, true); }
 // ---------------- station: rank, vehicles by rank, dispatch toggle
 { const _si = stationItems;
