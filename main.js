@@ -8317,8 +8317,10 @@ function initPhone() {
   };
   ph.addEventListener('click', tap);
   const pb = $('bPhone');
-  pb.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); togglePhone(); }, { passive: false });
-  pb.addEventListener('click', e => { e.stopPropagation(); togglePhone(); });
+  // touchstart toggles at once; the click that follows a touch is ignored (when the browser refuses preventDefault, e.g. during a scroll, both fire and the phone would open and close again)
+  let pbT = 0;
+  pb.addEventListener('touchstart', e => { if (e.cancelable) e.preventDefault(); e.stopPropagation(); pbT = performance.now(); togglePhone(); }, { passive: false });
+  pb.addEventListener('click', e => { e.stopPropagation(); if (performance.now() - pbT < 800) return; togglePhone(); });
 }
 
 // ============================================================ WEATHER CYCLE (clear -> cloudy -> rain -> storm -> fog ...)
@@ -11593,7 +11595,7 @@ function initDecorUI() {
     if (e.code === 'Escape') { if (DEC.sel) cancelGhost(); else closeDecor(); }
     if (DEC.sel) { if (e.code === 'KeyQ') DEC.rot -= Math.PI / 4; if (e.code === 'KeyE') { DEC.rot += Math.PI / 4; e.stopImmediatePropagation(); } if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); e.stopImmediatePropagation(); decorConfirm(); } }
   }, true);
-  const tb = (id, fn) => { const b = $(id); b.addEventListener('click', e => { e.stopPropagation(); fn(); }); b.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); fn(); }, { passive: false }); };
+  const tb = (id, fn) => { const b = $(id); let t = 0; b.addEventListener('click', e => { e.stopPropagation(); if (performance.now() - t < 800) return; fn(); }); b.addEventListener('touchstart', e => { if (e.cancelable) e.preventDefault(); e.stopPropagation(); t = performance.now(); fn(); }, { passive: false }); };
   tb('bDecor', () => DEC.on ? closeDecor() : openDecor());
   tb('bFood', () => { if (!state.shopOpen && !state.phoneOpen) openShop('bag'); });
 }
@@ -31005,6 +31007,370 @@ addEventListener('touchstart', () => { if (GPAD.on) GPAD_setOn(false); }, { capt
 requestAnimationFrame(GPAD_poll);
 
 
+// ============================================================ 📖 OBD · REHBER — first-play tutorial (6 steps, highlight rings on the real HUD), contextual "ilk kez" tip cards,
+//   phone app 📖 Rehber (every feature by category: what it is, 📍 Git via state.waypoint, discovered/used checklist with %), settings rows.
+//   Prefix OBD_ / obd. Save: state.life43 = { v, tut (0 pending · 1 done · 2 skipped · 3 old save, never offered), d: discovered, s: tip seen, a: apps opened }.
+//   Device setting: settings.obdTipsOff. No packets. Positions come from the feature modules' own constants (RAIL.st, HRS_STB, ORX.club, CRV_GAL, RST_SP via rstGiver,
+//   SHOPS types, REGIONS bounds …) and, for city places without a constant, from gatherPOIs() by name (cached).
+const OBD_FRESH = (() => { try { return !localStorage.getItem(SAVE_KEY); } catch (e) { return false; } })();
+const OBD = { tut: null, el: null, card: null, rings: [], tip: null, tipTO: 0, lastTip: -999, chkT: 0, pc: null, pcT: -999, v3: null, raf: 0, car: null, started: false };
+const OBD_L = () => {
+  const L = state.life43 && typeof state.life43 === 'object' ? state.life43 : (state.life43 = { v: 1, tut: OBD_FRESH ? 0 : 3 });
+  if (!L.d || typeof L.d !== 'object') L.d = {}; if (!L.s || typeof L.s !== 'object') L.s = {}; if (!L.a || typeof L.a !== 'object') L.a = {};
+  if (typeof L.tut !== 'number') L.tut = 3; return L;
+};
+PLUG.save.push('life43');
+const OBD_tipsOn = () => !settings.obdTipsOff;
+const OBD_ok = f => { try { return !!f(); } catch (e) { return false; } };
+const OBD_d2 = (x, z) => Math.hypot(player.pos.x - x, player.pos.z - z);
+// big-map POIs by name (city places that have no exported constant) · refreshed at most once a minute
+function OBD_poi(n) {
+  if (!OBD.pc || state.now - OBD.pcT > 60) { try { OBD.pc = gatherPOIs(); } catch (e) { OBD.pc = []; } OBD.pcT = state.now; }
+  return OBD.pc.find(p => p.n === n) || null;
+}
+const OBD_sh = t => () => (typeof SHOPS !== 'undefined' ? SHOPS : []).filter(s => s.type === t).map(s => [s.x, s.z]);
+const OBD_pn = n => () => { const p = OBD_poi(n); return p ? [[p.x, p.z]] : []; };
+const OBD_xz = o => o ? (Array.isArray(o) ? [o] : [[o.x, o.z]]) : [];
+const OBD_reg = id => (typeof REGIONS !== 'undefined' ? REGIONS : []).find(r => r.id === id);
+const OBD_CATS = [['temel', '🎓 Temel'], ['sehir', '🏙 Şehir'], ['ulasim', '🚆 Ulaşım & araçlar'], ['bolge', '🗺 Bölgeler'], ['hikaye', '⭐ Hikâye & görevler'], ['eglence', '🎮 Eğlence & modlar'], ['hayat', '🏠 Hayat & para']];
+// k · c category · ic · n name · d text (also the tip) · p() → [[x, z]…] · r discovery / tip radius · ring: "enter the ring" hint · reg: region id · app: phone app · u(): already used
+const OBD_F = [
+  { k: 'tut', c: 'temel', ic: '🎓', n: 'Eğitim', d: 'Yürümek, kamera, araba, GPS, telefon ve harita: 6 kısa adım. Ayarlar\'dan yeniden oynayabilirsin.', u: () => OBD_L().tut === 1 },
+  { k: 'phone', c: 'temel', ic: '📱', n: 'Telefon', d: 'Bütün uygulamalar telefonda. PC\'de P / Tab, dokunmatikte 📱 düğmesi.', u: () => Object.keys(OBD_L().a).length > 0 },
+  { k: 'gmap', c: 'temel', ic: '🗺', n: 'Büyük harita', d: 'M tuşu ya da mini haritaya dokun. Yer ara, bir noktaya dokun ve GPS ile git.', u: () => OBD_L().d.gmap },
+  { k: 'hudx', c: 'temel', ic: '🎨', n: 'Arayüz düzenleyici', d: 'Düğmeleri taşı, büyüt ya da gizle. PC\'de F8.', app: 'hudx' },
+  { k: 'gorev', c: 'temel', ic: '🏅', n: 'Günlük görevler', d: 'Her gün yeni görevler ve sezon kartı ödülleri. 📋 düğmesi de aynı listeyi açar.', app: 'gorev' },
+  { k: 'story', c: 'hikaye', ic: '⭐', n: 'Ana hikâye', d: 'Mor halkada Rico seni bekliyor. Şehrin hikâyesi bölüm bölüm ilerler.', p: () => OBD_xz(storyGiverPos()), r: 28, ring: 1, app: 'story', u: () => state.story > 0 },
+  { k: 'miss', c: 'hikaye', ic: '❗', n: 'Sarı halkalar', d: 'Yarış, teslimat, taksi, suikast ve kurye işleri. Sarı halkaya gir ve para kazan.', p: () => STARTS.map(s => [s.x, s.z]), r: 24, ring: 1, u: () => S().missions > 0 },
+  { k: 'rst', c: 'hikaye', ic: '🗺', n: 'Kayıp Harita', d: 'Feyyaz Bey\'in yeni bölgelerde geçen 8 bölümlük macerası. Üstünde 🗺 dönen kişiyi bul.', p: () => OBD_xz(rstGiver()), r: 30, ring: 1, app: 'rst', u: () => RST_L().ch > 0 },
+  { k: 'contracts', c: 'hikaye', ic: '🎯', n: 'Kontratlar', d: 'Rico\'nun suikast, paket ve araç çalma işleri. Telefondan seç, hemen başla.', app: 'contracts', u: () => S().contracts > 0 },
+  { k: 'turf', c: 'hikaye', ic: '🚩', n: 'Çete bölgeleri', d: 'Mahalleleri çetelerden al, her saat gelir topla.', app: 'world', u: () => turfCount() > 0 },
+  { k: 'car', c: 'sehir', ic: '🚗', n: 'Vista Motors galeri', d: 'Kendi arabanı satın al. Aldığın araçlar kaydedilir, Vale ile yanına gelir.', p: OBD_sh('car'), r: 28, ring: 1, u: () => ownedCars().length > 0 },
+  { k: 'garage', c: 'sehir', ic: '🔧', n: 'Garaj & boya', d: 'Arabanı boya; motor, fren ve zırh yükselt.', p: OBD_sh('garage'), r: 22, ring: 1 },
+  { k: 'gun', c: 'sehir', ic: '🔫', n: 'Silah & ekipman', d: 'Silah, mermi ve zırh satın al.', p: OBD_sh('gun'), r: 22, ring: 1, u: () => state.ownedW.slice(2).some(Boolean) },
+  { k: 'clothes', c: 'sehir', ic: '👕', n: 'Vista Moda', d: 'Kıyafet ve aksesuarlarla tarzını değiştir.', p: OBD_sh('clothes'), r: 20, ring: 1 },
+  { k: 'barber', c: 'sehir', ic: '💈', n: 'Berber & dövme', d: 'Yeni saç, sakal ya da dövme.', p: OBD_sh('barber'), r: 18, ring: 1 },
+  { k: 'fuel', c: 'sehir', ic: '⛽', n: 'Benzinlik', d: 'Yakıt azalınca araçla halkaya gir ve depoyu doldur. Yanında oto yıkama var.', p: OBD_sh('fuel'), r: 22, ring: 1 },
+  { k: 'rent', c: 'sehir', ic: '🔑', n: 'Araç kiralama', d: '10 dakikalığına araç kirala, istersen sigortalı.', p: OBD_sh('rent'), r: 20, ring: 1 },
+  { k: 'heist', c: 'sehir', ic: '💰', n: 'Soygun planlama', d: 'Büyük soygunları burada planla, ekibini kur.', p: OBD_sh('heist2'), r: 20, ring: 1 },
+  { k: 'casino', c: 'eglence', ic: '🎰', n: 'Vista Casino', d: 'Slot, rulet ve blackjack. Şansını dene ama kasayı unutma!', p: OBD_pn('Vista Casino'), r: 25 },
+  { k: 'arcade', c: 'eglence', ic: '🕹', n: 'Piksel Palas atari salonu', d: 'Dört mini oyun, bilet kazan, ödül tezgâhından hediye al.', p: () => OBD_xz(ARC_.pos), r: 20, u: () => Object.keys(ARC_L().plays || {}).length > 0 },
+  { k: 'air', c: 'ulasim', ic: '✈', n: 'Havalimanı & uçuş okulu', d: 'Uçuş okulunda ders al, uçakla adalara uç.', p: OBD_pn('Uçuş Okulu'), r: 30 },
+  { k: 'ferry', c: 'ulasim', ic: '⛴', n: 'İskele & feribot', d: 'Araba feribotu ve teknelerle adalara git.', p: OBD_pn('Sahil İskelesi & Feribot'), r: 30 },
+  { k: 'rail', c: 'ulasim', ic: '🚆', n: 'Vista Ray treni', d: 'Merkez Gar\'dan Ayna Göl, Kaktüs Kavşağı ve Yeşilköy\'e tren. Bilet makinesinden bilet al; 5 yolculuktan sonra makinist olabilirsin.', p: () => RAIL.st.map(s => [s.ix ?? s.x, s.iz ?? s.z]), r: 22, app: 'rail', u: () => RAIL_L().rides > 0 },
+  { k: 'horse', c: 'ulasim', ic: '🐴', n: 'Ahır & ranço', d: 'At satın al ya da kirala, besle, tımarla ve yarış. Rüzgâr Ahırı güneyde, Kızıl Toz Rançosu çölde.', p: () => [[HRS_STB.x, HRS_STB.z], [HRS_RCH.x, HRS_RCH.z]], r: 32, ring: 1, app: 'hrsApp', u: () => HRS_L().h.length > 0 },
+  { k: 'wild', c: 'ulasim', ic: '🤠', n: 'Yaban atları', d: 'Çöldeki sürüden bir atı sabırla yaklaşıp evcilleştir.', p: () => [[HRS_WILD.x, HRS_WILD.z]], r: 90, u: () => HRS_L().tamed > 0 },
+  { k: 'orx', c: 'ulasim', ic: '🏁', n: 'Off-Road Kulübü', d: 'Arazi aracı al, Toz Kupası rallisinin 4 etabında yarış.', p: () => [[ORX.club.x, ORX.club.z]], r: 30, ring: 1, app: 'orxapp', u: () => ORX_L().runs > 0 },
+  { k: 'crv', c: 'ulasim', ic: '🚐', n: 'Karavan Galerisi', d: 'Karavan al, doğada kamp kur, karavanda uyu ve kartpostal topla.', p: () => [[CRV_GAL.x, CRV_GAL.z]], r: 35, ring: 1, app: 'crv', u: () => Object.keys(CRV_L().own).length > 0 },
+  { k: 'valet', c: 'ulasim', ic: '🅿', n: 'Vale', d: 'Kayıtlı arabanı $100 karşılığında yol kenarına getirir.', app: 'valet' },
+  { k: 'rgw', c: 'bolge', ic: '🏜', n: 'Batı Çölü', d: 'Batı otoyolunun sonunda kanyon, hayalet kasaba, gözlemevi ve kum fırtınaları.', reg: 'rgw', p: () => [[-631, 44]] },
+  { k: 'north', c: 'bolge', ic: '🌲', n: 'Kuzey Ormanları', d: 'Orman yolu seni Ayna Göl\'e, kamp alanına, şelaleye ve Kartal Tepesi\'ne götürür.', reg: 'north', p: () => [[RGN_CAMP[0], RGN_CAMP[1]]] },
+  { k: 'rgS', c: 'bolge', ic: '🌾', n: 'Güney Kırsalı', d: 'Sahil Yolu\'ndan güneye: Yeşilköy, çiftlik, motokros pisti ve eski istasyon.', reg: 'rgS', p: () => [[RST_SP.koy[0], RST_SP.koy[1]]] },
+  { k: 'isles', c: 'bolge', ic: '🏝', n: 'Adalar', d: 'Palmiye, Fener, Sis, Mercan ve Uzay adaları; her birinin kendi sırrı var.', p: () => ISLES.map(i => [i.kx, i.kz]), r: 70 },
+  { k: 'park', c: 'bolge', ic: '🚡', n: 'Doğa parkı & teleferik', d: 'Şehrin kuzeyindeki tepe, gözlem kulesi ve teleferik.', p: OBD_pn('Doğa Parkı & Gözlem Kulesi'), r: 45 },
+  { k: 'arsavas', c: 'eglence', ic: '📷', n: 'AR Savaş', d: 'Telefon kamerasıyla gerçek odanda lazer savaşı.', app: 'arsavas' },
+  { k: 'yka', c: 'eglence', ic: '🐾', n: 'Yaratık Avı', d: 'Yürüdükçe yaratıklar çıkar; yakala, koleksiyonunu tamamla.', app: 'yka', u: () => (YKA_L().caught || 0) > 0 },
+  { k: 'kesif', c: 'eglence', ic: '🧭', n: 'Keşif koleksiyonları', d: 'Kayıp plaklar, manzara noktaları ve sokak sanatı topla.', app: 'kesif' },
+  { k: 'ttapp', c: 'eglence', ic: '⏱', n: 'Zaman denemeleri', d: 'Hayalet arabaya karşı en iyi süreni yap.', app: 'ttapp' },
+  { k: 'vg', c: 'eglence', ic: '📸', n: 'VistaGram', d: 'Fotoğraf çek, paylaş, beğeni topla.', app: 'vg' },
+  { k: 'online', c: 'eglence', ic: '🌐', n: 'Online', d: 'Arkadaşlarınla aynı şehirde oyna: oda kur ya da koda katıl.', app: 'online' },
+  { k: 'jobs', c: 'hayat', ic: '💼', n: 'İş Kurumu', d: 'Meslek seç ve maaşlı çalış; terfi ettikçe kazancın artar.', p: () => OBD_xz(JOB.center), r: 22, ring: 1, app: 'jobs', u: () => Object.keys(state.jobs || {}).length > 0 },
+  { k: 'props', c: 'hayat', ic: '🏠', n: 'Mülkler', d: 'Mülk satın al, her oyun saatinde gelir topla. Önündeki yeşil halkaya gir.', p: OBD_sh('prop'), r: 20, ring: 1, app: 'props', u: () => Object.keys(state.props || {}).length > 0 },
+  { k: 'food', c: 'hayat', ic: '🍔', n: 'Açlık & susuzluk', d: 'Barlar azalınca marketten alışveriş yap ya da lokantada ye. Poşetteki yiyecekler B / 🍔 ile.', p: () => LIFE.mkts.map(m => [m.door.x, m.door.z]), r: 18 },
+  { k: 'pets', c: 'hayat', ic: '🐶', n: 'Hayvan barınağı', d: 'Bir köpek ya da kedi sahiplen; seni takip eder, numara öğrenir.', p: () => OBD_xz(PET.shelter), r: 22, app: 'pets', u: () => !!state.pet },
+  { k: 'family', c: 'hayat', ic: '💍', n: 'Evlendirme dairesi', d: 'Online bir oyuncuyla evlen, ortak hesap ve aile kur.', p: () => [[WED.x, WED.z]], r: 20, app: 'family' },
+  { k: 'biz', c: 'hayat', ic: '🏢', n: 'Şirket', d: 'Kendi işyerini aç, çalışan al ve kâr et.', app: 'biz', u: () => !!state.biz },
+  { k: 'bank', c: 'hayat', ic: '🏦', n: 'Banka & istatistik', d: 'Bakiye, son işlemler, istatistikler ve başarımlar.', app: 'bank' },
+];
+const OBD_BY = Object.fromEntries(OBD_F.map(f => [f.k, f]));
+const OBD_done = f => !!OBD_L().d[f.k] || (f.u ? OBD_ok(f.u) : false);
+const OBD_pts = f => { if (!f.p) return []; try { return f.p() || []; } catch (e) { return []; } };
+const OBD_inReg = (id, m = 40) => { const R = OBD_reg(id); if (!R || !R.b) return false; const b = R.b, x = player.pos.x, z = player.pos.z; return x > b.x0 + m && x < b.x1 - m && z > b.z0 + m && z < b.z1 - m; };
+const OBD_near = f => { let best = null, bd = 1e9; for (const p of OBD_pts(f)) { if (!p || !isFinite(p[0])) continue; const d = OBD_d2(p[0], p[1]); if (d < bd) { bd = d; best = p; } } return best ? { x: best[0], z: best[1], d: bd } : null; };
+// nothing modal / competitive is running (tips & tutorial stay quiet then)
+function OBD_busy(tut) {
+  return OBD_ok(() => state.mission) || !!state.dialog || !!state.dead || !!state.shopOpen || (!tut && !!state.phoneOpen) || !!state.photo || !!state.interior || !!state.jail
+    || (!tut && OBD_ok(() => GMAP.open)) || OBD_ok(() => ORX.run) || OBD_ok(() => HRS.race && HRS.race.phase !== 'done') || OBD_ok(() => ARC.on || ARC_.open || MG.on)
+    || OBD_ok(() => CINE.on) || OBD_ok(() => HUDX && HUDX.ed) || OBD_ok(() => RAIL.drive) || OBD_ok(() => onMoon()) || OBD_ok(() => $('racePanel').style.display === 'block');
+}
+
+// ---------------- styles + DOM
+const OBD_CSS = `
+#obdTut{position:fixed;inset:0;z-index:80;pointer-events:none;font-family:'Barlow Semi Condensed',Barlow,sans-serif}
+#obdTut.off{display:none}
+.obdRing{position:fixed;border:3px solid #ffd23a;border-radius:18px;box-shadow:0 0 0 3px #0008,0 0 18px #ffd23aaa,inset 0 0 12px #ffd23a66;animation:obdPulse 1.1s ease-in-out infinite;display:none;box-sizing:border-box}
+.obdRing.round{border-radius:50%}.obdRing.zone{border-style:dashed;border-radius:22px;background:#ffd23a10}
+.obdRing b{position:absolute;left:50%;top:-30px;transform:translateX(-50%);white-space:nowrap;font:700 14px 'Barlow Semi Condensed',sans-serif;color:#111;background:#ffd23a;border-radius:9px;padding:2px 8px;box-shadow:0 2px 8px #0007}
+.obdRing.lblB b{top:auto;bottom:-30px}
+.obdRing i{position:absolute;left:50%;top:50%;font-style:normal;font-size:30px;transform:translate(-50%,-50%);animation:obdSwipe 1.6s ease-in-out infinite;filter:drop-shadow(0 2px 3px #000a)}
+@keyframes obdPulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.07);opacity:.75}}
+@keyframes obdSwipe{0%,100%{margin-left:-38px}50%{margin-left:38px}}
+#obdCard{position:fixed;left:0;width:min(370px,calc(100vw - 20px));box-sizing:border-box;pointer-events:auto;background:rgba(22,26,34,.94);color:#fff;border:2px solid #ffd23a;border-radius:16px;padding:9px 12px 9px;box-shadow:0 8px 28px #000a;backdrop-filter:blur(6px);transition:top .25s}
+#obdCard .oh{display:flex;align-items:center;gap:8px;font-size:12px;opacity:.8;margin-bottom:2px}#obdCard .oh span{margin-left:auto;letter-spacing:2px}
+#obdCard .ot{display:flex;gap:10px;align-items:center}#obdCard .ot>i{font-style:normal;font-size:30px;flex:none}
+#obdCard b.tt{display:block;font-size:19px;color:#ffd23a}#obdCard p{margin:1px 0 0;font-size:15px;line-height:1.25}
+#obdCard .ob{display:flex;gap:8px;justify-content:flex-end;margin-top:7px}
+#obdCard button{font:700 14px 'Barlow Semi Condensed',sans-serif;border:0;border-radius:10px;padding:6px 14px;cursor:pointer;background:#ffffff22;color:#fff}
+#obdCard button.go{background:#ffd23a;color:#111}
+#obdTip{position:fixed;left:50%;top:calc(8px + env(safe-area-inset-top,0px));transform:translate(-50%,-160%);z-index:39;width:min(360px,calc(100vw - 20px));box-sizing:border-box;display:flex;gap:10px;align-items:flex-start;padding:8px 10px 8px 9px;border-radius:15px;
+  background:rgba(20,40,34,.93);color:#fff;border:1px solid #6fe0b088;box-shadow:0 6px 22px #0009;font:500 14px 'Barlow Semi Condensed',Barlow,sans-serif;transition:transform .4s cubic-bezier(.2,.9,.3,1.2);backdrop-filter:blur(6px)}
+#obdTip.on{transform:translate(-50%,0)}
+#obdTip>i{font-style:normal;width:36px;height:36px;border-radius:10px;background:#1f8a64;display:flex;align-items:center;justify-content:center;font-size:21px;flex:none}
+#obdTip small{display:block;font-size:11px;opacity:.65}#obdTip b{display:block;font-size:16px}#obdTip p{margin:1px 0 0;line-height:1.22;white-space:normal}
+#obdTip .tb{display:flex;gap:6px;margin-top:5px}#obdTip button{font:700 12px 'Barlow Semi Condensed',sans-serif;border:0;border-radius:8px;padding:4px 10px;background:#ffffff22;color:#fff;cursor:pointer}#obdTip button.go{background:#6fe0b0;color:#062}
+body.photo #obdTip,body.cinemode #obdTip{display:none!important}
+.obdProg{height:10px;border-radius:6px;background:#0002;overflow:hidden;margin-top:6px}.obdProg i{display:block;height:100%;background:linear-gradient(90deg,#1f8a64,#6fe0b0)}
+.phRow.obdOk b::after{content:' ✓';color:#1a9a50}.phRow.obdNo{opacity:.92}
+`;
+function OBD_dom() {
+  if (OBD.el) return;
+  const st = document.createElement('style'); st.textContent = OBD_CSS; document.head.appendChild(st);
+  const el = OBD.el = document.createElement('div'); el.id = 'obdTut'; el.className = 'off';
+  for (let k = 0; k < 3; k++) { const r = document.createElement('div'); r.className = 'obdRing'; r.innerHTML = '<b></b>'; el.appendChild(r); OBD.rings.push(r); }
+  const c = OBD.card = document.createElement('div'); c.id = 'obdCard'; el.appendChild(c);
+  const stop = e => e.stopPropagation();
+  c.addEventListener('touchstart', stop, { passive: true }); c.addEventListener('pointerdown', stop); c.addEventListener('mousedown', stop);
+  c.addEventListener('click', e => { e.stopPropagation(); const b = e.target.closest('button'); if (!b) return; const a = b.dataset.a; if (a === 'skip') OBD_tutEnd(2); else if (a === 'next') OBD_tutNext(); else if (a === 'ok') OBD_tutHide(); });
+  document.body.appendChild(el);
+  const t = OBD.tip = document.createElement('div'); t.id = 'obdTip';
+  t.addEventListener('touchstart', stop, { passive: true }); t.addEventListener('pointerdown', stop);
+  t.addEventListener('click', e => {
+    e.stopPropagation(); const b = e.target.closest('button');
+    if (b && b.dataset.a === 'guide') { OBD_tipHide(); if (!state.phoneOpen) openPhone(); if (state.phoneOpen) renderPhone('obd'); return; }
+    OBD_tipHide();
+  });
+  document.body.appendChild(t);
+}
+try { HUDX_REG.push(hudxR('obdTip', '💡 Rehber ipucu', 'pill', 'dt')); HUDX_BY.obdTip = HUDX_REG[HUDX_REG.length - 1]; } catch (e) { }
+
+// ---------------- tutorial
+const OBD_STEPS = [
+  { ic: '🚶', t: 'Yürü', m: 'Sol alttaki joystick\'i sürükleyerek yürü.', p: 'W A S D ile yürü, Shift ile koş.' },
+  { ic: '👀', t: 'Etrafına bak', m: 'Ekranın sağ tarafında parmağını kaydır.', p: 'Fareyi oynat. İmleç kilitlenmezse önce oyun ekranına tıkla.' },
+  { ic: '🚗', t: 'Arabaya bin', m: 'Yanındaki arabaya yürü ve 🚗 düğmesine dokun.', p: 'Yanındaki arabaya yürü ve F\'ye bas.' },
+  { ic: '🧭', t: 'GPS ile sür', m: 'Üstteki navigasyon okunu takip et, işaretli benzinliğe sür. GAZ ve FREN sağda.', p: 'Üstteki navigasyon okunu takip et, işaretli benzinliğe sür. W gaz, S fren, Space el freni.' },
+  { ic: '📱', t: 'Telefonu aç', m: '📱 düğmesine dokun. Bütün uygulamalar burada.', p: 'P ya da Tab ile telefonu aç. Bütün uygulamalar burada.' },
+  { ic: '🗺', t: 'Büyük harita', m: 'Telefonda 🗺 Haritalar\'a ya da sol üstteki mini haritaya dokun.', p: 'M\'ye bas ya da telefonda 🗺 Haritalar\'ı aç. Bir yere tıklayıp GPS başlatabilirsin.' },
+];
+const OBD_REWARD = 500;
+function OBD_tutStart() {
+  OBD_dom(); OBD_L();   // a replay keeps the stored state (1 / 2 / 3): quitting it half-way never re-offers it on the next start
+  OBD.tut = { i: -1, t: 0, x: player.pos.x, z: player.pos.z, walk: 0, yaw: camYaw, pitch: camPitch, look: 0, tgt: null, done: false, hideT: 0 };
+  OBD_tipHide(); OBD_tutNext();
+  if (!OBD.raf) OBD.raf = requestAnimationFrame(OBD_frame);
+}
+function OBD_tutNext() {
+  const T = OBD.tut; if (!T) return;
+  T.i++; T.t = 0;
+  if (T.i >= OBD_STEPS.length) { OBD_tutFinish(); return; }
+  if (T.i === 2) OBD_tutCar();
+  if (T.i === 3) OBD_tutTarget();
+  try { AudioSys.tone(880, 0.06, 0.07, 'sine'); AudioSys.tone(1320, 0.08, 0.06, 'sine', 0, 0.07); } catch (e) { }
+  OBD_cardStep();
+}
+function OBD_cardStep() {
+  const T = OBD.tut, S0 = OBD_STEPS[T.i], n = OBD_STEPS.length;
+  OBD.card.innerHTML = `<div class="oh">🎓 <span>Eğitim</span><span>${'●'.repeat(T.i + 1)}${'○'.repeat(n - T.i - 1)}</span></div>
+    <div class="ot"><i>${S0.ic}</i><div><b class="tt">${S0.t}</b><p>${isTouch ? S0.m : S0.p}</p></div></div>
+    <div class="ob"><button data-a="skip">Atla</button><button data-a="next" class="go" style="display:none">Sonraki ›</button></div>`;
+  OBD.el.classList.remove('off');
+}
+// a free car beside the player for step 3 (re-used if one is already close)
+function OBD_tutCar() {
+  if (state.inCar) { OBD.car = state.inCar; return; }
+  let best = null, bd = 20;
+  for (const c of cars) { if (!c.active || c.dead || c.mode !== 'free' || c.driver || c.kind === 'bike' || c.kind === 'kart' || c.police || c.display || c.delivery || c.home || c.heli || c.plane || c.boat) continue; const d = OBD_d2(c.group.position.x, c.group.position.z); if (d < bd) { bd = d; best = c; } }
+  if (!best) {
+    try {
+      const [x, z, h] = curbSpot(), r = collide(x, z, 1.6, 0.5);
+      best = createCar('sedan', '#2a8adf', r.x, r.z, h, 'free'); best.driver = false; best.fuel = 100;
+      for (let k = 0; k < 10; k++) FX.norm.spawn(r.x + MR(-2, 2), 0.6, r.z + MR(-2, 2), MR(-1, 1), MR(0.5, 2), MR(-1, 1), 1.2, 1.2, 2, 0.8, 0.8, 0.82, 0.5, 0);
+    } catch (e) { console.error('obd car', e); }
+  }
+  OBD.car = best;
+}
+function OBD_tutTarget() {
+  const fuel = OBD_sh('fuel')(); let best = null, bs = 1e9;
+  for (const [x, z] of fuel) { const d = OBD_d2(x, z), sc = d < 90 ? 1e6 + d : Math.abs(d - 220); if (sc < bs) { bs = sc; best = { x, z }; } }
+  if (!best) best = { x: player.pos.x + 150, z: player.pos.z };
+  OBD.tut.tgt = best; state.waypoint = { x: best.x, z: best.z, label: 'Benzinlik', obd: 1 };
+}
+function OBD_tutFinish() {
+  const T = OBD.tut; T.done = true; T.hideT = 9;
+  const L = OBD_L(); const first = L.tut !== 1 && !L.paid; L.tut = 1; L.d.tut = 1;
+  if (first) { L.paid = 1; try { earn(OBD_REWARD, '🎓 Eğitim tamamlandı'); } catch (e) { state.money += OBD_REWARD; } }
+  for (const r of OBD.rings) r.style.display = 'none';
+  if (state.waypoint && state.waypoint.obd) state.waypoint = null;
+  OBD.card.innerHTML = `<div class="oh">🎓 <span>Eğitim</span><span>●●●●●●</span></div>
+    <div class="ot"><i>🎉</i><div><b class="tt">Hazırsın!</b><p>Telefondaki 📖 Rehber'de bütün özellikler, yol tarifleri ve keşif listen var. İyi eğlenceler!</p>${first ? `<p style="color:#7dff9a;font-weight:700">+$${OBD_REWARD}</p>` : ''}</div></div>
+    <div class="ob"><button data-a="ok" class="go">Tamam</button></div>`;
+  try { AudioSys.pickup(); } catch (e) { }
+  OBD.lastTip = state.now; saveGame();
+}
+function OBD_tutEnd(code) {
+  const L = OBD_L(); if (L.tut !== 1) L.tut = code;
+  if (OBD.tut && state.waypoint && state.waypoint.obd) state.waypoint = null;
+  OBD_tutHide();
+  if (code === 2) floatText('Eğitim atlandı · Ayarlar\'dan yeniden oynayabilirsin');
+  OBD.lastTip = state.now; saveGame();
+}
+function OBD_tutHide() { OBD.tut = null; if (OBD.el) OBD.el.classList.add('off'); for (const r of OBD.rings) r.style.display = 'none'; }
+// step completion · runs every frame of the tutorial (own rAF: keeps working while the phone / big map pause the game)
+function OBD_check(dt) {
+  const T = OBD.tut; if (!T || T.done) return;
+  T.t += dt;
+  const P = player.pos;
+  if (T.i === 0) { T.walk += Math.hypot(P.x - T.x, P.z - T.z); T.x = P.x; T.z = P.z; if (T.walk > 6 || state.inCar) return OBD_tutNext(); }
+  else if (T.i === 1) { if (state.now - (state.lastLookInput || 0) < 0.3) T.look += Math.abs(wrapA(camYaw - T.yaw)) + Math.abs(camPitch - T.pitch); T.yaw = camYaw; T.pitch = camPitch; if (T.look > 1.4) return OBD_tutNext(); }
+  else if (T.i === 2) { if (state.inCar) return OBD_tutNext(); }
+  else if (T.i === 3) {
+    const g = T.tgt; if (g && Math.hypot(P.x - g.x, P.z - g.z) < 16) { if (state.waypoint && state.waypoint.obd) state.waypoint = null; floatText('✅ Hedefe vardın!'); return OBD_tutNext(); }
+    if (g && !state.waypoint) state.waypoint = { x: g.x, z: g.z, label: 'Benzinlik', obd: 1 };
+  }
+  else if (T.i === 4) { if (state.phoneOpen) return OBD_tutNext(); }
+  else if (T.i === 5) { if (OBD_ok(() => GMAP.open)) return OBD_tutNext(); }
+  const nb = OBD.card.querySelector('[data-a=next]'); if (nb) nb.style.display = T.t > 15 ? '' : 'none';
+}
+const OBD_vis = el => { if (!el) return null; const b = el.getBoundingClientRect(); if (b.width < 2 || b.height < 2 || b.right < 0 || b.bottom < 0 || b.left > innerWidth || b.top > innerHeight) return null; const cs = getComputedStyle(el); if (cs.visibility === 'hidden' || +cs.opacity === 0) return null; return { l: b.left, t: b.top, w: b.width, h: b.height }; };
+// targets of the current step: [{ r: rect, cls, lbl, i }]
+function OBD_targets() {
+  const T = OBD.tut, W = innerWidth, H = innerHeight, out = [], add = (r, cls, lbl, i) => { if (r) out.push({ r, cls, lbl, i }); };
+  const pad = (r, p) => r && { l: r.l - p, t: r.t - p, w: r.w + 2 * p, h: r.h + 2 * p };
+  if (T.i === 0) { if (isTouch) add(pad(OBD_vis($('joyHint')), 6), 'round', 'Joystick'); }
+  else if (T.i === 1) { if (isTouch) add({ l: W * 0.42, t: H * 0.22, w: W * 0.3, h: H * 0.36 }, 'zone', 'Kaydır', '👆'); }
+  else if (T.i === 2) {
+    const c = OBD.car;
+    if (c && c.group) { if (!OBD.v3) OBD.v3 = new THREE.Vector3(); const v = OBD.v3.copy(c.group.position); v.y += 1; v.project(camera); if (v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1) { const x = (v.x + 1) / 2 * W, y = (1 - v.y) / 2 * H; add({ l: x - 42, t: y - 42, w: 84, h: 84 }, 'round', 'Araba'); } }
+    if (isTouch) add(pad(OBD_vis($('bEnter')), 5), 'round', '');
+  } else if (T.i === 3) {
+    add(pad(OBD_vis($('navPanel')), 5), 'lblB', 'GPS');
+    if (isTouch && state.inCar) add(pad(OBD_vis($('bGas')), 4), 'round', 'GAZ');
+  } else if (T.i === 4) { add(pad(OBD_vis($('bPhone')), 5), 'round', isTouch ? '' : 'P / Tab'); }
+  else if (T.i === 5) {
+    const ap = state.phoneOpen ? OBD_vis(document.querySelector('#phScreen [data-app=maps]')) : null;
+    if (ap) add(pad(ap, 3), '', ''); else add(pad(OBD_vis($('mapWrap')), 4), 'round lblB', isTouch ? '' : 'M');
+  }
+  return out;
+}
+function OBD_layout() {
+  const T = OBD.tut; if (!T) return;
+  const hide = OBD_ok(() => HUDX && HUDX.ed) || !document.body.classList.contains('playing');
+  OBD.el.style.visibility = hide ? 'hidden' : '';
+  const tg = T.done ? [] : OBD_targets();
+  OBD.rings.forEach((r, k) => {
+    const g = tg[k]; if (!g) { r.style.display = 'none'; return; }
+    r.style.display = 'block'; r.className = 'obdRing ' + (g.cls || ''); Object.assign(r.style, { left: g.r.l + 'px', top: g.r.t + 'px', width: g.r.w + 'px', height: g.r.h + 'px' });
+    const want = (g.lbl ? `<b>${g.lbl}</b>` : '') + (g.i ? `<i>${g.i}</i>` : ''); if (r.dataset.h !== want) { r.dataset.h = want; r.innerHTML = want; }
+  });
+  // card: first slot (top / middle / bottom) that overlaps no target, the open phone or the map search panel
+  const c = OBD.card, ch = c.offsetHeight || 120, cw = c.offsetWidth || 340, H = innerHeight, W = innerWidth;
+  const avoid = tg.map(g => g.r), ph = state.phoneOpen ? OBD_vis($('phone')) : null;
+  // beside the open phone when there is room (landscape / desktop), else over it but away from the highlighted app
+  let cl = (W - cw) / 2; if (ph && ph.l - cw - 16 >= 0) cl = Math.max(8, (ph.l - cw) / 2); else if (ph) avoid.push(ph);
+  const sTop = Math.max(8, Math.min(H * 0.13, 70)), up = tg.map(g => g.r).filter(r => r.t < H * 0.4), below = up.length ? Math.max(...up.map(r => r.t + r.h)) + 34 : sTop;
+  const slots = [sTop, below, H - ch - 12, (H - ch) / 2];
+  const hit = (t, r) => !(r.l > cl + cw || r.l + r.w < cl || r.t > t + ch || r.t + r.h < t);
+  let top = slots[0], bestN = 99;
+  for (const s of slots) { const n = avoid.filter(r => hit(s, r)).length; if (n < bestN) { bestN = n; top = s; } if (!n) break; }
+  c.style.top = Math.round(Math.max(4, Math.min(H - ch - 4, top))) + 'px'; c.style.left = Math.round(cl) + 'px';
+}
+function OBD_frame(ts) {
+  OBD.raf = 0; if (!OBD.tut) return;
+  const dt = Math.min(0.1, (ts - (OBD.lastTs || ts)) / 1000); OBD.lastTs = ts;
+  try { OBD_check(dt); if (OBD.tut) { if (OBD.tut.done) { OBD.tut.hideT -= dt; if (OBD.tut.hideT <= 0) OBD_tutHide(); } OBD_layout(); } } catch (e) { console.error('obd', e); }
+  if (OBD.tut) OBD.raf = requestAnimationFrame(OBD_frame); else OBD.lastTs = 0;
+}
+
+// ---------------- contextual "ilk kez" tips (once each · ≥ 60 s apart · never while busy)
+function OBD_tipShow(f) {
+  OBD_dom(); const t = OBD.tip, how = f.ring ? (isTouch ? 'Halkaya gir ve eylem düğmesine dokun.' : 'Halkaya gir ve E\'ye bas.') : '';
+  t.innerHTML = `<i>${f.ic}</i><div style="min-width:0"><small>💡 İlk kez · Rehber</small><b>${f.n}</b><p>${f.d}${how ? '<span> ' + how + '</span>' : ''}</p><div class="tb"><button data-a="ok">Tamam</button><button data-a="guide" class="go">📖 Rehber</button></div></div>`;
+  // sit under the nav panel when it is showing at the top
+  let y = 0; const np = state.waypoint ? OBD_vis($('navPanel')) : null; if (np && np.t < innerHeight * 0.3) y = np.t + np.h + 4;
+  t.style.top = y ? y + 'px' : '';
+  requestAnimationFrame(() => t.classList.add('on'));
+  clearTimeout(OBD.tipTO); OBD.tipTO = setTimeout(OBD_tipHide, 11000);
+  try { AudioSys.tone(784, 0.07, 0.08, 'sine'); AudioSys.tone(1175, 0.1, 0.07, 'sine', 0, 0.08); } catch (e) { }
+}
+function OBD_tipHide() { if (OBD.tip) OBD.tip.classList.remove('on'); clearTimeout(OBD.tipTO); }
+function OBD_scan() {
+  const L = OBD_L(); let cand = null, cd = 1e9;
+  if (OBD_ok(() => GMAP.open)) L.d.gmap = 1;
+  if (state.phoneOpen) L.d.phone = 1;
+  for (const f of OBD_F) {
+    if (f.reg) { if (OBD_inReg(f.reg)) { L.d[f.k] = 1; if (!L.s[f.k]) { cand = f; cd = 0; } } continue; }
+    if (!f.p || !f.r) continue;
+    const n = OBD_near(f); if (!n || n.d > f.r) continue;
+    L.d[f.k] = 1;
+    if (!L.s[f.k] && n.d < cd && !(f.u && OBD_ok(f.u))) { cand = f; cd = n.d; }
+  }
+  if (!cand || !OBD_tipsOn() || OBD.tut || L.tut === 0 || state.now - OBD.lastTip < 60 || OBD_busy(false)) return;
+  L.s[cand.k] = 1; OBD.lastTip = state.now; OBD_tipShow(cand);
+}
+PLUG.build.push(() => {
+  OBD_L(); OBD_dom();
+  // phone hooks: remember opened apps (discovery) + the two settings rows
+  const sc = $('phScreen');
+  if (sc) new MutationObserver(() => {
+    const L = OBD_L(), a = state.phoneApp; if (a && a !== 'home') { L.a[a] = 1; for (const f of OBD_F) if (f.app === a) L.d[f.k] = 1; }
+    // "Rehber" alone is already the contacts tab of 📞 Telefon in the dictionaries → the home-screen label uses an unambiguous key outside Turkish
+    if (a === 'home' && window.I18N && I18N.lang !== 'tr') { const sp = sc.querySelector('[data-app=obd] span'), v = I18N.t('Oyun Rehberi'); if (sp && v !== 'Oyun Rehberi' && sp.textContent !== v) sp.textContent = v; }
+    if (a !== 'settings' || sc.querySelector('[data-obdrow]')) return;
+    const body = sc.querySelector('.phBody'); if (!body) return;
+    const on = OBD_tipsOn(), row = `<div class="phRow" data-obdrow><div><b>💡 İpuçlarını göster</b><small>Bir özelliğe ilk kez yaklaşınca kısa bilgi kartı</small></div><button class="phBtn ${on ? '' : 'off'}" data-obdtip="1">${on ? 'AÇIK' : 'KAPALI'}</button></div>
+      <div class="phRow" data-obdrow><div><b>🎓 Eğitimi yeniden oyna</b><small>Yürümek, araba, GPS, telefon ve harita · 6 adım</small></div><button class="phBtn" data-obdre="1">OYNA</button></div>`;
+    const sec = body.querySelector('.phSec'); if (sec) sec.insertAdjacentHTML('beforebegin', row); else body.insertAdjacentHTML('beforeend', row);
+  }).observe(sc, { childList: true });
+});
+PLUG.update.push(dt => {
+  const L = OBD_L();
+  if (L.tut === 0 && !OBD.tut && !OBD.started && state.now > 4.5 && !OBD_busy(false)) { OBD.started = true; OBD_tutStart(); }
+  OBD.chkT -= dt; if (OBD.chkT > 0) return; OBD.chkT = 0.5;
+  OBD_scan();
+});
+// PC: M opens the big map in tutorial step 6 even while the phone is open (the phone normally swallows game keys)
+addEventListener('keydown', e => { const T = OBD.tut; if (T && !T.done && T.i === 5 && e.code === 'KeyM' && state.phoneOpen && !(document.activeElement && document.activeElement.tagName === 'INPUT')) { e.preventDefault(); e.stopImmediatePropagation(); openGMap(); } }, true);
+PLUG.dots.push(dot => { const T = OBD.tut; if (T && T.i === 3 && T.tgt) dot(T.tgt.x, T.tgt.z, '#ffd23a', 9, true); });
+
+// ---------------- phone app 📖 Rehber
+function OBD_distS(d) { return d >= 1000 ? (d / 1000).toFixed(1) + ' km' : Math.round(d) + ' m'; }
+PLUG.apps.obd = {
+  html(head) {
+    const L = OBD_L(), tot = OBD_F.length, done = OBD_F.filter(OBD_done).length, pct = Math.round(done / tot * 100), on = OBD_tipsOn();
+    let h = head('📖 Rehber', '#1f7a5c') + `<div class="phBody"><div class="phBal"><small>Keşfedilen özellikler · ${done}/${tot}</small><b>%${pct}</b><div class="obdProg"><i style="width:${pct}%"></i></div></div>
+      <p class="phNote">Her özellik ne işe yarar, nerede bulunur? 📍 Git ile GPS'i başlat. ✓ = keşfettin ya da kullandın.</p>`;
+    for (const [c, cn] of OBD_CATS) {
+      const list = OBD_F.filter(f => f.c === c); if (!list.length) continue;
+      h += `<div class="phSec">${cn} · ${list.filter(OBD_done).length}/${list.length}</div>`;
+      for (const f of list) {
+        const ok = OBD_done(f), n = f.p ? OBD_near(f) : null, A = f.app && APPS.find(a => a[0] === f.app);
+        let btn = '';
+        if (n) btn = `<button class="phBtn" data-obdgo="${f.k}">📍 Git</button>`;
+        else if (A) btn = `<button class="phBtn" data-app="${A[0]}">${A[1]} <span>Aç</span></button>`;
+        else if (f.k === 'tut') btn = `<button class="phBtn" data-obdre="1">▶ Oyna</button>`;
+        else if (f.k === 'gmap') btn = `<button class="phBtn" data-app="maps">🗺 <span>Aç</span></button>`;
+        const where = n ? `<small style="opacity:.7">📍 ${OBD_distS(n.d)}${A ? ` · 📱 ${A[1]} <span>${A[2]}</span>` : ''}</small>` : A ? `<small style="opacity:.7">📱 ${A[1]} <span>${A[2]}</span></small>` : '';
+        h += `<div class="phRow ${ok ? 'obdOk' : 'obdNo'}"><i class="phIc">${f.ic}</i><div><b>${f.n}</b><small>${f.d}</small>${where}</div>${btn}</div>`;
+      }
+    }
+    h += `<div class="phSec">⚙ Rehber ayarları</div><div class="phRow"><div><b>💡 İpuçlarını göster</b><small>Bir özelliğe ilk kez yaklaşınca kısa bilgi kartı</small></div><button class="phBtn ${on ? '' : 'off'}" data-obdtip="1">${on ? 'AÇIK' : 'KAPALI'}</button></div>
+      <div class="phRow"><div><b>🎓 Eğitimi yeniden oyna</b><small>Yürümek, araba, GPS, telefon ve harita · 6 adım</small></div><button class="phBtn" data-obdre="1">OYNA</button></div></div>`;
+    return h;
+  },
+  click(d) {
+    if (d.obdgo) {
+      const f = OBD_BY[d.obdgo], n = f && OBD_near(f); if (!n) return true;
+      state.waypoint = { x: n.x, z: n.z, label: f.n }; floatText('📍 ' + f.n + ' işaretlendi'); closePhone(); return true;
+    }
+    if (d.obdtip) { settings.obdTipsOff = !settings.obdTipsOff; saveSettings(); if (!settings.obdTipsOff) OBD.lastTip = state.now - 50; renderPhone(state.phoneApp === 'obd' ? 'obd' : 'settings'); return true; }
+    if (d.obdre) { closePhone(); OBD.started = true; OBD_tutStart(); return true; }
+    return false;
+  }
+};
+// right after 🗺 Haritalar so a new player sees it on the first phone page
+{ const i = APPS.findIndex(a => a[0] === 'maps'); APPS.splice(i < 0 ? APPS.length : i + 1, 0, ['obd', '📖', 'Rehber', '#1f7a5c']); }
+
+
 function polMapDots(dot) { const E = PCR.call; if (!E || state.interior) return; const w = state.waypoint; if (w && w.pol) dot(w.x, w.z, Math.sin(state.now * 8) > 0 ? '#3a7aff' : '#ff3040', 10, true); }
 // ---------------- station: rank, vehicles by rank, dispatch toggle
 { const _si = stationItems;
@@ -32086,7 +32452,7 @@ function updatePhoto(dt) {
 function initExtrasUI() {
   $('dialog').addEventListener('click', e => { e.preventDefault(); advanceDialog(); });
   $('dialog').addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); advanceDialog(); }, { passive: false });
-  const tapBtn = (id, fn) => { const el = $(id); el.addEventListener('click', e => { e.stopPropagation(); fn(); }); el.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); fn(); }, { passive: false }); };
+  const tapBtn = (id, fn) => { const el = $(id); let t = 0; el.addEventListener('click', e => { e.stopPropagation(); if (performance.now() - t < 800) return; fn(); }); el.addEventListener('touchstart', e => { if (e.cancelable) e.preventDefault(); e.stopPropagation(); t = performance.now(); fn(); }, { passive: false }); };
   tapBtn('phShot', () => { if (state.photo) state.photo.shot = true; });
   tapBtn('phVG', () => { if (state.photo) state.photo.vg = true; });
   tapBtn('phExit', endPhoto);
@@ -32785,7 +33151,7 @@ function initOnlineUI() {
   initModesUI();
   const cp = $('chatPanel');
   cp.innerHTML = `<div class="cpGrid">${QUICK_MSGS.map((m, i) => `<button data-chat="${i}">${m}</button>`).join('')}</div><div class="cpEm">${EMOTES.map(([k, ic, n]) => `<button data-emote="${k}">${ic}<small>${n}</small></button>`).join('')}</div>`;
-  const tapHandler = (el, fn) => { el.addEventListener('click', e => { e.stopPropagation(); fn(e); }); el.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); fn(e); }, { passive: false }); };
+  const tapHandler = (el, fn) => { let t = 0; el.addEventListener('click', e => { e.stopPropagation(); if (performance.now() - t < 800) return; fn(e); }); el.addEventListener('touchstart', e => { if (e.cancelable) e.preventDefault(); e.stopPropagation(); t = performance.now(); fn(e); }, { passive: false }); };
   tapHandler(cp, e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.chat) sendChat(+b.dataset.chat); else if (b.dataset.emote) doEmote(b.dataset.emote); });
   tapHandler($('bChat'), () => { cp.style.display = cp.style.display === 'block' ? 'none' : 'block'; $('mpList').style.display = 'none'; });
   tapHandler($('mpPill'), () => { const l = $('mpList'); l.style.display = l.style.display === 'block' ? 'none' : 'block'; cp.style.display = 'none'; if (l.style.display === 'block') renderMpList(); });
@@ -33046,7 +33412,7 @@ function updateStage2(dt) {
 }
 function initStage2UI() {
   buildRaceMarker();
-  const tap = (el, fn) => { el.addEventListener('click', e => { e.stopPropagation(); fn(e); }); el.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); fn(e); }, { passive: false }); };
+  const tap = (el, fn) => { let t = 0; el.addEventListener('click', e => { e.stopPropagation(); if (performance.now() - t < 800) return; fn(e); }); el.addEventListener('touchstart', e => { if (e.cancelable) e.preventDefault(); e.stopPropagation(); t = performance.now(); fn(e); }, { passive: false }); };
   tap($('racePanel'), e => { const b = e.target.closest('button'); if (!b || b.disabled) return; if (b.dataset.bet === 'x') $('racePanel').style.display = 'none'; else sendRaceInvite($('racePanel').dataset.to, +b.dataset.bet); });
   tap($('invite'), e => { const b = e.target.closest('button'); if (!b || b.disabled) return; answerInvite(b.dataset.inv === '1'); });
 }
@@ -35166,6 +35532,7 @@ addEventListener('beforeunload', () => { if (MP.on) mpLeave(true); });
 
 // start screen: the menu is live now (index.html shows a loading note and catches load errors until this point)
 window.VB_MAIN_READY = true; document.documentElement.classList.remove('vbLoading'); { const m = $('vbLoadMsg'); if (m) m.className = ''; }
+
 
 
 
