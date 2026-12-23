@@ -32270,46 +32270,5 @@ function loop(now) {
 initLobby();
 addEventListener('beforeunload', () => { if (MP.on) mpLeave(true); });
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+// start screen: the menu is live now (index.html shows a loading note and catches load errors until this point)
+window.VB_MAIN_READY = true; document.documentElement.classList.remove('vbLoading'); { const m = $('vbLoadMsg'); if (m) m.className = ''; }

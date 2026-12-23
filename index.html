@@ -62,6 +62,7 @@
     <div id="authBox"></div>
     <div id="offlineBadge"></div>
     <div id="buildTag">sayfa 26.12.22-6</div>
+    <div id="vbLoadMsg">⏳ Oyun yükleniyor…</div>
     <div id="modeBtns"><button id="playBtn">TEK OYUNCULU</button><button id="onlineBtn">🌐 ONLINE</button></div>
     <div id="lobby">
       <div class="lbRow"><label>Takma ad</label><input id="mpName" maxlength="14" autocomplete="off" spellcheck="false"></div>
@@ -214,6 +215,39 @@
   if (!navigator.onLine) show();
 })();
 </script>
-<script type="module" src="main.js"></script>
+<script>
+// Start-screen guard: until main.js has loaded and run, the menu buttons can't work yet. Show that, and if loading fails
+// (download error, script error, a stale offline copy) say so with a reload button that also clears the offline cache.
+(function () {
+  var root = document.documentElement; root.classList.add('vbLoading');
+  var t = function (s) { return window.I18N ? window.I18N.t(s) : s; };
+  function box() { return document.getElementById('vbLoadMsg'); }
+  function hardReload() {
+    var done = function () { location.reload(); };
+    try {
+      var ps = [];
+      if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) ps.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); }));
+      if (window.caches && caches.keys) ps.push(caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); }));
+      Promise.all(ps).then(done, done); setTimeout(done, 3000);
+    } catch (e) { done(); }
+  }
+  function show(msg, err) {
+    var b = box(); if (!b || window.VB_MAIN_READY) return;
+    b.className = err ? 'err' : 'slow'; b.textContent = '';
+    var s = document.createElement('span'); s.textContent = msg; b.appendChild(s);
+    var r = document.createElement('button'); r.textContent = t('🔄 Yenile'); r.onclick = hardReload; b.appendChild(r);
+  }
+  window.VB_LOAD_FAIL = function (what) { show(t('⚠ Oyun yüklenemedi') + ' · ' + what, true); };
+  window.addEventListener('error', function (e) {
+    if (window.VB_MAIN_READY || !e || !e.message) return;
+    show(t('⚠ Oyun yüklenemedi') + ' · ' + e.message + (e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : ''), true);
+  });
+  window.addEventListener('unhandledrejection', function (e) {
+    if (window.VB_MAIN_READY) return; var r = e && e.reason; show(t('⚠ Oyun yüklenemedi') + ' · ' + (r && r.message || r), true);
+  });
+  setTimeout(function () { if (!window.VB_MAIN_READY) show(t('⏳ Yükleme uzun sürüyor · bağlantını kontrol et'), false); }, 40000);
+})();
+</script>
+<script type="module" src="main.js" onerror="window.VB_LOAD_FAIL && VB_LOAD_FAIL('main.js')"></script>
 </body>
 </html>
