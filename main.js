@@ -38225,6 +38225,680 @@ PLUG.dots.push(cmpDots);
 PLUG.packets.push(cmpPacket);
 PLUG.keys.push(cmpKey);
 
+// ============================================================ ✈ AIRL · VİSTA HAVA YOLLARI — airline pilot career (prefix airl / AIRL; `AIR` is taken by the airport box)
+//   (save key life52 · MP packet 'airx')
+//   Reuses the aviation that is already there: createPlane / planePhysics / planeFloor / canFly (🎓 Uçuş Okulu pilot licence is required),
+//   the airport runway + apron (AIRPORT), the island strips (ISLES palm / mercan), the 'seaplane' (Deniz Kuşu) and the city dock (DOCK).
+//   • 3 regional airstrips: Güneş Ovası (Batı Çölü), Yeşilköy (Güney Kırsalı), Karlıtepe (Kuzey Ormanları) — REGIONS entries with mode 'set':
+//     the strip + apron are one flat level (max of the terrain below + 0.3, so the old terrain never pokes through), a fill-only berm blends
+//     back to the terrain (never cuts), instanced vegetation on it is cleared (trees, hedges, cacti; tree colliders moved off). Lazy (MEM2.zone).
+//   • seaplane pontoon at Mavi Koy (Doğu Adaları) + water lanes at the city dock and at Mavi Koy.
+//   • new plane kind 'airlTP' (Vista Kırlangıç 48, high-wing twin turboprop) through the createPlane pattern (remote players see the same model).
+//   • flights from the ✈ Vista Hava Yolları phone app: boarding (instanced figures walk from the gate to the door), taxi, take-off, waypoint rings,
+//     4° approach path rings, landing score (vertical speed, centreline, touchdown zone), passenger comfort (G-load, bank, pitch, turbulence from
+//     RWX / rain), pay + XP, 5 ranks, cargo flights, achievements. Online: other players board your flight at the door (seat map in the status packet).
+const AIRL = { S: {}, F: null, c: null, geo: null, mats: null, pax: null, hud: null, rem: new Map(), sendT: 0, sent: '', uiT: 0, noG: false, clrN: -1, clrT: 0,
+  warn: {}, seatsMe: -1, last: null, ringG: null, ringM: null, built: {}, lastLS: null, base: null };
+const AIRL_RANKS = ['Stajyer Pilot', 'İkinci Pilot', 'Kaptan', 'Kıdemli Kaptan', 'Baş Pilot'];
+const AIRL_XP = [0, 150, 450, 1000, 2000];
+const AIRL_UNL = ['Yeşilköy ve Güneş Ovası hatları', 'Karlıtepe hattı · 📦 kargo uçuşları', '🛥 Deniz uçağı · Mavi Koy', '🏝 Palmiye Adası ve Mercan Koyu', '🥇 Altın uçak boyası · +%25 uçuş primi'];
+const AIRL_B = 26;   // berm width
+// sites: city = airport runway, strip = new regional strip, isle = ISLES strip, water = seaplane lane
+const AIRL_SDEF = [
+  { id: 'vb', n: 'Vista Bay Havalimanı', code: 'VBY', ty: 'city', r: 0 },
+  { id: 'gs', n: 'Güneş Ovası Pisti', code: 'GSO', ty: 'strip', reg: 'Batı Çölü', x: -745, z: -400, a: 0, L: 440, W: 30, tk: 1, sd: 1, berm: '#c4a274', r: 0 },
+  { id: 'yk', n: 'Yeşilköy Pisti', code: 'YSK', ty: 'strip', reg: 'Güney Kırsalı', x: -500, z: 1095, a: Math.PI / 2, L: 440, W: 30, tk: 1, sd: 1, berm: '#5f8c3d', r: 0 },
+  { id: 'kt', n: 'Karlıtepe Pisti', code: 'KRT', ty: 'strip', reg: 'Kuzey Ormanları', x: -400, z: -2060, a: 158 * Math.PI / 180, L: 400, W: 30, tk: -1, sd: 1, berm: '#6f7a50', r: 1 },
+  { id: 'mr', n: 'Vista Marina', code: 'VBM', ty: 'water', r: 2, sea: 1 },
+  { id: 'mk', n: 'Mavi Koy İskelesi', code: 'MVK', ty: 'water', reg: 'Doğu Adaları', r: 2, sea: 1 },
+  { id: 'palm', n: 'Palmiye Adası', code: 'PLM', ty: 'isle', r: 3 },
+  { id: 'mercan', n: 'Mercan Koyu', code: 'MRC', ty: 'isle', r: 3 },
+];
+PLUG.save.push('life52');
+const AIRL_L = () => {
+  const L = state.life52 && typeof state.life52 === 'object' ? state.life52 : (state.life52 = { v: 1 });
+  for (const k of ['xp', 'flights', 'pax', 'cargo', 'perfect', 'butter', 'km', 'earned', 'rings']) if (typeof L[k] !== 'number') L[k] = 0;
+  if (!L.best || typeof L.best !== 'object') L.best = {};
+  if (!L.seen || typeof L.seen !== 'object') L.seen = {};
+  if (!AIRL_SDEF.some(s => s.id === L.base)) L.base = 'vb';
+  return L;
+};
+const airlLvl = () => { const x = AIRL_L().xp; let l = 0; AIRL_XP.forEach((t, i) => { if (x >= t) l = i; }); return l; };
+const airlMult = () => (1 + airlLvl() * 0.15) * (airlLvl() >= 4 ? 1.25 : 1);
+const airlFmt = n => '$' + Math.round(n).toLocaleString('tr-TR');
+const airlD = (x, z) => Math.hypot(player.pos.x - x, player.pos.z - z);
+const airlMyId = () => MP.host ? 'h' : MP.myId;
+const airlKmh = v => Math.round(v * 3.6);
+
+// ---------------- site geometry (runway frame: centre, along-axis unit u, across v = (uz, −ux), half length / width, surface y)
+function airlSite(id) {
+  if (AIRL.S[id]) return AIRL.S[id];
+  const d = AIRL_SDEF.find(s => s.id === id); if (!d) return null;
+  const S = Object.assign({}, d);
+  if (d.ty === 'strip') { Object.assign(S, { cx: d.x, cz: d.z, ux: Math.sin(d.a), uz: Math.cos(d.a), hl: d.L / 2, hw: d.W / 2 }); S.vx = S.uz; S.vz = -S.ux;
+    S.us = -d.tk * (S.hl - 70); S.ua0 = S.us - 45; S.ua1 = S.us + 45; S.AP = 46;
+    const [sx, sz] = airlW(S, S.us, (S.hw + 22) * d.sd); S.st = { x: sx, z: sz, h: Math.atan2(-S.vx * d.sd, -S.vz * d.sd) };
+    const [gx, gz] = airlW(S, S.us - 4 * d.tk, (S.hw + 38) * d.sd); S.gate = { x: gx, z: gz };
+    const [hx, hz] = airlW(S, S.us - 4 * d.tk, (S.hw + 41.5) * d.sd); S.hut = { x: hx, z: hz };
+    S.taxi = [airlW(S, S.us, 0), airlW(S, -d.tk * (S.hl - 22), 0)];
+    let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const u of [-S.hl - 12 - AIRL_B, S.hl + 12 + AIRL_B]) for (const v of [-(S.hw + 6 + AIRL_B), S.hw + S.AP + AIRL_B]) { const [x, z] = airlW(S, u, v * d.sd); x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+    S.b = { x0, x1, z0, z1 }; S.y = null;
+  } else if (d.ty === 'city') {
+    const R = AIRPORT.rwy; Object.assign(S, { cx: (R.x0 + R.x1) / 2, cz: R.z, ux: 1, uz: 0, vx: 0, vz: -1, hl: (R.x1 - R.x0) / 2, hw: R.w / 2, tk: 1 });
+    S.st = { x: -66, z: 626, h: 0 }; S.gate = { x: -64, z: 606 }; S.taxi = [[-66, 701], [-372, 701], [-374, 770]];
+  } else if (d.ty === 'isle') {
+    const I = ISLES.find(q => q.id === d.id), [sx, sz, len] = I.strip;
+    Object.assign(S, { I, cx: I.x + sx, cz: I.z + sz, ux: 1, uz: 0, vx: 0, vz: -1, hl: len / 2, hw: 9, tk: 1, y: ISLE_TOP + 0.04 });
+    S.st = { x: S.cx - S.hl + 36, z: S.cz - 24, h: 0 }; S.gate = { x: S.cx - S.hl + 32, z: S.cz - 40 }; S.taxi = [[S.cx - S.hl + 36, S.cz], [S.cx - S.hl + 14, S.cz]];
+  } else if (d.id === 'mr') {
+    Object.assign(S, { cx: DOCK.x1 + 330, cz: DOCK.z - 14, ux: 1, uz: 0, vx: 0, vz: -1, hl: 290, hw: 45, tk: 1, y: -0.25 });
+    S.st = { x: DOCK.x1 + 7, z: DOCK.z - 13, h: Math.PI / 2 }; S.gate = { x: DOCK.x1 - 14, z: DOCK.z }; S.bp = { x: DOCK.x1 - 1.2, z: DOCK.z - 1.4 }; S.taxi = [];
+  } else {
+    Object.assign(S, { cx: 1890, cz: 250, ux: 0, uz: 1, vx: 1, vz: 0, hl: 260, hw: 45, tk: 1, y: -0.25 });
+    S.st = { x: 1987, z: 244, h: -Math.PI / 2 }; S.gate = { x: 2022, z: 253 }; S.bp = { x: 1994, z: 251.2 }; S.taxi = []; S.pont = { x0: 1993, x1: 2030, z: 252.5 };
+  }
+  return (AIRL.S[id] = S);
+}
+function airlW(S, u, v) { return [S.cx + S.ux * u + S.vx * v, S.cz + S.uz * u + S.vz * v]; }
+function airlUV(S, x, z) { const dx = x - S.cx, dz = z - S.cz; return [dx * S.ux + dz * S.uz, dx * S.vx + dz * S.vz]; }
+function airlY(S) {   // runway surface height
+  if (S.y != null) return S.y;
+  if (S.ty === 'city') return (S.y = groundY(S.cx, S.cz));
+  AIRL.noG = true; let m = -1e9;
+  try { for (let u = -S.hl - 12; u <= S.hl + 12.01; u += 6) for (let v = -S.hw - 6; v <= S.hw + 6.01; v += 4) { const [x, z] = airlW(S, u, v * S.sd); m = Math.max(m, groundY(x, z)); }
+    for (let u = S.ua0; u <= S.ua1 + 0.01; u += 6) for (let v = S.hw; v <= S.hw + S.AP + 0.01; v += 5) { const [x, z] = airlW(S, u, v * S.sd); m = Math.max(m, groundY(x, z)); } }
+  finally { AIRL.noG = false; }
+  return (S.y = m + 0.3);
+}
+function airlFlatD(S, u, v) {   // distance outside the flat area (strip + shoulders ∪ apron), v already on the apron side sign
+  const d1 = Math.hypot(Math.max(Math.abs(u) - S.hl - 12, 0), Math.max(Math.abs(v) - S.hw - 6, 0));
+  const d2 = Math.hypot(Math.max(S.ua0 - u, u - S.ua1, 0), Math.max(S.hw - v, v - S.hw - S.AP, 0));
+  return Math.min(d1, d2);
+}
+function airlBase(x, z) { AIRL.noG = true; try { return groundY(x, z); } finally { AIRL.noG = false; } }
+function airlGround(S, x, z) {
+  if (AIRL.noG) return null;
+  const [u, v0] = airlUV(S, x, z), v = v0 * S.sd, d = airlFlatD(S, u, v);
+  if (d > AIRL_B) return null;
+  const H = airlY(S); if (d <= 0) return H;
+  const b = airlBase(x, z); return Math.max(b, H + (b - H) * smooth(0, AIRL_B, d));
+}
+for (const d of AIRL_SDEF) if (d.ty === 'strip') {
+  const S = airlSite(d.id);
+  REGIONS.push({ id: 'air.' + d.id, b: S.b, mode: 'set', ground: (x, z) => airlGround(S, x, z),
+    mapDraw: (g, X, Z) => {
+      const poly = (pts, col) => { g.fillStyle = col; g.beginPath(); pts.forEach(([u, v], i) => { const [x, z] = airlW(S, u, v * S.sd); i ? g.lineTo(X(x), Z(z)) : g.moveTo(X(x), Z(z)); }); g.closePath(); g.fill(); };
+      poly([[S.ua0, S.hw], [S.ua1, S.hw], [S.ua1, S.hw + S.AP], [S.ua0, S.hw + S.AP]], '#6a6c70');
+      poly([[-S.hl, -S.hw], [S.hl, -S.hw], [S.hl, S.hw], [-S.hl, S.hw]], '#34363b');
+    },
+    pois: [{ n: S.n, sub: '✈ Vista Hava Yolları · bölgesel pist', cat: 'ulasim', ic: '✈', x: Math.round(S.gate.x), z: Math.round(S.gate.z) }] });
+}
+REGIONS.push({ id: 'air.mk', b: { x0: 2022, x1: 2022, z0: 253, z1: 253 }, pois: [{ n: 'Mavi Koy Deniz Uçağı İskelesi', sub: '✈ Vista Hava Yolları · deniz uçağı', cat: 'ulasim', ic: '🛥', x: 2022, z: 253 }] });
+
+// ---------------- 🛩 Vista Kırlangıç 48: high-wing twin turboprop (createPlane pattern, one shared geometry set)
+CAR_SPECS.airlTP = { W: 24, wr: 0.45, max: 80, acc: 7.2, vr: 34, vs: 26, plane: true, cr: 5, co: 0, len: 22, roll: 0.7 };
+PLANE_NAMES.airlTP = 'Vista Kırlangıç 48';
+const AIRL_K = { L: 22, R: 1.35, fy: 2.15, wy: 0, wz: 1.2, nx: 3.7, door: [1.36, 6.2] };
+function airlGeo() {
+  if (AIRL.geo) return AIRL.geo;
+  const K = AIRL_K, hi = QUALITY !== 'low', seg = hi ? 18 : 12, R = K.R, fy = K.fy, zT = -11, zN = 11;
+  const prof = mdAirProf(zT, zN, R, [[0, 0], [0, 0.14], [0.1, 0.4], [0.3, 0.92], [0.36, 1], [0.84, 1], [0.92, 0.9], [0.97, 0.66], [1, 0.3], [1, 0]]);
+  const zA = zT + (zN - zT) * 0.36, rise = R * 0.55, bend = z => z < zA ? rise * Math.pow(Math.min(1, (zA - z) / (zA - zT)), 1.4) : 0, sy = 1.05;
+  const top = z => fy + bend(z) + mdAirRad(prof, z) * sy;
+  const C = colorize, blue = '#1d4f8a', gold = '#d8a020', dk = '#26282c';
+  // body (paint) + T-tail fin
+  const fZ = zT + 4.3, fBase = top(fZ - 2.5) - 0.3, fH = 4.0;
+  const body = merge([mdAirLathe(prof, seg, fy, bend, sy), mdAirFin(4.0, 2.0, fH, 2.6, 0.2).translate(0, fBase, fZ)]);
+  // wing (high, straight-tapered) + T stabiliser + engine nacelles + sponsons (wing material)
+  const wy = top(K.wz - 1) + 0.12; K.wy = wy;
+  const nac = mdAirProf(-2.2, 2.2, 0.55, [[0, 0], [0, 0.35], [0.18, 0.8], [0.5, 1], [0.85, 0.95], [1, 0.62], [1, 0]]);
+  const wing = merge([mdAirWing(12, 2.5, 1.35, 0.25, 0.3, 0.01, hi).translate(0, wy, K.wz), mdAirWing(3.9, 1.6, 0.9, 0.7, 0.16, 0, hi).translate(0, fBase + fH - 0.05, fZ - 2.6),
+    ...[K.nx, -K.nx].map(x => mdAirLathe(nac, hi ? 14 : 10, 0, null, 1.12).translate(x, wy - 0.35, K.wz + 0.6))]);
+  // details: livery stripes, tail colours, door, airstair, gear doors, antennas (vertex coloured, M.trim)
+  const det = [];
+  for (const sd of [1, -1]) {
+    det.push(mdAirStripe(prof, fy, bend, sy, -0.42, -0.22, zT + 3, zN - 1.6, sd, 1.012, hi ? 24 : 14), mdAirStripe(prof, fy, bend, sy, -0.16, -0.1, zT + 3.4, zN - 2.2, sd, 1.012, hi ? 24 : 14));
+    det.push(C(mdAirFin(4.0, 2.0, fH, 2.6, 0.012, 0.25, 0.85).translate(sd * 0.106, fBase, fZ), blue), C(mdAirFin(4.0, 2.0, fH, 2.6, 0.012, 0.4, 0.5).translate(sd * 0.118, fBase, fZ), gold));
+  }
+  const stripes = []; for (let i = 0; i < det.length; i++) { if (!det[i]) continue; if (i % 4 === 0) stripes.push(C(det[i], blue)); else if (i % 4 === 1) stripes.push(C(det[i], gold)); else stripes.push(det[i]); }
+  const B = (w, h, d, x, y, z, col) => C(new THREE.BoxGeometry(w, h, d).translate(x, y, z), col);
+  const [dx, dz] = K.door, dy = fy - 0.25;
+  stripes.push(B(0.04, 1.65, 0.05, dx + 0.02, dy + 0.15, dz - 0.42, dk), B(0.04, 1.65, 0.05, dx + 0.02, dy + 0.15, dz + 0.42, dk), B(0.04, 0.05, 0.86, dx + 0.02, dy + 0.98, dz, dk));
+  for (let k = 0; k < 6; k++) stripes.push(B(0.8, 0.06, 0.32, dx + 0.45 + k * 0.0, fy - 1.0 - k * 0.0, dz, '#9aa0a6').translate(k * 0.2, -k * 0.18 + 0.15, 0));   // airstair steps
+  stripes.push(C(mdAirRod(dx + 0.15, fy - 0.85, dz + 0.4, dx + 1.4, 0.3, dz + 0.4, 0.03, 5), '#c8ccd0'), C(mdAirRod(dx + 0.15, fy - 0.85, dz - 0.4, dx + 1.4, 0.3, dz - 0.4, 0.03, 5), '#c8ccd0'));
+  for (const x of [K.nx, -K.nx]) stripes.push(B(0.7, 0.45, 2.2, x, wy - 0.95, K.wz - 0.6, '#c8ccd0'));
+  if (hi) stripes.push(B(0.04, 0.5, 0.4, 0, top(-3) + 0.2, -3, dk), B(0.04, 0.3, 0.3, 0, fy - R - 0.1, -2, dk));
+  // windows + cockpit glass
+  const glass = [];
+  for (const sd of [1, -1]) for (let k = 0; k < 11; k++) { const z = 4.8 - k * 1.0; if (sd > 0 && Math.abs(z - dz) < 0.7) continue; const r = mdAirRad(prof, z), yy = 0.25; glass.push(mdAirPane(0.42, 0.5, 0.17).rotateY(sd * Math.PI / 2).translate(sd * (r * Math.sqrt(1 - (yy / (r * sy)) ** 2) + 0.015), fy + yy, z)); }
+  const sub = (za, zb, p0, p1) => mdAirLathe(mdAirSub(prof, za, zb, 1.014), seg, fy, bend, sy, p0, p1 - p0);
+  for (const [a, b] of [[-1.0, -0.4], [-0.34, -0.02], [0.02, 0.34], [0.4, 1.0]]) glass.push(sub(zN - 3.0, zN - 1.7, Math.PI + a, Math.PI + b));
+  // gear: nose + mains under the nacelles (wheel bottoms at y = 0)
+  const gg = [], wr = 0.45;
+  gg.push(C(mdAirRod(0, wr, 8.2, 0, fy - R + 0.2, 8.1, 0.07), '#b0b6bc'), ...mdAirWheel(0.22, wr * 0.8, 8.2, 0.3), ...mdAirWheel(-0.22, wr * 0.8, 8.2, 0.3));
+  for (const x of [K.nx, -K.nx]) { gg.push(C(mdAirRod(x, wr, K.wz - 0.6, x, wy - 0.9, K.wz - 0.5, 0.1), '#b0b6bc')); for (const o of [0.28, -0.28]) gg.push(...mdAirWheel(x + o, wr, K.wz - 0.6, 0.3)); }
+  // propeller (4 blades) — spun around z
+  const pr = [C(new THREE.ConeGeometry(0.3, 0.7, 12).rotateX(Math.PI / 2).translate(0, 0, 0.15), '#e8e8e4')];
+  for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2; pr.push(C(new THREE.BoxGeometry(0.2, 1.55, 0.04).translate(0, 0.9, 0).rotateY(0.3).rotateZ(a), '#1c1c1e'), C(new THREE.BoxGeometry(0.205, 0.14, 0.045).translate(0, 1.62, 0).rotateY(0.3).rotateZ(a), '#f0c020')); }
+  // seats (local, for online passengers): 2 + 2 abreast
+  const seats = []; for (let r = 0; r < 12; r++) for (const x of [-0.72, -0.28, 0.28, 0.72]) seats.push([x, fy - 0.55, 4.4 - r * 0.85]);
+  const nav = [[12.03, wy + 0.12, K.wz - 1.6, '#ff2a20'], [-12.03, wy + 0.12, K.wz - 1.6, '#20ff50'], [0, fy + bend(zT) + 0.05, zT - 0.05, '#ffffff']];
+  const strobe = [[0, fBase + fH + 0.1, fZ - 3.6, '#ff2018', 0.1], [0, fy - R - 0.05, 0, '#ff2018', 0.1]];
+  return (AIRL.geo = { body, wing, det: merge(stripes.filter(Boolean)), glass: merge(glass), gear: merge(gg), prop: merge(pr), seats, nav, strobe, wy });
+}
+function airlCreateTP(color, x, z, h, home) {
+  const G = airlGeo(), K = AIRL_K, s = CAR_SPECS.airlTP, group = new THREE.Group(); group.rotation.order = 'YXZ';
+  const inner = new THREE.Group(); group.add(inner);
+  const paintM = paintMat(color), sh = QUALITY !== 'low';
+  if (!wingMat) wingMat = new THREE.MeshStandardMaterial({ color: 0xeeeeea, roughness: 0.35, metalness: 0.3 });
+  const paint = new THREE.Mesh(G.body, paintM), wings = new THREE.Mesh(G.wing, wingMat), glass = new THREE.Mesh(G.glass, M.carGlass), det = new THREE.Mesh(G.det, M.trim), gearG = new THREE.Mesh(G.gear, M.trim);
+  paint.castShadow = wings.castShadow = sh;
+  inner.add(paint, wings, glass, det, gearG, ...mdAirLights(G.nav, G.strobe));
+  const props = [];
+  for (const px of [K.nx, -K.nx]) { const p = new THREE.Group(); p.position.set(px, G.wy - 0.35, K.wz + 2.95); p.add(new THREE.Mesh(G.prop, M.trim)); inner.add(p); props.push(p); }
+  const y = groundY(x, z); group.position.set(x, y, z); group.rotation.y = h; scene.add(group);
+  const c = baseVehicle(group, inner, paint, paintM, 'airlTP', s, h, { prop: props[0], props, gearG, gear: true, thr: 0, speed: 0, pitch: 0, roll: 0, propA: 0, home: home ? [x, z, h] : null });
+  c.y = y; c.health = 260; cars.push(initCar(c)); return c;
+}
+createPlane = (f => function (kind, color, x, z, h, home = true) { return kind === 'airlTP' ? airlCreateTP(color, x, z, h, home) : f(kind, color, x, z, h, home); })(createPlane);
+function airlDoor(c, out = 0) {   // world position of the front-left door (+ out metres outside)
+  const v = new THREE.Vector3(AIRL_K.door[0] + out, 0, AIRL_K.door[1]); c.group.updateMatrixWorld(); c.inner.localToWorld(v); return v;
+}
+// online seats on a remote turboprop: refuse to step out in mid-air
+exitPassenger = (f => function (reason) {
+  if (!reason && state.passenger) { const r = MP.remotes.get(state.passenger); if (r && r.veh && r.veh.kind === 'airlTP' && r.y - groundY(r.x, r.z) > 3) { floatText('🪑 Uçuş sırasında inemezsin · kemerler bağlı'); return; } }
+  return f(reason);
+})(exitPassenger);
+
+// ---------------- 🛬 regional strips (lazy): one ground mesh that is exactly airlGround(), markings, edge lights, terminal hut, windsock
+function airlMats() {
+  if (AIRL.mats) return AIRL.mats;
+  return (AIRL.mats = { grd: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }),
+    vc: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }), mk: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }), lit: new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }) });
+}
+function airlSignTex(S) {
+  return canvasTex(256, 64, g => { g.fillStyle = '#1d4f8a'; g.fillRect(0, 0, 256, 64); g.fillStyle = '#d8a020'; g.fillRect(0, 54, 256, 10); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = "800 24px 'Barlow Semi Condensed', Arial, sans-serif"; g.fillText('✈ ' + S.n.toLocaleUpperCase('tr'), 128, 22, 244); g.font = "600 15px 'Barlow Semi Condensed', Arial, sans-serif"; g.fillText('VİSTA HAVA YOLLARI · ' + S.code, 128, 44, 244); });
+}
+function airlBuildStrip(S) {
+  const Mt = airlMats(), H = airlY(S), hi = QUALITY !== 'low', C = colorize;
+  // ---- ground grid in (u, v): rows along u, columns across v (apron side positive)
+  const us = []; for (let u = -S.hl - 12 - AIRL_B; u < S.hl + 12 + AIRL_B; u += hi ? 8 : 12) us.push(u); us.push(S.hl + 12 + AIRL_B);
+  for (const u of [-S.hl, S.hl, -S.hl - 12, S.hl + 12, S.ua0, S.ua1]) us.push(u);
+  const us2 = [...new Set(us.map(u => Math.round(u * 10) / 10))].sort((a, b) => a - b); us.length = 0; us.push(...us2);
+  const vs = [-S.hw - 6 - AIRL_B, -S.hw - 6 - AIRL_B * 0.6, -S.hw - 6 - AIRL_B * 0.3, -S.hw - 6, -S.hw, 0, S.hw, S.hw + 6, S.hw + 16, S.hw + 30, S.hw + S.AP, S.hw + S.AP + AIRL_B * 0.3, S.hw + S.AP + AIRL_B * 0.6, S.hw + S.AP + AIRL_B];
+  const nu = us.length, nv = vs.length, pos = new Float32Array(nu * nv * 3), col = new Float32Array(nu * nv * 3), idx = [], cc = new THREE.Color();
+  const asph = new THREE.Color('#3a3c40'), apr = new THREE.Color('#55585c'), grav = new THREE.Color('#8a8272'), berm = new THREE.Color(S.berm);
+  for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
+    const u = us[i], v = vs[j], [x, z] = airlW(S, u, v * S.sd), d = airlFlatD(S, u, v), k = (i * nv + j) * 3;
+    let y; if (d <= 0) y = H; else { const b = airlBase(x, z); y = d >= AIRL_B - 0.01 ? b - 0.35 : Math.max(b, H + (b - H) * smooth(0, AIRL_B, d)); }
+    pos[k] = x; pos[k + 1] = y; pos[k + 2] = z;
+    if (Math.abs(u) <= S.hl && Math.abs(v) <= S.hw) cc.copy(asph); else if (u >= S.ua0 && u <= S.ua1 && v >= S.hw && v <= S.hw + S.AP) cc.copy(apr); else if (d <= 0) cc.copy(grav); else cc.copy(berm).multiplyScalar(0.92 + 0.08 * Math.sin(x * 0.3 + z * 0.2));
+    col[k] = cc.r; col[k + 1] = cc.g; col[k + 2] = cc.b;
+  }
+  for (let i = 0; i < nu - 1; i++) for (let j = 0; j < nv - 1; j++) { const a = i * nv + j, b = a + nv; if (S.sd * (S.ux * S.vz - S.uz * S.vx) > 0) idx.push(a, a + 1, b, b, a + 1, b + 1); else idx.push(a, b, a + 1, b, b + 1, a + 1); }
+  const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); gg.setAttribute('color', new THREE.BufferAttribute(col, 3)); gg.setIndex(idx); gg.computeVertexNormals();
+  // make sure normals point up
+  { const n = gg.attributes.normal; if (n.getY(Math.floor(n.count / 2)) < 0) { gg.setIndex(idx.reverse()); gg.computeVertexNormals(); } }
+  const gm = new THREE.Mesh(gg, Mt.grd); gm.receiveShadow = hi; scene.add(gm);
+  // ---- markings, lights, hut, windsock (one vertex coloured mesh + one unlit mesh)
+  const V = [], Mk = [], Lt = [], rot = Math.atan2(S.ux, S.uz);
+  const box = (list, u, v, w, h, d, y, c, ry = 0) => { const [x, z] = airlW(S, u, v * S.sd); list.push(C(new THREE.BoxGeometry(w, h, d).rotateY(rot + ry).translate(x, y, z), c)); };
+  const wh = '#ecece6';
+  for (let u = -S.hl + 40; u < S.hl - 40; u += 30) box(Mk, u + 9, 0, 0.9, 0.04, 18, H + 0.02, wh);
+  for (const s of [-1, 1]) {
+    box(Mk, 0, s * (S.hw - 0.8), 0.7, 0.04, S.L - 4, H + 0.02, wh);
+    for (let k = 0; k < 8; k++) { const v = (k - 3.5) * 2.9; box(Mk, s * (S.hl - 12), v, 1.3, 0.04, 16, H + 0.02, wh); }
+    for (const v of [-7, 7]) box(Mk, s * (S.hl - 80), v, 3.6, 0.04, 22, H + 0.02, wh);
+    for (let u = -S.hl; u <= S.hl + 0.1; u += 40) box(Lt, u, s * (S.hw + 1.2), 0.3, 0.35, 0.3, H + 0.18, '#ffd860');
+    for (let v = -S.hw; v <= S.hw + 0.1; v += 5) box(Lt, s * (S.hl + 1.5), v, 0.3, 0.35, 0.3, H + 0.18, s * S.tk < 0 ? '#3aff6a' : '#ff3a2a');
+  }
+  // apron stand line + gate
+  for (let k = 0; k < 6; k++) box(Mk, S.us, S.hw + 6 + k * 3.2, 0.3, 0.04, 2, H + 0.02, '#f2c200', Math.PI / 2);
+  // terminal hut: walls, flat roof with overhang, door, windows, bench, sign posts
+  const hu = S.us - 4 * S.tk, hv = S.hw + 41.5;
+  box(V, hu, hv, 12, 3.4, 6, H + 1.7, '#e8e4da'); box(V, hu, hv - 0.5, 13.4, 0.3, 8.2, H + 3.55, '#1d4f8a');
+  box(V, hu - 2.5, hv - 3.02, 1.2, 2.2, 0.06, H + 1.1, '#3a3c40'); for (const o of [1.2, 3.8]) box(V, hu + o, hv - 3.02, 1.8, 1.1, 0.06, H + 1.9, '#4a6a80');
+  box(V, hu + 2.5, hv - 4.2, 2.2, 0.45, 0.5, H + 0.25, '#7a5a3a');
+  box(V, hu - 5.2, hv - 4.6, 0.12, 4.2, 0.12, H + 2.1, '#5a6068'); box(V, hu + 5.2, hv - 4.6, 0.12, 4.2, 0.12, H + 2.1, '#5a6068');
+  // windsock
+  { const [x, z] = airlW(S, -S.tk * (S.hl - 30), (S.hw + 14) * S.sd); V.push(C(new THREE.CylinderGeometry(0.06, 0.08, 6, 6).translate(x, H + 3, z), '#d8dce0'), C(new THREE.CylinderGeometry(0.45, 0.18, 2.6, 8, 1, true).rotateZ(Math.PI / 2).translate(x + 1.3, H + 5.7, z), '#ff6a10')); }
+  const vm = new THREE.Mesh(merge(V), Mt.vc); vm.castShadow = hi; vm.receiveShadow = hi; scene.add(vm);
+  scene.add(new THREE.Mesh(merge(Mk), Mt.mk), new THREE.Mesh(merge(Lt), Mt.lit));
+  { const [x, z] = airlW(S, hu, (hv - 4.66) * S.sd), m = new THREE.Mesh(new THREE.PlaneGeometry(10.2, 2.55), new THREE.MeshBasicMaterial({ map: airlSignTex(S) })); m.position.set(x, H + 3.5, z); m.rotation.y = Math.atan2(-S.vx * S.sd, -S.vz * S.sd); scene.add(m); }
+  { const c = [[hu - 6, hv - 3], [hu + 6, hv - 3], [hu + 6, hv + 3], [hu - 6, hv + 3]].map(([u, v]) => airlW(S, u, v * S.sd)), xs = c.map(p => p[0]), zs = c.map(p => p[1]);
+    addSolid(Math.min(...xs) + 1, Math.max(...xs) - 1, Math.min(...zs) + 1, Math.max(...zs) - 1, H + 3.6, 'airl'); }
+  AIRL.built[S.id] = true; AIRL.clrN = -1;
+}
+function airlBuildPontoon(S) {   // Mavi Koy seaplane pontoon (floating deck from the beach)
+  const P = S.pont, V = [], C = colorize, y = 0.55, B = (w, h, d, x, yy, z, c) => V.push(C(new THREE.BoxGeometry(w, h, d).translate(x, yy, z), c));
+  B(P.x1 - P.x0, 0.22, 2.6, (P.x0 + P.x1) / 2, y, P.z, '#9a7450');
+  for (let x = P.x0 + 1; x < P.x1; x += 4) { B(0.25, 2.2, 0.25, x, y - 0.9, P.z - 1.2, '#5a4430'); B(0.25, 2.2, 0.25, x, y - 0.9, P.z + 1.2, '#5a4430'); }
+  for (let x = P.x0 + 0.5; x < P.x1; x += 1.2) B(0.08, 0.02, 2.6, x, y + 0.12, P.z, '#7a5a3a');
+  B(0.12, 1.4, 0.12, P.x0 + 0.4, y + 0.8, P.z + 1.2, '#d8dce0'); B(1.5, 0.5, 0.06, P.x0 + 1.2, y + 1.35, P.z + 1.25, '#1d4f8a');
+  const m = new THREE.Mesh(merge(V), airlMats().vc); m.castShadow = QUALITY !== 'low'; scene.add(m);
+  AIRL.built[S.id] = true;
+}
+// ground height on the pontoon
+groundY = (f => function (x, z) { const g = f(x, z); if (x > 1990 && x < 2031 && Math.abs(z - 252.5) < 1.35 && AIRL.built.mk) return Math.max(g, 0.66); return g; })(groundY);
+// instanced vegetation / props standing on the strips go away (trees, hedges, cacti, bales …); forest colliders moved off
+function airlClear() {
+  const sites = AIRL_SDEF.filter(d => d.ty === 'strip').map(d => airlSite(d.id));
+  const on = (x, z) => { for (const S of sites) { if (x < S.b.x0 || x > S.b.x1 || z < S.b.z0 || z > S.b.z1) continue; const [u, v0] = airlUV(S, x, z), v = v0 * S.sd, d = airlFlatD(S, u, v); if (d < 8) return true; if (d < AIRL_B && airlGround(S, x, z) - airlBase(x, z) > 0.6) return true; } return false; };
+  const veh = new Set(cars.map(c => c.group)); for (const r of MP.remotes.values()) if (r.veh) veh.add(r.veh.group); scene.updateMatrixWorld(true);
+  const v = new THREE.Vector3();
+  scene.traverse(m => {
+    if (!m.isInstancedMesh || m.userData.airl) return;
+    for (let p = m.parent; p; p = p.parent) if (veh.has(p)) return;
+    const A = m.instanceMatrix.array; let hit = 0;
+    for (let i = 0, n = A.length / 16; i < n; i++) { const o = i * 16; v.set(A[o + 12], A[o + 13], A[o + 14]).applyMatrix4(m.matrixWorld); if (on(v.x, v.z)) { for (let k = 0; k < 16; k++) A[o + k] = 0; hit++; } }
+    if (hit) m.instanceMatrix.needsUpdate = true;
+  });
+  if (typeof RGN !== 'undefined' && RGN.tx) for (let i = 0; i < RGN.tx.length; i++) if (on(RGN.tx[i], RGN.tz[i])) RGN.tx[i] = 1e7;
+}
+
+// ---------------- routes
+const airlKm = (a, b) => Math.hypot(a.cx - b.cx, a.cz - b.cz) / 1000;
+function airlRoutes(from) {
+  const A = airlSite(from); if (!A) return [];
+  const out = [];
+  for (const d of AIRL_SDEF) { if (d.id === from || !!d.sea !== !!A.sea) continue; const B = airlSite(d.id); out.push({ a: from, b: d.id, r: Math.max(A.r, B.r), km: airlKm(A, B) }); }
+  return out;
+}
+function airlPay(R, cargo, n, cap) { const base = cargo ? 420 + R.km * 230 : (300 + R.km * 190) * (0.5 + 0.5 * n / Math.max(1, cap)); return base * airlMult(); }
+function airlCap(sea) { return sea ? 6 : 12 + airlLvl() * 3; }
+
+// ---------------- flight
+function airlStart(to, cargo, from) {
+  const L = AIRL_L(); from = from || L.base;
+  const A = airlSite(from), B = airlSite(to); if (!A || !B) return;
+  if (!hasDoc('pilot')) { showBig('🪪 PİLOT LİSANSI GEREKLİ', '#ff5050', 3, 'Havalimanı otoparkındaki 🎓 Uçuş Okulu\'nda 3 dersi geç'); AudioSys.fail(); return; }
+  if (state.mission || state.flightJob || state.lesson || JOB.cur || state.cabin || state.passenger) { floatText('⛔ Önce mevcut görevini / mesaini bitir'); AudioSys.fail(); return; }
+  if (state.wanted > 0) { floatText('🚨 Aranırken uçuş yapılamaz'); AudioSys.fail(); return; }
+  const R = airlRoutes(from).find(q => q.b === to); if (!R) return;
+  if (airlLvl() < R.r) { floatText(`🔒 ${AIRL_RANKS[R.r]} rütbesi gerekli`); return; }
+  if (cargo && (A.sea || airlLvl() < 1)) return;
+  if (AIRL.F) airlEnd(false, 'İptal edildi', true);
+  for (const id of [from, to]) MEM2.need && MEM2.need('air.' + id);
+  L.base = from;
+  const el = $('fade'); el.style.opacity = 1;
+  setTimeout(() => {
+    try {
+      if (state.interior) { state.interior = null; interiorLight.intensity = 0; disposeGen(); }
+      if (state.inCar) exitCar(true);
+      const kind = A.sea ? 'seaplane' : 'airlTP', col = airlLvl() >= 4 ? '#d8b040' : A.sea ? '#f4f4f0' : '#f2f2ee';
+      let c = AIRL.c;
+      if (c && (c.kind !== kind || c.dead || !cars.includes(c) || Math.hypot(c.group.position.x - A.st.x, c.group.position.z - A.st.z) > 40)) { airlDropPlane(); c = null; }
+      if (!c) { c = AIRL.c = createPlane(kind, col, A.st.x, A.st.z, A.st.h, false); c.airl = true; }
+      const y = A.sea ? -0.25 : groundY(A.st.x, A.st.z);
+      c.group.position.set(A.st.x, y, A.st.z); c.y = y; c.h = A.st.h; c.speed = c.thr = c.pitch = c.roll = c.vy = 0; c.gear = true; c.health = c.maxHealth; c.group.rotation.set(0, c.h, 0);
+      enterCarDirect(c);
+      const cap = airlCap(A.sea), n = cargo ? 0 : Math.max(3, Math.round(cap * MR(0.6, 1)));
+      const F = AIRL.F = { a: from, b: to, R, A, B, c, cargo: !!cargo, cap, n, on: 0, ph: 'board', t: 0, cf: 100, pvy: 0, pn: 1, air: false, airT: 0, ring: 0, miss: 0, rings: [], taxi: A.taxi.slice(), ti: 0, ls: null, dep: 0, ann: 0, offT: 0, wT: 0, hp: c.health, code: 'VH' + RI(100, 899), tips: 0, ok: 0 };
+      airlPlan(F); airlPaxInit(F);
+      showBig(`✈ ${F.code} · ${A.code} → ${B.code}`, '#7dd8ff', 3.5, cargo ? '📦 Kargo yükleniyor · bekle' : `🧳 ${n} yolcu biniyor · kapı kapanınca taksi yap`);
+      AudioSys.tone(660, 0.25, 0.12, 'sine'); AudioSys.tone(880, 0.3, 0.12, 'sine', 1, 0.25);
+    } catch (e) { console.error('airl start', e); }
+    el.style.opacity = 0;
+  }, 600);
+}
+function airlDropPlane() {
+  const c = AIRL.c; AIRL.c = null; if (!c) return;
+  if (state.inCar === c) exitCar(true);
+  scene.remove(c.group); const i = cars.indexOf(c); if (i >= 0) cars.splice(i, 1); c.paintM && c.paintM.dispose && c.paintM.dispose();
+}
+// path: take-off point, cruise ring, 4 rings on a 4° approach to the landing threshold (from the side that faces the origin)
+function airlPlan(F) {
+  const A = F.A, B = F.B, yA = airlY(A), yB = airlY(B);
+  const ex = A.cx + A.ux * A.tk * (A.hl + 450), ez = A.cz + A.uz * A.tk * (A.hl + 450);
+  const thr = s => [B.cx - B.ux * s * B.hl, B.cz - B.uz * s * B.hl];
+  const t1 = thr(1), t2 = thr(-1), s = Math.hypot(t1[0] - B.ux * 1050 - ex, t1[1] - B.uz * 1050 - ez) <= Math.hypot(t2[0] + B.ux * 1050 - ex, t2[1] + B.uz * 1050 - ez) ? 1 : -1, T = s > 0 ? t1 : t2;
+  F.ls = { s, tx: T[0], tz: T[1] };
+  const rings = [], terr = (x, z) => Math.max(groundY(x, z), 0);
+  rings.push([ex, Math.max(yA + 75, terr(ex, ez) + 70), ez]);
+  const ax = T[0] - B.ux * s * 1050, az = T[1] - B.uz * s * 1050, dist = Math.hypot(ax - ex, az - ez);
+  if (dist > 700) { const mx = (ex + ax) / 2, mz = (ez + az) / 2; let alt = Math.max(yA, yB) + clamp(dist * 0.09, 130, 240); for (let k = 0; k <= 8; k++) alt = Math.max(alt, terr(lerp(ex, ax, k / 8), lerp(ez, az, k / 8)) + 90); rings.push([mx, alt, mz]); }
+  F.app = rings.length;
+  for (const d of [1050, 700, 380, 140]) { const x = T[0] - B.ux * s * d, z = T[1] - B.uz * s * d; rings.push([x, yB + 9 + d * 0.07, z]); }
+  F.rings = rings.map((p, i) => { const n = rings[Math.min(i + 1, rings.length - 1)], q = i < rings.length - 1 ? p : [p[0] - B.ux * s, p[1], p[2] - B.uz * s], yaw = Math.atan2(n[0] - q[0], n[2] - q[2]) || Math.atan2(B.ux * s, B.uz * s); return { x: p[0], y: p[1], z: p[2], yaw, dx: Math.sin(yaw), dz: Math.cos(yaw), m: null }; });
+}
+function airlRingsShow(F, on) {
+  if (!AIRL.ringG) { AIRL.ringG = new THREE.TorusGeometry(15, 0.7, 6, 28); AIRL.ringM = [new THREE.MeshBasicMaterial({ color: 0xffc020, transparent: true, opacity: 0.8 }), new THREE.MeshBasicMaterial({ color: 0x40ff80, transparent: true, opacity: 0.9 }), new THREE.MeshBasicMaterial({ color: 0x4ad0ff, transparent: true, opacity: 0.85 })]; AIRL.tg = new THREE.RingGeometry(4.5, 6, 24).rotateX(-Math.PI / 2); }
+  if (!on) { for (const r of F.rings) if (r.m) { scene.remove(r.m); r.m = null; } if (F.tm) { scene.remove(F.tm); F.tm = null; } return; }
+  for (const r of F.rings) if (!r.m) { r.m = new THREE.Mesh(AIRL.ringG, AIRL.ringM[0]); r.m.position.set(r.x, r.y, r.z); r.m.rotation.y = r.yaw; r.m.userData.airl = 1; scene.add(r.m); }
+}
+function airlTaxiMark(F) {
+  if (!AIRL.tg) airlRingsShow(F, false);
+  const p = F.taxi[F.ti]; if (!p) { if (F.tm) { scene.remove(F.tm); F.tm = null; } return; }
+  if (!F.tm) { F.tm = new THREE.Mesh(AIRL.tg, AIRL.ringM[2]); scene.add(F.tm); }
+  F.tm.position.set(p[0], groundY(p[0], p[1]) + 0.15, p[1]);
+}
+function airlEnd(ok, msg, quiet) {
+  const F = AIRL.F; if (!F) return; AIRL.F = null;
+  airlRingsShow(F, false); airlPaxClear();
+  if (!ok && !quiet) { showBig('UÇUŞ İPTAL', '#ff5050', 3, msg || ''); AudioSys.fail(); }
+  else if (!ok && msg) floatText('✈ ' + msg);
+  AIRL.sendT = 0;
+}
+function airlComfort(F, v, why) {
+  if (v <= 0) return; F.cf = Math.max(0, F.cf - v);
+  if (why && state.now - (AIRL.warn[why] || -9) > 4) { AIRL.warn[why] = state.now; floatText(why); haptic && haptic(20); }
+}
+function airlTurb(c) {
+  let T = (state.rain || 0) * 0.45;
+  try { if (typeof RWX !== 'undefined' && RWX.amt) T += (RWX.amt.thunder || 0) * 0.9 + (RWX.amt.sand || 0) * 0.75 + (RWX.amt.shower || 0) * 0.4 + (RWX.gust || 0) * 0.2; } catch (e) { }
+  const alt = c.y - Math.max(0, groundY(c.group.position.x, c.group.position.z));
+  return clamp(T, 0, 1) * (alt < 400 ? 1 : 0.6);
+}
+function airlScore(F, vs, u, v) {
+  const B = F.B, sTd = u * F.ls.s + B.hl, L = B.hl * 2, cl = Math.abs(v);
+  const a = vs <= 0.8 ? 100 : vs <= 1.5 ? 92 : vs <= 2.5 ? 78 : vs <= 4 ? 52 : vs <= 6 ? 25 : 5;
+  const b = clamp(100 - cl / B.hw * 100, 0, 100);
+  const c = sTd < 0 ? 0 : sTd < 15 ? 70 : sTd <= Math.max(60, L * 0.38) ? 100 : clamp(100 - (sTd - L * 0.38) / (L * 0.3) * 70, 20, 100);
+  return { vs: Math.round(vs * 10) / 10, cl: Math.round(cl * 10) / 10, td: Math.round(sTd), a, b, c, sc: Math.round(a * 0.45 + b * 0.25 + c * 0.3) };
+}
+function airlInRwy(S, x, z, m = 4) { const [u, v] = airlUV(S, x, z); return Math.abs(u) <= S.hl + m && Math.abs(v) <= S.hw + m; }
+function airlTick(dt) {
+  const F = AIRL.F; if (!F) return;
+  const c = F.c, p = c.group.position, inIt = state.inCar === c; F.t += dt;
+  if (c.dead || !cars.includes(c)) { airlEnd(false, 'Uçak kaza yaptı'); airlDropPlane(); return; }
+  if (!inIt) { F.offT += dt; if (F.ph !== 'board' && F.ph !== 'deplane' && F.offT > 90) return airlEnd(false, 'Uçağı terk ettin'); } else F.offT = 0;
+  const floor = planeFloor(p.x, p.z), alt = c.y - floor, ground = alt < 0.25, sp = c.speed;
+  // comfort: G-load, bank, pitch, taxi speed, damage, turbulence
+  if (F.on > 0 || F.cargo) {
+    const n = (1 / Math.max(0.3, Math.cos(c.roll))) + ((c.vy || 0) - F.pvy) / Math.max(dt, 1e-3) / 9.8;
+    F.pn = damp(F.pn, n, 6, dt);
+    if (!ground) {
+      if (Math.abs(F.pn - 1) > 0.45) airlComfort(F, (Math.abs(F.pn - 1) - 0.45) * 14 * dt, `😵 Sert manevra! G ${F.pn.toFixed(1)}`);
+      if (Math.abs(c.roll) > 0.75) airlComfort(F, 6 * dt, '😨 Yatış çok dik (45° üstü)');
+      if (c.pitch > 0.4 || c.pitch < -0.32) airlComfort(F, 5 * dt, '😨 Burun açısı çok dik');
+    } else if (sp > 16 && (F.ph === 'taxi' || F.ph === 'park')) airlComfort(F, 4 * dt, '🐢 Taksi çok hızlı');
+    if (c.health < F.hp - 2) airlComfort(F, (F.hp - c.health) * 0.35, '💥 Darbe! Yolcular korktu');
+  }
+  F.hp = c.health;
+  F.turb = 0;
+  if (!ground && F.ph !== 'board') { const T = airlTurb(c); F.turb = T; if (T > 0.12) { const dv = (Math.random() - 0.5) * T * 12 * dt; c.vy = (c.vy || 0) + dv; F.pvy += dv; c.roll += (Math.random() - 0.5) * T * 2.2 * dt; state.shake = Math.max(state.shake || 0, T * 0.25);
+    if (F.on > 0 || F.cargo) airlComfort(F, T * (sp > 50 ? 2.2 : 0.9) * dt, sp > 50 ? '🌪 Türbülans · hızını 180 km/h altına düşür' : null); } }
+  // phases
+  if (F.ph === 'board') {
+    if (!ground || sp > 2.5) { const left = F.n - F.on; if (left > 0 && !F.cargo) { F.n = F.on; airlComfort(F, 10, `😠 ${left} yolcu kapıda kaldı`); } airlPaxClear(true); F.ph = A_TAXI(F); }
+    else if (airlPaxDone(F)) { F.ph = A_TAXI(F); floatText(F.cargo ? '📦 Kargo yüklendi · kapı kapandı' : `🚪 Kapı kapandı · ${F.on} yolcu`); AudioSys.tone(520, 0.2, 0.1, 'sine'); }
+  } else if (F.ph === 'taxi') {
+    const q = F.taxi[F.ti]; airlTaxiMark(F);
+    if (!q) F.ph = 'roll';
+    else if (Math.hypot(p.x - q[0], p.z - q[1]) < 11) { F.ti++; AudioSys.tone(700, 0.12, 0.08, 'triangle'); if (F.ti >= F.taxi.length) { F.ph = 'roll'; airlTaxiMark(F); showBig('🛫 KALKIŞ SERBEST', '#7dff9a', 2.5, `Gaz ver · ${airlKmh(c.spec.vr)} km/h'de burnu kaldır`); } }
+    if (!ground && alt > 8) { F.ti = F.taxi.length; airlTaxiMark(F); F.ph = 'roll'; }
+  }
+  if (F.ph === 'roll' && !ground && alt > 12) { F.ph = 'air'; F.dep = F.t; airlRingsShow(F, true); floatText('🛫 Kalkış! Halkaları takip et'); }
+  if (F.ph === 'air') {
+    const r = F.rings[F.ring];
+    if (r) {
+      const d = Math.hypot(p.x - r.x, c.y - r.y, p.z - r.z), ahead = (p.x - r.x) * r.dx + (p.z - r.z) * r.dz;
+      if (d < 19) { F.ring++; F.ok++; AudioSys.tone(880 + F.ring * 40, 0.14, 0.18, 'triangle'); haptic && haptic(25); if (r.m) { scene.remove(r.m); r.m = null; } }
+      else if (ahead > 6 && Math.hypot(p.x - r.x, p.z - r.z) < 260) { F.ring++; F.miss++; airlComfort(F, 0, null); floatText('⭕ Halka kaçırıldı'); if (r.m) { scene.remove(r.m); r.m = null; } }
+    }
+    F.rings.forEach((q, i) => { if (q.m) { q.m.material = AIRL.ringM[i === F.ring ? 1 : 0]; q.m.scale.setScalar(i === F.ring ? 1 + Math.sin(state.now * 4) * 0.05 : 1); } });
+    // touchdown
+    if (F.air && ground) {
+      if ((F.B.sea ? _pfWater || floor < -0.1 : true) && airlInRwy(F.B, p.x, p.z, F.B.sea ? 40 : 3)) {
+        const [u, v] = airlUV(F.B, p.x, p.z); F.lsc = airlScore(F, Math.max(0, -F.pvy), u, v);
+        if (F.lsc.vs > 3) airlComfort(F, (F.lsc.vs - 3) * 9, '🛬 Sert iniş!');
+        F.ph = 'rollout'; airlRingsShow(F, false);
+        const tag = F.lsc.vs <= 0.8 ? '🧈 Kaymak gibi!' : F.lsc.sc >= 85 ? '👏 Harika iniş' : F.lsc.sc >= 60 ? '🙂 İyi iniş' : '😬 Kötü iniş';
+        showBig(`🛬 İNİŞ ${F.lsc.sc}/100`, F.lsc.sc >= 85 ? '#7dff9a' : F.lsc.sc >= 60 ? '#ffd23a' : '#ff7a50', 3.5, `${tag} · ${F.lsc.vs} m/s · eksen ${F.lsc.cl} m · temas ${F.lsc.td} m`);
+        if (MP.on) mpSend({ t: 'airx', k: 'ls', sc: F.lsc.sc, vs: F.lsc.vs });
+      } else airlWarn('⚠ Burası hedef pist değil · tekrar kalk');
+    }
+  }
+  if (F.ph === 'rollout') {
+    if (ground && !airlInRwy(F.B, p.x, p.z, F.B.sea ? 60 : 8) && sp > 8 && !F.exc) { F.exc = true; F.lsc.sc = Math.max(0, F.lsc.sc - 30); airlWarn('⚠ Pist dışına çıktın! (−30 iniş puanı)'); }
+    if (!ground && alt > 15) { F.ph = 'air'; F.ring = F.app; F.rings.forEach(q => q.m = null); airlRingsShow(F, true); floatText('🔁 Pas geçildi · yaklaşmayı tekrarla'); }
+    else if (sp < 2.5) { F.ph = 'park'; F.taxi = [[F.B.st.x, F.B.st.z]]; F.ti = 0; floatText('🅿 Park yerine taksi yap'); }
+  }
+  if (F.ph === 'park') {
+    airlTaxiMark(F);
+    if (Math.hypot(p.x - F.B.st.x, p.z - F.B.st.z) < 12 && sp < 1.5 && ground) { F.ti = 1; airlTaxiMark(F); F.ph = 'deplane'; airlPaxOut(F); }
+  }
+  if (F.ph === 'deplane') { c.thr = 0; c.speed = Math.max(0, c.speed - 4 * dt); if (airlPaxDone(F)) return airlFinish(F); }
+  F.air = !ground; F.pvy = c.vy || 0;
+}
+function A_TAXI(F) { if (F.A.sea) { showBig('🛫 KALKIŞ SERBEST', '#7dff9a', 2.5, 'Açık suya çık, gaz ver ve kalk'); return 'roll'; } floatText('🛞 Pist başına taksi yap (mavi halkalar)'); return 'taxi'; }
+function airlWarn(t) { if (state.now - (AIRL.warn[t] || -9) > 5) { AIRL.warn[t] = state.now; floatText(t); } }
+function airlAnnounce() {
+  const F = AIRL.F; if (!F || state.inCar !== F.c) return;
+  if (state.now - F.ann < 20) { floatText('📢 Az önce anons yaptın'); return; }
+  F.ann = state.now; const msg = F.ph === 'board' || F.ph === 'taxi' ? `Hoş geldiniz! ${F.B.n} uçuşumuz birazdan kalkıyor` : F.ph === 'air' && F.ring >= F.app ? 'İnişe geçiyoruz, kemerlerinizi bağlayın' : F.ph === 'air' ? 'Seyir irtifasındayız, iyi uçuşlar' : `${F.B.n}'ne hoş geldiniz!`;
+  floatText(`📢 "${msg}"`); AudioSys.tone(784, 0.25, 0.06, 'sine'); AudioSys.tone(988, 0.25, 0.06, 'sine', 0, 0.22);
+  if (F.on > 0 && F.tips < 3) { F.tips++; F.cf = Math.min(100, F.cf + 3); }
+  if (MP.on) mpSend({ t: 'airx', k: 'an', s: msg });
+}
+function airlFinish(F) {
+  AIRL.F = null; airlRingsShow(F, false); airlPaxClear();
+  const L = AIRL_L(), lsc = F.lsc ? F.lsc.sc : 50, cf = Math.round(F.cf), R = F.R;
+  let pay = airlPay(R, F.cargo, F.on, F.cap) * (F.cargo ? (0.45 + 0.55 * lsc / 100) * (0.6 + 0.4 * cf / 100) : (0.4 + 0.6 * cf / 100) * (0.6 + 0.4 * lsc / 100)) * (1 - Math.min(0.3, F.miss * 0.05));
+  pay = Math.round(pay);
+  const perfect = lsc >= 90 && cf >= 90 && !F.miss, xp = Math.round(30 + R.km * 12 + (lsc >= 90 ? 15 : 0) + (perfect ? 10 : 0)), l0 = airlLvl();
+  earn(pay, F.cargo ? '📦 Kargo uçuşu' : '✈ Yolcu uçuşu'); L.xp += xp; L.flights++; L.km += R.km; L.earned += pay; L.pax += F.on; if (F.cargo) L.cargo++;
+  if (perfect) L.perfect++; if (F.lsc && F.lsc.vs <= 0.8) L.butter++; L.rings += F.ok; L.seen[F.b] = 1; L.seen[F.a] = 1; L.base = F.b;
+  const key = F.a + '>' + F.b; if (!L.best[key] || L.best[key] < lsc) L.best[key] = lsc;
+  AIRL.last = { a: F.a, b: F.b, pay, lsc, cf, pax: F.on, cargo: F.cargo, xp };
+  showBig(`✈ ${F.B.n.toLocaleUpperCase('tr')}`, '#7dff9a', 4, `+${airlFmt(pay)} · +${xp} XP · iniş ${lsc} · konfor ${cf}${perfect ? ' · ⭐ kusursuz' : ''}`);
+  AudioSys.success(); AudioSys.cash();
+  if (airlLvl() > l0) setTimeout(() => showBig(`🎖 ${AIRL_RANKS[airlLvl()].toLocaleUpperCase('tr')}`, '#ffd23a', 4, AIRL_UNL[airlLvl()]), 4200);
+  saveGame && saveGame(); AIRL.sendT = 0;
+}
+
+// ---------------- 🧳 passengers at the gate (2 InstancedMesh: body + head; queue → walk → door) and cargo crates
+function airlPaxMesh() {
+  if (AIRL.pax) return AIRL.pax;
+  const lo = QUALITY === 'low', cap = 24;
+  const body = merge([colorize(new THREE.BoxGeometry(0.36, 0.82, 0.24).translate(0, 0.41, 0), '#4a4c52'), colorize(new THREE.BoxGeometry(0.46, 0.62, 0.28).translate(0, 1.14, 0), '#ffffff'), colorize(new THREE.BoxGeometry(0.34, 0.42, 0.16).translate(0.33, 0.3, 0), '#3a3a40')]);
+  const head = colorize(new THREE.SphereGeometry(0.14, lo ? 6 : 8, lo ? 4 : 6).translate(0, 1.6, 0), '#d8a888');
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
+  const b = new THREE.InstancedMesh(body, mat, cap), h = new THREE.InstancedMesh(head, mat, cap), col = new THREE.Color();
+  for (let i = 0; i < cap; i++) b.setColorAt(i, col.set(SHIRT[i % SHIRT.length])), h.setColorAt(i, col.set(['#f0d0b0', '#d8a888', '#a87858', '#704a30'][i % 4]));
+  b.count = h.count = 0; b.frustumCulled = h.frustumCulled = false; b.userData.airl = h.userData.airl = 1;
+  const crate = new THREE.Mesh(merge([0, 1, 2, 3].map(k => colorize(new THREE.BoxGeometry(1.2, 1.0, 1.2).translate((k % 2) * 1.35, 0.5, Math.floor(k / 2) * 1.35), k % 2 ? '#a87a48' : '#8a6a3a'))), mat); crate.userData.airl = 1;
+  return (AIRL.pax = { b, h, crate, cap, m: new THREE.Matrix4(), q: new THREE.Quaternion(), v: new THREE.Vector3(), s: new THREE.Vector3(1, 1, 1), e: new THREE.Euler(), list: [] });
+}
+function airlBP(F, S) { return S.bp ? { x: S.bp.x, z: S.bp.z, sea: true } : (() => { const v = airlDoor(F.c, 0.6); return { x: v.x, z: v.z }; })(); }
+function airlPaxInit(F) {
+  const P = airlPaxMesh(); airlPaxClear();
+  if (!P.b.parent) scene.add(P.b, P.h);
+  const S = F.A, g = S.gate, bp = airlBP(F, S), dx = g.x - bp.x, dz = g.z - bp.z, l = Math.hypot(dx, dz) || 1;
+  if (F.cargo) { scene.add(P.crate); const v = airlDoor(F.c, 2.5); P.crate.position.set(v.x - 0.7, groundY(v.x, v.z), v.z - 0.7); F.load = 9; return; }
+  const n = Math.min(F.n, P.cap);
+  for (let i = 0; i < n; i++) P.list.push({ x: g.x + dx / l * (i * 0.85) + MR(-0.2, 0.2), z: g.z + dz / l * (i * 0.85) + MR(-0.2, 0.2), w: i * 0.55 + 1, st: 0, k: i });
+  F.extra = F.n - n;
+}
+function airlPaxOut(F) {
+  const P = airlPaxMesh(); airlPaxClear(); if (!P.b.parent) scene.add(P.b, P.h);
+  if (F.cargo) { F.load = 7; scene.add(P.crate); const v = airlDoor(F.c, 2.5); P.crate.position.set(v.x - 0.7, groundY(v.x, v.z), v.z - 0.7); P.crate.visible = false; return; }
+  const S = F.B, bp = airlBP(F, S), n = Math.min(F.on, P.cap);
+  for (let i = 0; i < n; i++) P.list.push({ x: bp.x, z: bp.z, w: i * 0.5 + 0.5, st: 3, k: i, tx: S.gate.x + MR(-4, 4), tz: S.gate.z + MR(-4, 4) });
+  F.extra = 0;
+}
+function airlPaxClear(keepCrate) { const P = AIRL.pax; if (!P) return; P.list.length = 0; P.b.count = P.h.count = 0; if (!keepCrate && P.crate.parent) scene.remove(P.crate); }
+function airlPaxDone(F) {
+  const P = AIRL.pax; if (!P) return true;
+  if (F.cargo) return F.load <= 0;
+  return !P.list.length;
+}
+function airlPaxTick(dt) {
+  const F = AIRL.F, P = AIRL.pax; if (!F || !P) return;
+  if (F.cargo) { if (F.load > 0 && (F.ph === 'board' || F.ph === 'deplane')) { F.load -= dt; P.crate.visible = F.ph === 'board' ? F.load > 2 : F.load < 5; if (F.load <= 0 && F.ph === 'board') scene.remove(P.crate); } return; }
+  if (!P.list.length) return;
+  const S = F.ph === 'deplane' ? F.B : F.A, bp = airlBP(F, S), board = F.ph === 'board';
+  if (board && state.inCar !== F.c) return;   // boarding starts once the pilot is in the cockpit
+  for (let i = P.list.length - 1; i >= 0; i--) {
+    const p = P.list[i]; p.w -= dt; let mv = 0;
+    if (p.w <= 0) {
+      const tx = p.st === 3 ? p.tx : bp.x, tz = p.st === 3 ? p.tz : bp.z, dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz), st = 2.3 * dt;
+      if (d < 0.5) { P.list.splice(i, 1); if (p.st !== 3) { F.on++; } continue; }
+      p.x += dx / d * Math.min(st, d); p.z += dz / d * Math.min(st, d); p.a = Math.atan2(dx, dz); mv = 1;
+    }
+    p.ph = (p.ph || 0) + dt * 9 * mv;
+  }
+  if (board && !P.list.length && F.extra > 0) { F.on += F.extra; F.extra = 0; }
+  const vis = Math.min(P.list.length, QUALITY === 'low' ? 12 : P.cap);
+  for (let j = 0; j < vis; j++) { const p = P.list[j], y = groundY(p.x, p.z);
+    P.m.compose(P.v.set(p.x, y + Math.abs(Math.sin(p.ph || 0)) * 0.05, p.z), P.q.setFromEuler(P.e.set(0, p.a ?? (F.A.st.h + Math.PI), 0)), P.s); P.b.setMatrixAt(j, P.m); P.h.setMatrixAt(j, P.m); }
+  P.b.count = P.h.count = vis;
+  P.b.instanceMatrix.needsUpdate = P.h.instanceMatrix.needsUpdate = true;
+}
+
+// ---------------- 🌐 online: status (route, phase, seat map), boarding at the door, tickets, landing score, announcements
+function airlRiders() { const me = airlMyId(), out = []; if (!MP.on || !me) return out; for (const r of MP.remotes.values()) { const s = r.snaps && r.snaps[r.snaps.length - 1]; if (s && s.pas === me) out.push(r.id); } return out.sort(); }
+const airlTicket = R => Math.round(40 + R.km * 25);
+function airlNet(dt) {
+  if (!MP.on) return; AIRL.sendT -= dt;
+  const c = state.inCar; if (!c || c.kind !== 'airlTP') return;
+  const F = AIRL.F, own = F && F.c === c, rid = airlRiders();
+  const o = { t: 'airx', k: 's', a: own ? F.a : '', b: own ? F.b : '', ph: own ? F.ph : '', n: own ? F.on : 0, cf: own ? Math.round(F.cf) : 100, f: own ? airlTicket(F.R) : 0, se: rid.map((id, i) => [id, i]) };
+  const key = JSON.stringify(o); if (AIRL.sendT <= 0 || key !== AIRL.sent) { AIRL.sendT = 1; AIRL.sent = key; mpSend(o); }
+}
+PLUG.packets.push(d => {
+  if (d.t !== 'airx') return false;
+  const r = MP.remotes.get(d.id);
+  if (d.k === 's') { AIRL.rem.set(d.id, { a: d.a, b: d.b, ph: d.ph, n: d.n | 0, cf: d.cf | 0, f: Math.max(0, Math.min(400, d.f | 0)), se: Array.isArray(d.se) ? d.se : [], t: state.now }); return true; }
+  if (d.k === 'tk') { const f = Math.max(0, Math.min(400, +d.f || 0)); if (f && AIRL.F) { earn(f, '🎫 Oyuncu bileti'); AIRL.F.on++; floatText(`🎫 ${r ? r.info.name : 'Bir oyuncu'} uçuşuna bindi · +$${f}`); } return true; }
+  if (d.k === 'ls') { if (state.passenger === d.id) { const sc = d.sc | 0; showBig(`🛬 İNİŞ ${sc}/100`, sc >= 85 ? '#7dff9a' : sc >= 60 ? '#ffd23a' : '#ff7a50', 3, `${r ? r.info.name : 'Pilot'} · ${+d.vs || 0} m/s`); AIRL.lastLS = sc; } return true; }
+  if (d.k === 'an') { if (state.passenger === d.id) { floatText(`📢 ${r ? r.info.name : 'Kaptan'}: "${String(d.s || '').slice(0, 90)}"`); AudioSys.tone(784, 0.25, 0.06, 'sine'); } return true; }
+  return false;
+});
+function airlRemoteTick() {
+  if (!MP.on) return;
+  if (!state.inCar && !state.passenger && !state.dead && !state.interior && !state.interact) {
+    for (const r of MP.remotes.values()) {
+      const c = r.veh; if (!c || c.kind !== 'airlTP' || !c.group.visible) continue;
+      const st = AIRL.rem.get(r.id), dp = airlDoor(c, 1.6); if (airlD(dp.x, dp.z) > 3.5) continue;
+      const A = st && st.a && airlSite(st.a), B = st && st.b && airlSite(st.b);
+      if (st && st.ph === 'board' && state.now - st.t < 6) state.interact = { label: `✈ UÇUŞA BİN · ${A ? A.code : ''} → ${B ? B.code : ''} · $${st.f}`, fn: () => {
+        if (state.money < st.f) { floatText('💸 Bilet için paran yetmiyor'); return; }
+        if (st.f) { state.money -= st.f; ledger('🎫 Uçak bileti', -st.f); mpSend({ t: 'airx', k: 'tk', to: r.id, f: st.f }); }
+        enterAsPassenger(r); floatText(`✈ ${r.info.name} uçuşundasın · ${B ? B.n : ''}`); } };
+      else state.interactSoft = { label: '🚪 Biniş kapalı · pilot yolcu alırken binebilirsin', fn: null };
+      break;
+    }
+  }
+  AIRL.seatsMe = -1;
+  if (state.passenger) {
+    const r = MP.remotes.get(state.passenger), c = r && r.veh, st = AIRL.rem.get(state.passenger);
+    if (c && c.kind === 'airlTP' && st) { const e = st.se.find(q => q[0] === airlMyId()), G = airlGeo();
+      if (e && G.seats[e[1]]) { const [x, y, z] = G.seats[e[1]], v = new THREE.Vector3(x, y + 0.4, z); c.group.updateMatrixWorld(); c.inner.localToWorld(v); player.pos.copy(v); AIRL.seatsMe = e[1]; } }
+  }
+}
+
+// ---------------- 🖥 HUD (registered in the HUD editor)
+function airlUi() {
+  if (AIRL.hud) return;
+  const st = document.createElement('style'); st.textContent = `
+#airHud{position:fixed;right:calc(12px + env(safe-area-inset-right,0px));top:calc(192px + env(safe-area-inset-top,0px));z-index:26;display:none;background:#0a1a30e8;color:#e6f2ff;border:1px solid #4aa8ff;border-radius:10px;padding:6px 9px;font:600 12.5px/1.35 'Barlow Semi Condensed','Noto Emoji',Arial,sans-serif;max-width:min(290px,46vw);pointer-events:auto}
+#airHud .ah{font-weight:800;color:#ffd23a}#airHud .ak{width:100%;height:6px;background:#ffffff22;border-radius:3px;margin:3px 0 1px}#airHud .ak i{display:block;height:100%;border-radius:3px}
+#airHud .ab{display:flex;gap:6px;margin-top:5px}#airHud button{flex:1;background:#1d4f8a;color:#fff;border:0;border-radius:8px;padding:7px 6px;font:800 13px 'Barlow Semi Condensed','Noto Emoji',Arial,sans-serif;cursor:pointer;touch-action:manipulation}#airHud small{opacity:.8}#airHud .aw{color:#ff9a6a}
+@media (max-height:430px){#airHud{top:calc(6px + env(safe-area-inset-top,0px));right:auto;left:calc(178px + env(safe-area-inset-left,0px));bottom:auto;font-size:11.5px;padding:4px 7px;width:220px}#airHud .ad{display:none}#airHud button{padding:9px 4px}}
+@media (orientation:portrait) and (max-width:560px){#airHud{right:calc(8px + env(safe-area-inset-right,0px));top:calc(150px + env(safe-area-inset-top,0px));width:200px;font-size:11.5px}}`;
+  document.head.appendChild(st);
+  const el = document.createElement('div'); el.id = 'airHud'; document.body.appendChild(el); AIRL.hud = el;
+  let tt = 0; const act = e => { const b = e.target.closest('button'); if (!b) return; e.preventDefault(); e.stopPropagation(); if (b.dataset.aan) airlAnnounce(); };
+  el.addEventListener('touchstart', e => { tt = performance.now(); act(e); }, { passive: false });
+  el.addEventListener('click', e => { if (performance.now() - tt < 700) return; act(e); });
+  try { const r = hudxR('airHud', '✈ Hava yolları paneli', 'hud', 't'); if (!HUDX_BY[r.id]) { HUDX_REG.push(r); HUDX_BY[r.id] = r; } } catch (e) { }
+}
+function airlHudSet(h) { const el = AIRL.hud; if (!el) return; if (!h) { if (el.style.display !== 'none') el.style.display = 'none'; return; } if (el._h !== h) { el._h = h; el.innerHTML = h; } if (el.style.display !== 'block') el.style.display = 'block'; }
+function airlHudTick() {
+  const F = AIRL.F;
+  if (F && state.inCar === F.c) {
+    const c = F.c, p = c.group.position, alt = Math.max(0, c.y - planeFloor(p.x, p.z)), cf = Math.round(F.cf), cc = cf > 80 ? '#2fe36a' : cf > 55 ? '#ffd23a' : '#ff5a4a';
+    let t = '';
+    if (F.ph === 'board') t = F.cargo ? `📦 Kargo yükleniyor… ${Math.max(0, Math.ceil(F.load))} sn` : `🧳 Yolcular biniyor ${F.on}/${F.n}`;
+    else if (F.ph === 'taxi') { const q = F.taxi[F.ti]; t = `🛞 Taksi · ${q ? Math.round(Math.hypot(p.x - q[0], p.z - q[1])) : 0} m · mavi halka`; }
+    else if (F.ph === 'roll') t = `🛫 Kalkış · ${airlKmh(c.spec.vr)} km/h'de burnu kaldır`;
+    else if (F.ph === 'air') { const r = F.rings[F.ring];
+      if (r) { const d = Math.round(Math.hypot(p.x - r.x, p.z - r.z)), dy = Math.round(r.y - c.y); t = `${F.ring >= F.app ? '🛬 Yaklaşma' : '⭕ Halka'} ${F.ring + 1}/${F.rings.length} · ${d} m · ${dy > 8 ? '⬆' : dy < -8 ? '⬇' : '✓'} ${Math.abs(dy)} m`; }
+      else { const d = Math.hypot(p.x - F.ls.tx, p.z - F.ls.tz), want = airlY(F.B) + d * 0.07, dy = c.y - want; t = `🛬 Pist ${Math.round(d)} m · ${dy > 10 ? '▼ yüksek' : dy < -6 ? '▲ alçak' : '✓ süzülüş'} · teker ${c.gear ? '⬇' : '⬆'}`; } }
+    else if (F.ph === 'rollout') t = '🛬 Fren yap, pistte dur (▼ GAZ)';
+    else if (F.ph === 'park') t = `🅿 Park yeri · ${Math.round(Math.hypot(p.x - F.B.st.x, p.z - F.B.st.z))} m`;
+    else if (F.ph === 'deplane') t = F.cargo ? '📦 Kargo boşaltılıyor…' : '🧳 Yolcular iniyor…';
+    const vs = Math.round((c.vy || 0) * 10) / 10;
+    return airlHudSet(`<div class="ah">✈ ${F.code} · ${F.A.code} → ${F.B.code}</div><div>${t}</div>
+<div class="ad">⬆ ${Math.round(alt)} m · ${airlKmh(c.speed)} km/h · ↕ ${vs} m/s · G ${F.pn.toFixed(1)}</div>${F.turb > 0.12 ? `<div class="aw">🌪 Türbülans %${Math.round(F.turb * 100)}</div>` : ''}${F.lsc ? `<div>🛬 İniş ${F.lsc.sc}/100</div>` : ''}
+<div class="ak"><i style="width:${cf}%;background:${cc}"></i></div><small>${F.cargo ? '📦 Kargo' : `😊 Konfor · 👥 ${F.on}`} ${cf}</small><div class="ab"><button data-aan="1">📢 ANONS${isTouch ? '' : ' · N'}</button></div>`);
+  }
+  if (state.passenger) {
+    const r = MP.remotes.get(state.passenger), st = AIRL.rem.get(state.passenger);
+    if (r && r.veh && r.veh.kind === 'airlTP') { const B = st && st.b && airlSite(st.b), alt = Math.max(0, Math.round(r.y - Math.max(0, groundY(r.x, r.z))));
+      const ph = st ? ({ board: '🧳 Biniş', taxi: '🛞 Taksi', roll: '🛫 Kalkış', air: '✈ Uçuşta', rollout: '🛬 İniş', park: '🅿 Park', deplane: '🧳 İniş kapısı' }[st.ph] || '') : '';
+      return airlHudSet(`<div class="ah">✈ <span data-noi18n>${esc(r.info.name)}</span>${B ? ' → ' + B.code : ''}</div>${B ? `<div>${B.n}</div>` : ''}<div>${ph} · ⬆ ${alt} m</div>${AIRL.lastLS != null ? `<div>🛬 İniş ${AIRL.lastLS}/100</div>` : ''}<small>${AIRL.seatsMe >= 0 ? `💺 Koltuk ${AIRL.seatsMe + 1} · ` : ''}${isTouch ? 'İnmek için araç düğmesi (yerdeyken)' : 'İnmek için F (yerdeyken)'}</small>`); }
+  }
+  airlHudSet('');
+}
+
+// ---------------- 📱 ✈ Vista Hava Yolları app
+function airlAppHtml(head) {
+  const L = AIRL_L(), l = airlLvl(), nx = AIRL_XP[l + 1], F = AIRL.F, base = airlSite(L.base);
+  let h = head('✈ Vista Hava Yolları', '#1d4f8a') + `<div class="phBody"><div class="phRow"><i class="phIc">🎖</i><div><b>${AIRL_RANKS[l]}</b><small>${L.xp} XP${nx ? ' / ' + nx : ' · en üst rütbe'} · ${hasDoc('pilot') ? '🪪 pilot lisansı var' : '🪪 lisans yok'}</small></div></div>`;
+  if (!hasDoc('pilot')) h += `<div class="phRow"><i class="phIc">🎓</i><div><b>Pilot lisansı gerekli</b><small>Havalimanı otoparkındaki Uçuş Okulu'nda 3 dersi geç</small></div><button class="phBtn" data-airschool="1">📍 GİT</button></div>`;
+  if (F) h += `<div class="phRow"><i class="phIc">✈</i><div><b>${F.code} · ${F.A.code} → ${F.B.code}</b><small>${F.B.n} · ${F.cargo ? '📦 kargo' : `👥 ${F.on}/${F.n}`} · 😊 ${Math.round(F.cf)}</small></div><button class="phBtn" data-aircancel="1">İPTAL</button></div>`;
+  else if (AIRL.last) { const A = AIRL.last; h += `<div class="phRow"><i class="phIc">🏁</i><div><b>Son uçuş · ${airlSite(A.a).code} → ${airlSite(A.b).code}</b><small>iniş ${A.lsc} · konfor ${A.cf} · ${A.cargo ? '📦' : `👥 ${A.pax}`} · ${airlFmt(A.pay)}</small></div></div>`; }
+  h += `<div class="phSec">🛫 Kalkış: ${base.n}</div><div class="phRow" style="flex-wrap:wrap;gap:4px">${AIRL_SDEF.filter(d => d.r <= l).map(d => `<button class="phBtn${d.id === L.base ? '' : ' off'}" data-airbase="${d.id}">${d.code}</button>`).join('')}</div>`;
+  for (const R of airlRoutes(L.base)) {
+    const B = airlSite(R.b), lock = l < R.r, cap = airlCap(base.sea), best = L.best[R.a + '>' + R.b];
+    h += `<div class="phRow"><i class="phIc">${B.sea ? '🛥' : B.ty === 'isle' ? '🏝' : B.ty === 'city' ? '🏙' : '🛬'}</i><div><b>${base.code} → ${B.code} · ${B.n}</b><small>${R.km.toFixed(1)} km · ~${Math.max(1, Math.round(R.km * 1000 / 60 / 60 + 1.5))} dk. · ~${airlFmt(airlPay(R, false, cap * 0.8, cap) * 0.85)}${best != null ? ` · en iyi iniş ${best}` : ''}${lock ? ` · 🔒 ${AIRL_RANKS[R.r]}` : ''}</small></div>${lock ? '<button class="phBtn off">🔒</button>' : `<button class="phBtn" data-airgo="${R.b}">UÇ</button>${!base.sea && l >= 1 ? `<button class="phBtn" data-aircargo="${R.b}">📦</button>` : ''}`}</div>`;
+  }
+  h += `<div class="phSec">🎖 Rütbeler</div>`;
+  AIRL_RANKS.forEach((r, i) => h += `<div class="phRow"><div><b>${i <= l ? '✅' : '🔒'} ${r}</b><small>${AIRL_XP[i]} XP · kazanç ×${(1 + i * 0.15).toFixed(2)} · ${AIRL_UNL[i]}</small></div></div>`);
+  h += `<div class="phSec">📊 İstatistik</div><div class="phRow"><div><small>${L.flights} uçuş · ${L.pax} yolcu · ${L.cargo} kargo · ⭐ ${L.perfect} kusursuz · 🧈 ${L.butter} kaymak iniş · ${L.km.toFixed(1)} km · ${airlFmt(L.earned)}</small></div></div>`;
+  h += `<div class="phSec">🎮 Kontroller</div><div class="phRow"><div><small>${isTouch ? '▲/▼ GAZ, joystick: burun ve yatış, ⚙ iniş takımı, 📢 ANONS' : 'Space / C: gaz · W-S: burun · A-D: yatış · G: iniş takımı · N: anons'} · Halkaları takip et, son 4 halka 4° süzülüş yoludur. Yumuşak iniş (< 1,5 m/s), eksende ve ilk üçte birde temas en iyi puanı verir. Sert manevra, dik yatış ve türbülansta yüksek hız konforu düşürür.</small></div></div></div>`;
+  return h;
+}
+PLUG.apps.airl = {
+  html: airlAppHtml,
+  click: d => {
+    if (d.airbase) { AIRL_L().base = d.airbase; renderPhone('airl'); return true; }
+    if (d.airgo || d.aircargo) { closePhone(); airlStart(d.airgo || d.aircargo, !!d.aircargo); return true; }
+    if (d.aircancel) { airlEnd(false, 'Uçuş iptal edildi'); renderPhone('airl'); return true; }
+    if (d.airschool) { state.waypoint = { x: SCHOOL_POS.x, z: SCHOOL_POS.z, label: '🎓 Uçuş Okulu' }; floatText('📍 Uçuş Okulu işaretlendi'); closePhone(); return true; }
+    return false;
+  },
+};
+PLUG.keys.push(e => {
+  if (!AIRL.F || state.inCar !== AIRL.F.c || state.phoneOpen || state.shopOpen || state.dialog) return false;
+  if (e.code === 'KeyN') { if (!e.repeat) airlAnnounce(); return true; }
+  return false;
+});
+PLUG.dots.push(dot => {
+  for (const d of AIRL_SDEF) if (d.ty === 'strip' || d.id === 'mk') { const S = airlSite(d.id); dot(S.gate.x, S.gate.z, '#4aa8ff', 6, false); }
+  const F = AIRL.F; if (F) { const r = F.rings[F.ring]; if (F.ph === 'air' && r) dot(r.x, r.z, '#40ff80', 8, true); else if (F.ph === 'taxi' || F.ph === 'park') { const q = F.taxi[F.ti]; if (q) dot(q[0], q[1], '#4ad0ff', 7, true); } dot(F.B.cx, F.B.cz, '#ffd23a', 7, false); }
+  for (const [id, st] of AIRL.rem) { const r = MP.remotes.get(id); if (r && st.ph === 'board' && state.now - st.t < 6) dot(r.x, r.z, '#ffd23a', 6, true); }
+});
+PLUG.build.push(() => {
+  airlUi(); AIRL_L();
+  for (const d of AIRL_SDEF) if (d.ty === 'strip') { const S = airlSite(d.id); MEM2.zone('air.' + d.id, S.b, () => airlBuildStrip(S), { free: true, m: 420, deps: d.id === 'kt' ? ['rgn'] : d.id === 'yk' ? ['rgS'] : [], drop: () => { AIRL.built[d.id] = false; } }); }
+  { const S = airlSite('mk'); MEM2.zone('air.mk', { x0: 1980, x1: 2035, z0: 240, z1: 260 }, () => airlBuildPontoon(S), { free: true, m: 300, drop: () => { AIRL.built.mk = false; } }); }
+  if (!APPS.some(a => a[0] === 'airl')) APPS.splice(Math.max(0, APPS.findIndex(a => a[0] === 'settings')), 0, ['airl', '✈', 'Hava Yolları', '#1d4f8a']);
+  ACHIEVEMENTS.push(
+    { id: 'airl_1', name: 'İlk Sefer Uçuşu', desc: 'Vista Hava Yolları ile ilk uçuşunu tamamla', reward: 800, test: () => AIRL_L().flights >= 1 },
+    { id: 'airl_butter', name: 'Kaymak İniş', desc: '1 m/s altında 10 iniş yap', reward: 3000, test: () => AIRL_L().butter >= 10 },
+    { id: 'airl_pax', name: 'Bin Yolcu', desc: '1.000 yolcu taşı', reward: 5000, test: () => AIRL_L().pax >= 1000 },
+    { id: 'airl_all', name: 'Bölge Pilotu', desc: 'Tüm pistlere ve iskelelere in', reward: 4000, test: () => AIRL_SDEF.every(d => AIRL_L().seen[d.id]) },
+    { id: 'airl_top', name: 'Baş Pilot', desc: 'Hava yollarında en üst rütbeye yüksel', reward: 10000, test: () => airlLvl() >= 4 });
+});
+// ---------------- per frame
+PLUG.update.push(dt => {
+  if (!AIRL.hud) return;
+  airlTick(dt); airlPaxTick(dt); airlRemoteTick(); airlNet(dt);
+  // clear vegetation on the strips whenever a lazy zone was (re)built
+  AIRL.clrT -= dt; if (AIRL.clrT <= 0) { AIRL.clrT = 1.5; if (MEM2.built !== AIRL.clrN) { AIRL.clrN = MEM2.built; try { airlClear(); } catch (e) { console.warn('airl clear', e); } } }
+  // gate counters: open the app (and the first-visit bonus)
+  if (!state.inCar && !state.dead && !state.interior && !state.interact && !state.passenger && !AIRL.F) {
+    for (const d of AIRL_SDEF) { const S = airlSite(d.id); if (airlD(S.gate.x, S.gate.z) < 3) { state.interactSoft = { label: `✈ VİSTA HAVA YOLLARI · ${S.n} · uçuş seç`, fn: () => { AIRL_L().base = d.id; openPhone(); renderPhone('airl'); } }; break; } }
+  }
+  AIRL.uiT -= dt; if (AIRL.uiT <= 0) { AIRL.uiT = 0.2; airlHudTick(); }
+});
+// test helper
+function airlForce(to, cargo, from) { airlStart(to || 'yk', cargo, from || 'vb'); }
+
 function polMapDots(dot) { const E = PCR.call; if (!E || state.interior) return; const w = state.waypoint; if (w && w.pol) dot(w.x, w.z, Math.sin(state.now * 8) > 0 ? '#3a7aff' : '#ff3040', 10, true); }
 // ---------------- station: rank, vehicles by rank, dispatch toggle
 { const _si = stationItems;

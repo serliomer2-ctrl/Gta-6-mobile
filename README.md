@@ -1156,6 +1156,59 @@ Mevcut **💼 Meslekler → 🚌 Otobüs Şoförü** mesleğinin büyütülmüş
   - `patch.py` tek bir satırı değiştirir: FFX'in duman döngüsünde 0,45'ten küçük alevler (kamp ateşleri) %80 daha az duman çıkarır. Bina ve orman yangınları değişmez.
   - Test: `cmpPitch()`, `cmpLight()`, `cmpSleep(true)`, `cmpWhy(x, z)`.
 
+## ✈ Vista Hava Yolları · havayolu pilotluğu
+Mevcut havacılığın üstüne kurulan pilot kariyeri: uçak fiziği (`planePhysics`), havalimanı pisti ve apronu, ada pistleri, Deniz Kuşu deniz uçağı ve **🎓 Uçuş Okulu pilot lisansı** aynen kullanılır. Lisans olmadan uçuş başlamaz (uygulama Uçuş Okulu'nu GPS'e işaretler).
+- **📱 ✈ Vista Hava Yolları uygulaması:** rütbe ve XP, aktif / son uçuş, kalkış üssü seçimi (VBY, GSO, YSK, KRT, VBM, MVK, PLM, MRC), üsten gidilebilen hatlar (mesafe, süre, tahmini kazanç, en iyi iniş), **UÇ** ve İkinci Pilot rütbesinden itibaren **📦 kargo**, rütbe tablosu, istatistikler, kontroller. Pistlerin terminal kulübesindeki kapıda da E ile açılır. Uçuşu seçince kapıdaki uçağın kokpitinde başlarsın.
+- **🛬 3 yeni bölgesel pist** (440 / 400 m, apron, terminal kulübesi, tabela, rüzgâr tulumu, kenar ve eşik ışıkları, eşik / eksen / nişan çizgileri):
+  - **Güneş Ovası Pisti** (Batı Çölü, güneş tarlasının doğusu),
+  - **Yeşilköy Pisti** (Güney Kırsalı, havalimanı ile Yeşilköy arası),
+  - **Karlıtepe Pisti** (Kuzey Ormanları, Karlıtepe'nin eteği; dağa doğru değil, güneye kalkılır).
+  - Pist ve apron tek düz seviyededir (altındaki arazinin en yükseği + 0,3 m). Kenarda yalnızca **dolgu** yapan bir şev araziye bağlanır, yani eski arazi hiçbir yerde pistin içinden çıkmaz. Kayıtlar `REGIONS` içinde `mode: 'set'`. Pistin ve şevin üstündeki ağaçlar, çitler, balyalar ve kaktüsler kaldırılır; orman ağacı çarpışmaları da taşınır. Yollara, raylara ve binalara değmez.
+- **🛥 Deniz uçağı:** Vista Marina (şehir iskelesinin ucu) ile **Mavi Koy Deniz Uçağı İskelesi** (Doğu Adaları, yeni yüzer iskele) arasında Deniz Kuşu ile su pistine iniş.
+- **🏝 Ada hatları:** Palmiye Adası ve Mercan Koyu'nun mevcut pistleri.
+- **🛩 Vista Kırlangıç 48:** yüksek kanatlı, T kuyruklu, çift turboproplu yolcu uçağı. Pencereleri, ön sol kapısı ve merdiveni, dönen 4 kanatlı pervaneleri, katlanan iniş takımı, Vista mavisi ve altın şeritleri var. `createPlane` kalıbıyla eklendi (`airlTP`), diğer oyuncular da aynı modeli görür. En üst rütbede altın boya alır.
+- **Uçuş:**
+  1. **🧳 Biniş:** Yolcular kapıda sıraya girer, yürüyüp ön kapıdan biner. Kargo uçuşunda sandıklar yüklenir. Biniş bitmeden hareket edersen kalan yolcular kapıda kalır ve konfor düşer.
+  2. **🛞 Taksi:** Mavi halkalardan pist başına gidersin. **🛫 KALKIŞ SERBEST** yazınca kalkarsın.
+  3. **⭕ Halkalar:** Kalkış halkası ve seyir halkası. Son 4 halka, piste **4° süzülüş yolunda** inen yaklaşma yoludur. Panelde halka mesafesi ve ⬆/⬇ irtifa farkı, son kısımda "▼ yüksek / ▲ alçak / ✓ süzülüş" ve teker durumu görünür. Kaçırılan halka primden düşer.
+  4. **🛬 İniş puanı (0–100):**
+     - dikey hız: 1 m/s altı 🧈 kaymak gibi,
+     - eksene uzaklık,
+     - temas bölgesi (eşikten sonraki ilk üçte bir en iyisi).
+     - Pistten çıkarsan −30 puan alırsın. Yükselip tekrar yaklaşırsan pas geçmiş olursun.
+  5. **🅿 Park:** Pistte dur, park yerine taksi yap. Yolcular iner, sonra ödeme yapılır.
+- **😊 Yolcu konforu:** G yükü (yatış ve dikey ivme), 45°'nin üstünde yatış, dik burun açısı, hızlı taksi, darbe ve sert iniş konforu düşürür.
+  - **🌪 Türbülans:** RWX bölge havasından (gök gürültülü fırtına, kum fırtınası, sağanak, rüzgâr) ve yağmurdan gelir. Uçağı sarsar, panelde yüzdesi görünür. Hızını 180 km/h altına düşürürsen yolcular daha az etkilenir.
+  - **📢 Anons** (PC'de N) konforu biraz artırır.
+- **Kazanç:**
+  - Mesafeye göre ödenir. Yolcu doluluğu, konfor ve iniş puanı ücreti etkiler. Rütbe başına +%15 kazanç gelir.
+  - Kargo ücreti iniş puanına ve kargo sarsıntısına göre değişir.
+  - XP kazanırsın. Kusursuz uçuş (iniş ≥ 90, konfor ≥ 90, halka kaçırmadan) bonus verir.
+- **🎖 5 rütbe:** Stajyer Pilot → İkinci Pilot (Karlıtepe + kargo) → Kaptan (deniz uçağı) → Kıdemli Kaptan (ada hatları) → Baş Pilot (altın boya, +%25 prim).
+- **🏆 Başarımlar:** İlk Sefer Uçuşu, Kaymak İniş (10 iniş < 1 m/s), Bin Yolcu, Bölge Pilotu (tüm pist ve iskeleler), Baş Pilot.
+- **🌐 Online:**
+  - Pilot saniyede bir rota, aşama, yolcu sayısı ve **koltuk haritasını** gönderir.
+  - Biniş sırasında kapıya yürüyen oyuncu **✈ UÇUŞA BİN** ile bilet alır (para pilota gider). Oyuncu kendi koltuğuna oturur, panelinde rota, aşama, irtifa ve iniş puanını görür, kaptan anonslarını duyar.
+  - Havadayken uçaktan inilemez. Haritada biniş yapan uçaklar sarı yanıp söner.
+- **Kontroller:** Mevcut uçak kontrolleri kullanılır:
+  - dokunmatik: ▲/▼ GAZ, joystick, ⚙ iniş takımı,
+  - PC: Space / C, W-S, A-D, G.
+  - Panelde 📢 ANONS düğmesi var. Panel masaüstünde sağda, yatay telefonda üstte (mini haritanın yanında) durur ve 🎨 Arayüz düzenleyicisinde taşınabilir.
+- **Bellek:**
+  - Her pist ayrı bir `MEM2.zone('air.gs' | 'air.yk' | 'air.kt', { free: true })` bölgesidir. Pist yaklaşınca kurulur, uzaklaşınca boşaltılır. Uçuş başlayınca kalkış ve varış pistleri hemen kurulur.
+  - Pist başına zemin ağı, çizgiler, ışıklar ve kulübe ≈ 0,1 MB tutar, yeni doku olarak 256×64 tabela eklenir. Yüzer iskele ayrı bir küçük bölgedir.
+  - Turboprop gövdesi ve yolcu modelleri ilk uçuşta bir kez kurulur (≈ 0,25 MB). Yolcular 2 InstancedMesh'tir (düşük kalitede en fazla 12 görünür).
+  - Gerçek ışık yoktur. Düşük kalitede açılışta JS belleği (77,6 MB) değişmedi ve çizim çağrısı 466'dan 463'e indi.
+- **Teknik:**
+  - Önek `airl` / `AIRL` (`AIR` havalimanı kutusuna ait). Kayıt anahtarı `life52`.
+  - MP paketi `airx`:
+    - `s`: durum + koltuk haritası
+    - `tk`: bilet
+    - `ls`: iniş puanı
+    - `an`: anons
+  - Yeni araç türü `airlTP`. `createPlane`, `exitPassenger` (havada inmeyi engeller) ve `groundY` (yüzer iskele) sarmalandı. `patch.py` yok.
+  - Test: `airlForce('yk' | 'gs' | 'kt' | 'palm' | 'mercan' | 'mk', kargo, 'vb' | 'mr' …)`.
+
 ## 🎨 Görsel iyileştirmeler (3D modeller)
 - 🔫 Silahlar artık sınıfına göre farklı görünüyor: tabanca, UZI tipi hafif makineli, dürbünlü taramalı tüfek, ahşap kundaklı pompalı, omuz roketatarı ve parlayan bobinli lazer — elindeki silah seçtiğin silaha göre anında değişiyor (kaplamalar/altın skin aynen çalışıyor).
 - 🧍 Silah artık eldeki avuca oturuyor ve nişan alırken namlu ileri bakıyor (eskiden hazır karakterlerde kolun içinde kayboluyordu); NPC'ler, polisler ve çeteciler de tabanca/UZI/pompalı taşıyor.
