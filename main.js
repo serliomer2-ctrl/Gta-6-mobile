@@ -1,5 +1,5 @@
 // VISTA BAY — open world city game (Three.js)
-import * as THREE from 'three';
+import * as THREE_ from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -8,11 +8,12 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { RoundedBoxGeometry as RoundedBoxGeometry_ } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as skelClone } from 'three/addons/utils/SkeletonUtils.js';
 import { PORTRAITS } from './portraits.js';
+const THREE = GCX_three(THREE_), RoundedBoxGeometry = GCX_wrap(RoundedBoxGeometry_, 'RoundedBox');   // ♻️ GCX: cached primitive generators
 // Wait (briefly) for the self-hosted fonts so canvas signs are painted with them, not a fallback.
 await Promise.race([window.VB_FONTS_READY || Promise.resolve(), new Promise(r => setTimeout(r, 2500))]);
 
@@ -2588,7 +2589,7 @@ function drawAirportMap(g, X, Z, k) {
 const mdHumHash = s => { let h = 7; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) | 0; return h >>> 0; };
 // colorize + per-vertex brightness: fn(x, y, z, nx, ny, nz) returns a multiplier (folds, seams, soft occlusion)
 function mdHumC(geo, hex, fn) {
-  geo = colorize(geo, hex);
+  geo = GCX_colorizeI(geo, hex);
   if (!fn) return geo;
   const p = geo.attributes.position, n = geo.attributes.normal, c = geo.attributes.color;
   for (let i = 0; i < p.count; i++) {
@@ -2603,7 +2604,7 @@ const MDHUM_LEATHER = ['#6a4a30', '#3a2414', '#1a1010', '#2a1a0e', '#5a3a26'];
 function makeHuman(look) {
   if (!M.gunSkin) M.gunSkin = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.85, roughness: 0.25, envMapIntensity: 1.2 });
   const g = new THREE.Group(); g.rotation.order = 'YXZ';
-  const C = (geo, col) => colorize(geo, col);
+  const C = (geo, col) => GCX_colorizeI(geo, col);
   const shade = (hex, f) => '#' + new THREE.Color(hex).multiplyScalar(f).getHexString();
   const mix = (a, b, t) => '#' + new THREE.Color(a).lerp(new THREE.Color(b), t).getHexString();
   const lathe = (pts, seg = 12) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg);
@@ -2703,7 +2704,7 @@ function makeHuman(look) {
   if (look.mask && typeof maskParts === 'function') parts.push(...maskParts(look.mask, C));
   if (look.glasses) parts.push(C(new THREE.BoxGeometry(0.19, 0.012, 0.012).translate(0, 1.818, 0.112), '#0a0a0a'), ...[1, -1].map(s => C(new THREE.CylinderGeometry(0.03, 0.028, 0.01, 14).rotateX(Math.PI / 2).translate(s * 0.042, 1.805, 0.116), '#0c1016')), ...[1, -1].map(s => C(new THREE.BoxGeometry(0.008, 0.008, 0.11).translate(s * 0.092, 1.812, 0.06), '#0a0a0a')), ...(hi ? [1, -1].map(s => C(new THREE.CircleGeometry(0.009, 6).translate(s * 0.05, 1.814, 0.1215), '#5a6878')) : []));   // lens glint
   const headAcc = parts.slice(accMark); parts.push(...back);
-  const body = new THREE.Mesh(MEM2_hum(merge(parts)), M.human), procL = [body];
+  const body = new THREE.Mesh(GCX_hum(parts), M.human), procL = [body];
   // ---- limbs on pivots (same joints as before, so all animations keep working)
   const mkLimb = (px, py, upper, lower, lowerY) => {
     const p = new THREE.Group(); p.position.set(px, py, 0); g.add(p);
@@ -2714,7 +2715,7 @@ function makeHuman(look) {
   };
   const sleeve = look.jacket ? top : look.shirt, longSleeve = !!look.jacket;
   const sleeveF = (x, y, z) => 1 - mdHumFold(x, y, z, -0.06, 0.05, 0.1, 2, 1) - (y < -0.2 ? 0.06 : 0);
-  const upperArm = MEM2_hum(merge([
+  const upperArm = GCX_hum(([
     mdHumC(new THREE.CapsuleGeometry(0.058, 0.19, 3, 9).translate(0, -0.15, 0), longSleeve ? sleeve : skin, longSleeve ? sleeveF : null),
     C(S(0.042, 6, 5).scale(1, 1.3, 0.9).translate(0, -0.11, 0.026), longSleeve ? sleeve : skin),           // biceps
     ...(longSleeve ? [] : [mdHumC(lathe([[0.072, -0.15], [0.07, -0.08], [0.076, 0.0], [0.001, 0.02]], 9), sleeve, sleeveF), C(lathe([[0.073, -0.155], [0.073, -0.14], [0.001, -0.14]], 9), shade(sleeve, 0.88))])
@@ -2732,12 +2733,12 @@ function makeHuman(look) {
     }
     hp.push(C(new THREE.CapsuleGeometry(0.0095, 0.035, 1, 4).rotateZ(side * 0.6).rotateX(0.4).translate(side * 0.04, -0.31, 0.018), skin));                                               // thumb (inner side)
     if (!longSleeve) hp.push(...tattooParts(look, side, C));
-    return MEM2_hum(merge(hp));
+    return GCX_hum((hp));
   };
   const foreArmL = mkForearm(-1), foreArmR = mkForearm(1);
   const shorts = !!look.shorts;
   const pantsF = (x, y, z) => 1 - mdHumFold(x, y, z, -0.04, 0.05, 0.12, 2, 0.5) - mdHumFold(x, y, z, -0.25, 0.04, 0.06, 3, 1.7) - (Math.abs(Math.atan2(x, z)) > 2.6 ? 0.04 : 0);
-  const thigh = MEM2_hum(merge([mdHumC(new THREE.CapsuleGeometry(0.078, 0.3, 3, 10).translate(0, -0.2, 0), look.pants, pantsF), C(S(0.07, 7, 5).scale(1, 1.4, 1).translate(0, -0.15, 0.025), look.pants), ...(shorts ? [C(lathe([[0.087, -0.36], [0.087, -0.33], [0.001, -0.33]], 9), shade(look.pants, 0.85))] : [])]));
+  const thigh = GCX_hum(([mdHumC(new THREE.CapsuleGeometry(0.078, 0.3, 3, 10).translate(0, -0.2, 0), look.pants, pantsF), C(S(0.07, 7, 5).scale(1, 1.4, 1).translate(0, -0.15, 0.025), look.pants), ...(shorts ? [C(lathe([[0.087, -0.36], [0.087, -0.33], [0.001, -0.33]], 9), shade(look.pants, 0.85))] : [])]));
   const shoe = look.shoes || '#222', leather = MDHUM_LEATHER.includes(shoe) || (!!look.jacket && shoe !== '#f2f2f2' && hsh % 2 === 0);
   const shinF = (x, y, z) => 1 - mdHumFold(x, y, z, -0.02, 0.05, 0.12, 2, 2.4) - mdHumFold(x, y, z, -0.3, 0.035, 0.1, 4, 0.9);   // knee crease + bunching over the shoe
   const shoeParts = leather ? [
@@ -2754,7 +2755,7 @@ function makeHuman(look) {
     ...(hi ? [C(new THREE.BoxGeometry(0.094, 0.018, 0.13).translate(0, -0.415, 0.03), mix(shoe, shoe === '#f2f2f2' ? '#2a6aff' : '#f2f2f2', 0.55)),   // side stripe
       C(new THREE.BoxGeometry(0.05, 0.05, 0.012).translate(0, -0.37, -0.075), shade(shoe, 0.75))] : [])                                       // heel tab
   ];
-  const shin = MEM2_hum(merge([
+  const shin = GCX_hum(([
     mdHumC(new THREE.CapsuleGeometry(0.06, 0.3, 3, 10).translate(0, -0.19, 0), shorts ? skin : look.pants, shorts ? null : shinF),
     C(S(0.052, 7, 5).scale(0.9, 1.5, 1).translate(0, -0.12, -0.025), shorts ? skin : look.pants),          // calf
     ...(shorts ? [] : [C(lathe([[0.066, -0.37], [0.066, -0.34], [0.001, -0.34]], 9), shade(look.pants, 0.82))]),
@@ -27627,8 +27628,8 @@ function RAIL_buildTrack() {
   for (let i = 0; i < n; i++) { W[i] = clamp((Y[i] - G[i]) * 1.5, 0.6, 9); const l = 1.9 + W[i]; GL[i] = groundY(X[i] - HZ[i] * l, Z[i] + HX[i] * l); GR[i] = groundY(X[i] + HZ[i] * l, Z[i] - HX[i] * l); }
   const CH = 64, col = new THREE.Color();
   for (let c0 = 0; c0 < n - 1; c0 += CH) {
-    const c1 = Math.min(n - 1, c0 + CH), pos = [], cl = [];
-    const tri = (a, b, d, h) => { col.set(h); for (const p of [a, b, d]) { pos.push(p[0], p[1], p[2]); cl.push(col.r, col.g, col.b); } };
+    const c1 = Math.min(n - 1, c0 + CH), pos = new GCX_F32(), cl = new GCX_F32();
+    let colH = null; const tri = (a, b, d, h) => { if (h !== colH) { col.set(h); colH = h; } pos.v3(a[0], a[1], a[2]); pos.v3(b[0], b[1], b[2]); pos.v3(d[0], d[1], d[2]); cl.v3(col.r, col.g, col.b); cl.v3(col.r, col.g, col.b); cl.v3(col.r, col.g, col.b); };   // GCX: typed lists, no colour re-parse / corner array per triangle
     const quad = (a, b, d, e, h) => { tri(a, b, d, h); tri(a, d, e, h); };
     const P = (i, lat, y) => [X[i] + HZ[i] * lat, y, Z[i] - HX[i] * lat];
     const piers = [];
@@ -27655,7 +27656,7 @@ function RAIL_buildTrack() {
         quad(P(i, a, yi), P(i, b2, yi), P(j, b2, yj), P(j, a, yj), '#c4c8cc');
         if (!XG[i]) { quad(P(i, a, yi), P(i, a, yi - 0.17), P(j, a, yj - 0.17), P(j, a, yj), '#6a5e54'); quad(P(i, b2, yi), P(i, b2, yi - 0.17), P(j, b2, yj - 0.17), P(j, b2, yj), '#6a5e54'); } }
     }
-    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(cl, 3));
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos.a(), 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(cl.a(), 3));
     const pl = []; for (const i of piers) { const h = Y[i] - 1.1 - G[i] + 1.5; RAIL_box(pl, 3.2, h, 1.6, X[i], G[i] - 1.5 + h / 2, Z[i], '#b0aa9e', Math.atan2(HX[i], HZ[i])); }
     let g2 = geo; if (pl.length) { const m2 = merge(pl); m2.deleteAttribute('uv'); m2.deleteAttribute('normal'); g2 = mergeGeometries([geo, m2]); }
     g2.computeVertexNormals(); g2.computeBoundingSphere();
@@ -36631,6 +36632,263 @@ PLUG.packets.push(d => {
   } else if (d.k === 'tour') mpFeed(`🏆 <b>${esc(nameOf(d.id))}</b> <span>gece yarısı turunu tamamladı ve 2027 Yılbaşı Kupası'nı kazandı!</span>`);
   return true;
 });
+
+// ============================================================ ♻️ GCX — less short-lived garbage while the world is built (prefix GCX / GCX_)
+//   • primitive shape generators (Box, Sphere, Cylinder, Cone, Capsule, Torus, Plane, Circle, Ring, Lathe, polyhedra, RoundedBox): a geometry
+//     built with the same parameters a second time is copied from a short-lived keyed cache instead of being generated again. three.js
+//     generators first fill growing JS number arrays (8 bytes a value + growth) and only then copy them into typed arrays, so a straight typed-array
+//     copy is several times less garbage. Every `new` still returns a fresh, private geometry of the real class (same type, parameters, groups,
+//     attribute classes, bit-identical arrays, one id / uuid as before): callers translate / scale it freely, the cached copy is never handed out.
+//     The cache only lives through one burst of building: until BOOT_done during init, otherwise until the next macrotask (lazy zones, spawns).
+//   • makeHuman colours its parts without first expanding them with toNonIndexed(); BOOT_merge expands the index straight into the merged body,
+//     which comes out byte-identical (per-vertex shading depends only on the vertex itself).
+var GCX;   // var: GCX_three runs on the module's first line, long before this block is reached
+function GCX_st() {
+  if (!GCX) GCX = { on: true, cap: 6 << 20, bytes: 0, B: new Map(), nEnt: 0, lru: new Map(), hit: 0, miss: 0, stored: 0, savedB: 0, flushT: 0, armed: false, ty: {}, evict: 0,
+    tid: {}, nT: 0, V: new Float64Array(64), T: new Uint8Array(64), n: 0 };
+  if (!GCX.U) GCX.U = new Uint32Array(GCX.V.buffer);
+  return GCX;
+}
+// constructor arguments → scratch arrays (value + tag: 0 number, 1 boolean, 2 undefined, 3 Lathe point list) and a 32-bit hash of their bits.
+//   No strings are built (number → string conversion was the main cost of a text key). false = not cacheable.
+function GCX_enc(S, t, a) {
+  let n = 0;
+  const put = (v, tag) => { if (n >= S.V.length) { const V = new Float64Array(S.V.length * 2), T = new Uint8Array(S.V.length * 2); V.set(S.V); T.set(S.T); S.V = V; S.T = T; S.U = new Uint32Array(V.buffer); } S.V[n] = v; S.T[n++] = tag; };
+  for (let i = 0; i < a.length; i++) {
+    const v = a[i], ty = typeof v;
+    if (ty === 'number') put(v, 0);
+    else if (ty === 'boolean') put(v ? 1 : 0, 1);
+    else if (v === undefined) put(0, 2);
+    else if (t === 'Lathe' && i === 0 && Array.isArray(v)) { put(v.length, 3); for (const p of v) { if (!p || typeof p.x !== 'number' || typeof p.y !== 'number') return false; put(p.x, 0); put(p.y, 0); } }
+    else return false;
+  }
+  S.n = n; return true;
+}
+function GCX_hash(S, tid) {
+  const u = S.U; let h = Math.imul(2166136261 ^ tid, 16777619);
+  for (let i = 0, l = S.n * 2; i < l; i++) h = Math.imul(h ^ u[i], 16777619);
+  for (let i = 0; i < S.n; i++) h = Math.imul(h ^ S.T[i], 16777619);
+  return h ^ (h >>> 15);
+}
+function GCX_same(S, e) {
+  if (e.n !== S.n) return false;
+  const a = S.U, b = e.u;
+  for (let i = 0, l = S.n * 2; i < l; i++) if (a[i] !== b[i]) return false;
+  for (let i = 0; i < S.n; i++) if (S.T[i] !== e.tg[i]) return false;
+  return true;
+}
+function GCX_busy() { try { return !!BOOT.busy; } catch (e) { return false; } }   // BOOT is a const further down the module
+function GCX_arm(S) {
+  if (S.armed) return; S.armed = true;
+  const f = () => { if (GCX_busy()) { setTimeout(f, 0); return; } GCX_flush(); };   // during init: kept until BOOT_done (which flushes)
+  setTimeout(f, 0);
+}
+function GCX_flush() { const S = GCX_st(); S.B.clear(); S.lru.clear(); S.nEnt = 0; S.bytes = 0; S.armed = false; S.flushT++; }
+function GCX_store(S, e, g, t) {
+  const at = [];
+  for (const n in g.attributes) { const a = g.attributes[n]; if (a.isInterleavedBufferAttribute || a.isInstancedBufferAttribute) return; at.push([n, a.constructor, a.array.slice(), a.itemSize, a.normalized]); }
+  if (Object.keys(g.morphAttributes).length || g.boundingBox || g.boundingSphere) return;
+  const ix = g.index ? [g.index.constructor, g.index.array.slice()] : null;
+  let b = ix ? ix[1].byteLength : 0; for (const x of at) b += x[2].byteLength;
+  if (b > S.cap / 4) return;
+  e.d = { type: g.type, par: Object.assign({}, g.parameters), at, ix, gr: g.groups.map(x => [x.start, x.count, x.materialIndex]), dr: [g.drawRange.start, g.drawRange.count], b };
+  S.lru.set(e, b); S.bytes += b; S.stored++; S.ty[t][3]++;
+  for (const [ee, bb] of S.lru) { if (S.bytes <= S.cap) break; S.lru.delete(ee); ee.d = null; S.bytes -= bb; S.evict++; }
+}
+function GCX_make(Real, t, args) {
+  const S = GCX_st();
+  const ty = S.ty[t] || (S.ty[t] = [0, 0, 0, 0]);   // hits, misses, uncacheable, stored
+  if (!S.on || !GCX_enc(S, t, args)) { ty[2]++; return new Real(...args); }
+  GCX_arm(S);
+  const tid = S.tid[t] || (S.tid[t] = ++S.nT), h = GCX_hash(S, tid);
+  let L = S.B.get(h), e = null;
+  if (L) for (const x of L) if (x.t === tid && GCX_same(S, x)) { e = x; break; }
+  if (!e || !e.d) {
+    S.miss++; ty[1]++;
+    const g = new Real(...args);
+    if (e) GCX_store(S, e, g, t);   // second time these parameters come: keep a copy
+    else {   // first time: only remember the parameters
+      if (S.nEnt > 40000) { GCX_flush(); S.armed = true; L = null; }
+      e = { t: tid, n: S.n, u: new Uint32Array(S.V.buffer.slice(0, S.n * 8)), tg: S.T.slice(0, S.n), d: null };
+      if (L) L.push(e); else S.B.set(h, [e]); S.nEnt++;
+    }
+    return g;
+  }
+  const d = e.d;
+  S.hit++; ty[0]++; S.savedB += d.b;
+  S.lru.delete(e); S.lru.set(e, d.b);   // most recently used last
+  const g = Reflect.construct(THREE_.BufferGeometry, [], Real);   // one BufferGeometry constructor run (id / uuid) like the generator, prototype of the real class
+  g.type = d.type; g.parameters = Object.assign({}, d.par);
+  if (d.ix) g.setIndex(new d.ix[0](d.ix[1], 1));
+  for (const [n, C, arr, it, nm] of d.at) g.setAttribute(n, C === THREE_.BufferAttribute ? new C(arr.slice(), it, nm) : new C(arr, it, nm));   // typed BufferAttribute subclasses copy the array themselves
+  for (const [s, c, m] of d.gr) g.addGroup(s, c, m);
+  g.setDrawRange(d.dr[0], d.dr[1]);
+  if (t === 'RoundedBox' && (args[3] === undefined ? 2 : args[3]) * 2 + 1 !== 1) new THREE_.BufferGeometry();   // the generator's own toNonIndexed() copy took one more id / uuid (Math.random) — keep both sequences unchanged
+  return g;
+}
+function GCX_wrap(Real, t) {
+  const W = function () { return GCX_make(Real, t, arguments); };
+  W.prototype = Real.prototype;   // instanceof keeps working
+  return W;
+}
+// main.js's THREE: the real namespace with the primitive generators swapped for cached ones
+function GCX_three(ns) {
+  const T = Object.assign({}, ns);
+  for (const t of ['Box', 'Sphere', 'Cylinder', 'Cone', 'Capsule', 'Torus', 'TorusKnot', 'Plane', 'Circle', 'Ring', 'Lathe', 'Icosahedron', 'Dodecahedron', 'Octahedron', 'Tetrahedron']) {
+    const R = ns[t + 'Geometry']; if (R) T[t + 'Geometry'] = GCX_wrap(R, t);
+  }
+  return T;
+}
+// colour a part for makeHuman without toNonIndexed(): same colours per vertex, BOOT_merge expands the index into the merged body
+function GCX_colorizeI(geo, hex) {
+  if (geo.index) new THREE_.BufferGeometry();   // toNonIndexed() made one: same id / uuid (Math.random) sequence as before
+  const c = new THREE.Color(hex), n = geo.attributes.position.count, a = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; }
+  geo.setAttribute('color', new THREE.BufferAttribute(a, 3));
+  if (!geo.attributes.uv) geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 2), 2));
+  return geo;
+}
+// ---------------- makeHuman: merge + MEM2_hum in one step. The MEM2 shape key (vertex count + hashes of the merged positions and normals) is
+//   streamed straight over the parts (through their index, in merge order), so when that shape already exists only the 16-bit colour buffer
+//   is written; the merged Float32 position / normal / uv / colour arrays that MEM2_hum would throw away are never made. New shapes and
+//   anything unusual take the old path unchanged.
+function GCX_hashParts(parts, name) {
+  let a = 2166136261 >>> 0, b = 0x9e3779b9;
+  for (const g of parts) {
+    const A = g.attributes[name].array, u = new Uint32Array(A.buffer, A.byteOffset, A.length), ix = g.index;
+    if (!ix) { for (let i = 0; i < u.length; i++) { const v = u[i]; a = Math.imul(a ^ v, 16777619); b = Math.imul(b + v, 0x85ebca6b) ^ (b >>> 13); } continue; }
+    const I = ix.array;
+    for (let j = 0; j < I.length; j++) { const o = I[j] * 3;
+      let v = u[o]; a = Math.imul(a ^ v, 16777619); b = Math.imul(b + v, 0x85ebca6b) ^ (b >>> 13);
+      v = u[o + 1]; a = Math.imul(a ^ v, 16777619); b = Math.imul(b + v, 0x85ebca6b) ^ (b >>> 13);
+      v = u[o + 2]; a = Math.imul(a ^ v, 16777619); b = Math.imul(b + v, 0x85ebca6b) ^ (b >>> 13); }
+  }
+  return (a >>> 0).toString(36) + '.' + (b >>> 0).toString(36);
+}
+function GCX_humOK(parts) {
+  if (!MEM2.on || !parts.length) return false;
+  const names = Object.keys(parts[0].attributes).sort().join(), mtr = parts[0].morphTargetsRelative;
+  for (const g of parts) {
+    if (!g || !g.attributes || Object.keys(g.morphAttributes || {}).length || g.morphTargetsRelative !== mtr || Object.keys(g.attributes).sort().join() !== names) return false;
+    if (g.index && (g.index.isInterleavedBufferAttribute || g.index.array.length % 1)) return false;
+    for (const n in g.attributes) { const a = g.attributes[n]; if (a.isInterleavedBufferAttribute || a.normalized || !(a.array instanceof Float32Array) || a.itemSize !== (n === 'uv' ? 2 : 3) || a.gpuType !== THREE_.FloatType) return false; }
+    if (!g.attributes.position || !g.attributes.normal || !g.attributes.color) return false;
+  }
+  return true;
+}
+function GCX_hum(parts) {
+  const S = GCX_st();
+  if (!S.on || !GCX_humOK(parts)) return MEM2_hum(merge(parts));
+  let n = 0; for (const g of parts) n += g.index ? g.index.array.length : g.attributes.position.count;
+  const e = MEM2.hum.get(n + ':' + GCX_hashParts(parts, 'position') + ':' + GCX_hashParts(parts, 'normal'));
+  if (!e) { S.humNew = (S.humNew || 0) + 1; return MEM2_hum(merge(parts)); }
+  S.humFast = (S.humFast || 0) + 1;
+  new THREE.BufferGeometry();   // the merged geometry merge() would have made (same id / uuid sequence)
+  MEM2.humShared++;
+  const g = new THREE.BufferGeometry(), c16 = new Uint16Array(n * 3); let o = 0;
+  for (const p of parts) {
+    const C = p.attributes.color.array, ix = p.index;
+    if (!ix) { for (let i = 0; i < C.length; i++) { const v = C[i]; c16[o++] = v <= 0 ? 0 : v >= 1 ? 65535 : Math.round(v * 65535); } continue; }
+    const I = ix.array;
+    for (let j = 0; j < I.length; j++) { const b = I[j] * 3; for (let c = 0; c < 3; c++) { const v = C[b + c]; c16[o++] = v <= 0 ? 0 : v >= 1 ? 65535 : Math.round(v * 65535); } }
+  }
+  const ca = new THREE.BufferAttribute(c16, 3, true); ca.onUpload(PERF_release);
+  g.setAttribute('position', e.pos); g.setAttribute('normal', e.nor); g.setAttribute('color', ca);
+  g.boundingSphere = e.bs.clone(); g.boundingBox = e.bb.clone();
+  g.__m2h = e; e.n++; MEM2.humN++; g.dispose = MEM2_humDispose;
+  return g;
+}
+// ---------------- buildCity's geometry builder (GB): typed arrays that grow by doubling instead of JS number arrays, and no per-face corner /
+//   uv arrays. Same arithmetic in the same order; the old arrays were turned into Float32 at the end, these round to Float32 on write: same bits.
+GB = class GCX_GB {
+  constructor() { this.k = 0; this.cap = 0; this.P = this.N = this.U = this.C = null; }
+  get p() { return { length: this.k * 3 }; }   // buildCity only asks gb.p.length
+  grow(m) {
+    if (this.k + m <= this.cap) return;
+    let c = Math.max(96, this.cap * 2); while (c < this.k + m) c *= 2;
+    const r = (A, w) => { const B = new Float32Array(c * w); if (A) B.set(A.subarray(0, this.k * w)); return B; };
+    this.P = r(this.P, 3); this.N = r(this.N, 3); this.U = r(this.U, 2); this.C = r(this.C, 3); this.cap = c;
+  }
+  v(x, y, z, nx, ny, nz, u, w, col) {
+    const k = this.k++, i = k * 3, j = k * 2, P = this.P, N = this.N, C = this.C;
+    P[i] = x; P[i + 1] = y; P[i + 2] = z; N[i] = nx; N[i + 1] = ny; N[i + 2] = nz; this.U[j] = u; this.U[j + 1] = w; C[i] = col.r; C[i + 1] = col.g; C[i + 2] = col.b;
+  }
+  face(cx, cy, cz, rx, ry, rz, ux, uy, uz, a, b, u0, v0, us, vs, col) {
+    const nx = ry * uz - rz * uy, ny = rz * ux - rx * uz, nz = rx * uy - ry * ux;
+    const u1 = u0 + 2 * a / us, v1 = v0 + 2 * b / vs, na = -a, nb = -b;
+    this.grow(6);
+    // corners 0 (-a,-b) 1 (a,-b) 2 (a,b) 3 (-a,b), emitted 0 1 2 0 2 3
+    this.v(cx + rx * na + ux * nb, cy + ry * na + uy * nb, cz + rz * na + uz * nb, nx, ny, nz, u0, v0, col);
+    this.v(cx + rx * a + ux * nb, cy + ry * a + uy * nb, cz + rz * a + uz * nb, nx, ny, nz, u1, v0, col);
+    this.v(cx + rx * a + ux * b, cy + ry * a + uy * b, cz + rz * a + uz * b, nx, ny, nz, u1, v1, col);
+    this.v(cx + rx * na + ux * nb, cy + ry * na + uy * nb, cz + rz * na + uz * nb, nx, ny, nz, u0, v0, col);
+    this.v(cx + rx * a + ux * b, cy + ry * a + uy * b, cz + rz * a + uz * b, nx, ny, nz, u1, v1, col);
+    this.v(cx + rx * na + ux * b, cy + ry * na + uy * b, cz + rz * na + uz * b, nx, ny, nz, u0, v1, col);
+  }
+  box(top, cx, y0, cz, w, h, d, col, o = {}) {
+    const us = o.us ?? 32, vs = o.vs ?? 32, uo = o.uo ?? 0, cy = y0 + h / 2, hw = w / 2, hd = d / 2, hh = h / 2, v0 = y0 / vs;
+    this.face(cx + hw, cy, cz, 0, 0, -1, 0, 1, 0, hd, hh, uo, v0, us, vs, col);
+    this.face(cx - hw, cy, cz, 0, 0, 1, 0, 1, 0, hd, hh, uo + 0.25, v0, us, vs, col);
+    this.face(cx, cy, cz + hd, 1, 0, 0, 0, 1, 0, hw, hh, uo + 0.5, v0, us, vs, col);
+    this.face(cx, cy, cz - hd, -1, 0, 0, 0, 1, 0, hw, hh, uo + 0.75, v0, us, vs, col);
+    if (top) { const ts = o.ts ?? 8; top.face(cx, y0 + h, cz, 1, 0, 0, 0, 0, -1, hw, hd, (cx - hw) / ts, -(cz + hd) / ts, ts, ts, o.topCol ?? col); }
+  }
+  tri(P, n, U, col) { this.grow(3); for (let k = 0; k < 3; k++) this.v(P[k][0], P[k][1], P[k][2], n[0], n[1], n[2], U[k][0], U[k][1], col); }
+  geometry() {
+    const g = new THREE.BufferGeometry(), k = this.k;
+    this.grow(0);
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.P ? this.P.subarray(0, k * 3) : [], 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.N ? this.N.subarray(0, k * 3) : [], 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.U ? this.U.subarray(0, k * 2) : [], 2));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(this.C ? this.C.subarray(0, k * 3) : [], 3));
+    g.computeBoundingSphere(); return g;
+  }
+};
+// growable Float32 list for builders that used to push into JS number arrays (8 bytes a value, copied on every growth, then copied again
+//   into a Float32Array): values round to Float32 when written, exactly as the final Float32BufferAttribute copy did
+class GCX_F32 {
+  constructor(cap = 4096) { this.A = new Float32Array(cap); this.length = 0; }
+  v3(x, y, z) { let A = this.A, n = this.length; if (n + 3 > A.length) { const B = new Float32Array(A.length * 2); B.set(A); this.A = A = B; } A[n] = x; A[n + 1] = y; A[n + 2] = z; this.length = n + 3; }
+  a() { return this.A.subarray(0, this.length); }
+}
+// BufferGeometry.applyMatrix4 (behind every translate / scale / rotate): it made a new Matrix3 for the normals on each call, and the per-vertex
+//   loop went through a shared Vector3 whose double fields are boxed on every write. Same maths in the same order on local doubles; anything
+//   unusual (normalized / interleaved / not xyz) still goes through three.js's own attribute methods.
+const GCX_nm = new THREE_.Matrix3(), GCX_am4 = THREE_.BufferGeometry.prototype.applyMatrix4;
+function GCX_plain3(a) { return a && !a.isInterleavedBufferAttribute && !a.normalized && a.itemSize === 3 && a.array && a.array.length === a.count * 3; }
+THREE_.BufferGeometry.prototype.applyMatrix4 = function (matrix) {
+  const position = this.attributes.position;
+  if (position !== undefined) {
+    if (GCX_plain3(position)) {
+      const A = position.array, e = matrix.elements;
+      for (let i = 0, l = A.length; i < l; i += 3) {
+        const x = A[i], y = A[i + 1], z = A[i + 2], w = 1 / (e[3] * x + e[7] * y + e[11] * z + e[15]);
+        A[i] = (e[0] * x + e[4] * y + e[8] * z + e[12]) * w; A[i + 1] = (e[1] * x + e[5] * y + e[9] * z + e[13]) * w; A[i + 2] = (e[2] * x + e[6] * y + e[10] * z + e[14]) * w;
+      }
+    } else position.applyMatrix4(matrix);
+    position.needsUpdate = true;
+  }
+  const normal = this.attributes.normal;
+  if (normal !== undefined) {
+    const m = GCX_nm.getNormalMatrix(matrix);
+    if (GCX_plain3(normal)) {
+      const A = normal.array, e = m.elements;
+      for (let i = 0, l = A.length; i < l; i += 3) {
+        const x0 = A[i], y0 = A[i + 1], z0 = A[i + 2];
+        const x = e[0] * x0 + e[3] * y0 + e[6] * z0, y = e[1] * x0 + e[4] * y0 + e[7] * z0, z = e[2] * x0 + e[5] * y0 + e[8] * z0;
+        const k = 1 / (Math.sqrt(x * x + y * y + z * z) || 1);
+        A[i] = x * k; A[i + 1] = y * k; A[i + 2] = z * k;
+      }
+    } else normal.applyNormalMatrix(m);
+    normal.needsUpdate = true;
+  }
+  const tangent = this.attributes.tangent;
+  if (tangent !== undefined) { tangent.transformDirection(matrix); tangent.needsUpdate = true; }
+  if (this.boundingBox !== null) this.computeBoundingBox();
+  if (this.boundingSphere !== null) this.computeBoundingSphere();
+  return this;
+};
+{ const _bd = BOOT_done; BOOT_done = function () { try { GCX_flush(); } catch (e) { } return _bd.apply(this, arguments); }; }
 
 function polMapDots(dot) { const E = PCR.call; if (!E || state.interior) return; const w = state.waypoint; if (w && w.pol) dot(w.x, w.z, Math.sin(state.now * 8) > 0 ? '#3a7aff' : '#ff3040', 10, true); }
 // ---------------- station: rank, vehicles by rank, dispatch toggle

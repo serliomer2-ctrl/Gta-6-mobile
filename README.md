@@ -955,6 +955,48 @@ Zayıf telefonlarda açılışın donmasını ve "sekme çöktü" riskini azaltm
 - **Bellek:** etkinlik kapalıyken hiçbir şey kurulmaz. Sahne + kalabalık yalnızca kamera merkez parka 650 m'den yakınken kurulur, 900 m'den uzakta 45 sn kalınca silinir. Eklenen GPU geometrisi + instance verisi: sahne Düşük 0,035 MB, Orta 0,046 MB (DJ'in paylaşılan insan geometrisi hariç); gösteri havuzu + mavnalar 0,07–0,10 MB; tek yeni dokular 256×128 LED ekran ve 256×48 tabela. Düşük kalite telefon (844×390) ölçümü, GC sonrası JS heap: modülsüz 76,8–77,9 MB (doğuş) / 78,8–79,3 MB (park), modül kapalı 76,8–77,2 / 79,6–80,0 MB, etkinlik açık 77,1–78,0 / 79,4–79,8 MB (ölçüm gürültüsü içinde).
 - **Teknik:** önek `nye` / `NYE`, kayıt anahtarı `life50` (`wish`, `wyr`, `wishes`, `tro` kupa yılları, `tourYr`, `showYr`, `tours`, `shows`, `lan`). `REGIONS` kaydı `nye` (sahne ve tur noktaları Vista Haritalar'da). `patch.py` 4 küçük değişiklik: dekorasyon dükkânı kilitli eşyayı gizler, kupanın şekli (`furnMesh2`), taksi yolculuğu tura sayılır (`taxiRide`), sahne yakınında radyo çalar. Test: `nyeForce('auto' | 'now' | 'off')`, `nyeSm()`, `nyeTourStart()`, `nyeTourHit(i)`.
 
+## ♻️ Açılış çöpü azaltma
+
+Açılış belleği turunun (BOOT) bulduğu yaklaşık 1 GB'lık kısa ömürlü nesneyi kaynağında azaltan tur. Bu çöp, zayıf telefonlarda yaklaşık 250 MB'lık heap tepe noktasına yol açıyordu. Önek `GCX`. Yeni özellik yok, dünya aynı kaldı.
+
+- **Şekil üreteçleri için kısa ömürlü önbellek:** three.js'in Box, Sphere, Cylinder, Cone, Capsule, Torus, Plane, Circle, Ring, Lathe, çokyüzlü ve RoundedBox üreteçleri değerleri önce büyüyen JS sayı dizilerine yazıyor, sonra bunları typed array'e kopyalıyordu. Aynı parametrelerle ikinci kez istenen şekil artık önbellekteki kopyadan tek bir typed array kopyasıyla üretiliyor.
+  - Her `new` yine kendine ait bir geometri döndürüyor. Sınıfı, tipi, parametreleri, grupları ve öznitelik sınıfları aynı. Diziler bit bit aynı. Çağıran kod geometriyi istediği gibi taşıyıp ölçekleyebiliyor, önbellekteki kopya hiçbir zaman dışarı verilmiyor.
+  - Anahtar metin değil. Parametrelerin bitlerinden bir özet çıkarılıyor ve eşleşme bit bit karşılaştırılıyor. Sayıyı metne çevirmek eski anahtarın en pahalı kısmıydı.
+  - Bir şekil ancak ikinci kez istenince saklanıyor. Tek seferlik boyutlar (rastgele kayalar, binalar) önbelleğe hiç girmiyor.
+  - Önbellek en fazla 6 MB tutuyor, açılışta yaklaşık 3 MB. Kurulum bitince (`BOOT_done`) boşaltılıyor. Sonradan kurulan bölgelerde ve yeni yayalarda bir sonraki görevde boşaltılıyor. Oyun sırasında kalıcı bellek eklemiyor.
+  - Düşük kalitede açılışta 22.800 isabet ve 7.700 kaçırma var. Yüksek kalitede 30.400 isabet ve 11.100 kaçırma var.
+- **İnsanlar (`makeHuman`):**
+  - Parçalar boyanmadan önce artık `toNonIndexed()` ile açılmıyor. Ortak birleştirme (`BOOT_merge`) indeksi doğrudan birleşik gövdeye açıyor. Gölgelendirme yalnızca köşenin kendisine bağlı olduğu için sonuç bayt bayt aynı.
+  - Gövde, kol ve bacakların MEM2 biçim anahtarı (köşe sayısı + konum ve normal özetleri) artık birleştirmeden önce doğrudan parçalar üzerinden, aynı sırayla hesaplanıyor.
+  - Biçim zaten varsa yalnızca kişinin 16 bit renk tamponu yazılıyor. MEM2'nin zaten atacağı birleşik Float32 konum, normal, uv ve renk dizileri hiç oluşturulmuyor. Düşük'te açılıştaki 564 gövde ve uzuv birleştirmesinin 500'ü bu yoldan geçiyor.
+- **Dönüşümler:** `BufferGeometry.applyMatrix4` (her `translate`, `scale` ve `rotate` bunu çağırıyor) her çağrıda yeni bir `Matrix3` oluşturuyordu. Köşe döngüsü de her yazmada kutulanan ortak bir `Vector3` üzerinden çalışıyordu. Artık aynı işlemler aynı sırayla yerel değişkenlerle yapılıyor. Olağan dışı öznitelikler (normalize, interleaved) yine three.js'in kendi yolundan geçiyor. 96 bin değer üzerinde eski yolla karşılaştırıldı, 0 fark çıktı.
+- **Şehir ve demiryolu:** Şehir geometri kurucusu (`GB`) ve demiryolu hattı JS sayı dizileri yerine iki katına büyüyen Float32 dizileri kullanıyor. Her yüz ya da üçgen için köşe dizisi oluşturulmuyor ve renk metni yeniden ayrıştırılmıyor. Değerler Float32'ye yazılırken yuvarlanıyor; eskiden bu yuvarlama sondaki kopyada oluyordu, sonuç aynı.
+- **Dünya aynı:**
+  - Geometrilerin `id` ve `uuid` (Math.random) sırası korundu. Atlanan her ara geometri için yine bir tane oluşturuluyor, yani yayaların rastgele görünümleri de aynı.
+  - İlk karede sahnedeki tüm geometri dizilerinin özeti (`geoHash`) önce ve sonra aynı: Düşük + telefonda ve Yüksek + PC'de.
+  - Nesne (5.777 / 7.932), çarpışma kutusu, bölge, yaya ve araç sayıları ile `rnd()` durumu aynı.
+  - Yüksek kalitede GLB insanlarına taşınan aksesuarlar (şapka, sakal, gözlük, sırt çantası) bayt bayt aynı.
+  - Bütün `REGIONS` bölgelerine ışınlanıldı: Güney, Batı, Kuzey, demiryolu, Off-Road, kış festivali, itfaiye, Doğu Adaları, Karlıtepe. Telefonda ve PC'de sayfa hatası çıkmadı. Önce ve sonra ekran görüntülerinde pikselin %0,1–3'ü farklı. İncelenen görüntülerde fark yalnızca hareketli yazılarda ve NPC'lerde.
+  - Multiplayer'da kurma ve katılma, konum eşitleme ve arka plandan dönüş denendi, hata çıkmadı. Kayıt koduna dokunulmadı.
+- **Ölçüm** (swiftshader, paylaşılan 4 çekirdek, önce ve sonra sürümleri sırayla dönüşümlü koşuldu, 0 sayfa hatası):
+
+  | | Düşük · telefon 844×390 | Yüksek · PC 1000×600 |
+  |---|---|---|
+  | Açılışta ayrılan toplam bellek (Oyna → oynanabilir, örneklemeli heap profili, 3'er koşu) | 1.032–1.040 → 737–747 MB (−%29) | 1.791–1.795 → 1.268–1.293 MB (−%29) |
+  | · bunun `makeHuman` altındaki kısmı | 229–232 → 73–85 MB (95 insan) | 299–301 → 86–89 MB (116 insan) |
+  | · three.js şekil üreteçlerinin içindeki kısmı | 381–384 → 118–119 MB | 585–586 → 220–227 MB |
+  | Açılış heap tepe noktası (sayfa içi, 100 ms örnekleme) | medyan 252,6 → 214,9 MB, ortalama 242,2 → 219,9 MB (8'er koşu) | medyan 411,6 → 375,3 MB, ortalama 405,1 → 373,4 MB (6'şar koşu) |
+  | Tepe noktası aralığı | 199–267 → 212–253 MB | 366–416 → 352–391 MB |
+  | Oynanabilir olma süresi (medyan) | 13,1 → 12,7 sn | 29,7 → 28,2 sn |
+  | GC sonrası kalıcı heap (doğuşta) | 44,1 → 43,7 MB | 56,0 → 55,9 MB |
+  | GC sonrası kalıcı heap (10 bölge turu sonrası, 1'er koşu) | 52,1 → 51,9 MB | – |
+
+  - **Tepe noktası hâlâ gürültülü:** Sayfa içi değer (`performance.memory`) V8 heap'ine ek olarak ArrayBuffer belleğini de sayıyor. Ne zaman büyük GC yapılacağına V8 karar veriyor. Düşük'te koşular iki kümeye ayrılıyor: önce 8 koşunun 6'sı 250–267 MB'ta, 2'si 199–203 MB'ta. Sonra 8 koşunun 7'si 212–223 MB'ta, 1'i 253 MB'ta. Yani düşüş gerçek ama her açılışta garanti değil. V8'in ölçülen kendi heap tepesi (CDP) 85 → 83 MB (Düşük) ve 95 → 88 MB (Yüksek).
+  - **Kalan çöp:**
+    - three.js'in shader programlarını kurarken ürettiği metinler (Düşük'te ~45 MB, Yüksek'te ~57 MB): kütüphanenin içinde, dokunulmadı.
+    - Tek seferlik boyutlu şekiller (rastgele boyutlu kayalar, ağaç gövdeleri, çokyüzlüler; Düşük'te ~118 MB): bit bit aynı sonucu verecek bir ölçekleme yolu yok, olduğu gibi üretiliyor.
+    - Araç gövdelerinin `ExtrudeGeometry`'si (~29 MB): araç türü başına zaten bir kez kuruluyor.
+
 ## 🎨 Görsel iyileştirmeler (3D modeller)
 - 🔫 Silahlar artık sınıfına göre farklı görünüyor: tabanca, UZI tipi hafif makineli, dürbünlü taramalı tüfek, ahşap kundaklı pompalı, omuz roketatarı ve parlayan bobinli lazer — elindeki silah seçtiğin silaha göre anında değişiyor (kaplamalar/altın skin aynen çalışıyor).
 - 🧍 Silah artık eldeki avuca oturuyor ve nişan alırken namlu ileri bakıyor (eskiden hazır karakterlerde kolun içinde kayboluyordu); NPC'ler, polisler ve çeteciler de tabanca/UZI/pompalı taşıyor.
