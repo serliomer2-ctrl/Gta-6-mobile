@@ -36890,6 +36890,754 @@ THREE_.BufferGeometry.prototype.applyMatrix4 = function (matrix) {
 };
 { const _bd = BOOT_done; BOOT_done = function () { try { GCX_flush(); } catch (e) { } return _bd.apply(this, arguments); }; }
 
+// ============================================================ 🚌 BUS · OTOBÜS ŞOFÖRLÜĞÜ — Vista Otogar, city bus + intercity coach, 3 city lines + 2 intercity expresses
+//   (prefix bus / BUS · save key life51 · MP packet 'busx')
+//   Grows the existing 🚌 Otobüs Şoförü job (JOBS.bus: same 5 ranks, JOB_LVL XP, 2-minute wage, jobPay) instead of duplicating it:
+//   JOBX.bus now runs timetabled line trips. Reuses the city grid (blocks), the 4 old BUS_STOPS shelters, the region roads
+//   (REGIONS[].roads) for the intercity stops and gpsRoute for the timetable and the GPS arrow (JOB.wp).
+//   • 🚏 Vista Otogar: bus depot + intercity terminal on the empty grass lot west of the city (x −436…−372, z 118…196: no solid,
+//     road, rail or tree there — checked with collide()), lazily built (MEM2.zone 'bus.dep', one merged vertex-colour mesh + 2 signs).
+//   • two new car kinds through the createCar pattern (pre-filled carGeoCache like the ffxTruck profile): 'busC' Vista Şehir 12
+//     (low-floor city bus, sliding plug doors) and 'busK' Vista Yıldız coach (high deck, raked windshield, swing doors, luggage bays).
+//     Hollow shell with see-through glass, seats, seated passengers (2 InstancedMesh), doors that open, LED route signs per line.
+//   • lines: 1 Otogar–Sahil Kordon, 2 Otogar–Sanayi, 3 Halka (ring) and İ1 Batı Çölü–Yeşilköy, İ2 Kuzey Ormanları–Karlıtepe.
+//     Timetable from road lengths, punctuality graded on departure, comfort (harsh braking, sharp turns, speeding, crashes, doors
+//     open while moving), fares per boarding passenger, finish bonus, 📢 stop announcements, waiting / boarding / alighting NPCs.
+//   • ride as a passenger: any stop → ticket → short wait → ride (fade) to the chosen stop. Online: other players board your bus
+//     through the open door (ticket goes to the driver), get a seat (seat map in the status packet) and see the next stop.
+const BUS = { cars: new Set(), geo: {}, mats: null, signTex: {}, signMat: {}, S: {}, built: false, dep: null, hud: null, rem: new Map(), npcs: [], walk: [],
+  uiT: 0, sendT: 0, sent: '', ride: null, at: null, atlas: null, warnT: 0, ringM: null, lastD: 0, seatsMe: -1, plan: {}, near: null, hint: 0 };
+const BUS_DEP = { x0: -436, x1: -372, z0: 118, z1: 196, ring: [-404, 139.2], plat: [-410, 145.4], bay: [-386, 149] };
+const BUS_K = {
+  busC: { n: '🚌 Vista Şehir 12', L: 12, x0: -6, x1: 6, W: 2.55, yb: 0.32, sill: 1.3, wtop: 2.62, top: 3.0, floor: 0.42, wr: 0.5, wx: 3.0, rake: 0, fz: 1.0,
+    doors: [{ x: 5.05, w: 1.2 }, { x: 0.4, w: 1.2 }], dTop: 2.55, slide: true, liv: ['#0aa3a8', '#f08a24'], base: '#f2f4f6', seat: '#2a5a9a', word: 'VİSTA ŞEHİR', cap: 60 },
+  busK: { n: '🚍 Vista Yıldız Turizm', L: 13, x0: -6.5, x1: 6.5, W: 2.55, yb: 0.5, sill: 1.72, wtop: 3.0, top: 3.55, floor: 1.3, wr: 0.54, wx: 3.6, rake: 0.75, fz: 1.45,
+    doors: [{ x: 5.75, w: 0.9 }, { x: -0.2, w: 0.9 }], dTop: 2.95, slide: false, liv: ['#1c2a4a', '#d8a838'], base: '#f4f2ec', seat: '#8a2a3a', word: 'VİSTA YILDIZ', cap: 46 },
+};
+// stops: [name, type, spec]   type blk: [i, j, edge, offset] on a city block · old: index into BUS_STOPS · road: [road name, x, z, side] · dep: depot platform
+const BUS_SDEF = {
+  og: ['Vista Otogar', 'dep'],
+  bm: ['Batı Mahalle', 'blk', [1, 3, 'S', 0]], mp: ['Merkez Park', 'blk', [3, 3, 'S', 11]], cr: ['Çarşı', 'blk', [5, 3, 'S', 0]], sk: ['Sahil Kordon', 'blk', [7, 3, 'S', -11]],
+  kq: ['Kuzey Kapı', 'old', 3], hm: ['Hükümet Meydanı', 'blk', [3, 2, 'E', 0]], cm: ['Cumhuriyet Caddesi', 'blk', [4, 4, 'W', 0]], gs: ['Gül Sokak', 'blk', [4, 6, 'W', 0]], sn: ['Sanayi', 'blk', [4, 7, 'W', 0]],
+  gm: ['Güney Mahalle', 'blk', [1, 6, 'S', 11]], lm: ['Liman', 'old', 2], ds: ['Doğu Sahil', 'blk', [7, 1, 'W', 0]], kc: ['Kuzey Çarşı', 'old', 1], bp: ['Batı Park', 'blk', [1, 2, 'N', 0]],
+  kt: ['Kaktüs Kavşağı', 'road', ['Batı Çölü Otoyolu', -652, 90, 1]], hv: ['Havalimanı Kavşağı', 'road', ['Sahil Yolu', 360, 640, -1]], yk: ['Yeşilköy', 'road', ['Sahil Yolu', -470, 1262, -1]],
+  ag: ['Ayna Göl', 'road', ['Kuzey Ormanları Yolu', -55, -1470, -1]], kl: ['Karlıtepe Kavşağı', 'road', ['Kartal Tepesi Yolu', 8, -2237, 1]], kp: ['Kartal Tepesi', 'road', ['Kartal Tepesi Yolu', -154, -2085, 1]],
+};
+const BUS_LINES = [
+  { id: 'c1', no: '1', n: 'Otogar – Sahil Kordon', col: '#1f9ad8', kind: 'busC', r: 0, stops: ['og', 'bm', 'mp', 'cr', 'sk'] },
+  { id: 'c2', no: '2', n: 'Otogar – Sanayi', col: '#2fb36a', kind: 'busC', r: 0, stops: ['og', 'kq', 'hm', 'cm', 'gs', 'sn'] },
+  { id: 'c3', no: '3', n: 'Halka Hattı', col: '#e0802a', kind: 'busC', r: 1, ring: true, stops: ['og', 'gm', 'lm', 'ds', 'kc', 'bp', 'og'] },
+  { id: 'i1', no: 'İ1', n: 'Batı Çölü – Yeşilköy Ekspresi', col: '#c83a3a', kind: 'busK', r: 2, ic: true, stops: ['og', 'kt', 'hv', 'yk'] },
+  { id: 'i2', no: 'İ2', n: 'Kuzey Ormanları – Karlıtepe Ekspresi', col: '#6a4ad8', kind: 'busK', r: 3, ic: true, stops: ['og', 'ag', 'kl', 'kp'] },
+];
+const BUS_RANK_UNLOCK = ['🚌 Hat 1 ve Hat 2 · şehir otobüsü', '🔄 Hat 3 · Halka Hattı', '🚍 İ1 Batı Çölü – Yeşilköy Ekspresi · otobüs (Yıldız)', '🌲 İ2 Kuzey Ormanları – Karlıtepe Ekspresi', '🥇 Altın filo boyası · tüm hatlarda +%25 sefer primi'];
+PLUG.save.push('life51');
+const BUS_L = () => {
+  const L = state.life51 && typeof state.life51 === 'object' ? state.life51 : (state.life51 = { v: 1 });
+  for (const k of ['runs', 'pax', 'ok', 'gr', 'perfect', 'rides', 'ann', 'km', 'ic1', 'ic2']) if (typeof L[k] !== 'number') L[k] = 0;
+  if (!BUS_LINES.some(q => q.id === L.line)) L.line = 'c1';
+  if (!L.best || typeof L.best !== 'object') L.best = {};
+  return L;
+};
+const busLine = id => BUS_LINES.find(q => q.id === id) || BUS_LINES[0];
+const busLvl = () => jobLvl('bus');
+const busFmt = n => '$' + Math.round(n).toLocaleString('tr-TR');
+const busClock = s => { const n = s < 0, a = Math.abs(Math.round(s)); return (n ? '−' : '') + Math.floor(a / 60) + ':' + String(a % 60).padStart(2, '0'); };
+const busD = (x, z) => Math.hypot(player.pos.x - x, player.pos.z - z);
+const busMyId = () => MP.host ? 'h' : MP.myId;
+const busFare = L => Math.round((L.ic ? 22 : 6) * jobMult('bus'));
+const busTicket = L => L.ic ? 25 : 8;
+const busLinesAt = id => BUS_LINES.filter(L => L.stops.includes(id));
+
+// ---------------- stop positions (city blocks, the old shelters, region roads)
+function busRoadStop(name, px, pz, side) {
+  let R = null; for (const G of REGIONS) for (const r of G.roads || []) if (r.name === name) R = r;
+  if (!R) return null;
+  let best = null;
+  for (let i = 0; i < R.pts.length - 1; i++) {
+    const [ax, az] = R.pts[i], [bx, bz] = R.pts[i + 1], dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1, t = clamp(((px - ax) * dx + (pz - az) * dz) / l2, 0, 1);
+    const x = ax + dx * t, z = az + dz * t, d = Math.hypot(px - x, pz - z);
+    if (!best || d < best.d) best = { d, x, z, dx, dz };
+  }
+  const l = Math.hypot(best.dx, best.dz) || 1, nx = -best.dz / l * side, nz = best.dx / l * side, w = R.w || 8;
+  return { x: best.x + nx * (w / 2 + 3.4), z: best.z + nz * (w / 2 + 3.4), lx: best.x + nx * (w / 2 - 1.7), lz: best.z + nz * (w / 2 - 1.7), nx: -nx, nz: -nz };
+}
+function busStopsInit() {
+  if (BUS.Sok) return; BUS.Sok = true;
+  for (const id in BUS_SDEF) {
+    const [n, ty, a] = BUS_SDEF[id]; let S = null;
+    if (ty === 'dep') S = { x: BUS_DEP.plat[0], z: BUS_DEP.plat[1] - 4.2, lx: BUS_DEP.plat[0], lz: BUS_DEP.plat[1], nx: 0, nz: 1 };
+    else if (ty === 'old') { const o = BUS_STOPS[a]; if (o) S = { x: o.x, z: o.z, lx: o.x, lz: o.roadZ, nx: 0, nz: 1, old: true }; }
+    else if (ty === 'blk') {
+      const [i, j, e, off] = a, b = blocks[i][j], h = BLOCK / 2 - 1.7, q = BLOCK / 2 + 2.6;
+      if (e === 'S') S = { x: b.cx + off, z: b.cz + h, lx: b.cx + off, lz: b.cz + q, nx: 0, nz: 1 };
+      else if (e === 'N') S = { x: b.cx + off, z: b.cz - h, lx: b.cx + off, lz: b.cz - q, nx: 0, nz: -1 };
+      else if (e === 'E') S = { x: b.cx + h, z: b.cz + off, lx: b.cx + q, lz: b.cz + off, nx: 1, nz: 0 };
+      else S = { x: b.cx - h, z: b.cz + off, lx: b.cx - q, lz: b.cz + off, nx: -1, nz: 0 };
+    } else if (ty === 'road') { S = busRoadStop(a[0], a[1], a[2], a[3]); if (S) S.reg = true; }
+    if (!S) continue;
+    S.id = id; S.n = n; S.dep = ty === 'dep'; S.y = groundY(S.x, S.z); BUS.S[id] = S;
+  }
+}
+// timetable: road length of each leg (gpsRoute), city 8 m/s · open road 17 m/s, dwell after every stop
+function busPlan(L, seq) {
+  const key = L.id + seq.join(''); if (BUS.plan[key]) return BUS.plan[key];
+  const arr = [0], dep = [0], len = [0], dw = L.ic ? 25 : 14;
+  for (let k = 1; k < seq.length; k++) {
+    const a = BUS.S[seq[k - 1]], b = BUS.S[seq[k]]; let t = 0, m = 0;
+    const pts = a && b ? gpsRoute(a.lx, a.lz, b.lx, b.lz) : [];
+    for (let i = 0; i < pts.length - 1; i++) { const [x0, z0] = pts[i], [x1, z1] = pts[i + 1], d = Math.hypot(x1 - x0, z1 - z0), mx = (x0 + x1) / 2, mz = (z0 + z1) / 2; m += d; t += d / (Math.abs(mx) < HALF + 10 && Math.abs(mz) < HALF + 10 ? 8 : 17); }
+    arr.push(Math.round(dep[k - 1] + t + 6)); dep.push(arr[k] + dw); len.push(m);
+  }
+  return (BUS.plan[key] = { arr, dep, len, km: len.reduce((a, b) => a + b, 0) / 1000 });
+}
+
+// ---------------- 🚌 vehicles: own body profile, hollow shell, glass, seats, doors, LED signs (createCar pattern)
+CAR_SPECS.busC = { W: 2.55, cabW: 2.55, wr: 0.5, wx: 3.0, max: 22, acc: 6, co: 4.35, cr: 1.3, bus: true,
+  body: [[-6, 0.32], [6, 0.32], [6.05, 1.0], [6, 2.9], [5.85, 3.0], [-5.85, 3.0], [-6, 2.9], [-6.05, 1.0]], cab: [[5.9, 1.3], [5.8, 2.6], [-5.8, 2.6], [-5.9, 1.3]] };
+CAR_SPECS.busK = { W: 2.55, cabW: 2.55, wr: 0.54, wx: 3.6, max: 30, acc: 6.5, co: 4.85, cr: 1.3, bus: true,
+  body: [[-6.5, 0.5], [6.5, 0.5], [6.55, 1.0], [6.5, 1.45], [5.75, 3.43], [-6.35, 3.55], [-6.5, 3.4], [-6.55, 1.0]], cab: [[6.4, 1.6], [5.8, 3.0], [-6.2, 3.0], [-6.3, 1.6]] };
+carName = (f => c => (c && BUS_K[c.kind] ? BUS_K[c.kind].n : f(c)))(carName);
+function busMats() {
+  if (BUS.mats) return BUS.mats;
+  const glass = new THREE.MeshStandardMaterial({ color: 0x23343e, transparent: true, opacity: 0.42, roughness: 0.06, metalness: 0.55, depthWrite: false });
+  const pax = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
+  const word = {}; for (const k in BUS_K) { const K = BUS_K[k]; word[k] = new THREE.MeshStandardMaterial({ map: canvasTex(512, 64, g => { g.clearRect(0, 0, 512, 64); g.fillStyle = K.liv[0]; g.font = "italic 800 44px 'Barlow Semi Condensed', Arial, sans-serif"; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(K.word, 8, 34); g.fillStyle = K.liv[1]; g.fillRect(8 + g.measureText(K.word).width + 12, 28, 140, 8); }), transparent: true, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -2 }); }
+  return (BUS.mats = { glass, pax, word });
+}
+function busGeos(kind) {
+  if (carGeoCache[kind]) return carGeoCache[kind];
+  const K = BUS_K[kind], s = CAR_SPECS[kind], hi = QUALITY !== 'low', W = K.W, hw = W / 2, th = 0.07, ar = K.wr + 0.12;
+  const C = (g, c) => colorize(g, c), B = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
+  const paint = [], trim = [], glass = [], L = [], T = [];
+  const front = (y) => y <= K.fz ? K.x1 : K.x1 - K.rake * clamp((y - K.fz) / (K.top - 0.12 - K.fz), 0, 1);
+  // notches in the bottom edge of a side wall: wheel arches (both sides) + door openings (right side)
+  const notch = right => { const N = [-K.wx + 0.05, K.wx].map(x => ({ a: x - ar, b: x + ar, arch: x })); if (right) for (const d of K.doors) N.push({ a: d.x - d.w / 2, b: d.x + d.w / 2, door: 1 }); return N.sort((p, q) => p.a - q.a); };
+  const free = (right, y0, y1, xa, xb) => {   // x spans along a side not cut by notches in the height band y0..y1
+    const out = []; let x = xa;
+    for (const n of notch(right)) { const top = n.door ? K.dTop : K.wr + ar; if (y0 >= top || n.b < x) continue; if (n.a > x) out.push([x, Math.min(n.a, xb)]); x = Math.max(x, n.b); }
+    if (x < xb) out.push([x, xb]); return out.filter(([a, b]) => b - a > 0.05);
+  };
+  const panes = right => { const out = []; const xa = K.x0 + 0.35, xb = front(K.sill) - 0.25, dz = right ? K.doors.map(d => [d.x - d.w / 2 - 0.08, d.x + d.w / 2 + 0.08]) : [];
+    let x = xa; const pw = kind === 'busK' ? 1.55 : 1.3;
+    while (x < xb - 0.3) { let e = Math.min(xb, x + pw); const hit = dz.find(([a, b]) => e > a && x < b); if (hit) { if (hit[0] - x > 0.35) out.push([x, hit[0]]); x = hit[1]; continue; } out.push([x, e]); x = e + 0.12; }
+    return out; };
+  // ---- side walls (extruded outline with window holes)
+  for (const right of [false, true]) {
+    const sh = new THREE.Shape(); let first = true; const P = (x, y) => { if (first) { sh.moveTo(x, y); first = false; } else sh.lineTo(x, y); };
+    P(K.x0, K.yb);
+    for (const n of notch(right)) {
+      P(n.a, K.yb);
+      if (n.door) { P(n.a, K.dTop); P(n.b, K.dTop); }
+      else for (let k = 0; k <= 10; k++) { const t = Math.PI - Math.PI * k / 10; P(n.arch + ar * Math.cos(t), K.wr + ar * Math.sin(t)); }
+      P(n.b, K.yb);
+    }
+    P(K.x1, K.yb); P(K.x1, K.fz); if (K.rake) P(K.x1 - K.rake, K.top - 0.12); else P(K.x1, K.top - 0.12);
+    P(K.x1 - K.rake - 0.12, K.top); P(K.x0 + 0.12, K.top); P(K.x0, K.top - 0.12);
+    for (const [a, b] of panes(right)) { const h = new THREE.Path(); h.moveTo(a, K.sill); h.lineTo(b, K.sill); h.lineTo(b, K.wtop); h.lineTo(a, K.wtop); h.lineTo(a, K.sill); sh.holes.push(h);
+      glass.push(new THREE.PlaneGeometry(b - a, K.wtop - K.sill).rotateY(right ? 0 : Math.PI).translate((a + b) / 2, (K.sill + K.wtop) / 2, right ? hw - 0.035 : -hw + 0.035)); }
+    // driver's side window ahead of the first pane (left) / over the front door (right glass is in the door leaf)
+    if (!right) { const a = front(K.sill) - 0.2, b = panes(false).slice(-1)[0][1] + 0.12; if (a - b > 0.3) { const h = new THREE.Path(); h.moveTo(b, K.sill); h.lineTo(a, K.sill); h.lineTo(a - K.rake * 0.25, K.wtop); h.lineTo(b, K.wtop); h.lineTo(b, K.sill); sh.holes.push(h);
+      glass.push(new THREE.PlaneGeometry(a - b, K.wtop - K.sill).rotateY(Math.PI).translate((a + b) / 2, (K.sill + K.wtop) / 2, -hw + 0.035)); } }
+    const g = new THREE.ExtrudeGeometry(sh, { depth: th, bevelEnabled: false, curveSegments: 4 }); g.translate(0, 0, right ? hw - th : -hw); paint.push(g);
+  }
+  // ---- front, roof and rear skin: strips along the outline (paint / glass)
+  const strip = (x0, y0, x1, y1, as, w = W) => {
+    const dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy); let nx = dy / len, ny = -dx / len; if (nx * ((x0 + x1) / 2) + ny * ((y0 + y1) / 2 - 1.6) < 0) { nx = -nx; ny = -ny; }
+    const phi = Math.atan2(-nx, ny), mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
+    if (as === 'glass') glass.push(new THREE.PlaneGeometry(len, w - 0.12).rotateX(-Math.PI / 2).rotateZ(phi).translate(mx + nx * 0.005, my + ny * 0.005, 0));
+    else { const g = new THREE.BoxGeometry(len + 0.02, th, w).rotateZ(phi).translate(mx - nx * th / 2, my - ny * th / 2, 0); if (as === 'paint') paint.push(g); else trim.push(C(g, as)); }
+  };
+  if (K.rake) { strip(K.x1, K.yb, K.x1, K.fz, 'paint'); const sx = K.x1 - K.rake, ty = K.top - 0.12, gx = K.x1 + (sx - K.x1) * 0.78, gy = K.fz + (ty - K.fz) * 0.78; strip(K.x1, K.fz, gx, gy, 'glass'); strip(gx, gy, sx, ty, 'paint'); strip(sx, ty, sx - 0.12, K.top, 'paint'); }
+  else { strip(K.x1, K.yb, K.x1, K.fz, 'paint'); strip(K.x1, K.fz, K.x1, K.top - 0.42, 'glass'); strip(K.x1, K.top - 0.42, K.x1, K.top - 0.12, 'paint'); strip(K.x1, K.top - 0.12, K.x1 - 0.12, K.top, 'paint'); }
+  strip(K.x1 - K.rake - 0.12, K.top, K.x0 + 0.12, K.top, 'paint'); strip(K.x0 + 0.12, K.top, K.x0, K.top - 0.12, 'paint');
+  const rwy = kind === 'busC' ? [1.75, 2.72] : [2.4, 3.2];
+  strip(K.x0, K.top - 0.12, K.x0, rwy[1], 'paint'); strip(K.x0, rwy[1], K.x0, rwy[0], 'glass'); strip(K.x0, rwy[0], K.x0, K.yb, 'paint');
+  // ---- livery, skirt, bumpers, lights, mirrors, roof equipment (vertex coloured trim)
+  const [c1, c2] = K.liv, dark = '#16181c';
+  for (const right of [false, true]) {
+    const z = right ? hw + 0.006 : -hw - 0.006;
+    const band = (y, h, col, xa = K.x0 + 0.05, xb = front(y) - 0.05) => { for (const [a, b] of free(right, y - h / 2, y + h / 2, xa, xb)) trim.push(C(B(b - a, h, 0.012, (a + b) / 2, y, z), col)); };
+    if (kind === 'busC') { band(K.sill - 0.17, 0.2, c1); band(K.sill - 0.36, 0.07, c2); band(K.yb + 0.07, 0.14, dark); band(K.top - 0.2, 0.06, c1, K.x0 + 0.2, K.x1 - 0.3);
+      if (hi) for (let k = 0; k < 4; k++) trim.push(C(B(0.6, 0.05, 0.012, K.x0 + 0.9 + k * 0.35, K.sill - 0.55 - k * 0.1, z).rotateZ(0), k % 2 ? c2 : c1)); }
+    else { band((K.yb + K.sill) / 2 - 0.15, K.sill - K.yb - 0.55, c1, K.x0 + 0.05); band(K.sill - 0.22, 0.09, c2); band(K.sill - 0.08, 0.04, c2); band(K.top - 0.25, 0.05, c2, K.x0 + 0.2, front(K.top - 0.25) - 0.2);
+      // luggage bay doors between the axles
+      for (let k = 0; k < 3; k++) { const a = -K.wx + ar + 0.3 + k * 1.5, b = a + 1.3; if (b > K.wx - ar - 0.2) break; const free2 = free(right, K.yb + 0.1, K.sill - 0.6, a, b); if (free2.length !== 1 || free2[0][0] !== a || free2[0][1] !== b) continue;
+        for (const [w, h, x, y] of [[b - a, 0.03, (a + b) / 2, K.yb + 0.15], [b - a, 0.03, (a + b) / 2, K.sill - 0.62], [0.03, K.sill - 0.77 - K.yb, a, (K.yb + K.sill - 0.47) / 2], [0.03, K.sill - 0.77 - K.yb, b, (K.yb + K.sill - 0.47) / 2]]) trim.push(C(B(w, h, 0.014, x, y, z + (right ? 0.002 : -0.002)), '#0e1424'));
+        trim.push(C(B(0.14, 0.04, 0.02, (a + b) / 2, K.sill - 0.75, z + (right ? 0.006 : -0.006)), '#9aa0a8')); } }
+    // door frames
+    if (right) for (const d of K.doors) { for (const x of [d.x - d.w / 2, d.x + d.w / 2]) trim.push(C(B(0.05, K.dTop - K.yb, 0.09, x, (K.dTop + K.yb) / 2, hw - 0.03), '#2a2e34')); trim.push(C(B(d.w + 0.1, 0.06, 0.09, d.x, K.dTop, hw - 0.03), '#2a2e34'));
+      trim.push(C(B(d.w, 0.04, W - 0.3, d.x, K.yb + 0.02, 0), '#3a3d42')); }
+    // mirrors
+    if (hi) { const sz = right ? 1 : -1, fx = front(K.top - 0.5); trim.push(C(mdCarTube([fx - 0.05, K.top - 0.45, sz * (hw - 0.05)], [fx + 0.35, K.top - 0.6, sz * (hw + 0.3)], 0.025, 6), dark), C(B(0.08, 0.42, 0.2, fx + 0.38, K.top - 0.85, sz * (hw + 0.32)), dark)); }
+  }
+  const fb = K.x1 + 0.06, rb = K.x0 - 0.06;
+  trim.push(C(B(0.22, 0.32, W + 0.04, fb, K.yb + 0.17, 0), '#202328'), C(B(0.2, 0.3, W + 0.02, rb, K.yb + 0.16, 0), '#202328'));
+  trim.push(C(B(0.05, 0.36, W - 0.25, front(K.top - 0.27) + 0.01, K.top - 0.27, 0), '#0a0a0c'));          // front sign housing
+  trim.push(C(B(0.05, 0.3, 1.0, K.x0 - 0.01, K.top - 0.35, 0), '#0a0a0c'));                                // rear number housing
+  if (kind === 'busC') { trim.push(C(mdCarRB(2.6, 0.3, 1.7, 0.1).translate(-1.2, K.top + 0.15, 0), '#d8dce0'), C(mdCarRB(1.6, 0.22, 1.4, 0.08).translate(-4.6, K.top + 0.11, 0), '#c8ccd2'));
+    if (hi) for (let k = 0; k < 6; k++) trim.push(C(B(0.03, 0.04, 1.8, K.x0 - 0.01, 0.75 + k * 0.1, 0), '#2a2c30')); }
+  else { trim.push(C(mdCarRB(3.2, 0.2, 1.9, 0.09).translate(-2.2, K.top + 0.1, 0), '#d0d4da'), C(B(0.5, 0.05, W - 0.2, K.x0 + 0.25, K.top + 0.03, 0), dark)); }
+  // wipers
+  for (const zz of [-0.55, 0.45]) trim.push(C(B(0.03, 0.03, 0.9, front(K.fz + 0.08) + 0.03, K.fz + 0.1, zz).rotateX(0.5), dark));
+  // lights
+  for (const sz of [1, -1]) {
+    const z = sz * (hw - 0.38);
+    L.push(C(mdCarRB(0.05, 0.16, 0.42, 0.03).translate(K.x1 + 0.005, K.yb + 0.5, z), '#fffaf0'), C(mdCarRB(0.05, 0.1, 0.18, 0.02).translate(K.x1 + 0.005, K.yb + 0.72, sz * (hw - 0.2)), '#ffa020'));
+    L.push(C(B(0.05, 0.05, 0.12, front(K.top - 0.08) - 0.01, K.top - 0.05, sz * (hw - 0.15)), '#ffb040'));
+    T.push(C(mdCarRB(0.05, 0.62, 0.16, 0.02).translate(K.x0 - 0.005, K.yb + 0.75, sz * (hw - 0.14)), '#ff1a10'));
+    L.push(C(B(0.04, 0.12, 0.16, K.x0 - 0.005, K.yb + 0.33, sz * (hw - 0.14)), '#f4f4f0'));
+    if (hi) for (const x of [-3.5, 0.2, 3.9]) if (free(sz > 0, K.yb + 0.25, K.yb + 0.35, x - 0.1, x + 0.1).length === 1) L.push(C(B(0.12, 0.06, 0.02, x, K.yb + 0.3, sz * (hw + 0.01)), '#ff9a20'));
+  }
+  // ---- interior: floor, seats, poles, driver's place
+  const seats = [], fl = K.floor;
+  trim.push(C(B(K.L - 0.3, 0.06, W - 0.15, (K.x0 + K.x1) / 2 - 0.05, fl - 0.03, 0), '#3a3d42'));
+  if (kind === 'busK') trim.push(C(B(K.L - 0.5, 0.05, W - 0.2, 0, K.top - 0.08, 0), '#d8d2c4'));
+  const drvX = front(fl + 0.6) - 1.05;
+  seats.push([drvX, fl, -0.68]);
+  trim.push(C(B(0.4, 0.1, 0.42, drvX, fl + 0.45, -0.68), '#1a1c20'), C(B(0.08, 0.6, 0.42, drvX - 0.2, fl + 0.78, -0.68), '#1a1c20'), C(B(0.35, 0.55, W - 0.4, front(fl + 0.8) - 0.3, fl + 0.55, 0), '#24272c'));
+  trim.push(C(new THREE.TorusGeometry(0.2, 0.025, 5, hi ? 14 : 8).rotateY(Math.PI / 2).rotateZ(0.5).translate(drvX + 0.48, fl + 1.0, -0.68), '#111'));
+  const rowsA = kind === 'busC' ? [4.0, 3.15, 2.3, 1.45, -0.55, -1.4, -2.25, -3.1, -3.95, -4.8, -5.55] : [4.2, 3.4, 2.6, 1.8, 1.0, 0.2, -0.6, -1.4, -2.2, -3.0, -3.8, -4.6, -5.4];
+  for (const x of rowsA) for (const z of [-0.95, -0.5, 0.5, 0.95]) {
+    if (z > 0 && K.doors.some(d => Math.abs(x - d.x) < d.w / 2 + 0.35)) continue;
+    if (z < 0 && x > drvX - 0.6) continue;
+    if (x > front(fl + 0.6) - 0.4 || x < K.x0 + 0.3) continue;
+    const col = K.seat; trim.push(C(B(0.42, 0.1, 0.42, x, fl + 0.45, z), col), C(B(0.08, kind === 'busK' ? 0.72 : 0.55, 0.42, x - 0.2, fl + (kind === 'busK' ? 0.86 : 0.75), z), col));
+    seats.push([x, fl, z]);
+  }
+  if (kind === 'busC' && hi) for (const x of [4.4, 1.2, -0.4, -3.5]) for (const z of [0.3, -0.3]) trim.push(C(new THREE.CylinderGeometry(0.025, 0.025, K.top - fl - 0.1, 6).translate(x, (K.top + fl) / 2, z), '#f2c200'));
+  // ---- doors (one leaf geometry, origin at the leaf centre for sliding / at the hinge for swinging), signs, lettering
+  const d0 = K.doors[0], lw = K.slide ? d0.w / 2 - 0.03 : d0.w - 0.04, lh = K.dTop - K.yb - 0.06;
+  const leaf = merge([C(B(lw, lh, 0.05, K.slide ? 0 : -lw / 2, 0, 0), '#2a2e34'), C(B(lw - 0.12, lh * 0.62, 0.06, K.slide ? 0 : -lw / 2, lh * 0.12, 0), '#4a6a7a'), C(B(lw - 0.12, lh * 0.22, 0.06, K.slide ? 0 : -lw / 2, -lh * 0.34, 0), '#4a6a7a')]);
+  const sfx = front(K.top - 0.27);
+  const sign = merge([new THREE.PlaneGeometry(1.9, 0.26).rotateY(Math.PI / 2).translate(sfx + 0.04, K.top - 0.27, 0),
+    new THREE.PlaneGeometry(1.05, 0.2).translate(d0.x - d0.w / 2 - 0.75, K.wtop - 0.2, hw + 0.002),
+    new THREE.PlaneGeometry(0.95, 0.24).rotateY(-Math.PI / 2).translate(K.x0 - 0.04, K.top - 0.35, 0)]);
+  const wy = kind === 'busC' ? K.sill - 0.55 : (K.yb + K.sill) / 2 - 0.1, wx0 = kind === 'busC' ? -2.4 : -1.5;
+  const word = merge([new THREE.PlaneGeometry(2.6, 0.32).translate(wx0, wy, hw + 0.014), new THREE.PlaneGeometry(2.6, 0.32).rotateY(Math.PI).translate(wx0, wy, -hw - 0.014)]);
+  // seated passengers (instanced: torso with per-instance shirt colour, head)
+  const torso = C(new THREE.BoxGeometry(0.34, 0.5, 0.36).translate(0, 0.78, 0), '#ffffff');
+  const head = C(new THREE.SphereGeometry(0.12, hi ? 8 : 6, hi ? 6 : 4).translate(0.02, 1.16, 0), '#d8a888');
+  const arch = merge([-K.wx + 0.05, K.wx].map(x => new THREE.CylinderGeometry(ar - 0.02, ar - 0.02, W - 0.2, 14, 1, true, Math.PI / 2, Math.PI).rotateX(Math.PI / 2).translate(x, K.wr, 0)));
+  const lights = merge(hi ? L : [...L, ...T]), tail = hi && T.length ? merge(T) : null;
+  const G = { paint: merge(paint), cab: merge([C(B(0.02, 0.32, 0.18, sfx + 0.41, K.top - 0.85, hw + 0.32), '#9ab0c0'), C(B(0.02, 0.32, 0.18, sfx + 0.41, K.top - 0.85, -hw - 0.32), '#9ab0c0')]).deleteAttribute('color'),
+    lights, tail, trim: merge(trim), wheel: mdCarWheel(K.wr, 0.21, 'steel', hi), arch, caliper: null, plates: {}, glass: merge(glass), leaf, sign, word, torso, head, seats, lw };
+  BUS.geo[kind] = G;
+  return (carGeoCache[kind] = G);
+}
+function busSignTex(key) {
+  if (BUS.signMat[key]) return BUS.signMat[key];
+  const [lid, dir] = key.split(':'), L = BUS_LINES.find(q => q.id === lid);
+  const txt = L ? (L.ring ? L.n : BUS.S[(dir === '-1' ? L.stops[0] : L.stops[L.stops.length - 1])] ? BUS.S[(dir === '-1' ? L.stops[0] : L.stops[L.stops.length - 1])].n : L.n) : 'SERVİS DIŞI';
+  const t = canvasTex(256, 36, g => {
+    g.fillStyle = '#0b0b0c'; g.fillRect(0, 0, 256, 36); g.textBaseline = 'middle';
+    if (L) { g.fillStyle = L.col; g.fillRect(3, 3, 44, 30); g.fillStyle = '#fff'; g.font = "800 24px 'Barlow Semi Condensed', Arial, sans-serif"; g.textAlign = 'center'; g.fillText(L.no, 25, 19); }
+    g.fillStyle = '#ffb020'; g.font = "700 21px 'Barlow Semi Condensed', Arial, sans-serif"; g.textAlign = L ? 'left' : 'center';
+    g.fillText(txt.toLocaleUpperCase('tr'), L ? 54 : 128, 19, L ? 198 : 246);
+  });
+  return (BUS.signMat[key] = new THREE.MeshBasicMaterial({ map: t }));
+}
+function busSetSign(c, lid, dir) {
+  const X = c.busX; if (!X) return; const key = (lid || '') + ':' + (dir || 1);
+  if (X.signKey === key) return; X.signKey = key; X.sign.material = busSignTex(lid ? key : 'off');
+}
+function busDeco(c) {
+  const K = BUS_K[c.kind], G = BUS.geo[c.kind], Mt = busMats(), sh = QUALITY !== 'low';
+  const gl = new THREE.Mesh(G.glass, Mt.glass); gl.renderOrder = 2; c.inner.add(gl);
+  const word = new THREE.Mesh(G.word, Mt.word[c.kind]); c.inner.add(word);
+  const sign = new THREE.Mesh(G.sign, busSignTex('off')); c.inner.add(sign);
+  const doors = [];
+  for (const d of K.doors) {
+    const parts = K.slide ? [-1, 1].map(s => ({ s, bx: d.x + s * (G.lw / 2 + 0.015) })) : [{ s: 1, bx: d.x + d.w / 2 - 0.02 }];
+    for (const p of parts) { const m = new THREE.Mesh(G.leaf, M.trim); m.position.set(p.bx, K.yb + 0.03 + (K.dTop - K.yb - 0.06) / 2, K.W / 2 - 0.02); m.castShadow = sh; c.inner.add(m); doors.push({ m, s: p.s, bx: p.bx }); }
+  }
+  const n = G.seats.length, tor = new THREE.InstancedMesh(G.torso, Mt.pax, n), hd = new THREE.InstancedMesh(G.head, Mt.pax, n), mm = new THREE.Matrix4(), col = new THREE.Color();
+  G.seats.forEach(([x, y, z], i) => { mm.makeTranslation(x, y, z); tor.setMatrixAt(i, mm); hd.setMatrixAt(i, mm); tor.setColorAt(i, col.set(i ? pick(SHIRT) : '#2a3a5a')); });
+  tor.count = hd.count = 0; tor.frustumCulled = hd.frustumCulled = false; c.inner.add(tor, hd);
+  const blob = c.group.children.find(o => o.material === M.blob); if (blob) blob.scale.z = (K.L + 0.8) / 5.4;
+  c.busX = { K, doors, sign, tor, hd, open: false, o: 0, pax: 0, signKey: '', line: null, dir: 1, seatsN: n };
+  BUS.cars.add(c);
+}
+function busSetPax(c, n, drv) {   // seat 0 = driver, then passengers front to back
+  const X = c.busX; if (!X) return; n = Math.max(0, n | 0); const v = drv || n ? Math.min(X.seatsN, 1 + n, QUALITY === 'low' ? 14 : 99) : 0;
+  if (X.tor.count !== v) X.tor.count = X.hd.count = v; X.pax = n;
+}
+createCar = (f => function (kind, ...a) {
+  if (BUS_K[kind] && !carGeoCache[kind]) busGeos(kind);
+  const c = f(kind, ...a);
+  if (BUS_K[kind]) try { busDeco(c); } catch (e) { console.error('bus', e); }
+  return c;
+})(createCar);
+// the old flat "34 · VISTA HAT" board of decorateJobCar2 does not fit the new bodies (they carry their own LED signs)
+decorateJobCar = (f => function (c, k) { if (c && c.busX && k === 'bus') { c.jobLights = []; return; } return f(c, k); })(decorateJobCar);
+function busDoors(open) {
+  const c = state.inCar; if (!c || !c.busX) return;
+  const X = c.busX; X.open = open == null ? !X.open : !!open;
+  AudioSys.tone(X.open ? 340 : 260, 0.35, 0.06, 'sine', X.open ? 0.7 : 1.4); AudioSys.burst && AudioSys.burst(0.25, 900, 0.12, 'lowpass');
+  BUS.sendT = 0;
+}
+
+// ---------------- 🚏 shelters (all new stops in three merged meshes: frame · glass · name boards from one atlas)
+function busBuildStops() {
+  busStopsInit();
+  const ids = Object.keys(BUS.S).filter(id => !BUS.S[id].old && !BUS.S[id].dep), cols = 2, rows = Math.ceil(ids.length / cols);
+  const atlas = canvasTex(512, rows * 32, g => {
+    ids.forEach((id, k) => {
+      const S = BUS.S[id], x = (k % cols) * 256, y = Math.floor(k / cols) * 32, ln = busLinesAt(id);
+      g.fillStyle = '#1e5ab4'; g.fillRect(x, y, 256, 32); g.fillStyle = '#fff'; g.font = "700 17px 'Barlow Semi Condensed', Arial, sans-serif"; g.textBaseline = 'middle'; g.textAlign = 'left';
+      g.fillText('🚏 ' + S.n, x + 6, y + 16, 256 - 12 - ln.length * 30);
+      ln.forEach((L, i) => { const bx = x + 256 - 6 - (ln.length - i) * 30; g.fillStyle = L.col; g.fillRect(bx, y + 5, 27, 22); g.fillStyle = '#fff'; g.font = "800 14px 'Barlow Semi Condensed', Arial, sans-serif"; g.textAlign = 'center'; g.fillText(L.no, bx + 13.5, y + 17); g.textAlign = 'left'; });
+    });
+  });
+  const C = (g, c) => colorize(g, c), B = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z), fr = '#2a3442';
+  const tplF = merge([B(3.8, 0.08, 1.7, 0, 2.48, 0.1), B(3.8, 0.14, 0.06, 0, 2.38, 0.93), ...[[-1.75, -0.7], [1.75, -0.7], [-1.75, 0.8], [1.75, 0.8]].map(([x, z]) => new THREE.CylinderGeometry(0.05, 0.05, 2.45, 6).translate(x, 1.22, z)),
+    B(2.6, 0.07, 0.42, 0, 0.5, -0.42), B(0.06, 0.5, 0.06, -1.1, 0.25, -0.42), B(0.06, 0.5, 0.06, 1.1, 0.25, -0.42), B(2.6, 0.4, 0.05, 0, 0.82, -0.66)].map(g => C(g, fr))
+    .concat([C(new THREE.CylinderGeometry(0.045, 0.045, 2.7, 6).translate(2.35, 1.35, 0.95), '#5a6068'), C(new THREE.CylinderGeometry(0.28, 0.28, 0.05, 14).rotateX(Math.PI / 2).translate(2.35, 2.55, 0.95), '#f2c200'),
+      C(new THREE.CylinderGeometry(0.2, 0.2, 0.06, 14).rotateX(Math.PI / 2).translate(2.35, 2.55, 0.95), '#1a8a4a'), C(B(0.9, 1.2, 0.08, -1.4, 1.2, -0.62), '#e8e4da'), C(B(0.8, 1.05, 0.09, -1.4, 1.2, -0.62), '#6ab0d8')]));
+  const tplG = merge([B(3.5, 1.7, 0.03, 0.35, 1.35, -0.72), B(0.03, 1.7, 1.3, 1.78, 1.35, 0.05)]);
+  const F = [], Gl = [], Bd = [], m = new THREE.Matrix4(), hi = QUALITY !== 'low';
+  ids.forEach((id, k) => {
+    const S = BUS.S[id], y = Math.max(groundY(S.x, S.z), groundY(S.x - S.nz * 1.8, S.z + S.nx * 1.8), groundY(S.x + S.nz * 1.8, S.z - S.nx * 1.8));
+    m.makeRotationY(Math.atan2(S.nx, S.nz)).setPosition(S.x, y + (S.reg ? 0.02 : 0.2), S.z);
+    F.push(tplF.clone().applyMatrix4(m)); Gl.push(tplG.clone().applyMatrix4(m));
+    if (S.reg) F.push(C(B(4.2, 0.22, 2.2, 0, -0.08, 0.1), '#9a968c').applyMatrix4(m));
+    const u0 = (k % cols) / cols, v1 = 1 - Math.floor(k / cols) / rows, v0 = v1 - 1 / rows;
+    for (const back of [0, 1]) { const p = new THREE.PlaneGeometry(1.9, 0.24), uv = p.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) ? u0 + 1 / cols : u0, uv.getY(i) ? v1 : v0);
+      if (back) p.rotateY(Math.PI); p.translate(0, 2.25, back ? 0.89 : 0.97); Bd.push(p.applyMatrix4(m)); }
+  });
+  tplF.dispose(); tplG.dispose();
+  const fm = new THREE.Mesh(merge(F), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.35 })); fm.castShadow = hi; fm.receiveShadow = hi; fm.matrixAutoUpdate = false; fm.updateMatrix();
+  const gm = new THREE.Mesh(merge(Gl), new THREE.MeshStandardMaterial({ color: 0x9ec4d8, transparent: true, opacity: 0.32, roughness: 0.05, metalness: 0.3, depthWrite: false })); gm.matrixAutoUpdate = false; gm.updateMatrix();
+  const bm = new THREE.Mesh(merge(Bd), new THREE.MeshBasicMaterial({ map: atlas })); bm.matrixAutoUpdate = false; bm.updateMatrix();
+  scene.add(fm, gm, bm); BUS.stopsM = [fm, gm, bm];
+}
+
+// ---------------- 🏢 Vista Otogar (lazy zone)
+function busBuildDepot() {
+  const D = BUS_DEP, C = (g, c) => colorize(g, c), V = [], Fl = [], hi = QUALITY !== 'low';
+  let y0 = -9; for (const x of [D.x0, (D.x0 + D.x1) / 2, D.x1]) for (const z of [D.z0, (D.z0 + D.z1) / 2, D.z1]) y0 = Math.max(y0, groundY(x, z));
+  const B = (w, h, d, x, y, z, col) => (y < 0.2 && h < 0.35 ? Fl : V).push(C(new THREE.BoxGeometry(w, h, d).translate(x, y0 + y, z), col));
+  const cx = (D.x0 + D.x1) / 2, cz = (D.z0 + D.z1) / 2;
+  B(D.x1 - D.x0 + 6, 0.3, D.z1 - D.z0, cx + 3, -0.1, cz, '#3a3c40');                                                  // asphalt apron (joins the city road)
+  for (let x = D.x0 + 6; x < D.x1 - 4; x += 6) B(3, 0.02, 0.18, x, 0.06, 155.5, '#e8e8e0');                         // lane line
+  for (const z of [168, 174, 180, 186]) B(13, 0.02, 0.14, -381, 0.06, z, '#e8e8e0');                                // parking bays
+  // terminal building + canopy + platform
+  B(40, 6, 12, -411, 3, 127.5, '#d8d2c4'); B(40.6, 0.5, 12.6, -411, 6.2, 127.5, '#2a3a5a');
+  for (let k = 0; k < 7; k++) if (k !== 4) B(4.6, 3.3, 0.08, -428 + k * 5.4, 2.05, 133.55, '#3a5a72');                            // glass front
+  B(2.4, 2.6, 0.1, -404, 1.3, 133.6, '#1a2a3a');                                                                     // door
+  B(42, 0.25, 9, -411, 4.6, 138.5, '#e8ecf0'); for (const x of [-430, -420, -410, -400, -392]) B(0.3, 4.6, 0.3, x, 2.3, 142.6, '#5a6068');
+  B(40, 0.16, 9.8, -411, 0.05, 138.4, '#b8b4aa'); B(40, 0.04, 0.25, -411, 0.15, 143.2, '#f2c200');                  // platform + tactile edge
+  for (let k = 0; k < 4; k++) { B(2.8, 0.08, 0.5, -426 + k * 9, 0.58, 136, '#2a3442'); B(0.08, 0.46, 0.5, -427.2 + k * 9, 0.36, 136, '#2a3442'); B(0.08, 0.46, 0.5, -424.8 + k * 9, 0.36, 136, '#2a3442'); }   // benches
+  // garage hall (3 open bays facing north)
+  const gz = 181; B(34, 0.3, 26, -419, 7.6, gz, '#5a6470'); B(0.4, 7.4, 26, -435.8, 3.7, gz, '#c8c0b0'); B(34, 7.4, 0.4, -419, 3.7, gz + 12.8, '#c8c0b0'); B(0.4, 7.4, 26, -402.2, 3.7, gz, '#c8c0b0');
+  for (const x of [-424.3, -413.7]) B(0.6, 7.4, 0.6, x, 3.7, gz - 12.7, '#c8c0b0');
+  B(34, 1.2, 0.4, -419, 6.9, gz - 12.8, '#c8c0b0'); for (let k = 0; k < 3; k++) B(9.8, 0.4, 0.06, -429.5 + k * 10.6, 6.1, gz - 12.95, '#f08a24');
+  B(30, 0.04, 22, -419, 0.08, gz, '#2a2c30'); for (const x of [-429.5, -419, -408.5]) B(1.0, 0.04, 14, x, 0.1, gz + 2, '#f2c200');   // service pits
+  // fence + entrance pylon
+  for (let z = D.z0; z < D.z1; z += 4) B(0.08, 1.4, 3.6, D.x0 - 0.2, 0.7, z + 2, '#6a7078');
+  for (let x = D.x0; x < D.x1 - 8; x += 4) B(3.6, 1.4, 0.08, x + 2, 0.7, D.z1 + 0.2, '#6a7078');
+  B(0.6, 6, 0.6, -374, 3, 124, '#2a3a5a'); B(0.4, 1.2, 3.2, -374, 6.4, 124, '#1e5ab4');
+  const geo = merge(V), mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, metalness: 0.1 }));
+  mesh.castShadow = hi; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.updateMatrix(); scene.add(mesh);
+  const fl = new THREE.Mesh(merge(Fl), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }));   // apron, markings, platform: drawn over the grass
+  fl.receiveShadow = true; fl.matrixAutoUpdate = false; fl.updateMatrix(); scene.add(fl);
+  const sign = (w, h, t1, t2, x, y, z, ry) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: canvasTex(512, 128, g => { g.fillStyle = '#1e5ab4'; g.fillRect(0, 0, 512, 128); g.fillStyle = '#f2c200'; g.fillRect(0, 112, 512, 16); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = "800 54px 'Barlow Semi Condensed', Arial, sans-serif"; g.fillText(t1, 256, 48, 496); g.font = "600 26px 'Barlow Semi Condensed', Arial, sans-serif"; g.fillText(t2, 256, 94, 496); }) })); m.position.set(x, y0 + y, z); m.rotation.y = ry; scene.add(m); return m; };
+  sign(14, 3.5, '🚌 VİSTA OTOGAR', 'Şehir hatları · Şehirlerarası · Otobüs garajı', -411, 7.9, 133.9, 0);
+  const pyl = sign(3, 1.1, '🚌 VİSTA OTOGAR', 'Giriş', -373.78, 6.4, 124, Math.PI / 2); const p2 = pyl.clone(); p2.position.x = -374.22; p2.rotation.y = -Math.PI / 2; scene.add(p2);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.1, 1.45, 36).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x3aa8ff, transparent: true, opacity: 0.85, depthWrite: false }));
+  ring.position.set(D.ring[0], y0 + 0.3, D.ring[1]); scene.add(ring); BUS.ringM = ring;
+  // parked fleet (plain meshes on the shared bus geometry, not cars)
+  for (const [kind, x, z, ln] of [['busC', -381, 171, 'c2'], ['busK', -381, 183, 'i1']]) {
+    const G = busGeos(kind), K = BUS_K[kind], g = new THREE.Group(), inn = new THREE.Group(); inn.rotation.y = -Math.PI / 2; g.add(inn);
+    inn.add(new THREE.Mesh(G.paint, paintMat(K.base)), new THREE.Mesh(G.trim, M.trim), new THREE.Mesh(G.lights, M.carLight), new THREE.Mesh(G.arch, M.arch), new THREE.Mesh(G.sign, busSignTex(ln + ':1')), new THREE.Mesh(G.word, busMats().word[kind]));
+    const gl = new THREE.Mesh(G.glass, busMats().glass); gl.renderOrder = 2; inn.add(gl);
+    for (const [wx, wz] of [[K.wx, 1], [K.wx, -1], [-K.wx + 0.05, 1], [-K.wx + 0.05, -1]]) { const w = new THREE.Mesh(G.wheel, M.wheel); w.position.set(wx, K.wr, wz * (K.W / 2 - 0.1)); w.scale.z = wz; inn.add(w); }
+    for (const d of K.doors) for (const s of (K.slide ? [-1, 1] : [1])) { const m = new THREE.Mesh(G.leaf, M.trim); m.position.set(K.slide ? d.x + s * (G.lw / 2 + 0.015) : d.x + d.w / 2 - 0.02, K.yb + 0.03 + (K.dTop - K.yb - 0.06) / 2, K.W / 2 - 0.02); inn.add(m); }
+    g.position.set(x, y0, z); g.rotation.y = -Math.PI / 2; g.traverse(o => { if (o.isMesh) o.castShadow = hi; }); scene.add(g);
+    addSolidBox(x, z, K.L, K.W, K.top, 'bus');
+  }
+  addSolidBox(-411, 127.5, 40, 12, 6.5, 'bus'); addSolidBox(-435.8, gz, 0.6, 26, 7.6, 'bus'); addSolidBox(-419, gz + 12.8, 34, 0.6, 7.6, 'bus'); addSolidBox(-402.2, gz, 0.6, 26, 7.6, 'bus');
+  for (const x of [-424.3, -413.7]) addSolidBox(x, gz - 12.7, 0.7, 0.7, 7.6, 'bus');
+  for (const x of [-430, -420, -410, -400, -392]) addSolidBox(x, 142.6, 0.35, 0.35, 4.6, 'bus');
+  addSolidBox(-374, 124, 0.7, 0.7, 7, 'bus'); addSolidBox(D.x0 - 0.2, cz, 0.3, D.z1 - D.z0, 1.4, 'bus'); addSolidBox((D.x0 + D.x1 - 8) / 2, D.z1 + 0.2, D.x1 - 8 - D.x0, 0.3, 1.4, 'bus');
+  BUS.dep = { y0 };
+}
+
+// ---------------- 🧍 passengers at stops (makeHuman, only near the bus / the player, capped)
+function busCap() { return QUALITY === 'low' ? 7 : 12; }
+function busSpawnCrowd(S, n) {
+  const out = []; if (!S) return out;
+  const tx = -S.nz, tz = S.nx;
+  for (let i = 0; i < n && BUS.npcs.length + BUS.walk.length < busCap(); i++) {
+    const h = makeHuman(randLook()), a = (i - (n - 1) / 2) * 0.9, x = S.x + tx * a + S.nx * (0.35 + (i % 2) * 0.5), z = S.z + tz * a + S.nz * (0.35 + (i % 2) * 0.5);
+    h.g.position.set(x, groundY(x, z) + (S.reg ? 0.02 : 0.2), z); h.g.rotation.y = Math.atan2(S.nx, S.nz) + MR(-0.5, 0.5); h.busS = S.id; out.push(h); BUS.npcs.push(h);
+  }
+  return out;
+}
+function busDropCrowd(list) { for (const h of list) { disposeHuman(h); const i = BUS.npcs.indexOf(h); if (i >= 0) BUS.npcs.splice(i, 1); } list.length = 0; }
+function busDoorPos(c, k, out = 0.9) {   // world position just outside door k
+  const K = BUS_K[c.kind], d = K.doors[Math.min(k, K.doors.length - 1)], v = new THREE.Vector3(d.x, 0, K.W / 2 + out); c.inner.localToWorld(v); return v;
+}
+function busWalkOut(c, n) {
+  for (let i = 0; i < n && BUS.walk.length + BUS.npcs.length < busCap(); i++) {
+    const h = makeHuman(randLook()), p = busDoorPos(c, 1, 0.5), q = busDoorPos(c, 1, 5 + i * 0.6);
+    h.g.position.set(p.x, groundY(p.x, p.z) + 0.1, p.z); h.busT = { x: q.x + MR(-2, 2), z: q.z + MR(-2, 2), t: 0, delay: i * 0.7 }; h.g.visible = i === 0; BUS.walk.push(h);
+  }
+}
+function busTickPeople(dt) {
+  for (let i = BUS.walk.length - 1; i >= 0; i--) {
+    const h = BUS.walk[i], T = h.busT; T.t += dt; if (T.t < T.delay) continue; h.g.visible = true;
+    const p = h.g.position, dx = T.x - p.x, dz = T.z - p.z, d = Math.hypot(dx, dz);
+    if (d > 0.3 && T.t < T.delay + 6) { p.x += dx / d * 1.5 * dt; p.z += dz / d * 1.5 * dt; p.y = groundY(p.x, p.z) + 0.1; h.g.rotation.y = Math.atan2(dx, dz); animHuman(h, 1.5, dt, false); }
+    else { disposeHuman(h); BUS.walk.splice(i, 1); }
+  }
+  for (const h of BUS.npcs) if (!h.busGo) animHuman(h, 0, dt, false);
+}
+
+// ---------------- 🗺 a run (trip) on a line: JOBX.bus
+JOBS.bus.desc = 'Vista Otogar\'dan hat seç: 3 şehir hattı + 2 şehirlerarası ekspres · tarife, dakiklik, yolcu konforu ve bilet geliri';
+Object.defineProperty(JOBS.bus, 'car', { configurable: true, get: () => { const L = busLine(BUS_L().line); return [L.kind, busLvl() >= 4 ? '#e0c060' : BUS_K[L.kind].base]; }, set: () => { } });
+JOBX.bus = T => busNewRun(T);
+function busNewRun(T) {
+  busStopsInit(); const LL = BUS_L(); let L = busLine(LL.line); if (busLvl() < L.r) { L = BUS_LINES[0]; LL.line = L.id; }
+  const c = JOB.car, p = c ? c.group.position : player.pos, A = BUS.S[L.stops[0]], Z = BUS.S[L.stops[L.stops.length - 1]];
+  let dir = 1; if (!L.ring && A && Z && Math.hypot(p.x - Z.lx, p.z - Z.lz) < Math.hypot(p.x - A.lx, p.z - A.lz) - 30) dir = -1;
+  const seq = dir > 0 ? L.stops.slice() : L.stops.slice().reverse();
+  Object.assign(T, { L, dir, seq, i: 0, plan: busPlan(L, seq), dep0: -1, at: false, open: false, cf: 100, ok: 0, gr: 0, pax: 0, paxTot: 0, fares: 0, tips: 0, ann: false, annN: 0, q: null, crowd: [], ev: {}, msgT: 0, vPrev: 0, hPrev: null, hpPrev: c ? c.health : 100, brakeT: 0, turnT: 0, spdT: 0, doorT: 0, log: [] });
+  T.wait = seq.map((id, k) => k === seq.length - 1 ? 0 : (L.ic ? 3 : 2) + Math.floor(Math.random() * (L.ic ? 6 : 5)));
+  T.label = `🚌 Hat ${L.no} · ${BUS.S[seq[0]].n}`; T.x = BUS.S[seq[0]].lx; T.z = BUS.S[seq[0]].lz;
+  if (c) busSetSign(c, L.id, dir);
+  T.cleanup = () => { busDropCrowd(T.crowd); };
+  T.ext = busRunTick;
+  floatText(`🚌 Hat ${L.no} · ${L.n} · ilk durak: ${BUS.S[seq[0]].n}`);
+}
+function busGrade(T, k, dev) {
+  const late = T.L.ic ? 45 : 30, early = T.L.ic ? -20 : -15; T.gr++;
+  let r; if (dev < early) r = '⚡ Erken kalkış'; else if (dev > late) r = '⏰ Geç'; else { r = '✅ Dakik'; T.ok++; }
+  T.log.push(r); floatText(`${r} · ${BUS.S[T.seq[k]].n} · ${dev >= 0 ? '+' : ''}${busClock(dev)}`); return r;
+}
+function busComfort(T, n, why) {
+  T.cf = Math.max(0, T.cf - n); if (state.now - T.msgT > 2.2) { T.msgT = state.now; floatText(`${why} · konfor ${Math.round(T.cf)}`); AudioSys.tone(180, 0.18, 0.06, 'square'); }
+}
+function busRunTick(T, dt, txt, C) {
+  const c = JOB.car, L = T.L, k = T.i, S = BUS.S[T.seq[k]], X = c && c.busX; if (!S || !X) return txt;
+  const inBus = C.inJobCar, sp = inBus ? carSpeed(c) : 0, now = state.now, p = c.group.position;
+  JOB.wp = { x: S.lx, z: S.lz, label: `🚏 ${S.n}` };
+  busSetSign(c, L.id, T.dir); busSetPax(c, T.pax, inBus);
+  // timetable reference
+  const tRun = T.dep0 >= 0 ? now - T.dep0 : 0, pa = T.plan.arr[k], pd = T.plan.dep[k];
+  // comfort: harsh braking, sharp turns, speeding, crashes, doors open while moving (only with passengers aboard for the first two)
+  if (inBus) {
+    let v = carFwd(c); const thr = clamp(input.my + (input.gas ? 1 : 0) - (input.brake ? 1 : 0), -1, 1);
+    // soft retarder: on the brake pedal the bus slows at most 7 m/s² (handbrake / crashes still stop harder)
+    if (thr < 0 && !input.hand && T.vSoft != null && T.vSoft > 0.5 && v < T.vSoft - 7 * dt) { const tv = T.vSoft - 7 * dt, sn = Math.sin(c.h), cs = Math.cos(c.h), vL = c.vx * -cs + c.vz * sn; c.vx = sn * tv - cs * vL; c.vz = cs * tv + sn * vL; v = tv; }
+    T.vSoft = v; const acc = (v - T.vPrev) / Math.max(dt, 1e-3); T.vPrev = v;
+    const yaw = T.hPrev == null ? 0 : wrapA(c.h - T.hPrev) / Math.max(dt, 1e-3); T.hPrev = c.h;
+    if (T.pax > 0 && acc < -5 && v > 5.5) { T.brakeT += dt; if (T.brakeT > 0.7) { T.brakeT = -1.5; busComfort(T, 4, '😣 Sert fren! Yolcular sarsıldı'); } } else if (T.brakeT > 0) T.brakeT = Math.max(0, T.brakeT - dt); else T.brakeT = Math.min(0, T.brakeT + dt);
+    if (T.pax > 0 && Math.abs(v * yaw) > 3.8 && v > 6) { T.turnT += dt; if (T.turnT > 0.5) { T.turnT = -1.5; busComfort(T, 3, '😵 Sert viraj!'); } } else T.turnT = Math.max(Math.min(0, T.turnT + dt), T.turnT - dt);
+    const city = Math.abs(p.x) < HALF + 8 && Math.abs(p.z) < HALF + 8, lim = city ? 50 : 90, kmh = Math.abs(v) * 3.6;
+    T.lim = lim; if (kmh > lim + 8) { T.spdT += dt; if (T.spdT > 2) { T.spdT = 0; busComfort(T, 1.5, `🚨 Hız sınırı ${lim} km/h`); } } else T.spdT = 0;
+    if (c.health < T.hpPrev - 2) busComfort(T, 10, '💥 Çarpışma! Yolcular korktu'); T.hpPrev = c.health;
+    if (X.open && sp > 1.6) { T.doorT += dt; if (T.doorT > 1) { T.doorT = -2; busComfort(T, 6, '🚪 Kapılar açıkken hareket etme!'); } } else T.doorT = Math.min(0, T.doorT + dt);
+  }
+  const dS = Math.hypot(p.x - S.lx, p.z - S.lz), R = L.ic ? 13 : 10;
+  if (!T.at && dS < 140 && !T.crowd.length && T.wait[k] > 0) T.crowd = busSpawnCrowd(S, Math.min(T.wait[k], 5));
+  if (!T.at) {
+    if (inBus && dS < R && sp < 1.0) { T.at = true; T.atT = now; T.q = null; T.arrT = tRun; if (k > 0) T.paxOff = k === T.seq.length - 1 ? T.pax : Math.floor(T.pax * MR(0.15, 0.5)); else T.paxOff = 0;
+      if (!X.open) floatText('🚪 Kapıları aç (G / 🚪 KAPI)');
+      if (k > 0 && T.ann) { T.annN++; } }
+    txt += ` · ${L.no} → 🚏 ${S.n} (${k + 1}/${T.seq.length}) · ${Math.round(dS)} m · 👥 ${T.pax}`;
+    if (T.dep0 >= 0) txt += ` · ⏱ ${tRun - pa >= 0 ? '+' : ''}${busClock(tRun - pa)}`;
+    if (T.pax) txt += ` · 😊 ${Math.round(T.cf)}`;
+  } else {
+    // at the stop: alight, then board, then wait for the planned departure
+    if (X.open && sp < 1.2) {
+      if (!T.q) T.q = { off: T.paxOff, on: k === T.seq.length - 1 ? 0 : T.wait[k], t: 0.3, fares: 0 };
+      const Q = T.q; Q.t -= dt;
+      if (Q.t <= 0 && !Q.done) {
+        if (Q.off > 0) { Q.off--; T.pax--; busWalkOut(c, 1); Q.t = 0.55; }
+        else if (Q.on > 0) { Q.on--; T.pax++; T.paxTot++; Q.fares += busFare(L); const h = T.crowd.shift(); if (h) { h.busGo = busDoorPos(c, 0, 0.3); BUS.walk.push(h); h.busT = { x: h.busGo.x, z: h.busGo.z, t: 0, delay: 0 }; const i = BUS.npcs.indexOf(h); if (i >= 0) BUS.npcs.splice(i, 1); } Q.t = 0.65; AudioSys.tone(1320, 0.05, 0.04, 'square'); }
+        if (!Q.off && !Q.on && !Q.done) { if (Q.fares) { earn(Q.fares, '🚌 Bilet geliri'); T.fares += Q.fares; } floatText(`🚏 ${S.n} · ${T.paxOff} indi · ${T.wait[k] || 0} bindi${Q.fares ? ` · +$${Q.fares}` : ''}`); T.wait[k] = 0; Q.done = true;
+          if (k === T.seq.length - 1) return busFinish(T, txt); }
+      }
+    }
+    const left = T.dep0 >= 0 ? pd - tRun : 0;
+    txt += ` · 🚏 ${S.n} · ${!X.open && !(T.q && T.q.done) ? '🚪 kapıları aç' : T.q && T.q.done ? (left > 0 ? `kalkışa ${busClock(left)}` : '🚪 kapıları kapat ve kalk') : '👥 yolcular iniyor/biniyor…'}`;
+    if (dS > R + 6) {      // departed
+      if (T.q && !T.q.done) { const lost = (T.q.on || 0); if (lost) busComfort(T, 5, `😠 ${lost} yolcu durakta kaldı`); if (T.q.off > 0) { busComfort(T, 5, '😠 İnecek yolcular inemedi'); } }
+      if (k === 0 && T.dep0 < 0) { T.dep0 = now; floatText(`🕒 Sefer başladı · ${BUS.S[T.seq[T.seq.length - 1]].n} varış planı ${busClock(T.plan.arr[T.seq.length - 1])}`); }
+      else if (k > 0) busGrade(T, k, tRun - pd);
+      busDropCrowd(T.crowd); T.at = false; T.q = null; T.ann = false; T.i++;
+      const N = BUS.S[T.seq[T.i]]; if (N) { JOB.wp = { x: N.lx, z: N.lz, label: `🚏 ${N.n}` }; T.x = N.lx; T.z = N.lz; }
+      if (state.now - BUS.hint > 30 && T.i === 1) { BUS.hint = state.now; floatText(isTouch ? '📢 ANONS düğmesiyle sıradaki durağı duyur · bahşiş getirir' : '📢 N: sıradaki durağı anons et · bahşiş getirir'); }
+    }
+  }
+  return txt;
+}
+function busFinish(T, txt) {
+  const L = T.L, LL = BUS_L(), n = T.seq.length;
+  if (T.dep0 >= 0) { T.gr++; const dev = T.arrT - T.plan.arr[n - 1]; if (dev <= (L.ic ? 45 : 30)) T.ok++; T.log.push(dev <= (L.ic ? 45 : 30) ? '✅' : '⏰'); }
+  const punct = T.gr ? T.ok / T.gr : 1, cf = T.cf / 100;
+  const base = (L.ic ? 360 : 120) + n * (L.ic ? 40 : 18), gold = busLvl() >= 4 ? 1.25 : 1;
+  const tips = Math.round(T.paxTot * (cf > 0.85 ? 4 : cf > 0.65 ? 2 : 0) + T.annN * 15);
+  const pay = (base * (0.55 + 0.45 * punct) * (0.6 + 0.4 * cf) + tips) * gold, perfect = punct >= 1 && T.cf >= 90 && T.gr > 0;
+  LL.runs++; LL.pax += T.paxTot; LL.ok += T.ok; LL.gr += T.gr; LL.km += T.plan.km; if (perfect) LL.perfect++; if (L.id === 'i1') LL.ic1++; if (L.id === 'i2') LL.ic2++;
+  const b = LL.best[L.id] || (LL.best[L.id] = { n: 0, cf: 0, p: 0 }); b.n++; b.cf = Math.max(b.cf, Math.round(T.cf)); b.p = Math.max(b.p, Math.round(punct * 100));
+  BUS.last = { L: L.id, punct: Math.round(punct * 100), cf: Math.round(T.cf), pax: T.paxTot, fares: T.fares, tips };
+  jobPay(pay, `Hat ${L.no} seferi tamam`, (L.ic ? 45 : 25) + (perfect ? 10 : 0), ` · dakiklik %${Math.round(punct * 100)} · konfor ${Math.round(T.cf)}${tips ? ` · bahşiş $${tips}` : ''}${perfect ? ' · ⭐ kusursuz sefer' : ''}`);
+  return txt;
+}
+function busAnnounce() {
+  const c = state.inCar; if (!c || !c.busX) return;
+  const T = JOB.task, own = T && T.ext === busRunTick && JOB.car === c, S = own ? BUS.S[T.seq[T.i]] : null;
+  if (state.now - BUS.lastAnn < 2.5) return; BUS.lastAnn = state.now;
+  AudioSys.tone(784, 0.25, 0.08, 'sine'); AudioSys.tone(988, 0.25, 0.08, 'sine', 0, 0.22); AudioSys.tone(659, 0.4, 0.08, 'sine', 0, 0.44);
+  if (!S) { floatText('📢 "İyi yolculuklar dileriz!"'); return; }
+  const d = Math.hypot(c.group.position.x - S.lx, c.group.position.z - S.lz);
+  showBig(`📢 SIRADAKİ DURAK`, '#ffd23a', 2.2, `${S.n}${busLinesAt(S.id).length > 1 ? ' · aktarma: hat ' + busLinesAt(S.id).filter(q => q !== T.L).map(q => q.no).join(', ') : ''}`);
+  if (!T.ann && d < 350 && !T.at && T.i > 0) { T.ann = true; BUS_L().ann++; }
+  if (MP.on) mpSend({ t: 'busx', k: 'an', s: S.n, ln: T.L.id });
+}
+// duty from the depot / the phone with a chosen line
+function busStartDuty(id, atDepot) {
+  const L = busLine(id), LL = BUS_L();
+  if (busLvl() < L.r) { floatText(`🔒 ${JOBS.bus.ranks[L.r]} rütbesi gerekli`); AudioSys.fail && AudioSys.fail(); return; }
+  LL.line = L.id;
+  const keep = JOB.cur === 'bus' && JOB.car && JOB.car.kind === L.kind && !JOB.car.dead;
+  if (!keep) { if (JOB.cur === 'bus' && JOB.car && JOB.car === state.inCar) exitCar(true); const f = JOBX.bus; JOBX.bus = () => { }; try { startJob('bus', true); } finally { JOBX.bus = f; } }
+  if (JOB.cur !== 'bus' || !JOB.car) return;
+  if (atDepot && !keep) { const c = JOB.car, [x, z] = BUS_DEP.bay, y = groundY(x, z) + 0.05; c.group.position.set(x, y, z); c.y = y; c.h = -Math.PI / 2; c.group.rotation.set(0, c.h, 0); c.vx = c.vz = 0; }
+  newTask(); showBig(`🚌 HAT ${L.no}`, '#7dff9a', 3, `${L.n} · ${BUS_K[L.kind].n} · ${atDepot ? 'aracın peronun yanında bekliyor' : 'aracın yolda bekliyor'}`);
+}
+
+// ---------------- 🎫 ride as a passenger (any stop → ticket → short wait → ride)
+function busStopShopItems() {
+  const S = BUS.S[BUS.at], it = []; if (!S) return it;
+  it.push({ sec: `🚏 ${S.n} · ${busLinesAt(S.id).map(L => 'Hat ' + L.no).join(' · ')}` });
+  for (const L of busLinesAt(S.id)) {
+    const i = L.stops.indexOf(S.id), P = busPlan(L, L.stops);
+    L.stops.forEach((id, j) => {
+      if (j === i || id === S.id || !BUS.S[id]) return;
+      const sec = Math.abs(P.arr[j] - P.arr[i]), km = Math.abs(P.len.slice(Math.min(i, j) + 1, Math.max(i, j) + 1).reduce((a, b) => a + b, 0)) / 1000;
+      it.push({ name: `🚌 ${L.no} → ${BUS.S[id].n}`, desc: `${L.n} · ${km.toFixed(1)} km · ~${Math.max(1, Math.round(sec / 60))} dk. yolculuk`, price: busTicket(L), close: true, buy: () => busRideStart(L, S.id, id, sec) });
+    });
+  }
+  return it;
+}
+PLUG.shops.busStop = { title: '🚏 OTOBÜS DURAĞI · bilet', items: busStopShopItems };
+function busRideStart(L, a, b, sec) {
+  const per = L.ic ? 240 : 150, off = BUS_LINES.indexOf(L) * 37, t = per - ((Date.now() / 1000 + off) % per);
+  BUS.ride = { L, a, b, sec, t: Math.min(18, Math.max(4, t / 8)), ph: 0 };
+  floatText(`🎫 Bilet alındı · Hat ${L.no} · 🚌 ${Math.ceil(BUS.ride.t)} sn içinde geliyor`);
+}
+function busRideTick(dt) {
+  const R = BUS.ride; if (!R) return; const S = BUS.S[R.a];
+  if (state.inCar || state.dead || !S || busD(S.x, S.z) > 14) { BUS.ride = null; floatText('🚏 Otobüs beklemekten vazgeçtin'); return; }
+  R.t -= dt; state.interact = state.interact || { label: `🚌 Hat ${R.L.no} → ${BUS.S[R.b].n} · ${Math.max(0, Math.ceil(R.t))} sn · E: vazgeç`, fn: () => { BUS.ride = null; floatText('🚏 Otobüs beklemekten vazgeçtin'); } };
+  if (R.t > 0 || R.ph) return;
+  R.ph = 1; const f = $('fade'); if (f) f.style.opacity = 1; AudioSys.door();
+  setTimeout(() => {
+    const D = BUS.S[R.b]; BUS.ride = null; if (!D) { if (f) f.style.opacity = 0; return; }
+    const x = D.x + D.nx * 1.4, z = D.z + D.nz * 1.4; player.pos.set(x, surfaceY(x, z, 50), z); player.vy = 0;
+    state.time = (state.time + R.sec * TIME_SPEED) % 24; state.lastHour = Math.floor(state.time);
+    BUS_L().rides++; if (f) f.style.opacity = 0; AudioSys.door();
+    showBig(`🚏 ${D.n}`, '#7dff9a', 2.6, `Vardın · Hat ${R.L.no} · ~${Math.max(1, Math.round(R.sec / 60))} dk. yolculuk`);
+  }, 650);
+}
+
+// ---------------- 🌐 online: status (line, door, passengers, seat map), announcements, tickets, boarding through the door
+function busRiders() { const me = busMyId(), out = []; if (!MP.on || !me) return out; for (const r of MP.remotes.values()) { const s = r.snaps && r.snaps[r.snaps.length - 1]; if (s && s.pas === me) out.push(r.id); } return out.sort(); }
+function busNet(dt) {
+  if (!MP.on) return;
+  const c = state.inCar; BUS.sendT -= dt;
+  if (c && c.busX) {
+    const T = JOB.task, own = T && T.ext === busRunTick && JOB.car === c, rid = busRiders(), se = rid.map((id, i) => [id, c.busX.seatsN - 1 - i]);
+    const o = { t: 'busx', k: 's', ln: own ? T.L.id : '', dr: own ? T.dir : 1, d: c.busX.open ? 1 : 0, n: own ? T.pax : 0, nx: own && BUS.S[T.seq[T.i]] ? T.seq[T.i] : '', se };
+    const key = JSON.stringify(o);
+    if (BUS.sendT <= 0 || key !== BUS.sent) { BUS.sendT = 1; BUS.sent = key; mpSend(o); }
+  }
+}
+PLUG.packets.push(d => {
+  if (d.t !== 'busx') return false;
+  const r = MP.remotes.get(d.id);
+  if (d.k === 's') { BUS.rem.set(d.id, { ln: d.ln, dr: d.dr, d: d.d, n: d.n, nx: d.nx, se: d.se || [], t: state.now }); return true; }
+  if (d.k === 'an') { if (state.passenger === d.id || (r && busD(r.x, r.z) < 45)) { floatText(`📢 ${r ? r.info.name : 'Şoför'}: Sıradaki durak ${d.s}`); AudioSys.tone(784, 0.25, 0.06, 'sine'); AudioSys.tone(988, 0.25, 0.06, 'sine', 0, 0.22); } return true; }
+  if (d.k === 'tk') { const f = Math.max(0, Math.min(50, +d.f || 0)); if (f) { earn(f, '🎫 Oyuncu bileti'); floatText(`🎫 ${r ? r.info.name : 'Bir oyuncu'} bilet aldı · +$${f}`); } return true; }
+  return false;
+});
+function busRemoteTick(dt) {
+  if (!MP.on) return;
+  for (const r of MP.remotes.values()) {
+    const c = r.veh; if (!c || !c.busX) continue; const st = BUS.rem.get(r.id);
+    if (st && state.now - st.t < 6) { busSetSign(c, st.ln, st.dr); c.busX.open = !!st.d; busSetPax(c, st.n || 0, true); }
+    else { busSetSign(c, '', 1); c.busX.open = false; busSetPax(c, 0, true); }
+  }
+  // boarding someone else's bus through its open front door
+  if (!state.inCar && !state.passenger && !state.dead && !state.interior && !state.interact) {
+    const nv = nearRemoteVehicle(4.5); if (nv && nv.veh && nv.veh.busX && state.interactSoft && state.interactSoft.fn) state.interactSoft = { label: '🚌 Otobüse ön kapıdan bin', fn: null };   // buses: board through the front door only
+    for (const r of MP.remotes.values()) {
+      const c = r.veh; if (!c || !c.busX || !c.group.visible) continue; const st = BUS.rem.get(r.id), p = busDoorPos(c, 0, 0.8);
+      if (busD(p.x, p.z) > 3.2) continue;
+      const L = st && st.ln ? busLine(st.ln) : null, fare = L ? busTicket(L) : 0;
+      if (st && st.d) state.interact = { label: `🚌 OTOBÜSE BİN · ${L ? 'Hat ' + L.no : r.info.name}${fare ? ' · $' + fare : ''}`, fn: () => {
+        if (state.money < fare) { floatText('💸 Bilet için paran yetmiyor'); return; }
+        if (fare) { state.money -= fare; ledger('🎫 Otobüs bileti', -fare); mpSend({ t: 'busx', k: 'tk', to: r.id, f: fare }); }
+        enterAsPassenger(r); floatText(`🚌 Otobüse bindin · ${isTouch ? 'İnmek için araca bin/in düğmesi' : 'İnmek için F'}`); } };
+      else state.interactSoft = { label: '🚪 Kapılar kapalı · şoför kapıyı açınca binebilirsin', fn: null };
+      break;
+    }
+  }
+  // riding: sit on the seat the driver gave us
+  BUS.seatsMe = -1;
+  if (state.passenger) {
+    const r = MP.remotes.get(state.passenger), c = r && r.veh, st = BUS.rem.get(state.passenger);
+    if (c && c.busX && st) {
+      const e = (st.se || []).find(q => q[0] === busMyId()), G = BUS.geo[c.kind];
+      if (e && G && G.seats[e[1]]) { const [x, y, z] = G.seats[e[1]], v = new THREE.Vector3(x, y + 0.4, z); c.group.updateMatrixWorld(); c.inner.localToWorld(v); player.pos.copy(v); BUS.seatsMe = e[1]; }
+    }
+  }
+}
+
+// ---------------- 🖥 HUD (driver panel + door / announce buttons), registered in the HUD editor
+function busUi() {
+  if (BUS.hud) return;
+  const st = document.createElement('style'); st.textContent = `
+#busHud{position:fixed;right:calc(12px + env(safe-area-inset-right,0px));top:calc(192px + env(safe-area-inset-top,0px));z-index:26;display:none;background:#0c1c2ce8;color:#e6f2ff;border:1px solid #3aa8ff;border-radius:10px;padding:6px 9px;font:600 12.5px/1.35 'Barlow Semi Condensed','Noto Emoji',Arial,sans-serif;max-width:min(300px,46vw);pointer-events:auto}
+#busHud .bh{display:flex;align-items:center;gap:6px;font-weight:800}#busHud .bn{border-radius:5px;padding:0 6px;color:#fff;font-weight:800}#busHud .bk{width:100%;height:6px;background:#ffffff22;border-radius:3px;margin:3px 0 1px}#busHud .bk i{display:block;height:100%;border-radius:3px}
+#busHud .bb{display:flex;gap:6px;margin-top:5px}#busHud button{flex:1;background:#1e5ab4;color:#fff;border:0;border-radius:8px;padding:7px 6px;font:800 13px 'Barlow Semi Condensed','Noto Emoji',Arial,sans-serif;cursor:pointer;touch-action:manipulation}
+#busHud button.on{background:#2fb36a}#busHud small{opacity:.78}
+@media (max-height:430px){#busHud{top:auto;right:auto;left:calc(150px + env(safe-area-inset-left,0px));bottom:calc(6px + env(safe-area-inset-bottom,0px));font-size:11.5px;padding:4px 7px;width:210px}#busHud .bd{display:none}#busHud button{padding:10px 4px}}
+@media (orientation:portrait) and (max-width:560px){#busHud{right:calc(8px + env(safe-area-inset-right,0px));top:calc(150px + env(safe-area-inset-top,0px));width:200px;font-size:11.5px}}`;
+  document.head.appendChild(st);
+  const el = document.createElement('div'); el.id = 'busHud'; document.body.appendChild(el); BUS.hud = el;
+  let tt = 0; const act = e => { const b = e.target.closest('button'); if (!b) return; e.preventDefault(); e.stopPropagation(); if (b.dataset.bd) busDoors(); else if (b.dataset.ba) busAnnounce(); else if (b.dataset.bx && BUS.ride) { BUS.ride = null; floatText('🚏 Otobüs beklemekten vazgeçtin'); } };
+  el.addEventListener('touchstart', e => { tt = performance.now(); act(e); }, { passive: false });
+  el.addEventListener('click', e => { if (performance.now() - tt < 700) return; act(e); });
+  try { const r = hudxR('busHud', '🚌 Otobüs paneli', 'hud', 't'); if (!HUDX_BY[r.id]) { HUDX_REG.push(r); HUDX_BY[r.id] = r; } } catch (e) { }
+}
+function busHudSet(h) { const el = BUS.hud; if (!el) return; if (!h) { if (el.style.display !== 'none') el.style.display = 'none'; return; } if (el._h !== h) { el._h = h; el.innerHTML = h; } if (el.style.display !== 'block') el.style.display = 'block'; }
+function busHudTick() {
+  const c = state.inCar, T = JOB.task, own = c && c.busX && T && T.ext === busRunTick && JOB.car === c;
+  const btn = o => `<div class="bb"><button data-bd="1" class="${o ? 'on' : ''}">🚪 KAPI${isTouch ? '' : ' · G'}</button><button data-ba="1">📢 ANONS${isTouch ? '' : ' · N'}</button></div>`;
+  if (own) {
+    const L = T.L, S = BUS.S[T.seq[T.i]], tRun = T.dep0 >= 0 ? state.now - T.dep0 : 0, cf = Math.round(T.cf), cc = cf > 80 ? '#2fe36a' : cf > 55 ? '#ffd23a' : '#ff5a4a';
+    const dev = T.dep0 >= 0 ? (T.at ? tRun - T.plan.dep[T.i] : tRun - T.plan.arr[T.i]) : null;
+    return busHudSet(`<div class="bh"><span class="bn" style="background:${L.col}">${L.no}</span><span>${BUS.S[T.seq[T.seq.length - 1]].n}</span></div>
+<div class="bd">🚏 ${S ? S.n : ''} <small>(${T.i + 1}/${T.seq.length})</small>${S && !T.at ? ` · ${Math.round(Math.hypot(c.group.position.x - S.lx, c.group.position.z - S.lz))} m` : ''}</div>
+<div class="bd">${T.dep0 < 0 ? '🕒 Sefer ilk duraktan kalkınca başlar' : `🕒 Plan ${busClock(T.at ? T.plan.dep[T.i] : T.plan.arr[T.i])} · ${dev > (L.ic ? 45 : 30) ? '⏰' : dev < (L.ic ? -20 : -15) ? '⚡' : '✅'} ${dev >= 0 ? '+' : ''}${busClock(dev)}`}</div>
+<div class="bd">✅ ${T.ok}/${T.gr} · 👥 ${T.pax} · 🚦 ${T.lim || 50} km/h${T.ann ? ' · 📢 ✓' : ''}</div><div class="bk"><i style="width:${cf}%;background:${cc}"></i></div><small>😊 Konfor ${cf}</small>${btn(c.busX.open)}`);
+  }
+  if (c && c.busX) return busHudSet(`<div class="bh">${BUS_K[c.kind].n}</div><small>${JOB.cur === 'bus' ? 'Hat seç: Vista Otogar ya da 🚌 Otobüs uygulaması' : 'Servis dışı · sefer için Vista Otogar'}</small>${btn(c.busX.open)}`);
+  if (state.passenger) {
+    const r = MP.remotes.get(state.passenger), st = BUS.rem.get(state.passenger);
+    if (r && r.veh && r.veh.busX) { const L = st && st.ln ? busLine(st.ln) : null, nx = st && st.nx && BUS.S[st.nx];
+      return busHudSet(`<div class="bh">${L ? `<span class="bn" style="background:${L.col}">${L.no}</span>` : '🚌'}<span data-noi18n>${esc(r.info.name)}</span></div>${nx ? `<div>🚏 Sıradaki: ${nx.n}</div>` : ''}<small>${BUS.seatsMe > 0 ? `💺 Koltuk ${BUS.seatsMe} · ` : ''}${isTouch ? 'İnmek için araca bin/in düğmesi' : 'İnmek için F'}</small>`); }
+  }
+  if (BUS.ride) { const R = BUS.ride; return busHudSet(`<div class="bh"><span class="bn" style="background:${R.L.col}">${R.L.no}</span><span>${BUS.S[R.b].n}</span></div><div>${R.ph ? '🚌 Yolculuk…' : `🚌 ${Math.max(0, Math.ceil(R.t))} sn içinde geliyor`}</div><div class="bb"><button data-bx="1">✖ VAZGEÇ</button></div>`); }
+  busHudSet('');
+}
+
+// ---------------- 🏢 depot menu, 📱 app, keys, map
+function busShopItems() {
+  const LL = BUS_L(), l = busLvl(), x = (state.jobs && state.jobs.bus && state.jobs.bus.xp) || 0, nx = JOB_LVL[l + 1], it = [];
+  it.push({ sec: `${JOBS.bus.icon} ${JOBS.bus.ranks[l]} · ${x} XP${nx ? ' / ' + nx : ''} · ${JOB.cur === 'bus' ? '🟢 mesaide' : 'mesai dışı'}` });
+  for (const L of BUS_LINES) {
+    const P = busPlan(L, L.stops), lock = l < L.r, b = LL.best[L.id];
+    it.push({ name: `${L.ic ? '🚍' : '🚌'} Hat ${L.no} · ${L.n}`, desc: `${L.stops.length} durak · ${P.km.toFixed(1)} km · ~${Math.round(P.arr[P.arr.length - 1] / 60)} dk. · ${BUS_K[L.kind].n}${b ? ` · en iyi: dakiklik %${b.p}, konfor ${b.cf}` : ''}${lock ? ` · 🔒 ${JOBS.bus.ranks[L.r]}` : ''}`,
+      price: 0, btn: JOB.cur === 'bus' && LL.line === L.id ? 'YENİDEN' : 'BAŞLA', dis: lock ? '🔒' : null, close: true, buy: () => busStartDuty(L.id, true) });
+  }
+  if (JOB.cur === 'bus') it.push({ name: '🏁 Mesaiyi bitir', desc: 'Otobüs garaja teslim edilir', price: 0, btn: 'BİTİR', close: true, buy: () => endJob(true) });
+  it.push({ name: '🎫 Yolcu olarak bin', desc: 'Otogardan bir hatta bilet al, otobüsle git', price: 0, btn: 'BİLET', close: false, buy: () => { BUS.at = 'og'; setTimeout(() => openShop('busStop'), 50); } });
+  it.push({ sec: '🎖 Rütbeler · maaş 2 dakikada bir' });
+  JOBS.bus.ranks.forEach((r, i) => it.push({ name: `${i <= l ? '✅' : '🔒'} ${r}`, desc: `${JOB_LVL[i]} XP · maaş ${busFmt(60 + i * 40)} · kazanç ×${(1 + i * 0.15).toFixed(2)} · ${BUS_RANK_UNLOCK[i]}`, price: 0, btn: i === l ? 'ŞU AN' : i < l ? 'TAMAM' : 'KİLİTLİ', dis: i === l ? 'ŞU AN' : i < l ? 'TAMAM' : 'KİLİTLİ', buy: () => { } }));
+  it.push({ sec: `📊 ${LL.runs} sefer · ${LL.pax} yolcu · dakiklik %${LL.gr ? Math.round(LL.ok / LL.gr * 100) : 100} · ⭐ ${LL.perfect} kusursuz · ${LL.km.toFixed(1)} km` });
+  return it;
+}
+PLUG.shops.bus = { title: '🚌 VİSTA OTOGAR', items: busShopItems };
+function busAppHtml(head) {
+  busStopsInit(); const LL = BUS_L(), l = busLvl(), x = (state.jobs && state.jobs.bus && state.jobs.bus.xp) || 0, nx = JOB_LVL[l + 1], T = JOB.task, own = T && T.ext === busRunTick;
+  let h = head('🚌 Vista Otobüs', '#1e5ab4') + `<div class="phBody"><div class="phRow"><i class="phIc">🎖</i><div><b>${JOBS.bus.ranks[l]}</b><small>${x} XP${nx ? ' / ' + nx : ' · en üst rütbe'} · ${JOB.cur === 'bus' ? '🟢 mesaide' : 'mesai dışı'}</small></div><button class="phBtn" data-busdep="1">📍 OTOGAR</button></div>`;
+  if (own) { const S = BUS.S[T.seq[T.i]]; h += `<div class="phRow"><i class="phIc">🚏</i><div><b>Hat ${T.L.no} · ${S ? S.n : ''}</b><small>${T.i + 1}/${T.seq.length} · 👥 ${T.pax} · ✅ ${T.ok}/${T.gr} · 😊 ${Math.round(T.cf)}</small></div><button class="phBtn" data-busend="1">BİTİR</button></div>`; }
+  else if (BUS.last) { const B2 = BUS.last; h += `<div class="phRow"><i class="phIc">🏁</i><div><b>Son sefer · Hat ${busLine(B2.L).no}</b><small>dakiklik %${B2.punct} · konfor ${B2.cf} · ${B2.pax} yolcu · bilet ${busFmt(B2.fares)}</small></div></div>`; }
+  h += `<div class="phSec">🗺 Hatlar & tarife</div>`;
+  for (const L of BUS_LINES) {
+    const P = busPlan(L, L.stops), lock = l < L.r;
+    h += `<div class="phRow"><i class="phIc" style="background:${L.col};color:#fff;border-radius:6px;font-style:normal;font-weight:800">${L.no}</i><div><b>${L.n}</b><small>${L.stops.map((id, i) => `${BUS.S[id] ? BUS.S[id].n : id} +${busClock(P.arr[i])}`).join(' › ')} · sefer aralığı ${L.ic ? '4' : '2,5'} dk.</small></div>${lock ? `<button class="phBtn off">🔒</button>` : `<button class="phBtn" data-busline="${L.id}">SÜR</button>`}</div>`;
+  }
+  const near = Object.values(BUS.S).filter(S => !S.dep).sort((a, b) => busD(a.x, a.z) - busD(b.x, b.z))[0];
+  h += `<div class="phSec">🎫 Yolcu ol</div><div class="phRow"><i class="phIc">🚏</i><div><b>${near ? near.n : ''}</b><small>en yakın durak · ${near ? Math.round(busD(near.x, near.z)) : 0} m · durakta E ile bilet al</small></div><button class="phBtn" data-busstop="${near ? near.id : ''}">📍 GİT</button></div>`;
+  h += `<div class="phSec">📊 İstatistik</div><div class="phRow"><div><small>${LL.runs} sefer · ${LL.pax} yolcu · dakiklik %${LL.gr ? Math.round(LL.ok / LL.gr * 100) : 100} · ⭐ ${LL.perfect} kusursuz · 📢 ${LL.ann} anons · 🎫 ${LL.rides} yolculuk</small></div></div>`;
+  h += `<div class="phSec">🎮 Kontroller</div><div class="phRow"><div><small>${isTouch ? '🚪 KAPI ve 📢 ANONS düğmeleri otobüs panelindedir' : 'G: kapıları aç/kapat · N: durak anonsu'} · durakta dur, kapıyı aç, yolcular inip binsin, plan saatinde kalk. Sert fren, sert viraj, hız ve kaza konforu düşürür.</small></div></div></div>`;
+  return h;
+}
+PLUG.apps.bus = {
+  html: busAppHtml,
+  click: d => {
+    if (d.busdep) { state.waypoint = { x: BUS_DEP.ring[0], z: BUS_DEP.ring[1], label: '🚌 Vista Otogar' }; MEM2.need && MEM2.need('bus.dep'); floatText('📍 Vista Otogar işaretlendi'); closePhone(); return true; }
+    if (d.busline) { closePhone(); busStartDuty(d.busline, false); return true; }
+    if (d.busend) { endJob(true); renderPhone('bus'); return true; }
+    if (d.busstop) { const S = BUS.S[d.busstop]; if (S) { state.waypoint = { x: S.x, z: S.z, label: `🚏 ${S.n}` }; floatText(`📍 ${S.n} durağı işaretlendi`); } closePhone(); return true; }
+    return false;
+  },
+};
+PLUG.keys.push(e => {
+  if (!state.inCar || !state.inCar.busX || state.phoneOpen || state.shopOpen || state.dialog) return false;
+  if (e.code === 'KeyG') { if (!e.repeat) busDoors(); return true; }
+  if (e.code === 'KeyN') { if (!e.repeat) busAnnounce(); return true; }
+  return false;
+});
+PLUG.dots.push(dot => {
+  dot(BUS_DEP.ring[0], BUS_DEP.ring[1], '#1fa0ff', 7, false);
+  const T = JOB.task; if (T && T.ext === busRunTick) for (let k = T.i + 1; k < T.seq.length; k++) { const S = BUS.S[T.seq[k]]; if (S) dot(S.lx, S.lz, T.L.col, 5, false); }
+  if (BUS.ride) { const S = BUS.S[BUS.ride.b]; if (S) dot(S.x, S.z, '#7dff9a', 8, true); }
+  for (const [id, st] of BUS.rem) { const r = MP.remotes.get(id); if (r && st.ln && st.d && state.now - st.t < 6) dot(r.x, r.z, '#3aa8ff', 6, true); }
+});
+REGIONS.push({ id: 'bus', b: { x0: BUS_DEP.x0, x1: BUS_DEP.x0, z0: BUS_DEP.z0, z1: BUS_DEP.z0 },
+  pois: [{ n: 'Vista Otogar', sub: 'Otobüs garajı · şehir hatları · şehirlerarası', cat: 'ulasim', ic: '🚌', x: BUS_DEP.ring[0], z: BUS_DEP.ring[1] }]
+    .concat(Object.entries(BUS_SDEF).filter(([, v]) => v[1] === 'road').map(([id, v]) => { const S = busRoadStop(v[2][0], v[2][1], v[2][2], v[2][3]) || { x: v[2][1], z: v[2][2] }; return { n: v[0] + ' Durağı', sub: 'Şehirlerarası otobüs durağı', cat: 'ulasim', ic: '🚏', x: Math.round(S.x), z: Math.round(S.z) }; })) });
+PLUG.build.push(() => {
+  busStopsInit(); busBuildStops(); busUi();
+  MEM2.zone('bus.dep', { x0: BUS_DEP.x0, x1: BUS_DEP.x1, z0: BUS_DEP.z0, z1: BUS_DEP.z1 }, busBuildDepot, { m: 120, now: () => JOB.cur === 'bus' });
+  if (!APPS.some(a => a[0] === 'bus')) APPS.splice(Math.max(0, APPS.findIndex(a => a[0] === 'settings')), 0, ['bus', '🚌', 'Otobüs', '#1e5ab4']);
+  ACHIEVEMENTS.push(
+    { id: 'bus_1', name: 'İlk Sefer', desc: 'Otobüs şoförü olarak ilk seferini tamamla', reward: 500, test: () => BUS_L().runs >= 1 },
+    { id: 'bus_pax', name: 'Yolcu Dostu', desc: '500 yolcu taşı', reward: 3000, test: () => BUS_L().pax >= 500 },
+    { id: 'bus_perfect', name: 'Saat Gibi', desc: '10 kusursuz sefer (tam dakik, konfor 90+)', reward: 4000, test: () => BUS_L().perfect >= 10 },
+    { id: 'bus_ic', name: 'Uzun Yol', desc: 'İki şehirlerarası ekspresi de tamamla', reward: 5000, test: () => BUS_L().ic1 >= 1 && BUS_L().ic2 >= 1 },
+    { id: 'bus_top', name: 'Hat Amiri', desc: 'Otobüs şoförlüğünde en üst rütbeye yüksel', reward: 8000, test: () => busLvl() >= 4 });
+});
+
+// ---------------- per-frame
+PLUG.update.push(dt => {
+  if (!BUS.Sok) return;
+  // doors: slide (city) / swing (coach)
+  for (const c of BUS.cars) {
+    if (!c.group.parent) { BUS.cars.delete(c); continue; }
+    const X = c.busX, tgt = X.open ? 1 : 0; if (X.o === tgt) continue;
+    X.o = tgt > X.o ? Math.min(1, X.o + dt * 1.6) : Math.max(0, X.o - dt * 1.6);
+    const K = X.K, o = X.o, pz = Math.min(1, o * 3) * 0.12, sx = Math.max(0, (o - 0.3) / 0.7);
+    for (const D of X.doors) { if (K.slide) { D.m.position.x = D.bx + D.s * sx * (BUS.geo[c.kind].lw - 0.04); D.m.position.z = K.W / 2 - 0.02 + pz; } else D.m.rotation.y = o * 1.35; }
+  }
+  if (BUS.ringM) BUS.ringM.material.opacity = 0.5 + Math.sin(state.now * 4) * 0.25;
+  const c = state.inCar;
+  if (c && c.busX && JOB.cur !== 'bus') busSetSign(c, '', 1);
+  if (c && c.busX && !(JOB.task && JOB.task.ext === busRunTick && JOB.car === c)) busSetPax(c, 0, true);
+  if (!c && JOB.cur === 'bus' && JOB.car && JOB.car.busX && JOB.car.busX.open && busD(JOB.car.group.position.x, JOB.car.group.position.z) > 25) JOB.car.busX.open = false;
+  // depot ring + stops (ticket / ride)
+  if (!c && !state.dead && !state.interior && !state.interact && !state.passenger) {
+    if (BUS.dep && busD(BUS_DEP.ring[0], BUS_DEP.ring[1]) < 1.8) state.interact = { label: '🚌 VİSTA OTOGAR · hat seç, mesai, bilet', fn: () => openShop('bus') };
+    else if (!BUS.ride) { let best = null, bd = 3; for (const id in BUS.S) { const S = BUS.S[id]; if (S.dep) continue; const d = busD(S.x, S.z); if (d < bd) { bd = d; best = S; } }
+      if (best) state.interactSoft = { label: `🚏 ${best.n} · ${busLinesAt(best.id).map(L => 'Hat ' + L.no).join(', ')} · bilet al`, fn: () => { BUS.at = best.id; openShop('busStop'); } }; }
+  }
+  busRideTick(dt);
+  busTickPeople(dt);
+  busRemoteTick(dt);
+  busNet(dt);
+  BUS.uiT -= dt; if (BUS.uiT <= 0) { BUS.uiT = 0.2; busHudTick(); }
+});
+// test helper: busForce('c1') starts a run on a line right where you are
+function busForce(id) { busStartDuty(id || 'c1', false); return JOB.task; }
+
 function polMapDots(dot) { const E = PCR.call; if (!E || state.interior) return; const w = state.waypoint; if (w && w.pol) dot(w.x, w.z, Math.sin(state.now * 8) > 0 ? '#3a7aff' : '#ff3040', 10, true); }
 // ---------------- station: rank, vehicles by rank, dispatch toggle
 { const _si = stationItems;

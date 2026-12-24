@@ -997,6 +997,56 @@ Açılış belleği turunun (BOOT) bulduğu yaklaşık 1 GB'lık kısa ömürlü
     - Tek seferlik boyutlu şekiller (rastgele boyutlu kayalar, ağaç gövdeleri, çokyüzlüler; Düşük'te ~118 MB): bit bit aynı sonucu verecek bir ölçekleme yolu yok, olduğu gibi üretiliyor.
     - Araç gövdelerinin `ExtrudeGeometry`'si (~29 MB): araç türü başına zaten bir kez kuruluyor.
 
+## 🚌 Otobüs şoförlüğü · Vista Otogar
+Mevcut **💼 Meslekler → 🚌 Otobüs Şoförü** mesleğinin büyütülmüş hâli. Aynı 5 rütbe (Stajyer → Şoför → Hat Şoförü → Kıdemli Şoför → Hat Amiri), aynı XP eşikleri, 2 dakikada bir maaş ve rütbe başına %15 kazanç artışı geçerli. Mesaiyi Otogar'dan, İş Kurumu'ndan ya da telefondan başlatabilirsin.
+- **🏢 Vista Otogar** (şehrin batı ucu, Batı Çölü otoyolunun hemen güneyindeki boş arazi; haritada mavi nokta, Vista Haritalar'da 🚌): peronlu ve kanopili terminal binası, 3 bölmeli bakım garajı, park hâlindeki filo ve giriş pilonu. Peron önündeki halkada **E** ile hat seçip mesaiye başlarsın. Aynı menüde mesaiyi bitirme, yolcu bileti ve rütbe tablosu da var.
+- **İki yeni araç** (`createCar` ile, uzaktaki oyuncular da aynı modeli görür):
+  - *Vista Şehir 12*: alçak tabanlı şehir otobüsü, iki çift kayar kapı.
+  - *Vista Yıldız Turizm*: yüksek tabanlı şehirlerarası otobüs. Eğimli ön camı, bagaj kapakları ve dışa açılan kapıları var.
+  - İkisinde de koltuklar ve oturan yolcular camdan görünür. Kapılar gerçekten açılır. Önde, yanda ve arkada hat numarası ile son durağı gösteren LED tabela var.
+- **Hatlar** (dönüşte yön kendiliğinden ters çevrilir):
+  - 🚌 **1** Otogar – Sahil Kordon
+  - 🚌 **2** Otogar – Sanayi
+  - 🔄 **3** Halka Hattı (Şoför rütbesinde açılır)
+  - 🚍 **İ1** Batı Çölü – Yeşilköy Ekspresi: Kaktüs Kavşağı → Havalimanı Kavşağı → Yeşilköy (Hat Şoförü rütbesinde açılır)
+  - 🌲 **İ2** Kuzey Ormanları – Karlıtepe Ekspresi: Ayna Göl → Karlıtepe Kavşağı → Kartal Tepesi (Kıdemli Şoför rütbesinde açılır)
+  - Duraklar camlı ve banklı duraklardır. Tabelalarında durak adı ve o duraktan geçen hatlar yazar. Eski 4 şehir durağı da hatlara katıldı.
+- **Sefer:**
+  1. Durağa yaklaş, durakta dur, **🚪 KAPI** düğmesine bas (PC'de **G**).
+  2. Önce inecek yolcular iner, sonra bekleyen yolcular yürüyüp kapıdan biner. Her binen yolcu bilet geliri getirir: şehirde $6, şehirlerarasında $22, rütbe çarpanıyla.
+  3. Kapıyı kapat ve kalk.
+  - **Tarife:** Yol uzunluğundan hesaplanır. İlk duraktan kalkınca saat işlemeye başlar. Paneldeki "Plan" sıradaki durak için plan saatini ve sapmayı gösterir. Durakta "kalkışa 0:12" yazarken beklersen dakik sayılırsın.
+  - **Dakiklik:** Her duraktan kalkış ve son durağa varış notlanır: ✅ Dakik, ⚡ Erken kalkış ya da ⏰ Geç.
+  - **📢 Anons** (PC'de **N**): Sıradaki durağı duyurur. Durağa 350 m kala yaparsan sefer sonunda bahşiş alırsın.
+- **😊 Yolcu konforu:** Her sefer 100 ile başlar ve şunlar konforu düşürür:
+  - yolcu varken sert fren ya da sert viraj,
+  - hız sınırını aşmak (şehirde 50 km/h, şehir dışında 90 km/h),
+  - çarpışma,
+  - kapılar açıkken hareket etmek,
+  - durakta yolcu bırakıp gitmek.
+  - Otobüsün yumuşak fren sistemi frenle en fazla 7 m/s² yavaşlatır. Frene kısa kısa basarsan yolcular sarsılmaz.
+- **Sefer sonu:** Taban ücret, dakiklik ve konfor oranında ödenir. Üstüne konfor bahşişi ve anons bahşişi eklenir. Sefer XP verir (şehir 25, şehirlerarası 45). Kusursuz sefer (tam dakik, konfor 90 ve üstü) +10 XP verir. **Hat Amiri** rütbesinde filo altın renge boyanır ve sefer primi %25 artar.
+- **🎫 Yolcu olarak bin:** Herhangi bir durakta **E** (dokunmatikte eylem düğmesi) ile bilet alırsın: şehir içi $8, şehirlerarası $25. Otobüs birkaç saniyede gelir. Bindikten sonra seçtiğin durakta inersin ve oyun saati yolculuk süresi kadar ilerler. Beklerken durağın 14 m dışına çıkarsan ya da "✖ VAZGEÇ"e basarsan yolculuk iptal olur.
+- **🌐 Online:**
+  - Otobüsün hattı, kapıların, yolcu sayısı ve sıradaki durak saniyede bir odaya gönderilir. Diğer oyuncular tabelayı, açılan kapıları ve yolcuları görür.
+  - Kapılar açıkken ön kapıya yürüyen oyuncu "🚌 OTOBÜSE BİN" ile biner. Bilet parası şoföre gider. Koltuk numarasını şoför dağıtır ve oyuncu o koltuğa oturur.
+  - Yolcular anonsları ve sıradaki durağı kendi panelinde görür. Kapılar kapalıyken binilemez.
+- **📱 🚌 Vista Otobüs uygulaması:** rütbe ve XP, aktif ya da son sefer, tüm hatların durakları ve tarifesi ("SÜR" ile hemen mesai), en yakın durağı işaretleme, istatistikler ve kontroller.
+- **Panel:** Hat rozeti, sıradaki durak, plan ve sapma, dakiklik, yolcular, hız sınırı ve konfor çubuğu gösterir. 🚪 KAPI ve 📢 ANONS düğmeleri de paneldedir. Masaüstünde panel sağda, yatay telefonda altta durur. Küçük ekranlarda ayrıntılar orta şeritte görünür. Panel 🎨 Arayüz düzenleyicisinde taşınabilir.
+- **🏆 Başarımlar:** İlk Sefer, Yolcu Dostu (500 yolcu), Saat Gibi (10 kusursuz sefer), Uzun Yol (iki ekspres), Hat Amiri.
+- **Performans:**
+  - Otogar yaklaşınca kurulur (`MEM2.zone 'bus.dep'`). İki birleşik mesh ve 2 tabeladan oluşur, ≈ 82 KB.
+  - Tüm yeni duraklar 3 birleşik meshtir: iskelet, cam ve tek atlas dokusundan (512×288) tabelalar, ≈ 0,4 MB.
+  - Otobüs gövdeleri araç türü başına bir kez kurulur (≈ 0,5 MB) ve sadece kullanılınca kurulur. Yolcular 2 InstancedMesh'tir.
+  - Bekleyen ve inen yolcular yalnızca otobüsün yakınındaki durakta oluşur: düşük kalitede en fazla 7, diğerlerinde 12 kişi.
+  - Gerçek ışık eklenmedi. Düşük kalitede açılışta JS belleği ve çizim çağrısı sayısı değişmedi.
+- **Teknik:** Önek `bus` / `BUS`, kayıt anahtarı `life51`, MP paketi `busx`:
+  - `s`: durum ve koltuk haritası
+  - `an`: anons
+  - `tk`: bilet
+  - Yeni araç türleri `busC` / `busK`. `JOBX.bus` seferleri, `JOBS.bus.car` seçilen hattın aracını verir. Kod değişikliği yok (`patch.py` yok).
+  - Test: `busForce('c1' | 'c2' | 'c3' | 'i1' | 'i2')`.
+
 ## 🎨 Görsel iyileştirmeler (3D modeller)
 - 🔫 Silahlar artık sınıfına göre farklı görünüyor: tabanca, UZI tipi hafif makineli, dürbünlü taramalı tüfek, ahşap kundaklı pompalı, omuz roketatarı ve parlayan bobinli lazer — elindeki silah seçtiğin silaha göre anında değişiyor (kaplamalar/altın skin aynen çalışıyor).
 - 🧍 Silah artık eldeki avuca oturuyor ve nişan alırken namlu ileri bakıyor (eskiden hazır karakterlerde kolun içinde kayboluyordu); NPC'ler, polisler ve çeteciler de tabanca/UZI/pompalı taşıyor.
