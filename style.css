@@ -821,3 +821,21 @@ body.incar:not(.hudxEdit) #touch>#hrsBtn{display:none!important}   /* 🐴 BİN 
   #jobHud{top:calc(128px + env(safe-area-inset-top,0px))}
   #ffxHud{top:calc(174px + env(safe-area-inset-top,0px))!important;max-width:calc(100vw - 400px)!important}
 }
+/* QA4: ⛷ ski buttons take the slots of the ATEŞ / silah buttons they hide (they covered 🚗, the money column and the countdown);
+   🎿 clear of the snowball button; ski bar and 🎆 countdown clear of the minimap / stats in portrait */
+@media (orientation:landscape) and (max-height:500px){
+  body #skiSpin{right:calc(18px + var(--sr));bottom:calc(16px + var(--sb));width:80px;height:80px}
+  body #skiFlip{right:calc(30px + var(--sr));bottom:calc(104px + var(--sb));width:58px;height:58px;font-size:20px}
+  body #skiBtn{right:calc(164px + var(--sr));bottom:calc(214px + var(--sb));width:54px;height:54px;font-size:22px}
+}
+@media (orientation:landscape) and (max-height:350px){
+  body #skiBtn{left:calc(254px + env(safe-area-inset-left,0px));right:auto;top:calc(232px + env(safe-area-inset-top,0px));bottom:auto;width:40px;height:40px;font-size:19px}
+  body #nyeHud small{display:none}
+}
+@media (orientation:portrait) and (max-width:500px){
+  body #skiSpin{right:calc(26px + var(--sr));bottom:calc(34px + var(--sb));width:84px;height:84px}
+  body #skiFlip{right:calc(34px + var(--sr));bottom:calc(134px + var(--sb));width:62px;height:62px}
+  body #skiHud{top:calc(276px + env(safe-area-inset-top,0px))}
+  body #nyeHud{top:auto;bottom:calc(388px + env(safe-area-inset-bottom,0px));font-size:12px;padding:2px 10px 3px}
+  body #nyeHud small{display:none}
+}

@@ -1047,6 +1047,60 @@ Mevcut **💼 Meslekler → 🚌 Otobüs Şoförü** mesleğinin büyütülmüş
   - Yeni araç türleri `busC` / `busK`. `JOBX.bus` seferleri, `JOBS.bus.car` seçilen hattın aracını verir. Kod değişikliği yok (`patch.py` yok).
   - Test: `busForce('c1' | 'c2' | 'c3' | 'i1' | 'i2')`.
 
+## 🧪 Kalite kontrol 4 (Karlıtepe, Kayıp Fener Seferi, açılış, açılış çöpü, Yılbaşı Gecesi)
+
+- 📸🚡 Telesiyejde ya da kayakla kayarken Z (ya da 📸) artık doğa kamerasını açmıyor, "Şu an doğa kamerası açılamaz" diyor.
+  Önceden kamera açıldığı noktaya sabitleniyordu: sandalye giderken görüntü 16 m geride, havada asılı kalıyordu. Kayakla kayarken de
+  kayakçı olduğu yerde donuyor ama eğim onu hızlandırmaya devam ediyordu; kamera kapanınca birden fırlıyordu.
+- 🐴🎿 At sırtında Karlıtepe'de I'ya (ya da 🎿 düğmesine) basınca kayaklar giyiliyordu. Binici atın kemiğine bağlı olduğu için dünya
+  koordinatlarıyla çiziliyordu ve atın 2 km uzağında görünüyordu. Artık atta, yolcu koltuğunda ve drone uçururken kayak giyilmiyor;
+  at sırtında 🎿 düğmesi de çıkmıyor.
+- 🚡💀 Telesiyejde ölünce (ör. açlık, vurulma) hastanede doğduktan hemen sonra oyuncu yeniden sandalyeye, 10 m yüksekliğe ışınlanıyordu.
+  Artık ölünce yolculuk bitiyor.
+- 🧭⛷ Kayıp Fener 6. bölüm ("Karlıtepe İnişi") kazanılınca, yakalanan Kuzgun'un adamı (tam bir insan modeli ve kayakları) karların
+  içinde yatmaya devam ediyordu. Temizleme 9 sn sonra yalnızca bölüm hâlâ sürüyorsa çalışıyordu; kutu ve konuşma aşamaları bundan uzun
+  sürdüğü için adam hiç silinmiyordu. Artık bölüm bittikten 15 sn sonra (yeni bir Kayıp Fener bölümü başlamadıysa) siliniyor.
+- 🎆⛷ Yılbaşı geri sayım çubuğu, ekranın üst ortasındaki kayak / telesiyej çubuğunun ("🚡 Telesiyej · 7 m yükseklik · 73 sn",
+  "🎿 12 km/s") ve online görev hapının ("🗝 Hazine avı · …") üstünü kapatıyordu. Artık bu çubuklardan hangisi görünüyorsa
+  (UFO hapı dahil) geri sayım onların hemen altına iniyor (saniyede 4 kez bakılıyor).
+- 🏮🌐 Odadaki bir oyuncunun dileği, sendeki etkinlik henüz açılmadan gelirse hiç fener olmuyordu. Örneğin yılbaşı gecesi odaya
+  katılırken dünya kurulduktan hemen sonra işlenen paketler bu durumdaydı. Dilek "görüldü" sayıldığı için dakikada bir gelen
+  yeniden gönderimler de atılıyordu. Artık sohbet akışındaki satır yine bir kez görünüyor, fener de etkinlik açıkken ilk geldiğinde uçuyor.
+- 📐 Kayak dokunmatik düğmeleri küçük ekranlarda:
+  - Yatay telefonda (844×390) 🌀 360 düğmesi 🚗 düğmesinin, 🎿 düğmesi de kartopu düğmesinin üstüne biniyordu.
+  - Galaxy S9+ yatayda (658×320) 🌀 ve 🤸 düğmeleri para, itibar, yıldız ve silah yazılarının; 🎿 düğmesi online etiketiyle kayak çubuğunun;
+    🌀 düğmesi geri sayımın üstündeydi.
+  - Dikey telefonda (390×844) 🌀 🚗'nin, 🤸 📻'nun üstündeydi; kayak çubuğu can çubuklarına, geri sayım da mini haritayla paraya biniyordu.
+  - Artık 🌀 ve 🤸, kayak giyince gizlenen ATEŞ ve silah düğmelerinin yerinde duruyor. 🎿 kartopunun üstünde (S9+'ta sol sırada),
+    dikeyde kayak çubuğu öteki araç panellerinin yerinde, geri sayım da ekranın ortasında, etkileşim düğmesinin üstünde.
+- 🧪 Otomatik testler düzeltmelerden önce ve sonra çalıştırıldı (Düşük kalite): 29 senaryo masaüstü 1000×600 ve yatay telefon 844×390'da,
+  kayak / çeviri / yerleşim senaryoları S9+ 658×320 ve dikey 390×844'te. Ayrıca:
+  - **Açılış yarışları:** yükleme sırasında 24 tuşa sürekli basma (P, E, F, I, Z, M, Q, R, O, F8…), sekmeyi 6 sn arka plana alma,
+    kalite / dil / Oyna / giriş düğmelerine tıklama, telefonda ekrana dokunma. Sayfa hatası çıkmadı, kurulum sırasında kayıt yazılmadı.
+  - **Multiplayer:** iki sayfa yerel PeerJS sunucusuyla. İstemci dünyasını kurarken oda sahibi kayıyor ve dilek feneri uçuruyordu;
+    paketler sıraya alındı ve kurulumdan sonra işlendi. Kayak pozu, online pist yarışı (lobi, katılma, iki tarafta sonuç listesi),
+    Kayıp Fener orman yangını (odadakiler görüyor, bölüm başarısız olunca iki tarafta da siliniyor), bölüm duyurusu, iki yönlü dilek fenerleri
+    (60 sn'de bir yeniden gönderim çift sayılmıyor) ve gerçek saatli gece yarısı (iki sayfada aynı geri sayım) denendi.
+  - **Hesap:** yerel hesap sunucusuyla (server/server.js) kayıt → oyna → bulut kaydı → başka cihazdan giriş → yeniden yükleme →
+    çıkış / tekrar giriş. life48 (kayak), life49 (Kayıp Fener, kaptan kıyafeti), life50 (dilek, kupa) ve para iki cihazda da aynı.
+  - **Kayıt / yeniden yükleme:** life44–life50 ve ayarlar, telesiyejde kayaklıyken ve Yılbaşı önizlemesi açıkken kaydedildi. Yeniden açılışta
+    hepsi aynı, oyuncu yerde, önizleme ve dilek feneri geri geliyor, kupa açık.
+  - **♻️ GCX:** `instanceof`, `clone()`, parametreler, bağımsız diziler; Orta ve Ultra'da GLB insan ve araç modelleri yükleniyor;
+    önbellek açılıştan ve tembel kurulan bölgelerden sonra boşalıyor.
+  - **Bellek:** düzeltmeler kalıcı bellek eklemiyor (Düşük, 844×390, GC sonrası JS heap: doğuşta 73,3 → 74,6–74,7 MB, Karlıtepe'de kayakla
+    ve Yılbaşı önizlemesi açıkken 78,5 → 77,8–78,6 MB; ölçüm gürültüsü içinde).
+- **Bilinen sınırlar:**
+  - Yükleme sırasında basılan oyun tuşları (ör. B çanta, F8 arayüz düzenleyici, P telefon) kurulumun %38'inden sonra işleniyor ve oyun
+    açıldığında o panel açık geliyor. Hata çıkmıyor.
+  - Telefonda Oyna'ya bastıktan sonraki ilk ~150 ms'de (tam ekran isteği sürerken) dil düğmesine dokunmak dili hâlâ değiştiriyor. Zararsız.
+  - Dikey telefonda ve S9+ yatayda "↻ … tekrar dene" hapı (Kayıp Fener ve Kayıp Harita'da aynı yerde) karda kartopu düğmesine ya da
+    🍔 düğmesine birkaç piksel biniyor.
+  - Kayakla ölünce kayaklar ölüm süresi (4 sn) boyunca ayakta kalıyor, doğunca çıkarılıyor.
+  - Konum kaydedilmediği için oyun yeniden açılınca şehirde doğuluyor; kiralık kayak / snowboard da bu yüzden (700 m kuralı) iade ediliyor.
+  - Odaya katılırken kurulum sırasında gelen dilek, oda sahibinin adı henüz bilinmiyorsa sohbet akışında "Oyuncu" adıyla görünüyor.
+  - Online'da istemcinin oyun saati, oda sahibinin 5 sn'de bir gönderdiği saate ~0,1 saat farkla yetişiyor. Geri sayım ve gösteri
+    gerçek saatle olduğu için iki sayfada aynı saniyede.
+
 ## 🎨 Görsel iyileştirmeler (3D modeller)
 - 🔫 Silahlar artık sınıfına göre farklı görünüyor: tabanca, UZI tipi hafif makineli, dürbünlü taramalı tüfek, ahşap kundaklı pompalı, omuz roketatarı ve parlayan bobinli lazer — elindeki silah seçtiğin silaha göre anında değişiyor (kaplamalar/altın skin aynen çalışıyor).
 - 🧍 Silah artık eldeki avuca oturuyor ve nişan alırken namlu ileri bakıyor (eskiden hazır karakterlerde kolun içinde kayboluyordu); NPC'ler, polisler ve çeteciler de tabanca/UZI/pompalı taşıyor.

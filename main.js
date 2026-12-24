@@ -32954,7 +32954,7 @@ const wphStarStr = s => '★'.repeat(wphStars(s)) + '☆'.repeat(5 - wphStars(s)
 function wphCanOpen() {
   if (state.inCar) return 'Doğa kamerası için araçtan in';
   if (state.interior) return 'Doğa kamerası dışarıda kullanılır';
-  if (state.dead || state.swim || state.photo || (typeof CINE !== 'undefined' && CINE.on) || (typeof HRS !== 'undefined' && HRS.ride) || state.sky || state.drone || state.towerView || (typeof RST !== 'undefined' && RST.bino) || ISL.ride || FERRY.ride || CABLE.ride || state.metro || state.passenger || state.ferris || state.coaster || state.cabin || SPACE.flight || RAIL.ride || RAIL.drive) return 'Şu an doğa kamerası açılamaz';
+  if (state.dead || state.swim || state.photo || (typeof CINE !== 'undefined' && CINE.on) || (typeof HRS !== 'undefined' && HRS.ride) || state.sky || state.drone || state.towerView || (typeof RST !== 'undefined' && RST.bino) || ISL.ride || FERRY.ride || CABLE.ride || state.metro || state.passenger || state.ferris || state.coaster || state.cabin || SPACE.flight || RAIL.ride || RAIL.drive || SKI.ride || SKI.on) return 'Şu an doğa kamerası açılamaz';
   return null;
 }
 function wphOpen() {
@@ -35067,7 +35067,7 @@ function SKI_onSnow(x, z) { return SKI_inB(x, z) && z < SKI_B.z1 - 1; }
 function SKI_setOn(on, quiet) {
   if (on === SKI.on) return;
   if (on) {
-    if (state.inCar || state.swim || state.dead || state.interior || SKI.ride) return;
+    if (state.inCar || state.swim || state.dead || state.interior || SKI.ride || HRS.ride || state.passenger || state.drone) return;
     if (!SKI_has()) { floatText('🎿 Önce Dağ Evi\'nden kayak ya da snowboard kirala'); return; }
     if (!SKI_onSnow(player.pos.x, player.pos.z)) { floatText('❄ Kayak için karlı pistlere çık'); return; }
     SKI.on = true; SKI.type = SKI_gearType(); SKI.vx = SKI.vz = 0; SKI.yaw = player.yaw; SKI.air = false; SKI.spin = SKI.flip = SKI.qs = SKI.qf = 0; SKI.crash = null; SKI.vyG = 0; SKI.lean = 0;
@@ -35429,7 +35429,7 @@ function SKI_hudTick(dt) {
   const S = SKI.showRes; if (S) { S.t -= dt; const E = SKI.res.get(S.rid); if (S.t <= 0 || !E) SKI.showRes = null; else { const Ln = SKI.P[E.p]; h += `<div class="rs">🏁 ${Ln.D.ic} ${Ln.D.nm}<br>${E.list.slice().sort((a, b) => a.ms - b.ms).slice(0, 6).map((q, i) => `${i + 1}. ${q.me ? '<u>' : ''}${esc(q.n)}${q.me ? '</u>' : ''} · ${SKI_fmtH(q.ms / 1000)} ${q.m ? SKI_MEDN[q.m].split(' ')[0] : ''}`).join('<br>')}</div>`; } }
   if (h !== SKI.hudH) { SKI.hudH = h; el.innerHTML = h; }
   el.style.display = h ? 'block' : 'none';
-  if (SKI.btn) { const show = SKI.on || (!SKI.ride && !state.inCar && !state.interior && SKI_has() && SKI_onSnow(player.pos.x, player.pos.z)); if (show !== SKI.btnS) { SKI.btnS = show; SKI.btn.style.display = show ? 'flex' : 'none'; } }
+  if (SKI.btn) { const show = SKI.on || (!SKI.ride && !HRS.ride && !state.inCar && !state.interior && SKI_has() && SKI_onSnow(player.pos.x, player.pos.z)); if (show !== SKI.btnS) { SKI.btnS = show; SKI.btn.style.display = show ? 'flex' : 'none'; } }
 }
 
 // ---------------- per frame
@@ -35440,7 +35440,7 @@ function SKI_clearTrail() {   // forest trees standing on the new trail go away 
   for (let i = 0; i < RGN.tx.length; i++) if (on(RGN.tx[i], RGN.tz[i])) RGN.tx[i] = 1e6;
 }
 function SKI_update(dt) {
-  SKI_dom(); SKI.t += dt;
+  SKI_dom(); SKI.t += dt; if (state.dead && SKI.ride) SKI.ride = null;
   const p = player.pos, L = SKI_L(), inRes = SKI_inB(p.x, p.z, 40) || (p.z < -2380 && p.z > -2440 && Math.abs(p.x + 60) < 80);
   if (!SKI.cleared && typeof RGN !== 'undefined' && RGN.treeN) try { SKI_clearTrail(); } catch (e) { SKI.cleared = true; console.warn('ski trail', e); }
   // entry banner, rental return
@@ -36006,7 +36006,7 @@ PLUG.build.push(() => {
     if (m && m.st4 != null) {
       ST4_cutEnd(); if (!ok) { rstBinoClose(); ST4_henchOff(); ST4_fireOff(0); ST4_dropCars(false);
         ST4.retry = { k: m.st4, si: (() => { let s = Math.max(0, m.si); while (s > 0 && (m.stages[s].noCp || (m.stages[s - 1] && m.stages[s - 1].noCpNext && m.stages[s].noCp))) s--; while (s > 0 && m.stages[s - 1].noCpNext) s--; return s; })(), rep: !!m.st4Rep, t: 30, tries: (m.tries || 0) + 1, el: state.now - m.st4T0 }; }
-      else setTimeout(() => { if (!state.mission || state.mission.st4 == null) ST4_dropCars(false); }, 15000);
+      else setTimeout(() => { if (!state.mission || state.mission.st4 == null) { ST4_dropCars(false); ST4_henchOff(); } }, 15000);
     }
     return r;
   }; }
@@ -36495,6 +36495,11 @@ function nyeHudTick(sm) {
   if (sm < 0) { const s1 = `🎆 ${yr}`, s2 = nyeFmt(-sm); if (b[0].textContent !== s1) b[0].textContent = s1; if (b[2].textContent !== s2) b[2].textContent = s2; b[1].style.display = ''; }
   else { const s1 = `🎆 ${yr}`; if (b[0].textContent !== s1) b[0].textContent = s1; b[1].style.display = 'none'; if (b[2].textContent !== 'MUTLU YILLAR!') b[2].textContent = 'MUTLU YILLAR!'; }
   const src = NYE.src === 'real' ? 'gerçek saat' : 'oyun saati · önizleme'; if (b[3].textContent !== src) b[3].textContent = src;
+  if ((NYE.posT = (NYE.posT || 0) - 1) <= 0 || !show) { NYE.posT = 15; let tp = '';
+    if (show && !(innerHeight > innerWidth && innerWidth <= 500)) { const y0 = innerHeight <= 430 ? 60 : 96, hh = h.offsetHeight || 40; let y = y0;
+      for (let k = 0; k < 3; k++) { let mv = false; for (const e of [SKI.hud, $('onlPill'), $('anomHud')]) { if (!e || !e.offsetHeight) continue; const r = e.getBoundingClientRect(); if (r.top < y + hh && r.bottom > y && r.top < 260) { y = Math.round(r.bottom + 6); mv = true; } } if (!mv) break; }
+      if (y !== y0) tp = y + 'px'; }
+    if (h.style.top !== tp) h.style.top = tp; }
   h.classList.toggle('hot', sm > -60 && sm < 0);
   const B = NYE.big, n = Math.ceil(-sm), on = sm > -10.5 && sm < 0 && !state.phoneOpen;
   B.style.display = on ? '' : 'none';
@@ -36624,11 +36629,12 @@ PLUG.dots.push(dot => {
 PLUG.packets.push(d => {
   if (d.t !== 'nye') return false;
   if (d.k === 'w') {
-    const s = nyeCode(d.s); if (s.length < 2) return true; const key = d.id + '|' + s; if (NYE.seenW.has(key)) return true;
-    NYE.seenW.add(key); const who = String(nameOf(d.id)).slice(0, 20);
+    const s = nyeCode(d.s); if (s.length < 2) return true; const key = d.id + '|' + s, who = String(nameOf(d.id)).slice(0, 20), LW = NYE.lanW || (NYE.lanW = new Set());
+    if (LW.has(key) || (NYE.seenW.has(key) && !NYE.on)) return true;
+    if (!NYE.seenW.has(key)) { NYE.seenW.add(key);
     NYE.feed.unshift({ s, who }); if (NYE.feed.length > 12) NYE.feed.pop();
-    mpFeed(`🏮 <b>${esc(who)}</b> <span>dilek feneri uçurdu:</span> <i data-noi18n>“${esc(s)}”</i>`);
-    if (NYE.on) { let x = +d.x, z = +d.z; const P = nyeStagePos(); if (!isFinite(x) || !isFinite(z) || Math.hypot(x - player.pos.x, z - player.pos.z) > 1500) { x = P.x + 12 + MR(-3, 3); z = P.z + MR(-5, 5); } nyeLaunch(s, who, x, z, false); }
+    mpFeed(`🏮 <b>${esc(who)}</b> <span>dilek feneri uçurdu:</span> <i data-noi18n>“${esc(s)}”</i>`); }
+    if (NYE.on) { LW.add(key); let x = +d.x, z = +d.z; const P = nyeStagePos(); if (!isFinite(x) || !isFinite(z) || Math.hypot(x - player.pos.x, z - player.pos.z) > 1500) { x = P.x + 12 + MR(-3, 3); z = P.z + MR(-5, 5); } nyeLaunch(s, who, x, z, false); }
   } else if (d.k === 'tour') mpFeed(`🏆 <b>${esc(nameOf(d.id))}</b> <span>gece yarısı turunu tamamladı ve 2027 Yılbaşı Kupası'nı kazandı!</span>`);
   return true;
 });
