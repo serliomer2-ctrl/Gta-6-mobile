@@ -5360,7 +5360,7 @@ const AudioSys = {
     // gulls by the water in daylight, more often the closer you are to the beach
     const shore = clamp((player.pos.x - BEACH_X0 + 80) / 120, 0, 1);
     if (shore > 0 && state.time > 6.5 && state.time < 19.5 && state.rain < 0.3 && !state.interior && (this.gullT -= dt * shore) < 0) { this.gullT = 7 + Math.random() * 14; this.gull(); }
-    Radio.update((!!c || state.interior === 'club' || concertNear()) && state.soundMode === 0 && !state.dead);
+    Radio.update((!!c || state.interior === 'club' || concertNear() || nyeNear()) && state.soundMode === 0 && !state.dead);
   }
 };
 
@@ -11576,7 +11576,7 @@ function renderDecor() {
       <div class="dcCtl"><button data-dc="rl">⟲</button><button data-dc="rr">⟳</button><button data-dc="ok" class="go">✓ YERLEŞTİR</button><button data-dc="cancel" class="grey">✕</button></div>`;
   } else {
     h += `<div class="dcTabs"><button data-dt="shop" class="${DEC.tab === 'shop' ? 'on' : ''}">🛒 Mobilya</button><button data-dt="home" class="${DEC.tab === 'home' ? 'on' : ''}">🏠 Ev</button></div><div class="dcCtl"><button data-dc="pick">✋ Yakındakini taşı</button><button data-dc="sell" class="grey">🗑 Yakındakini sat</button></div><div class="dcList">`;
-    if (DEC.tab === 'shop') for (const k in FURN) { const D = FURN[k]; h += `<div class="dcItem"><div><b>${D.i} ${D.n}</b><small>$${D.p}</small></div><div class="dcCols">${D.cols.map(c => `<button data-buy="${k}" data-col="${c}" style="background:${c.startsWith('#') ? c : 'url(' + paintingTex(c).image.toDataURL() + ') center/cover'}" ${state.money < D.p ? 'disabled' : ''}></button>`).join('')}</div></div>`; }
+    if (DEC.tab === 'shop') for (const k in FURN) { const D = FURN[k]; if (D.lock && D.lock()) continue; h += `<div class="dcItem"><div><b>${D.i} ${D.n}</b><small>$${D.p}</small></div><div class="dcCols">${D.cols.map(c => `<button data-buy="${k}" data-col="${c}" style="background:${c.startsWith('#') ? c : 'url(' + paintingTex(c).image.toDataURL() + ') center/cover'}" ${state.money < D.p ? 'disabled' : ''}></button>`).join('')}</div></div>`; }
     else {
       h += `<div class="dcItem"><div><b>${esc(LIFE.curHome.name)}</b><small>${I.T.name} · ${I.T.W}×${I.T.D} m · ${I.T.nF} kat · buzdolabı ${cnt(own.fridge)}/${FRIDGE_CAP}</small></div></div>`;
       for (let t = own.tier + 1; t <= 3; t++) h += `<div class="dcItem"><div><b>⬆ ${HOME_TIERS[t].name}</b><small>$${HOME_TIERS[t].up.toLocaleString('tr-TR')} · ${HOME_TIERS[t].cap} mobilya · ${HOME_TIERS[t].nF} kat${t === 3 ? ' · havuz + cam cephe' : ''}</small></div><button data-up="${t}" ${t > own.tier + 1 || state.money < HOME_TIERS[t].up ? 'disabled' : ''}>BÜYÜT</button></div>`;
@@ -17738,7 +17738,7 @@ function taxiRide(w, fee) {
   if (state.wanted > 0) { floatText('🚕 Taksi aranan birini almaz!'); return; }
   if (state.interior || state.inCar || onMoon() || state.mission && state.mission.type !== 'story') { floatText('🚕 Taksi buraya gelemiyor'); return; }
   state.money -= fee; ledger('🚕 Taksi', -fee); $('fade').style.opacity = 1;
-  setTimeout(() => { const r = collide(w.x + 3, w.z + 3, 0.5, 0.5); player.pos.set(r.x, groundY(r.x, r.z) + 0.3, r.z); player.vy = 0; $('fade').style.opacity = 0; floatText(`🚕 Geldik! Ücret $${fee}`); }, 900);
+  setTimeout(() => { const r = collide(w.x + 3, w.z + 3, 0.5, 0.5); player.pos.set(r.x, groundY(r.x, r.z) + 0.3, r.z); player.vy = 0; $('fade').style.opacity = 0; floatText(`🚕 Geldik! Ücret $${fee}`); try { nyeTaxi(); } catch (e) { } }, 900);
 }
 // ---------------- 🔍 secret numbers (dial them on the keypad; letters as on a real phone)
 const EGGS = {
@@ -18406,6 +18406,7 @@ Object.assign(FURN, {
 });
 // meshes for the new pieces (called from furnMesh)
 function furnMesh2(k, B, Cy, GL, C, c, g) {
+  if (k === 'nye2027') return nyeTrophyMesh(B, Cy, GL, C, c, g);
   switch (k) {
     case 'console': B(0, 0, 0, 0.9, 0.38, 0.45, '#2a2420'); B(0, 0.38, 0, 0.36, 0.08, 0.28, c); GL.push(C(new THREE.BoxGeometry(0.2, 0.012, 0.01).translate(0, 0.42, 0.141), '#30a0ff')); B(0.28, 0.39, 0.08, 0.16, 0.04, 0.1, '#111'); return true;
     case 'piano': B(0, 0, -0.1, 1.5, 1.25, 0.4, c); B(0, 0.7, 0.15, 1.5, 0.08, 0.32, c); B(0, 0.74, 0.16, 1.4, 0.04, 0.26, '#f4f2ec'); for (let i = 0; i < 20; i++) if (i % 7 !== 2 && i % 7 !== 6) B(-0.66 + i * 0.07, 0.78, 0.09, 0.035, 0.03, 0.13, '#111'); for (const s of [-1, 1]) B(s * 0.7, 0, 0.18, 0.08, 0.7, 0.08, c); B(0, 0, 0.6, 0.8, 0.45, 0.35, '#2a1a10'); return true;
@@ -36137,6 +36138,499 @@ function BOOT_merge(list) {
   }
   return out;
 }
+
+// ============================================================ 🎆 NYE · YILBAŞI GECESİ — New Year's Eve event (prefix nye / NYE · save key life50 · MP packet 'nye')
+//   Active Dec 31 18:00 → Jan 1 06:00 by the device date (real clock, server-corrected with cityNow()), or previewed any time from
+//   phone ⚙ Ayarlar → "🎆 Yılbaşı: Otomatik / Şimdi dene / Kapalı" (settings.nye = 'auto' | 'now' | 'off'). The preview counts down with the
+//   GAME clock (single player jumps to 19:00 if needed, ~3 real minutes to game midnight) and switches itself back to Otomatik after the show.
+//   Re-uses: the Particles class (own pooled, capped instance for the show, disposed afterwards), FX.norm for confetti, spawnFirework-style
+//   bursts, the radio engine near the stage (like the beach concert), makeHuman / animHuman for the DJ, the Kış Festivali (WFX) tree, lights
+//   and settings-row pattern, signTexM, the furniture system (2027 trophy = a free decoration once earned), taxiRide, REGIONS pois.
+//   Built only while the event runs and the camera is within 650 m of the central park (stage) / 2.6 km of the bay (show pool):
+//   • 🎤 outdoor stage on the west side of the central park: LED wall with the countdown, DJ booth + DJ, speakers, light beams, "2027" sign;
+//     crowd = 2 InstancedMeshes (bodies / heads) bobbing in the vertex shader (Düşük 48, Orta 110, Yüksek 150 figures, 2 draw calls).
+//   • ⏱ countdown HUD (real clock when auto-active, game clock in preview), big 10…1 at the end, 🎆 synchronized fireworks show over the bay
+//     at 00:00 (deterministic schedule seeded by the year → every client spawns the same shells at the same second, no packets),
+//     a small volley over the plaza, confetti burst, crowd jumps, "MUTLU YILLAR" on the LED wall.
+//   • 🏮 "Yeni yıl dileği": type a wish in the 🎆 phone app → it rises as a sky lantern (InstancedMesh, ≤ 28) and is saved; room players'
+//     wishes appear as lanterns too ({ t: 'nye', k: 'w', s, x, z }, re-sent every 60 s so late joiners see them, deduplicated).
+//   • 🚕 "Gece yarısı turu": visit 5 rooftop / party spots by car or taxi before midnight → $2.027 + 🏆 2027 Yılbaşı Kupası (home decoration).
+//   Save: state.life50 = { wish, wyr, wishes: [{ y, s }], tro: [years], tourYr, showYr, tours, shows, lan }.
+//   Test / admin: nyeForce('auto' | 'now' | 'off'), NYE (state), nyeSm() (seconds relative to midnight), nyeTourStart(), nyeTourHit(i).
+const NYE = { on: false, src: 'off', chk: 0, t: 0, st: null, farT: 0, show: null, lan: [], lanM: null, hud: null, big: null, tour: null, prevSm: null, midKey: '', gMid: false, gPrev: -1,
+  prevShown: false, sendT: 20, seenW: new Set(), taxiT: -99, ledT: 0, ledS: '', boomT: 0, jump: 0, ann: false, v: null, uT: { value: 0 }, uJ: { value: 0.35 }, lbl: [], feed: [] };
+const NYE_SHOW = 95, NYE_TRO = 'nye2027', NYE_GOLD = '#ffd23a';
+const NYE_L = () => { const L = state.life50 || (state.life50 = { wish: '', wyr: 0, wishes: [], tro: [], tourYr: 0, showYr: 0, tours: 0, shows: 0, lan: 0 }); if (!Array.isArray(L.wishes)) L.wishes = []; if (!Array.isArray(L.tro)) L.tro = []; return L; };
+const nyeMode = () => (settings.nye === 'now' || settings.nye === 'off') ? settings.nye : 'auto';
+const nyeNowD = () => new Date(typeof cityNow === 'function' ? cityNow() : Date.now());
+const nyeDateOn = (d = nyeNowD()) => (d.getMonth() === 11 && d.getDate() === 31 && d.getHours() >= 18) || (d.getMonth() === 0 && d.getDate() === 1 && d.getHours() < 6);
+const nyeYear = (d = nyeNowD()) => d.getMonth() === 0 ? d.getFullYear() : d.getFullYear() + 1;   // the year being welcomed
+const nyeWantSrc = () => nyeMode() === 'off' ? 'off' : (nyeMode() === 'auto' && nyeDateOn()) ? 'real' : nyeMode() === 'now' ? 'game' : 'off';
+function nyeOn() { return NYE.on; }
+const NYE_REG = { id: 'nye', b: { x0: -45, x1: -45, z0: -45, z1: -45 }, pois: [] };   // only lends its pois to Vista Haritalar
+REGIONS.push(NYE_REG);
+PLUG.save.push('life50');
+const nyeLo = () => QUALITY === 'low';
+const nyeMe = () => MP.on ? MP.name : (window.I18N && I18N.t ? I18N.t('Sen') : 'Sen');
+const nyeCode = s => String(s || '').replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 60);
+
+// ---------------- clock: seconds relative to midnight (negative = countdown)
+function nyeSm() {
+  if (NYE.src === 'real') { const d = nyeNowD(), tg = new Date(nyeYear(d), 0, 1, 0, 0, 0).getTime(); return (d.getTime() - tg) / 1000; }
+  const h = state.time;
+  if (h >= 12) return (h - 24) / TIME_SPEED;
+  return NYE.gMid ? h / TIME_SPEED : (h - 24) / TIME_SPEED;   // before the first midnight seen in the preview: count to the next one
+}
+const nyeFmt = s => { s = Math.max(0, Math.ceil(s)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60, p = v => String(v).padStart(2, '0'); return h ? `${h}:${p(m)}:${p(x)}` : `${p(m)}:${p(x)}`; };
+
+// ---------------- stage + crowd (central park, west side; audience faces west)
+const nyeStagePos = () => { const b = parkC(); return { x: b.cx - 29, z: b.cz - 2, cx: b.cx, cz: b.cz }; };
+function nyeCrowdMat(head) {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, emissive: 0x161616 });
+  m.onBeforeCompile = sh => {
+    sh.uniforms.uNT = NYE.uT; sh.uniforms.uNJ = NYE.uJ;
+    sh.vertexShader = 'uniform float uNT; uniform float uNJ;\n' + sh.vertexShader.replace('#include <begin_vertex>',
+      `#include <begin_vertex>
+      { float ph = float(gl_InstanceID) * 1.731; float b = abs(sin(uNT * 5.2 + ph)); transformed.y += b * uNJ;
+        ${head ? '' : 'if (position.y > 1.25) { transformed.x += sin(uNT * 6.3 + ph) * 0.12 * (position.y - 1.2); transformed.z += cos(uNT * 4.1 + ph) * 0.1 * (position.y - 1.2); }'} }`);
+  };
+  m.customProgramCacheKey = () => head ? 'nyeCrowdH2' : 'nyeCrowdB2';
+  return m;
+}
+function nyeBuildStage() {
+  const P = nyeStagePos(), x = P.x, z = P.z, y = groundY(x, z), lo = nyeLo(), g = new THREE.Group(); g.name = 'nyeStage'; g.position.set(x, y, z);
+  const parts = [], glow = [], C = colorize;
+  parts.push(C(new THREE.BoxGeometry(7, 1.1, 14).translate(0, 0.55, 0), '#16171b'), C(new THREE.BoxGeometry(7.2, 0.08, 14.2).translate(0, 1.12, 0), '#2a2c33'));
+  for (const [a, b] of [[-3.4, -7], [-3.4, 7], [3.3, -7], [3.3, 7]]) parts.push(C(new THREE.BoxGeometry(0.32, 8.4, 0.32).translate(a, 4.2, b), '#9a9ca2'));
+  parts.push(C(new THREE.BoxGeometry(7.1, 0.4, 0.4).translate(0, 8.4, -7), '#9a9ca2'), C(new THREE.BoxGeometry(7.1, 0.4, 0.4).translate(0, 8.4, 7), '#9a9ca2'),
+    C(new THREE.BoxGeometry(0.4, 0.4, 14.4).translate(-3.4, 8.4, 0), '#9a9ca2'), C(new THREE.BoxGeometry(0.4, 0.4, 14.4).translate(3.3, 8.4, 0), '#9a9ca2'));
+  parts.push(C(new THREE.BoxGeometry(0.3, 6.4, 12.6).translate(-3.55, 4.3, 0), '#0c0c10'));                                   // LED wall frame
+  for (const s of [-1, 1]) { parts.push(C(new THREE.BoxGeometry(1.5, 3.4, 1.7).translate(2.4, 1.7, s * 8.6), '#111114')); for (const yy of [0.8, 2.0, 2.9]) parts.push(C(new THREE.CylinderGeometry(yy > 2.5 ? 0.22 : 0.42, yy > 2.5 ? 0.22 : 0.42, 0.04, 14).rotateZ(Math.PI / 2).translate(3.16, yy, s * 8.6), '#2c2c30')); }
+  parts.push(C(new THREE.BoxGeometry(1.4, 1.1, 2.8).translate(0.6, 1.65, 0), '#1c1d22'), C(new THREE.BoxGeometry(1.0, 0.06, 2.2).translate(0.5, 2.23, 0), '#303238'));   // DJ booth
+  glow.push(C(new THREE.BoxGeometry(0.03, 0.16, 2.6).translate(1.31, 1.9, 0), '#ff3ad8'), C(new THREE.BoxGeometry(0.03, 0.08, 2.6).translate(1.31, 1.4, 0), '#3ad8ff'));
+  for (let i = 0; i < 9; i++) glow.push(C(new THREE.BoxGeometry(0.2, 0.2, 0.2).translate(3.2, 8.1, -6 + i * 1.5), i % 2 ? '#ffd23a' : '#ffffff'));        // front truss lamps
+  const pm = new THREE.Mesh(merge(parts), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.2 })); pm.castShadow = !lo; g.add(pm);
+  g.add(new THREE.Mesh(merge(glow), new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false })));
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128; const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+  const led = new THREE.Mesh(new THREE.PlaneGeometry(12, 6), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false })); led.position.set(-3.38, 4.3, 0); led.rotation.y = Math.PI / 2; g.add(led);
+  const sg = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 1.2), new THREE.MeshBasicMaterial({ map: signTexM(256, 48, '#2a0a3a', NYE_GOLD, `🎆 ${nyeYear()}`), side: THREE.DoubleSide })); sg.position.set(3.5, 8.4, 0); sg.rotation.y = Math.PI / 2; g.add(sg);
+  const beams = [], nb = lo ? 3 : 5;
+  for (let i = 0; i < nb; i++) { const b = new THREE.Mesh(new THREE.ConeGeometry(2, 15, 12, 1, true).translate(0, -7.5, 0), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); b.rotation.order = 'YXZ'; b.position.set(3.1, 8.2, -6 + i * (12 / (nb - 1))); g.add(b); beams.push(b); }
+  const dj = makeHuman({ skin: '#c58c60', shirt: '#14141a', pants: '#141418', hair: '#101010', shoes: '#f2f2f2', jacket: '#d8b020', glasses: true }); scene.remove(dj.g); dj.g.position.set(-0.3, 1.15, 0); dj.g.rotation.y = Math.PI / 2; g.add(dj.g);
+  scene.add(g);
+  const solid = addSolidBox(x, z, 7.2, 14.4, y + 1.15, 'nye');
+  // crowd: cheap instanced figures (bodies with raised arms + heads), colours per instance, bob / sway in the vertex shader
+  const n = lo ? 48 : QUALITY === 'high' || QUALITY === 'ultra' ? 150 : 110, rng = mulberry32(5011), pos = [];
+  const trees = TREES.concat(PALMS).filter(t => Math.abs(t[0] - P.cx) < 40 && Math.abs(t[2] - P.cz) < 40);
+  for (let k = 0, tries = 0; pos.length < n && tries < n * 6; tries++, k++) {
+    const px = x + 5.5 + rng() * 17, pz = z - 7 + rng() * 13.5;
+    if (Math.hypot(px - P.cx, pz - P.cz) < 7 || trees.some(t => Math.hypot(t[0] - px, t[2] - pz) < 1.1) || pos.some(q => Math.hypot(q[0] - px, q[1] - pz) < 0.75)) continue;
+    pos.push([px, pz]);
+  }
+  const bodyG = merge([C(new THREE.BoxGeometry(0.34, 0.8, 0.22).translate(0, 0.4, 0), '#4a4a52'), C(new THREE.BoxGeometry(0.44, 0.58, 0.26).translate(0, 1.08, 0), '#ffffff'),
+    C(new THREE.BoxGeometry(0.11, 0.6, 0.11).rotateZ(0.35).translate(-0.3, 1.58, 0), '#ffffff'), C(new THREE.BoxGeometry(0.11, 0.6, 0.11).rotateZ(-0.35).translate(0.3, 1.58, 0), '#ffffff')]);
+  const headG = merge([C(new THREE.SphereGeometry(0.13, 8, 6).translate(0, 1.54, 0), '#ffffff'), C(new THREE.SphereGeometry(0.135, 8, 4, 0, Math.PI * 2, 0, Math.PI * 0.5).translate(0, 1.565, -0.01), '#3a2a20')]);
+  const body = new THREE.InstancedMesh(bodyG, nyeCrowdMat(false), pos.length), head = new THREE.InstancedMesh(headG, nyeCrowdMat(true), pos.length);
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), s = new THREE.Vector3(), v = new THREE.Vector3(), col = new THREE.Color();
+  const SH = ['#d8202a', '#1f6ad8', '#2aa84a', '#ffd23a', '#e8e8f0', '#8a3ad8', '#e05a1a', '#d81f7a', '#20a8b8', '#2a2a30'], SK = ['#f0c8a0', '#e0ac80', '#c58c60', '#8d5a3a', '#f4d2b0', '#6a4028'];
+  pos.forEach(([px, pz], i) => {
+    const sc = 0.92 + rng() * 0.16; e.set(0, -Math.PI / 2 + (rng() - 0.5) * 0.5, 0); q.setFromEuler(e); s.set(sc, sc, sc); v.set(px, groundY(px, pz) + 0.02, pz);
+    m4.compose(v, q, s); body.setMatrixAt(i, m4); head.setMatrixAt(i, m4);
+    body.setColorAt(i, col.set(SH[(i * 7 + (i >> 2)) % SH.length])); head.setColorAt(i, col.set(SK[(i * 5 + 3) % SK.length]));
+  });
+  for (const m of [body, head]) { m.instanceMatrix.needsUpdate = true; m.computeBoundingSphere(); m.castShadow = false; scene.add(m); }
+  return { g, x, z, y, cv, cg: cv.getContext('2d'), tex, beams, dj, body, head, solid, n: pos.length, front: [x + 4.6, z] };
+}
+function nyeDispose(o) {
+  if (!o) return; if (o.parent) o.parent.remove(o);
+  o.traverse(n => { if (n.geometry) n.geometry.dispose(); if (n.material) for (const m of (Array.isArray(n.material) ? n.material : [n.material])) { if (m.map) m.map.dispose(); m.dispose(); } });
+}
+function nyeDropStage() {
+  const S = NYE.st; if (!S) return; NYE.st = null;
+  try { disposeHuman(S.dj); } catch (e) { }
+  nyeDispose(S.g); nyeDispose(S.body); nyeDispose(S.head);
+  for (const row of blocks) for (const b of row) { const i = b.bld.indexOf(S.solid); if (i >= 0) b.bld.splice(i, 1); }
+  const i = SOLIDS.indexOf(S.solid); if (i >= 0) SOLIDS.splice(i, 1);
+}
+function nyeNear(r = 70) { const S = NYE.st; return !!(S && NYE.on && !state.interior && Math.hypot(player.pos.x - S.x - 10, player.pos.z - S.z) < r); }
+function nyeLed(sm) {
+  const S = NYE.st, g = S.cg, W = 256, H = 128, t = NYE.t, yr = nyeYear(), after = sm >= 0 && sm < NYE_SHOW + 600;
+  const key = after ? 'a' + Math.floor(t * 4) : 'b' + Math.ceil(-sm) + (Math.floor(t * 2) % 2);
+  if (key === NYE.ledS) return; NYE.ledS = key;
+  g.fillStyle = '#05010a'; g.fillRect(0, 0, W, H);
+  for (let i = 0; i < 24; i++) { const v = (Math.sin(t * 6 + i * 0.7) * 0.5 + 0.5) * (Math.sin(t * 2.1 + i) * 0.3 + 0.7); g.fillStyle = `hsl(${(i * 14 + t * 50) % 360},90%,${after ? 55 : 35}%)`; g.fillRect(6 + i * 10.3, H - 8 - v * 28, 7, v * 28); }
+  g.textAlign = 'center'; g.fillStyle = '#fff';
+  if (after) { g.fillStyle = `hsl(${(t * 90) % 360},100%,70%)`; g.font = 'bold 26px Arial'; g.fillText('MUTLU YILLAR', W / 2, 38); g.fillStyle = NYE_GOLD; g.font = 'bold 50px Arial'; g.fillText(String(yr), W / 2, 88); }
+  else if (sm > -11 && sm < 0) { g.fillStyle = NYE_GOLD; g.font = 'bold 84px Arial'; g.fillText(String(Math.ceil(-sm)), W / 2, 90); }
+  else { g.font = 'bold 16px Arial'; g.fillText(`${yr} · YENİ YILA`, W / 2, 26); g.font = 'bold 42px Arial'; g.fillStyle = NYE_GOLD; g.fillText(nyeFmt(-sm), W / 2, 72); g.font = '12px Arial'; g.fillStyle = '#ffffffb0'; g.fillText('VISTA BAY YILBAŞI GECESİ', W / 2, 94); }
+  S.tex.needsUpdate = true;
+}
+function nyeStageTick(dt, sm) {
+  const S = NYE.st, t = NYE.t, cam = camera.position, d = Math.hypot(cam.x - S.x, cam.z - S.z), vis = d < 320 && !state.interior;
+  S.g.visible = S.body.visible = S.head.visible = vis; if (!vis) return;
+  const party = sm >= 0 && sm < NYE_SHOW + 120;
+  NYE.uT.value = t; NYE.uJ.value = damp(NYE.uJ.value, party ? 0.42 : sm > -12 && sm < 0 ? 0.26 : 0.11, 2, dt);
+  const nf = typeof nightF === 'number' ? nightF : 0;
+  for (const [i, b] of S.beams.entries()) { b.rotation.z = Math.sin(t * 1.2 + i) * 0.55; b.rotation.x = Math.cos(t * 0.8 + i * 0.7) * 0.35 - 0.4; b.material.color.setHSL((t * 0.1 + i / S.beams.length) % 1, 1, 0.55); b.material.opacity = (0.1 * nf + 0.015) * (party ? 1.5 : 1); }
+  if (d < 140) { const h = S.dj; animHuman(h, 0, dt, false); h.armR.rotation.x = -1.3 + Math.sin(t * 4.2) * 0.35; h.armL.rotation.x = party ? -2.6 + Math.sin(t * 6) * 0.3 : -1.0 + Math.sin(t * 4.2 + 1.3) * 0.2; }
+  NYE.ledT -= dt; if (NYE.ledT <= 0 && d < 240) { NYE.ledT = 0.12; nyeLed(sm); }
+  if (!state.interact && !state.inCar && !state.dead && Math.hypot(player.pos.x - S.front[0], player.pos.z - S.front[1]) < 3.2)
+    state.interact = { label: '🎆 YILBAŞI SAHNESİ · 🏮 dilek tut · 🚕 gece yarısı turu', fn: () => { openPhone(); renderPhone('nye'); } };
+}
+
+// ---------------- 🎆 fireworks show (deterministic schedule, own capped particle pool)
+function nyeSchedule(seed) {
+  const r = mulberry32(seed), out = [], lo = nyeLo(); let t = 0.4, k = 0;
+  while (t < NYE_SHOW - 6) {
+    const fin = t > NYE_SHOW - 24, n = fin ? 3 : r() < 0.3 ? 2 : 1;
+    for (let j = 0; j < n; j++, k++) { const sh = { t: t + j * 0.14, x: WATERLINE + 100 + r() * 150, z: -210 + r() * 420, h: 100 + r() * 85, hue: r(), ty: Math.floor(r() * 4), big: r() < 0.2 }; if (!lo || k % 2 === 0 || fin && k % 3 === 0) out.push(sh); }
+    t += fin ? 0.4 + r() * 0.3 : 0.85 + r() * 1.05;
+  }
+  for (let j = 0; j < (lo ? 6 : 12); j++) out.push({ t: NYE_SHOW - 3.2 + j * 0.06, x: WATERLINE + 110 + r() * 120, z: -180 + r() * 360, h: 120 + r() * 70, hue: j / 12, ty: j % 2 ? 2 : 0, big: true });
+  for (let j = 0; j < (lo ? 6 : 10); j++) out.push({ t: 0.3 + j * 2.1, pl: true, x: (r() - 0.5) * 70, z: (r() - 0.5) * 70, h: 48 + r() * 26, hue: r(), ty: Math.floor(r() * 4), big: false });
+  return out.sort((a, b) => a.t - b.t);
+}
+function nyeShowMake() {
+  const lo = nyeLo(), cap = lo ? 520 : QUALITY === 'medium' ? 1100 : 1500;
+  const pool = new Particles(cap, true); pool.pts.name = 'nyeFw';
+  const sched = nyeSchedule(nyeYear() * 31 + 50);
+  // three launch barges on the bay (one merged mesh, built with the pool)
+  const bg = [], C = colorize; for (const bz of [-130, 0, 130]) { const bx = WATERLINE + 170; bg.push(C(new THREE.BoxGeometry(14, 1.4, 7).translate(bx, -0.2, bz), '#2a2c30'), C(new THREE.BoxGeometry(10, 0.8, 4.6).translate(bx, 0.9, bz), '#4a3a2a')); }
+  const barges = new THREE.Mesh(merge(bg), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 })); barges.name = 'nyeBarges'; scene.add(barges);
+  return { pool, sched, i: 0, rk: [], barges, lastE: null, idle: 0, cap };
+}
+function nyeShowDrop() { const S = NYE.show; if (!S) return; NYE.show = null; scene.remove(S.pool.pts); S.pool.geo.dispose(); S.pool.mat.dispose(); nyeDispose(S.barges); }
+function nyeBurst(sh, x, y, z) {
+  const P = NYE.show.pool, lo = nyeLo(), col = new THREE.Color().setHSL(sh.hue, 1, 0.6), c2 = new THREE.Color().setHSL((sh.hue + 0.45) % 1, 1, 0.65);
+  const sc = sh.pl ? 0.55 : sh.big ? 1.3 : 1, n = Math.round((lo ? 36 : QUALITY === 'medium' ? 55 : 75) * (sh.pl ? 0.7 : sh.big ? 1.25 : 1)), sz = sh.pl ? 2.4 : 5 * (sh.big ? 1.2 : 1);
+  if (sh.ty === 2) col.setHSL(0.11, 1, 0.6);
+  const ax = Math.random() * 6.28, tilt = 0.5 + Math.random() * 0.6;
+  for (let k = 0; k < n; k++) {
+    let dx, dy, dz;
+    if (sh.ty === 1) { const a = k / n * 6.28; dx = Math.cos(a); dy = Math.sin(a) * Math.cos(tilt); dz = Math.sin(a) * Math.sin(tilt); const ca = Math.cos(ax), sa = Math.sin(ax); [dx, dz] = [dx * ca - dz * sa, dx * sa + dz * ca]; }
+    else { const u = Math.random() * 2 - 1, a = Math.random() * 6.28, w = Math.sqrt(1 - u * u); dx = w * Math.cos(a); dy = u; dz = w * Math.sin(a); }
+    const s = (sh.ty === 2 ? 30 : 44) * sc * (sh.ty === 1 ? 1 : MR(0.8, 1.05)), cc = sh.ty === 3 && k % 2 ? c2 : col, life = sh.ty === 2 ? MR(3, 3.8) : MR(1.8, 2.5);
+    P.spawn(x, y, z, dx * s, dy * s, dz * s, life, sz, sh.ty === 2 ? -sz * 0.4 : 0, cc.r * 1.6, cc.g * 1.6, cc.b * 1.6, 1, sh.ty === 2 ? 9 : 6);
+  }
+  // sound: boom with the speed-of-sound delay, cap ~12 per second
+  const d = Math.hypot(camera.position.x - x, camera.position.y - y, camera.position.z - z);
+  if (d < 1900 && state.now - NYE.boomT > 0.08 && !state.interior) {
+    NYE.boomT = state.now; const v = 0.04 + 0.4 * Math.pow(1 - d / 1900, 2), ty = sh.ty;
+    setTimeout(() => { try { AudioSys.burst(0.7, 140, v, 'lowpass'); if (ty === 3) AudioSys.burst(0.5, 3200, v * 0.35, 'highpass'); } catch (e) { } }, Math.min(5000, d / 340 * 1000));
+  }
+}
+function nyeShowTick(dt, sm) {
+  const S = NYE.show; if (!S) return;
+  const E = sm, P = S.pool;
+  if (S.lastE == null || E < S.lastE - 1 || E - S.lastE > 3) { S.lastE = E - dt; S.i = 0; while (S.i < S.sched.length && S.sched[S.i].t - 1.6 < S.lastE - 0.5) S.i++; }   // joined mid-show: skip what already flew
+  const SP = NYE.st || nyeStagePos();
+  while (S.i < S.sched.length && S.sched[S.i].t - 1.6 <= E) {
+    const sh = S.sched[S.i++], bx = sh.pl ? SP.x + 14 + sh.x : sh.x, bz = sh.pl ? SP.z + sh.z : sh.z, y0 = sh.pl ? groundY(SP.x, SP.z) + 1 : 0.5;
+    if (sh.pl && !NYE.st) continue;
+    S.rk.push({ sh, x: bx, z: bz, y0, y1: y0 + sh.h, t0: sh.t - 1.6 });
+  }
+  for (let i = S.rk.length - 1; i >= 0; i--) {
+    const r = S.rk[i], f = (E - r.t0) / 1.6;
+    if (f >= 1) { nyeBurst(r.sh, r.x, r.y1, r.z); S.rk.splice(i, 1); continue; }
+    const y = r.y0 + (r.y1 - r.y0) * (1 - (1 - f) * (1 - f));
+    if (frame % (nyeLo() ? 2 : 1) === 0) P.spawn(r.x + MR(-0.3, 0.3), y, r.z + MR(-0.3, 0.3), MR(-0.5, 0.5), MR(-2, 0), MR(-0.5, 0.5), 0.55, r.sh.pl ? 1 : 1.8, -0.8, 1.4, 1.1, 0.7, 0.9, 1);
+  }
+  S.lastE = E;
+  P.update(dt);
+}
+
+// ---------------- 🏮 sky lanterns (own + room players' wishes)
+function nyeLanMesh() {
+  if (NYE.lanM) return NYE.lanM;
+  const C = colorize, geo = merge([C(new THREE.CylinderGeometry(0.42, 0.3, 0.9, 8, 1, true).translate(0, 0.45, 0), '#ffc860'), C(new THREE.CylinderGeometry(0.42, 0.42, 0.05, 8).translate(0, 0.9, 0), '#ffe6b0'), C(new THREE.SphereGeometry(0.12, 6, 4).translate(0, 0.12, 0), '#ffffff')]);
+  const m = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, side: THREE.DoubleSide }), 28);
+  m.count = 0; m.frustumCulled = false; m.name = 'nyeLanterns'; scene.add(m); NYE.lanM = m; return m;
+}
+function nyeLaunch(s, who, x, z, mine) {
+  if (NYE.lan.length >= 28) NYE.lan.shift();
+  const y = groundY(x, z) + 1.2;
+  NYE.lan.push({ s, who, x, y, z, t: 0, ph: Math.random() * 6.28, vx: MR(-0.4, 0.4) + 0.5, vz: MR(-0.4, 0.4), mine, life: 170 });
+  nyeLanMesh();
+}
+function nyeLanTick(dt) {
+  const m = NYE.lanM; if (!m) return;
+  const L = NYE.lan, d = NYE.v || (NYE.v = new THREE.Object3D()), col = new THREE.Color();
+  for (let i = L.length - 1; i >= 0; i--) { const o = L[i]; o.t += dt; if (o.t > o.life) { L.splice(i, 1); continue; } const up = o.t < 3 ? 0.5 + o.t * 0.25 : 1.3; o.y += up * dt; o.x += (o.vx + Math.sin(o.t * 0.3 + o.ph) * 0.3) * dt; o.z += (o.vz + Math.cos(o.t * 0.25 + o.ph) * 0.3) * dt; }
+  m.count = L.length;
+  L.forEach((o, i) => { const f = o.t > o.life - 12 ? Math.max(0.01, (o.life - o.t) / 12) : 1; d.position.set(o.x, o.y, o.z); d.rotation.set(Math.sin(o.t + o.ph) * 0.08, o.t * 0.2, Math.cos(o.t * 0.8 + o.ph) * 0.08); d.scale.setScalar(f * (o.mine ? 1.15 : 1)); d.updateMatrix(); m.setMatrixAt(i, d.matrix); m.setColorAt(i, col.setRGB(1, 0.82 + 0.18 * Math.sin(o.t * 9 + o.ph), 0.7 + 0.3 * Math.sin(o.t * 13 + o.ph * 2))); });
+  m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true;
+  if (!L.length && !NYE.on) { nyeDispose(m); NYE.lanM = null; }
+  // wish labels: the 3 nearest young lanterns within 90 m
+  const box = $('nyeLbls'); if (!box) return;
+  const cam = camera.position, near = L.filter(o => o.t < 40 && Math.hypot(o.x - cam.x, o.z - cam.z) < 90).sort((a, b) => a.t - b.t).slice(0, 3), v = new THREE.Vector3(), W = innerWidth, H = innerHeight;
+  while (NYE.lbl.length < near.length) { const el = document.createElement('div'); el.className = 'nyeLbl'; el.setAttribute('data-noi18n', ''); box.appendChild(el); NYE.lbl.push(el); }
+  NYE.lbl.forEach((el, i) => {
+    const o = near[i]; if (!o || state.phoneOpen) { el.style.display = 'none'; return; }
+    v.set(o.x, o.y + 1.3, o.z).project(camera); const vis = v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05; el.style.display = vis ? '' : 'none'; if (!vis) return;
+    const tx = `🏮 ${o.who}: “${o.s}”`; if (el.textContent !== tx) el.textContent = tx;
+    el.style.transform = `translate(${((v.x * 0.5 + 0.5) * W).toFixed(0)}px,${((-v.y * 0.5 + 0.5) * H).toFixed(0)}px) translate(-50%,-100%)`; el.style.opacity = o.t > 32 ? (40 - o.t) / 8 : 1;
+  });
+}
+function nyeWish(txt) {
+  const s = nyeCode(txt); if (s.length < 2) { floatText('🏮 Önce bir dilek yaz'); return false; }
+  const L = NYE_L(), yr = nyeYear(); L.wish = s; L.wyr = yr; L.lan = (L.lan || 0) + 1;
+  L.wishes = L.wishes.filter(w => !(w.y === yr && w.s === s)); L.wishes.unshift({ y: yr, s }); if (L.wishes.length > 8) L.wishes.length = 8;
+  const a = player.yaw || 0, x = player.pos.x + Math.sin(a) * 3, z = player.pos.z + Math.cos(a) * 3;
+  nyeLaunch(s, nyeMe(), x, z, true);
+  try { AudioSys.tone(660, 0.25, 0.06, 'sine'); AudioSys.tone(990, 0.4, 0.05, 'sine', 0, 0.18); haptic([20, 40, 20]); } catch (e) { }
+  showBig('🏮 DİLEK FENERİ', '#ffb040', 3, 'Dileğin gökyüzüne yükseliyor · kaydedildi');
+  if (MP.on) { mpSend({ t: 'nye', k: 'w', s, x: Math.round(x), z: Math.round(z) }); NYE.sendT = 60; }
+  saveGame(); return true;
+}
+
+// ---------------- 🚕 Gece yarısı turu: 5 rooftop / party spots, by car or taxi, before midnight
+function nyeSpots() {
+  const out = [], road = (x, z) => { const R = roadProject(x, z); return [R.x, R.z]; };
+  const pad = HELIPADS.filter(h => h[1] > 6).sort((a, b) => b[1] - a[1])[0];
+  out.push({ n: 'Gökdelen Çatı Partisi', ic: '🏙', p: pad ? road(pad[0], pad[2]) : [nodeP(4), nodeP(5)] });
+  out.push({ n: 'Casino Çatı Barı', ic: '🎰', p: CAS.door ? road(CAS.door.fx, CAS.door.fz) : [nodeP(5), nodeP(3)] });
+  out.push({ n: 'Belediye Meydanı', ic: '🏛', p: CITYC.hall ? road(CITYC.hall.x, CITYC.hall.z) : [nodeP(2), nodeP(4)] });
+  out.push({ n: 'Lunapark Partisi', ic: '🎡', p: [FERRIS.x - 30, FERRIS.z] });
+  out.push({ n: 'Sahil Sahnesi', ic: '🎤', p: M28.stage ? [M28.stage.gate[0] - 6, M28.stage.gate[1]] : [BEACH_X0 + 20, -165] });
+  return out.map(o => ({ ...o, x: o.p[0], z: o.p[1] }));
+}
+function nyeTourStart() {
+  if (!NYE.on) return; const sm = nyeSm();
+  if (sm > -45) { floatText('⏰ Gece yarısına çok az kaldı · tur başlatılamaz'); return; }
+  const L = NYE_L(); if (L.tourYr === nyeYear()) { floatText('🏆 Bu yılın turunu zaten tamamladın'); return; }
+  nyeTourDrop();
+  const spots = nyeSpots(), C = new THREE.Color();
+  const m = new THREE.InstancedMesh(new THREE.CylinderGeometry(1.3, 1.3, 46, 10, 1, true).translate(0, 23, 0), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }), spots.length);
+  const d = new THREE.Object3D(); spots.forEach((s, i) => { d.position.set(s.x, groundY(s.x, s.z), s.z); d.updateMatrix(); m.setMatrixAt(i, d.matrix); m.setColorAt(i, C.set(NYE_GOLD)); });
+  m.frustumCulled = false; m.name = 'nyeBeacons'; scene.add(m);
+  NYE.tour = { spots, got: 0, m };
+  nyeTourNext(); nyePois();
+  showBig('🚕 GECE YARISI TURU', NYE_GOLD, 3.5, `5 çatı / parti noktasını araçla ya da taksiyle gez · gece yarısına ${nyeFmt(-sm)}`);
+}
+function nyeTourDrop() { const T = NYE.tour; if (!T) return; nyeDispose(T.m); NYE.tour = null; if (state.waypoint && state.waypoint.nye) state.waypoint = null; nyePois(); }
+function nyeTourNext() {
+  const T = NYE.tour; if (!T) return; let best = null;
+  T.spots.forEach((s, i) => { if (T.got & (1 << i)) return; const dd = Math.hypot(s.x - player.pos.x, s.z - player.pos.z); if (!best || dd < best.d) best = { s, d: dd }; });
+  if (best) state.waypoint = { x: best.s.x, z: best.s.z, label: `${best.s.ic} ${best.s.n}`, nye: 1 };
+}
+const nyeCount = m => { let n = 0; for (let i = 0; i < 5; i++) if (m & (1 << i)) n++; return n; };
+function nyeTourHit(i) {
+  const T = NYE.tour; if (!T || T.got & (1 << i)) return;
+  T.got |= 1 << i; const s = T.spots[i], n = nyeCount(T.got);
+  T.m.setColorAt(i, new THREE.Color('#3aff7a')); T.m.instanceColor.needsUpdate = true;
+  try { AudioSys.tone(880, 0.12, 0.08, 'triangle'); AudioSys.tone(1320, 0.18, 0.07, 'triangle', 0, 0.1); haptic([30, 30, 30]); } catch (e) { }
+  for (let k = 0; k < 30; k++) { const c = new THREE.Color().setHSL(Math.random(), 1, 0.6); FX.norm.spawn(s.x + MR(-2, 2), groundY(s.x, s.z) + MR(2, 4), s.z + MR(-2, 2), MR(-2, 2), MR(1, 4), MR(-2, 2), MR(1.5, 2.5), 0.22, 0, c.r, c.g, c.b, 1, 1.2); }
+  if (n < 5) { showBig(`${s.ic} ${n}/5`, NYE_GOLD, 2.2, `${s.n} · gece yarısına ${nyeFmt(-nyeSm())}`); nyeTourNext(); return; }
+  const L = NYE_L(), yr = nyeYear(); L.tourYr = yr; L.tours = (L.tours || 0) + 1; if (!L.tro.includes(yr)) L.tro.push(yr);
+  earn(2027, '🚕 Gece yarısı turu'); try { addRep(5, 'yılbaşı'); } catch (e) { }
+  showBig('🏆 2027 YILBAŞI KUPASI', NYE_GOLD, 5, '5/5 nokta · +$2.027 · kupa evinde ücretsiz dekorasyon olarak (🛋) yerleştirilebilir');
+  for (let k = 0; k < 3; k++) spawnFirework(s.x + MR(-20, 20), groundY(s.x, s.z) + MR(30, 45), s.z + MR(-20, 20), true);
+  if (MP.on) mpSend({ t: 'nye', k: 'tour' });
+  nyeTourDrop(); saveGame();
+}
+function nyeTourTick() {
+  const T = NYE.tour; if (!T) return;
+  if (nyeSm() >= 0) { showBig('⏰ GECE YARISI GELDİ', '#ff8a5a', 3, `Tur tamamlanamadı · ${nyeCount(T.got)}/5 nokta`); nyeTourDrop(); return; }
+  if (state.interior || state.dead) return;
+  const p = player.pos, veh = !!(state.inCar || state.passenger) || state.now - NYE.taxiT < 8;
+  T.spots.forEach((s, i) => {
+    if (T.got & (1 << i)) return; const dd = Math.hypot(p.x - s.x, p.z - s.z);
+    if (dd < 15) { if (veh) nyeTourHit(i); else if (!s.warn) { s.warn = 1; floatText('🚗 Tur noktası araçla ya da taksiyle sayılır'); } }
+    else if (dd > 30) s.warn = 0;
+  });
+}
+function nyeTaxi() { NYE.taxiT = state.now; }
+
+// ---------------- midnight
+function nyeMidnight(sm) {
+  const yr = nyeYear(), L = NYE_L(), p = player.pos, outside = !state.interior && !state.metro && !onMoon();
+  showBig(`🎆 MUTLU YILLAR ${yr}!`, NYE_GOLD, 6, NYE.src === 'real' ? 'Vista Bay yeni yıla girdi · koyda havai fişek gösterisi' : 'Önizleme · oyun saatiyle gece yarısı');
+  try { AudioSys.success(); haptic([60, 40, 60, 40, 200]); for (let k = 0; k < 3; k++) AudioSys.burst(1.6, 1100 + k * 500, 0.12, 'bandpass'); } catch (e) { }
+  if (outside) {   // confetti around the player (shared FX.norm pool, capped)
+    const n = nyeLo() ? 70 : 150, cam = camera.position;
+    for (let k = 0; k < n; k++) { const c = new THREE.Color().setHSL(Math.random(), 0.95, 0.6); FX.norm.spawn(p.x + MR(-7, 7), p.y + MR(3, 7), p.z + MR(-7, 7), MR(-2.5, 2.5), MR(1, 4), MR(-2.5, 2.5), MR(3, 4.5), 0.13, 0, c.r, c.g, c.b, 1, 0.9); }
+    if (NYE.st && Math.hypot(cam.x - NYE.st.x, cam.z - NYE.st.z) < 150) for (let k = 0; k < (nyeLo() ? 60 : 140); k++) { const c = new THREE.Color().setHSL(Math.random(), 0.95, 0.6), s = k % 2 ? -1 : 1; FX.norm.spawn(NYE.st.x + 2.4, NYE.st.y + 3.6, NYE.st.z + s * 8.6, MR(2, 9), MR(6, 12), -s * MR(0, 5), MR(3, 4.5), 0.16, 0, c.r, c.g, c.b, 1, 2); }
+  }
+  const watching = outside && (Math.hypot(p.x - WATERLINE, p.z) < 1100 || nyeNear(150));
+  if (watching && L.showYr !== yr && sm < 30) { L.showYr = yr; L.shows = (L.shows || 0) + 1; earn(500, '🎆 Yılbaşı geri sayımı'); try { addRep(3, 'yılbaşı'); } catch (e) { } setTimeout(() => floatText('🎆 Geri sayıma katıldın · +$500'), 2500); saveGame(); }
+}
+
+// ---------------- on / off
+function nyeActivate(src) {
+  NYE.on = true; NYE.src = src; NYE.prevSm = null; NYE.gMid = false; NYE.gPrev = state.time; NYE.prevShown = false; NYE.ledS = '';
+  if (src === 'game' && !MP.on && !(state.time >= 19 && state.time < 23.8)) { state.time = 19; state.lastHour = 19; }
+  nyeApp(true); nyeHud(true); nyePois();
+  const L = NYE_L(), yr = nyeYear();
+  if (L.wyr === yr && L.wish) { const P = nyeStagePos(); nyeLaunch(L.wish, nyeMe(), P.x + 12, P.z + MR(-4, 4), true); }
+  if (src === 'real') try { if (!NYE.ann) breakingNews(`🎆 Yılbaşı gecesi! Merkez parkta sahne kuruldu, gece yarısı koyda dev havai fişek gösterisi. ${yr}'ye geri sayım başladı.`, false); } catch (e) { }
+  if (state.now > 3 && !NYE.ann) { NYE.ann = true; showBig('🎆 YILBAŞI GECESİ', NYE_GOLD, 4.5, `${src === 'real' ? 'Gerçek saatle' : 'Önizleme · oyun saatiyle'} geri sayım · merkez parkta sahne · 🏮 dilek tut · 🚕 gece yarısı turu`); }
+}
+function nyeDeactivate() {
+  NYE.on = false; NYE.src = 'off'; NYE.ann = false;
+  nyeDropStage(); nyeShowDrop(); nyeTourDrop(); nyeApp(false); nyeHud(false); nyePois();
+}
+function nyeForce(m) { settings.nye = m === 'now' || m === 'off' ? m : 'auto'; saveSettings(); if (NYE.on && nyeWantSrc() !== NYE.src) nyeDeactivate(); nyeCheck(); }
+function nyeCheck() {
+  const w = nyeWantSrc();
+  if (w !== 'off' && !NYE.on) nyeActivate(w); else if (w === 'off' && NYE.on) nyeDeactivate(); else if (NYE.on && w !== NYE.src) { nyeDeactivate(); nyeActivate(w); }
+}
+function nyeApp(on) {
+  const i = APPS.findIndex(a => a[0] === 'nye');
+  if (on && i < 0) APPS.splice(Math.max(0, APPS.findIndex(a => a[0] === 'settings')), 0, ['nye', '🎆', 'Yılbaşı', '#8a2ad8']);
+  else if (!on && i >= 0) APPS.splice(i, 1);
+  if (state.phoneOpen && state.phoneApp === 'home') try { renderPhone('home'); } catch (e) { }
+}
+function nyeHud(on) {
+  if (on && !NYE.hud) {
+    const h = document.createElement('div'); h.id = 'nyeHud'; h.innerHTML = '<b></b><span>Yeni yıla kalan</span><em></em><small></small>'; $('hud').appendChild(h); NYE.hud = h;
+    const b = document.createElement('div'); b.id = 'nyeBig'; $('hud').appendChild(b); NYE.big = b;
+    const l = document.createElement('div'); l.id = 'nyeLbls'; $('hud').appendChild(l);
+  } else if (!on && NYE.hud) { NYE.hud.remove(); NYE.big.remove(); const l = $('nyeLbls'); if (l) l.remove(); NYE.hud = NYE.big = null; NYE.lbl = []; }
+}
+function nyeHudTick(sm) {
+  const h = NYE.hud; if (!h) return;
+  const show = sm < 0 || sm < NYE_SHOW + 30; h.style.display = show && !state.phoneOpen ? '' : 'none';
+  const yr = nyeYear(), b = h.children;
+  if (sm < 0) { const s1 = `🎆 ${yr}`, s2 = nyeFmt(-sm); if (b[0].textContent !== s1) b[0].textContent = s1; if (b[2].textContent !== s2) b[2].textContent = s2; b[1].style.display = ''; }
+  else { const s1 = `🎆 ${yr}`; if (b[0].textContent !== s1) b[0].textContent = s1; b[1].style.display = 'none'; if (b[2].textContent !== 'MUTLU YILLAR!') b[2].textContent = 'MUTLU YILLAR!'; }
+  const src = NYE.src === 'real' ? 'gerçek saat' : 'oyun saati · önizleme'; if (b[3].textContent !== src) b[3].textContent = src;
+  h.classList.toggle('hot', sm > -60 && sm < 0);
+  const B = NYE.big, n = Math.ceil(-sm), on = sm > -10.5 && sm < 0 && !state.phoneOpen;
+  B.style.display = on ? '' : 'none';
+  if (on && B.textContent !== String(n)) { B.textContent = String(n); B.classList.remove('pop'); void B.offsetWidth; B.classList.add('pop'); try { AudioSys.tone(n <= 3 ? 1046 : 784, 0.12, 0.07, 'triangle'); } catch (e) { } }
+}
+function nyePois() {
+  const out = NYE_REG.pois; out.length = 0; if (!NYE.on) return;
+  const P = nyeStagePos(); out.push({ n: '🎆 Yılbaşı Sahnesi', sub: 'Merkez park · geri sayım, DJ, dilek feneri', cat: 'eglence', ic: '🎆', x: P.x + 6, z: P.z });
+  if (NYE.tour) NYE.tour.spots.forEach((s, i) => { if (!(NYE.tour.got & (1 << i))) out.push({ n: `${s.ic} ${s.n}`, sub: 'Gece yarısı turu', cat: 'gorev', ic: s.ic, x: s.x, z: s.z }); });
+}
+
+// ---------------- 🏆 2027 trophy: a free home decoration once earned (shop hides it until then, patch.py)
+FURN[NYE_TRO] = { n: '2027 Yılbaşı Kupası', i: '🏆', p: 0, w: 0.6, d: 0.6, h: 1.55, cols: ['#e8b830', '#d8d8e0'], lock: () => !NYE_L().tro.includes(2027) };
+function nyeTrophyMesh(B, Cy, GL, C, c, g) {
+  B(0, 0, 0, 0.56, 0.08, 0.56, '#1a1a1e'); B(0, 0.08, 0, 0.46, 0.86, 0.46, '#2a2430'); B(0, 0.94, 0, 0.54, 0.06, 0.54, '#1a1a1e');
+  B(0, 0.5, 0.232, 0.3, 0.12, 0.01, '#e8d8a0');
+  Cy(0, 1.0, 0, 0.12, 0.06, '#3a2a20', 0.15); Cy(0, 1.06, 0, 0.035, 0.14, c, 0.05); Cy(0, 1.2, 0, 0.16, 0.24, c, 0.07, 16);
+  B(0, 1.43, 0, 0.3, 0.025, 0.3, c, false);
+  for (const s of [-1, 1]) g.add(new THREE.Mesh(C(new THREE.TorusGeometry(0.07, 0.016, 6, 12, Math.PI).rotateZ(s > 0 ? -Math.PI / 2 : Math.PI / 2).translate(s * 0.165, 1.32, 0), c), FURN_MAT));
+  GL.push(C(new THREE.OctahedronGeometry(0.07).translate(0, 1.5, 0), NYE_GOLD), C(new THREE.PlaneGeometry(0.26, 0.08).translate(0, 0.5, 0.239), '#ffd23a'));
+  return true;
+}
+
+// ---------------- 📱 phone: 🎆 Yılbaşı app + ⚙ Ayarlar row
+const NYE_MODES = { auto: 'OTOMATİK', now: 'ŞİMDİ DENE', off: 'KAPALI' };
+function nyeRowHtml() {
+  const m = nyeMode();
+  return `<div class="phRow" data-nyerow><div><b>🎆 Yılbaşı</b><small>${m === 'auto' ? '31 Aralık 18:00 – 1 Ocak 06:00 · gerçek saatle' : m === 'now' ? 'Önizleme · oyun saatiyle gece yarısına geri sayım' : 'Etkinlik kapalı'}${NYE.on ? '<span> · şu an aktif</span>' : ''}</small></div><button class="phBtn ${m === 'off' ? 'off' : ''}" data-nyeset="1">${NYE_MODES[m]}</button></div>`;
+}
+function nyeAppHtml(head) {
+  const L = NYE_L(), yr = nyeYear(), sm = NYE.on ? nyeSm() : -1, T = NYE.tour;
+  let h = head('🎆 Yılbaşı', '#8a2ad8') + `<div class="phBody"><div class="nyeBan"><span>🎆</span><div><b>Yılbaşı Gecesi</b><small>${NYE.on ? (NYE.src === 'real' ? 'gerçek saatle' : 'önizleme · oyun saatiyle') : 'şu an kapalı'}</small></div><em>${NYE.on ? (sm < 0 ? nyeFmt(-sm) : yr) : yr}</em></div>`;
+  h += `<div class="phSec">🏮 Yeni yıl dileği</div>`;
+  h += `<div class="nyeWish"><input id="nyeWishIn" maxlength="60" autocomplete="off" spellcheck="false" placeholder="Dileğini yaz (en fazla 60 harf)" value="${esc(L.wyr === yr ? L.wish : '')}"><button class="phBtn" data-nyewish="1" ${NYE.on ? '' : 'disabled'}>🏮 UÇUR</button></div>`;
+  h += `<p class="phNote">Dileğin fener olup gökyüzüne yükselir ve kaydedilir.${MP.on ? ' Odadaki herkes fenerini görür.' : ''}</p>`;
+  const mine = L.wishes.slice(0, 3); if (mine.length) h += mine.map(w => `<div class="phRow"><div><b data-noi18n>“${esc(w.s)}”</b><small>${w.y}</small></div></div>`).join('');
+  if (NYE.feed.length) h += `<div class="phSec">🏮 Odadaki dilekler</div>` + NYE.feed.slice(0, 5).map(w => `<div class="phRow"><div><b data-noi18n>“${esc(w.s)}”</b><small data-noi18n>${esc(w.who)}</small></div></div>`).join('');
+  h += `<div class="phSec">🚕 Gece yarısı turu</div>`;
+  if (L.tourYr === yr) h += `<div class="phRow"><div><b>🏆 Tur tamamlandı!</b><small>${yr} Yılbaşı Kupası kazanıldı</small></div></div>`;
+  else if (T) h += T.spots.map((s, i) => `<div class="phRow"><div><b>${T.got & (1 << i) ? '✅' : s.ic} ${s.n}</b><small>${T.got & (1 << i) ? 'gidildi' : `${Math.round(Math.hypot(s.x - player.pos.x, s.z - player.pos.z))} m`}</small></div>${T.got & (1 << i) ? '' : `<button class="phBtn" data-nyego="${i}">📍</button>`}</div>`).join('') + `<button class="phBig grey" data-nyetour="0">✕ Turu bırak</button>`;
+  else h += `<div class="phRow"><div><b>5 çatı / parti noktası</b><small>Gece yarısından önce araçla ya da taksiyle gez · ödül $2.027 + 🏆 kupa</small></div><button class="phBtn" data-nyetour="1" ${NYE.on && sm < -45 ? '' : 'disabled'}>BAŞLA</button></div>`;
+  h += `<div class="phSec">🏆 Kupalar</div><div class="phRow"><div><b>🏆 2027 Yılbaşı Kupası</b><small>${L.tro.includes(2027) ? 'Kazanıldı · evde 🛋 dekorasyon menüsünden ücretsiz yerleştir' : 'Gece yarısı turunu tamamla'}</small></div><span class="nyeCnt">${L.tro.includes(2027) ? '✓' : '🔒'}</span></div>`;
+  h += `<div class="phRow"><div><b>🎆 Geri sayımlar</b><small>Gece yarısı koyun ya da sahnenin yakınında ol · +$500</small></div><span class="nyeCnt">${L.shows || 0}</span></div>`;
+  if (NYE.on) h += `<button class="phBig" data-nyestage="1">📍 Sahneyi işaretle</button>`;
+  return h + nyeRowHtml() + '</div>';
+}
+PLUG.apps.nye = {
+  html: nyeAppHtml,
+  click: d => {
+    if (d.nyeset) {
+      const m = nyeMode(); settings.nye = m === 'auto' ? 'now' : m === 'now' ? 'off' : 'auto'; saveSettings();
+      if (NYE.on && nyeWantSrc() !== NYE.src) nyeDeactivate(); nyeCheck();
+      floatText({ auto: '🎆 Yılbaşı: Otomatik', now: '🎆 Yılbaşı: Şimdi dene', off: '🎆 Yılbaşı: Kapalı' }[settings.nye]);
+      renderPhone(state.phoneApp === 'nye' && !NYE.on ? 'settings' : state.phoneApp || 'settings'); return true;
+    }
+    if (d.nyewish) { const el = $('nyeWishIn'); if (el && nyeWish(el.value)) renderPhone('nye'); return true; }
+    if (d.nyetour != null) { if (d.nyetour === '1') { nyeTourStart(); if (NYE.tour) closePhone(); else renderPhone('nye'); } else { nyeTourDrop(); floatText('🚕 Tur bırakıldı'); renderPhone('nye'); } return true; }
+    if (d.nyego != null && NYE.tour) { const s = NYE.tour.spots[+d.nyego]; if (s) { state.waypoint = { x: s.x, z: s.z, label: `${s.ic} ${s.n}`, nye: 1 }; floatText(`📍 ${s.n} işaretlendi`); closePhone(); } return true; }
+    if (d.nyestage) { const P = nyeStagePos(); state.waypoint = { x: P.x + 8, z: P.z, label: '🎆 Yılbaşı Sahnesi' }; floatText('📍 Yılbaşı Sahnesi işaretlendi'); closePhone(); return true; }
+    return false;
+  },
+};
+(function nyePhoneHook() {
+  const sc = $('phScreen'); if (!sc) return;
+  new MutationObserver(() => {
+    if (state.phoneApp !== 'settings' || sc.querySelector('[data-nyerow]')) return;
+    const body = sc.querySelector('.phBody'); if (!body) return;
+    const w = body.querySelector('[data-wfxrow]'); if (w) { w.insertAdjacentHTML('afterend', nyeRowHtml()); return; }
+    const sec = body.querySelector('.phSec'); if (sec) sec.insertAdjacentHTML('beforebegin', nyeRowHtml()); else body.insertAdjacentHTML('beforeend', nyeRowHtml());
+  }).observe(sc, { childList: true });
+  sc.addEventListener('keydown', e => { if (e.target && e.target.id === 'nyeWishIn' && e.key === 'Enter') { e.preventDefault(); if (nyeWish(e.target.value)) renderPhone('nye'); } });
+})();
+
+// ---------------- hooks
+PLUG.build.push(() => {
+  document.head.insertAdjacentHTML('beforeend', `<style>
+#nyeHud{position:absolute;left:50%;top:calc(env(safe-area-inset-top,0px) + 96px);transform:translateX(-50%);display:flex;align-items:baseline;gap:8px;padding:4px 14px 5px;border-radius:14px;background:linear-gradient(135deg,#3a0a5aee,#0a0a18dd);border:1px solid #ffd23a66;color:#fff;font:600 13px 'Barlow Semi Condensed','Noto Emoji',sans-serif;pointer-events:none;z-index:4;white-space:nowrap;box-shadow:0 3px 10px #0007}
+#nyeHud b{font:400 20px 'Big Shoulders Display','Noto Emoji',sans-serif;color:#ffd23a}#nyeHud span{color:#ffffffc0}#nyeHud em{font:400 24px 'Big Shoulders Display',Impact,sans-serif;font-style:normal;letter-spacing:1px;min-width:62px;text-align:center}
+#nyeHud small{color:#ffffff80;font-size:11px}#nyeHud.hot{border-color:#ffd23a;animation:nyePulse 1s infinite}@keyframes nyePulse{50%{box-shadow:0 0 18px #ffd23a99}}
+#nyeBig{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);font:400 150px 'Big Shoulders Display',Impact,sans-serif;color:#ffd23a;text-shadow:0 0 30px #ff60d0,4px 4px 0 #000;pointer-events:none;z-index:6}
+#nyeBig.pop{animation:nyePop .9s ease-out}@keyframes nyePop{0%{transform:translate(-50%,-50%) scale(1.6);opacity:0}20%{opacity:1}100%{transform:translate(-50%,-50%) scale(.9);opacity:.85}}
+#nyeLbls{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:4}
+.nyeLbl{position:absolute;left:0;top:0;max-width:240px;padding:3px 10px;border-radius:10px;background:#2a1408cc;border:1px solid #ffb04088;color:#ffe2b0;font:600 13px 'Barlow Semi Condensed','Noto Emoji',sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;will-change:transform}
+.nyeBan{display:flex;align-items:center;gap:10px;margin:8px 4px 4px;padding:10px 12px;border-radius:14px;background:linear-gradient(135deg,#8a2ad8,#1a1d26 85%);box-shadow:0 3px 10px #0006}
+.nyeBan>span{font-size:30px}.nyeBan>div{flex:1;min-width:0}.nyeBan b{display:block;font-size:17px}.nyeBan small{color:#ffffffcc;font-size:12px}
+.nyeBan em{font:400 30px 'Big Shoulders Display','Noto Emoji',sans-serif;font-style:normal;color:#ffd23a;text-shadow:0 2px 6px #0008}
+.nyeWish{display:flex;gap:6px;margin:6px 4px}.nyeWish input{flex:1;min-width:0;padding:8px 10px;border-radius:10px;border:1px solid #fff4;background:#0008;color:#fff;font:600 15px 'Barlow Semi Condensed',sans-serif}
+.nyeCnt{font-weight:700;color:#ffd23a;min-width:34px;text-align:right}
+@media (max-height:430px){#nyeHud{top:calc(env(safe-area-inset-top,0px) + 60px);font-size:12px;padding:2px 10px 3px}#nyeHud b{font-size:17px}#nyeHud em{font-size:20px}#nyeBig{font-size:110px}}
+</style>`);
+  ACHIEVEMENTS.push({ id: 'nye_count', name: 'Geri Sayım', desc: 'Yılbaşı gece yarısını koyda ya da sahnede karşıla', reward: 500, test: () => !!(state.life50 && state.life50.shows > 0) },
+    { id: 'nye_tour', name: 'Gece Yarısı Turu', desc: '5 çatı / parti noktasını gece yarısından önce gez', reward: 750, test: () => !!(state.life50 && state.life50.tours > 0) },
+    { id: 'nye_wish', name: 'Dilek Feneri', desc: 'Yeni yıl dileğini fenerle gökyüzüne uçur', reward: 150, test: () => !!(state.life50 && state.life50.lan > 0) });
+});
+PLUG.update.push(dt => {
+  NYE.chk -= dt; if (NYE.chk <= 0) { NYE.chk = 1; try { nyeCheck(); } catch (e) { console.warn('nye', e); } }
+  if (NYE.lanM) nyeLanTick(dt);
+  if (!NYE.on) return;
+  NYE.t += dt;
+  if (NYE.src === 'game') { const h = state.time; if (h >= 12) NYE.gMid = false; else if (NYE.gPrev >= 20 && h < 4) NYE.gMid = true; NYE.gPrev = h; }
+  const sm = nyeSm(), cam = camera.position, inside = state.interior || state.metro || onMoon();
+  // midnight crossing (also when the clock jumped right past it)
+  if (NYE.prevSm != null && NYE.prevSm < 0 && sm >= 0 && sm < NYE_SHOW) nyeMidnight(sm);
+  NYE.prevSm = sm;
+  if (sm >= 0 && sm < NYE_SHOW) NYE.prevShown = true;
+  // stage: build near the park, drop after 45 s far away
+  const P = nyeStagePos(), dP = Math.hypot(cam.x - P.x, cam.z - P.z);
+  if (!NYE.st && dP < 650 && !onMoon()) NYE.st = nyeBuildStage();
+  if (NYE.st) { if (dP > 900) { NYE.farT += dt; if (NYE.farT > 45) { nyeDropStage(); NYE.farT = 0; } } else { NYE.farT = 0; nyeStageTick(dt, sm); } }
+  // show pool: from 60 s before midnight until 8 s after the last shell, only near the bay
+  const wantShow = sm > -60 && sm < NYE_SHOW + 8 && !inside && Math.hypot(cam.x - WATERLINE, cam.z) < 2600;
+  if (wantShow && !NYE.show) NYE.show = nyeShowMake(); else if (!wantShow && NYE.show) nyeShowDrop();
+  if (NYE.show) nyeShowTick(dt, sm);
+  nyeHudTick(sm); nyeTourTick();
+  // own wish re-sent once a minute so late joiners get the lantern
+  if (MP.on) { NYE.sendT -= dt; if (NYE.sendT <= 0) { NYE.sendT = 60; const L = NYE_L(); if (L.wyr === nyeYear() && L.wish) mpSend({ t: 'nye', k: 'w', s: L.wish, x: Math.round(P.x + 12), z: Math.round(P.z) }); } }
+  // preview ends by itself after its show
+  // real clock: in single player (or as the room host) the game clock follows the real one for the last 10 minutes and the show → it is night
+  if (NYE.src === 'real' && (!MP.on || MP.host) && sm > -600 && sm < NYE_SHOW + 60) { const d = nyeNowD(), rh = d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600; if (Math.abs(wrapA((rh - state.time) / 24 * Math.PI * 2)) > 0.01) { state.time = rh; state.lastHour = Math.floor(rh); } }
+  if (NYE.src === 'game' && NYE.prevShown && sm > NYE_SHOW + 45) { settings.nye = 'auto'; saveSettings(); nyeDeactivate(); nyeCheck(); floatText('🎆 Yılbaşı önizlemesi bitti · ayar Otomatik'); }
+});
+PLUG.dots.push(dot => {
+  if (!NYE.on) return; const P = nyeStagePos();
+  dot(P.x + 6, P.z, '#d860ff', 8, nyeSm() > -60 && nyeSm() < NYE_SHOW);
+  if (NYE.tour) NYE.tour.spots.forEach((s, i) => { if (!(NYE.tour.got & (1 << i))) dot(s.x, s.z, NYE_GOLD, 7, true); });
+});
+PLUG.packets.push(d => {
+  if (d.t !== 'nye') return false;
+  if (d.k === 'w') {
+    const s = nyeCode(d.s); if (s.length < 2) return true; const key = d.id + '|' + s; if (NYE.seenW.has(key)) return true;
+    NYE.seenW.add(key); const who = String(nameOf(d.id)).slice(0, 20);
+    NYE.feed.unshift({ s, who }); if (NYE.feed.length > 12) NYE.feed.pop();
+    mpFeed(`🏮 <b>${esc(who)}</b> <span>dilek feneri uçurdu:</span> <i data-noi18n>“${esc(s)}”</i>`);
+    if (NYE.on) { let x = +d.x, z = +d.z; const P = nyeStagePos(); if (!isFinite(x) || !isFinite(z) || Math.hypot(x - player.pos.x, z - player.pos.z) > 1500) { x = P.x + 12 + MR(-3, 3); z = P.z + MR(-5, 5); } nyeLaunch(s, who, x, z, false); }
+  } else if (d.k === 'tour') mpFeed(`🏆 <b>${esc(nameOf(d.id))}</b> <span>gece yarısı turunu tamamladı ve 2027 Yılbaşı Kupası'nı kazandı!</span>`);
+  return true;
+});
 
 function polMapDots(dot) { const E = PCR.call; if (!E || state.interior) return; const w = state.waypoint; if (w && w.pol) dot(w.x, w.z, Math.sin(state.now * 8) > 0 ? '#3a7aff' : '#ff3040', 10, true); }
 // ---------------- station: rank, vehicles by rank, dispatch toggle
