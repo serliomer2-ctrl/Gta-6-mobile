@@ -1101,6 +1101,61 @@ Mevcut **💼 Meslekler → 🚌 Otobüs Şoförü** mesleğinin büyütülmüş
   - Online'da istemcinin oyun saati, oda sahibinin 5 sn'de bir gönderdiği saate ~0,1 saat farkla yetişiyor. Geri sayım ve gösteri
     gerçek saatle olduğu için iki sayfada aynı saniyede.
 
+## 🏕 Doğada kamp (çadır, kamp ateşi, toplayıcılık, sıcaklık)
+- **Kamp donanımı:** Yeni **🏕 Patika Outdoor** tezgâhında satılır. Tezgâh, Karavan Galerisi sahasının doğu ucundadır. Haritada yeşil nokta olarak görünür, Vista Haritalar'da Araç kategorisindedir. Aynı ürünler Kuzey Ormanları'ndaki **⛺ Çam Kamp Dükkanı**'nın listesine de eklendi. Ürünler:
+  - ⛺ **Kamp çadırı** ($450)
+  - 🛌 **Uyku tulumu** ($220): soğukta sıcak uyku sağlar. Karlıtepe'de uyumak için şarttır.
+  - 🏮 **Kamp feneri** ($90): çadırı gece aydınlatır. Karanlıkta böğürtlen ve mantar toplamak için gerekir.
+  - 🍲 **Kamp tenceresi** ($120): ateşte çorba ve çay pişirmeyi açar.
+- **Çadır kurma:** **N** (PC) ya da **⛺** yan düğmesi (dokunmatik) kamp menüsünü açar. Menüde "Çadırı buraya kur" seçilince çadır önündeki zemine kurulur.
+  - Çadır doğal bölgelerin hepsine kurulabilir: Kuzey Ormanları, Karlıtepe, Batı Çölü, Güney Kırsalı, Doğu Adaları ve Doğa Parkı tepesi.
+  - Şu yerlere kurulamaz: şehir, köyler ve kasabalar, havalimanı, yollar, su, göl ve dere kenarı, binalar, ağaç gövdelerinin arası.
+  - Zemin `groundY` ile 6 noktadan ölçülür. Yükseklik farkı 0,9 m'yi geçerse "Zemin çok eğimli" uyarısı çıkar.
+  - Kapının önünde **E → ⛺ ÇADIR** menüsü açılır: sabaha kadar uyu, 2 saat şekerleme, doğuş noktası seç/kaldır, çadırı topla.
+- **Uyku:** Karavan yatağındaki kurallarla aynıdır.
+  - Saat ilerler, can dolar, oyun kaydedilir. Sabaha kadar uyununca çadır doğuş noktası olur. Bundan sonra oyun açılınca ve bayılınca çadırın yanında başlarsın.
+  - Karavanın 🌿 **Dinlenmiş** etkisi burada da verilir. Manzaralı kamp yerinde bu etki daha uzun sürer.
+  - Online'da saati yalnızca oda sahibi ilerletebilir. Diğer oyuncular uyuyunca saat değişmez, ama canları dolar.
+  - Karavanda uyumak çadırın doğuş noktasını kaldırır. Çadırda uyumak da karavanınkini kaldırır.
+- **Kamp ateşi:**
+  - Odun: ağaçların (kuzey ormanında) ya da odun ve çalı yığınlarının yanında **E basılı tut** (dokunmatikte eylem düğmesi). Yığınlar her doğal bölgede 48 m'lik karolara tohumla dağıtılır. Bir yığın +3 odun, bir ağaç +1 odun verir. En fazla 12 odun taşınır. Toplanan yığın bir oyun günü sonra yeniden çıkar.
+  - **4 odunla ateş yakılır.** Ateş yaklaşık 5 dakika yanar. Her odun +2,5 dk ekler. Yağmurda ateş daha hızlı biter, çok yağmurda hiç tutuşmaz.
+  - Ateşin yanında **E → 🔥 KAMP ATEŞİ** menüsü açılır:
+    - Közde pişirilebilenler: soğutucudaki balık (balıkçılıktan gelen `L2().fish`), mantar, mantarlı balık, poşetteki sucuk. Böğürtlen çiğ yenebilir.
+    - Tencere varsa: 🍲 mantar çorbası ve 🫖 böğürtlen çayı. İkisi de ısıtır.
+    - Diğer seçenekler: odun at, ateşin başına otur (ısınırsın, can dolar), bir saat yıldızları izle, ateşi söndür.
+- **Toplayıcılık:** Kuzey Ormanları'nda 10, Güney Kırsalı'nda 8 sabit yer var. Yerler tohumla seçilir, bu yüzden online'da herkeste aynıdır. Buralarda 🫐 böğürtlen çalıları ve 🍄 mantar kümeleri bulunur.
+  - Toplamak için E'ye bas. Her türden en fazla 10 taşınır. Toplanan yer bir oyun gününde yeniden yetişir.
+  - Gece toplamak için fener gerekir.
+  - Yakındaki yerler mini haritada görünür. Telefondaki "🫐 Topla" düğmesi en yakın yeri GPS'e işaretler.
+- **🌡 Sıcaklık göstergesi:** Soğuğun kaynakları:
+  - Karlıtepe her zaman soğuktur, geceleri daha da soğur.
+  - Kuzey Ormanları geceleri soğuktur. Kar yağınca (mevsim karı ya da Kış Festivali'nin `WFX` karı) daha da soğur.
+  - Çölde geceler serindir.
+  - Yağmur ve soğuk suda yüzmek ısıyı düşürür.
+  - Ateşin yanında durmak, oturmak, çadırda tulumla dinlenmek, araçta ya da içeride olmak ısıtır. Çorba ve çay da ısıtır.
+  - Sıcaklık %25'in altına inince uyarı çıkar. %0'da can yavaşça azalır.
+  - Ekranın üst ortasındaki kamp baloncuğu şunları gösterir: 🌡 sıcaklık, 🔥 ateşin kalan süresi, 🪵 odun, 🏕 seri. Baloncuk ve ⛺ düğmesi Arayüz Düzenleyici'de taşınabilir.
+- **Ortam sesi:** Ateşin çıtırtısı yeni bir AMB tek seferlik sesidir (`AMB_SFX.crackle`). 35 m yakındayken duyulur, yöne ve uzaklığa göre kayar. Ortam sesleri ayarına ve ses sınırlarına uyar. Gece ormandaki baykuş, cırcır böceği ve kurbağa sesleri mevcut AMB katmanlarından gelir.
+- **Görevler:**
+  - **"3 gece doğada":** Üst üste üç gece çadırında uyu. Şehre dönersen ya da bayılırsan seri sıfırlanır. Ödül +$2.500.
+  - **6 manzaralı kamp yeri:** Kartal Zirvesi, Karlıtepe Omuzu, Yıldız Düzlüğü, Fener Burnu, Değirmen Tepesi, Doğa Parkı Seyir Tepesi. Bu yerlerin 40 m yakınına çadır kuranlar ilk seferinde **+$400 manzara bonusu** alır, orada uyuyunca da daha uzun dinlenir. Yerler haritada mor noktadır, Vista Haritalar'da 🌄 olarak görünür.
+  - 4 başarım: Doğanın Misafiri, 3 Gece Doğada, Manzara Avcısı, Kamp Aşçısı.
+- **📱 Kamp uygulaması:** Sıcaklık, heybe, donanım, seri ve manzaralı yerlerin listesini gösterir. Manzaralı yerler, Patika Outdoor, çadır ve en yakın toplama yeri için 📍 düğmeleri vardır.
+- **Online:** Çadırın ve ateşin 4 sn'de bir `{ t: 'cmp', k: 's', tt, ff, ln }` paketiyle gönderilir. Diğer oyuncular çadırını (feneri gece yanar) ve ateşini görür. Senin ateşinin başına **E → ATEŞİN BAŞINA OTUR** ile oturup ısınabilirler. Oturan oyuncu sana `{ t: 'cmp', k: 'sit' }` ile bildirilir.
+- **Bellek ve performans:**
+  - Alevler İtfaiye'nin (FFX) ortak, sınırlı ateş çizimini kullanır (`ffxPool` / `ffxPt`): tek InstancedMesh ve havuzlu parçacıklar. Bunlar ilk ateşte oluşturulur. Gerçek ışık eklenmez, bu yüzden shader'lar yeniden derlenmez.
+  - Çadır, ateş, yığın, çalı ve mantar geometrileri birleştirilmiş ve doku kullanmıyor. Toplamları yaklaşık 0,15 MB, instance verisi dahil.
+  - Patika Outdoor tezgâhı `MEM2.zone('cmp.shop')` ile yalnızca yaklaşınca kurulur.
+  - Toplama yerleri yalnızca kuzey ya da güney bölgesine 700 m yaklaşınca oluşturulur.
+  - Mantık saniyede 1–4 kez çalışır.
+  - Ölçüm (düşük kalite, 1000×600, GC sonrası): doğuşta JS heap 74,2 → 75,0 MB. Kuzey ormanında 76,9 → 78,0 MB, çadır ve ateşle 78,1 MB.
+- **Teknik:**
+  - Önek `cmp` / `CMP`, kayıt anahtarı `life53`, MP paketi `cmp`.
+  - `spawnPoint` ve `crvSleep` sarmalanır.
+  - `patch.py` tek bir satırı değiştirir: FFX'in duman döngüsünde 0,45'ten küçük alevler (kamp ateşleri) %80 daha az duman çıkarır. Bina ve orman yangınları değişmez.
+  - Test: `cmpPitch()`, `cmpLight()`, `cmpSleep(true)`, `cmpWhy(x, z)`.
+
 ## 🎨 Görsel iyileştirmeler (3D modeller)
 - 🔫 Silahlar artık sınıfına göre farklı görünüyor: tabanca, UZI tipi hafif makineli, dürbünlü taramalı tüfek, ahşap kundaklı pompalı, omuz roketatarı ve parlayan bobinli lazer — elindeki silah seçtiğin silaha göre anında değişiyor (kaplamalar/altın skin aynen çalışıyor).
 - 🧍 Silah artık eldeki avuca oturuyor ve nişan alırken namlu ileri bakıyor (eskiden hazır karakterlerde kolun içinde kayboluyordu); NPC'ler, polisler ve çeteciler de tabanca/UZI/pompalı taşıyor.

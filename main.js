@@ -33415,7 +33415,7 @@ function ffxRender(dt) {
   FFX.fl.count = m; FFX.fl.instanceMatrix.needsUpdate = true; FFX.fl.material.opacity = 0.62 + Math.sin(t * 11) * 0.06;
   // emission budget: sparks + smoke from random visible flame points
   for (let k = 0; k < P.eh && m; k++) { const p = A[Math.floor(Math.random() * m)]; if (p.d > 260) continue; P.hot.spawn(p.x + MR(-0.8, 0.8) * p.s, p.y + p.s * MR(0.5, 2.4), p.z + MR(-0.8, 0.8) * p.s, MR(-0.6, 0.6), MR(1.5, 4), MR(-0.6, 0.6), MR(0.5, 1.1), MR(0.5, 1.1) * Math.min(1.6, p.s), -0.4, 2.6, 1.1, 0.25, 1, -2.5); }
-  for (let k = 0; k < (P.ec >> 1) && m; k++) { const p = A[Math.floor(Math.random() * m)]; if (p.d > 320) continue; P.cool.spawn(p.x + MR(-1, 1), p.y + p.s * 2.6, p.z + MR(-1, 1), MR(-0.4, 0.8), MR(1.8, 3.5), MR(-0.4, 0.8), MR(3, 5.5), 1.6 * Math.min(1.8, p.s), 5, 0.13, 0.12, 0.11, 0.55, -0.35); }
+  for (let k = 0; k < (P.ec >> 1) && m; k++) { const p = A[Math.floor(Math.random() * m)]; if (p.d > 320 || (p.s < 0.45 && Math.random() < 0.8)) continue; P.cool.spawn(p.x + MR(-1, 1), p.y + p.s * 2.6, p.z + MR(-1, 1), MR(-0.4, 0.8), MR(1.8, 3.5), MR(-0.4, 0.8), MR(3, 5.5), 1.6 * Math.min(1.8, p.s), 5, 0.13, 0.12, 0.11, 0.55, -0.35); }
   FFX.ptN = 0;
 }
 
@@ -37643,6 +37643,587 @@ PLUG.update.push(dt => {
 });
 // test helper: busForce('c1') starts a run on a line right where you are
 function busForce(id) { busStartDuty(id || 'c1', false); return JOB.task; }
+
+// ============================================================ 🏕 CMP · DOĞADA KAMP — wild camping (prefix cmp / CMP · save key life53 · MP packet 'cmp')
+//   Gear (tent, sleeping bag, lantern, cooking pot) from the new 🏕 PATİKA OUTDOOR stall next to the Karavan Galerisi and from the existing
+//   ⛺ Çam Kamp Dükkanı (its shop list is extended, not replaced). Pitch the tent anywhere in the wild regions (north forest, Karlıtepe, west desert,
+//   south countryside, the islands, the nature-park hill) — not in the city, villages, on roads, water or slopes (groundY slope check).
+//   The tent is a spawn point and a sleep spot (time skip like crvSleep; it reuses the camper's 🌿 Dinlenmiş buff, CRV_L().rested).
+//   Campfire: hold E at wood piles (procedural per 48 m cell, any wild region) or north-forest trees (RGN.hash) → 🪵 wood; 4 wood lights a fire.
+//   Flames reuse FFX's shared capped fire renderer (ffxPool / ffxPt: one InstancedMesh + pooled particles, created lazily, no lights).
+//   Cook fish from the fishing cooler (L2().fish), foraged berries / mushrooms (seeded spots in north + south, regrow after a game day),
+//   sausages from the bag; with the pot: soup / tea. 🌡 Warmth meter: cold at Karlıtepe, the north at night (more with snow: SEASON / WFX),
+//   desert nights, rain; restored by fires, the sleeping bag, cars and interiors. Fire crackle = new AMB one-shot voice (AMB_SFX.crackle).
+//   Challenges: "3 gece doğada" streak (no city, no death), 6 scenic campsites with a view bonus. MP: tent + fire broadcast every 4 s,
+//   others see them and can sit by your fire. PC: N camp menu, E interact (hold for wood). Touch: ⛺ side button + action button.
+const CMP_GEAR = {
+  tent: { n: 'Kamp çadırı', i: '⛺', p: 450, d: 'Doğada her yere kurulur · uyku yeri ve doğuş noktası' },
+  bag: { n: 'Uyku tulumu', i: '🛌', p: 220, d: 'Soğuk gecelerde sıcak uyku · çadırda ısıtır · Karlıtepe\'de şart' },
+  lan: { n: 'Kamp feneri', i: '🏮', p: 90, d: 'Çadırını gece aydınlatır · karanlıkta toplayıcılık' },
+  pot: { n: 'Kamp tenceresi', i: '🍲', p: 120, d: 'Ateşte çorba ve çay pişir · ısıtır' },
+};
+const CMP_SPOTS = [
+  { id: 'zirve', n: 'Kartal Zirvesi', r: 'Kuzey Ormanları', x: -36, z: -2030 },
+  { id: 'karli', n: 'Karlıtepe Omuzu', r: 'Karlıtepe', x: -309, z: -2772 },
+  { id: 'yildiz', n: 'Yıldız Düzlüğü', r: 'Batı Çölü', x: -1930, z: 575 },
+  { id: 'fener', n: 'Fener Burnu', r: 'Doğu Adaları', x: 2446, z: 150 },
+  { id: 'degirmen', n: 'Değirmen Tepesi', r: 'Güney Kırsalı', x: -330, z: 1440 },
+  { id: 'park', n: 'Doğa Parkı Seyir Tepesi', r: 'Vista Bay', x: -110, z: -600 },
+];
+const CMP_SHOP_LOC = [26, -4];             // Patika Outdoor stall, Karavan Galerisi lot-local frame
+const CMP_WC = 48, CMP_WOOD_MAX = 12, CMP_FOR_MAX = 10, CMP_FUEL_MAX = 720;
+const CMP = { built: false, mat: null, geo: null, tent: null, fire: null, rem: new Map(), sendT: 0, tickT: 0, uiT: 0, hud: null, btn: null, cold: 0, reg: null,
+  piles: [], pileM: null, cells: new Map(), cellT: 0, fs: null, forM: {}, forT: 0, hold: 0, holdK: '', treeCd: new Map(), seat: null, crT: 0, warnT: 0, shop: null, roads: null, lastIn: false, deadW: false };
+PLUG.save.push('life53');
+const CMP_L = () => {
+  const L = state.life53 && typeof state.life53 === 'object' ? state.life53 : (state.life53 = { v: 1 });
+  if (!L.g || typeof L.g !== 'object') L.g = {}; if (!L.fg || typeof L.fg !== 'object') L.fg = {}; if (!L.wd || typeof L.wd !== 'object') L.wd = {}; if (!L.sc || typeof L.sc !== 'object') L.sc = {};
+  for (const k of ['wood', 'be', 'mu', 'n', 's', 'sb', 'ch', 'ck', 'sp']) if (typeof L[k] !== 'number') L[k] = 0;
+  if (typeof L.w !== 'number') L.w = 100;
+  if (L.t && !(Array.isArray(L.t) && L.t.length === 3 && L.t.every(isFinite))) L.t = null;
+  if (L.f && !(Array.isArray(L.f) && L.f.length === 4 && L.f.every(isFinite))) L.f = null;
+  return L;
+};
+const cmpFmt = n => '$' + Math.round(n).toLocaleString('tr-TR');
+const cmpInB = (b, x, z, m = 0) => x >= b.x0 - m && x <= b.x1 + m && z >= b.z0 - m && z <= b.z1 + m;
+const cmpCity = (x, z) => Math.abs(x) < HALF + 30 && Math.abs(z) < HALF + 30;
+// ---------------- where are we: wild region id or null
+function cmpRegion(x, z) {
+  if (z < -8000 || cmpCity(x, z)) return null;
+  if (SKI_inB(x, z)) return 'ski';
+  if (cmpInB(RGN_B, x, z)) return x < WATERLINE - 6 ? 'north' : null;
+  if (cmpInB(RGW.b, x, z)) return 'rgw';
+  if (cmpInB(RGS.b, x, z)) return x < WATERLINE - 6 ? 'rgS' : null;
+  if (cmpInB(ISL_B, x, z) || islandAt(x, z)) return groundY(x, z) > WATER_Y + 0.6 ? 'isl' : null;
+  if (z < -365 && z > -770 && x > -HALF - 40 && x < WATERLINE - 6) return 'park';
+  return null;
+}
+function cmpRoadD(x, z) {   // distance to the nearest region road edge (negative = on it)
+  if (!CMP.roads) { CMP.roads = rgMapRoads().map(r => { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const [a, b] of r.pts) { x0 = Math.min(x0, a); x1 = Math.max(x1, a); z0 = Math.min(z0, b); z1 = Math.max(z1, b); } return { P: r.pts, hw: r.w / 2, x0, x1, z0, z1 }; }); }
+  let best = 1e9;
+  for (const R of CMP.roads) {
+    if (x < R.x0 - 40 || x > R.x1 + 40 || z < R.z0 - 40 || z > R.z1 + 40) continue;
+    const P = R.P;
+    for (let i = 0; i < P.length - 1; i++) { const ax = P[i][0], az = P[i][1], vx = P[i + 1][0] - ax, vz = P[i + 1][1] - az, l2 = vx * vx + vz * vz || 1, t = clamp(((x - ax) * vx + (z - az) * vz) / l2, 0, 1), d = Math.hypot(x - ax - vx * t, z - az - vz * t) - R.hw; if (d < best) best = d; }
+  }
+  return best;
+}
+const CMP_NOGO = [[-560, 1280, 150, 'Yeşilköy\'de'], [-631, 44, 90, 'Kaktüs Kavşağı\'nda'], [-22, -2440, 45, 'Dağ Evi\'nin önünde'], [2045, 300, 70, 'tatil köyünde'], [CRV_GAL.x, CRV_GAL.z, 34, 'galeride'], [-1715, 545, 60, 'hayalet kasabada']];
+const CMP_AIR = { x0: -430, x1: 360, z0: 515, z1: 830 };
+// null = ok, else the reason (Turkish). trees: also refuse right next to a north-forest trunk
+function cmpWhy(x, z, r = 1.8, trees = true) {
+  const reg = cmpRegion(x, z);
+  if (!reg) return cmpCity(x, z) ? 'Şehir içinde olmaz · doğaya çık' : 'Burası doğa değil · orman, kırsal, çöl, dağ ya da ada';
+  if (cmpInB(CMP_AIR, x, z)) return 'Havalimanında olmaz';
+  for (const [nx, nz, nr, w] of CMP_NOGO) if (Math.hypot(x - nx, z - nz) < nr) return w + ' olmaz · biraz uzaklaş';
+  const y = groundY(x, z);
+  if (!isFinite(y) || y < waterY(x, z) + 0.15 || RGN_inLake(x, z)) return 'Suyun içine olmaz';
+  if (reg === 'rgS' && cmpRiver(x, z) < 4) return 'Dere kenarına çok yakın';
+  if (cmpRoadD(x, z) < 3) return 'Yolun üstüne olmaz';
+  let lo = y, hi = y;
+  for (const [dx, dz] of [[r, 0], [-r, 0], [0, r], [0, -r], [r * 0.7, r * 0.7], [-r * 0.7, -r * 0.7]]) { const g = groundY(x + dx, z + dz); lo = Math.min(lo, g); hi = Math.max(hi, g); }
+  if (hi - lo > 0.9) return 'Zemin çok eğimli · düz bir yer bul';
+  if (collide(x, z, r, y + 0.5).hit || insideBuilding(x, y + 0.6, z)) return 'Burası dolu';
+  if (trees && reg === 'north' && cmpTreeNear(x, z, r + 0.4) >= 0) return 'Ağaçların arasında yer yok';
+  return null;
+}
+function cmpRiver(x, z) { try { return rgSRiverE(x, z); } catch (e) { return 99; } }
+function cmpTreeNear(x, z, rr) {   // index of a north-forest tree within rr of (x, z), or -1
+  if (typeof RGN === 'undefined' || !RGN.tx || !RGN.hash) return -1;
+  const cx = Math.floor(x / 8), cz = Math.floor(z / 8); let bi = -1, bd = rr;
+  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const lst = RGN.hash.get((cx + a) * 4096 + cz + b); if (!lst) continue; for (const i of lst) { const d = Math.hypot(x - RGN.tx[i], z - RGN.tz[i]) - RGN.tr[i]; if (d < bd) { bd = d; bi = i; } } }
+  return bi;
+}
+// ---------------- shared geometry (tiny, vertex coloured, built once)
+function cmpGeo() {
+  if (CMP.geo) return CMP.geo;
+  const T = [], F = [], P = [], B = [], M = [], S = [];
+  const prism = (w, h, d, x, y, z, col) => { const g = new THREE.CylinderGeometry(0.9, 0.9, d, 3, 1).rotateX(-Math.PI / 2).toNonIndexed(); g.scale(w / 1.5588, h / 1.35, 1); g.translate(x, y + h / 3, z); g.computeVertexNormals(); return colorize(g, col); };
+  // tent (door faces local +z)
+  T.push(prism(2.3, 1.4, 2.6, 0, 0, 0, '#e8742a'));
+  T.push(prism(1.0, 0.95, 0.04, 0, 0.02, 1.31, '#3a2416'));
+  T.push(colorize(new THREE.BoxGeometry(2.5, 0.04, 2.9).translate(0, 0.02, 0), '#4a4f3a'));
+  T.push(colorize(new THREE.CylinderGeometry(0.025, 0.025, 2.9, 4).rotateX(Math.PI / 2).translate(0, 1.42, 0), '#3a3d42'));
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) T.push(colorize(new THREE.CylinderGeometry(0.012, 0.012, 1.9, 3).rotateZ(sx * 1.0).translate(sx * 1.45, 0.66, sz * 1.25), '#d8d2c4'));
+  T.push(colorize(new THREE.BoxGeometry(0.12, 0.16, 0.12).translate(0.62, 1.2, 1.36), '#2a2c30'));   // lantern housing
+  // campfire: stone ring, crossed logs, ash, two log benches at ±1.35 x
+  for (let k = 0; k < 9; k++) { const a = k / 9 * Math.PI * 2; F.push(colorize(new THREE.DodecahedronGeometry(0.17, 0).scale(1, 0.7, 1).translate(Math.cos(a) * 0.6, 0.08, Math.sin(a) * 0.6), k % 2 ? '#6e6a64' : '#8a857c')); }
+  for (let k = 0; k < 3; k++) F.push(colorize(new THREE.CylinderGeometry(0.07, 0.08, 0.95, 5).rotateZ(Math.PI / 2 - 0.35).rotateY(k * Math.PI / 3 * 2).translate(0, 0.18, 0), '#5a3a22'));
+  F.push(colorize(new THREE.CylinderGeometry(0.5, 0.52, 0.03, 9).translate(0, 0.02, 0), '#2a2622'));
+  for (const sx of [-1, 1]) F.push(colorize(new THREE.CylinderGeometry(0.16, 0.17, 1.5, 6).rotateX(Math.PI / 2).translate(sx * 1.4, 0.16, 0), '#6a4a2c'));
+  // wood pile: sticks + dry tuft
+  for (let k = 0; k < 4; k++) P.push(colorize(new THREE.CylinderGeometry(0.045, 0.05, 1.1, 4).rotateZ(Math.PI / 2).rotateY(k * 0.8).translate(0, 0.06 + k * 0.05, 0), k % 2 ? '#6a4a2c' : '#8a6a44'));
+  P.push(colorize(new THREE.IcosahedronGeometry(0.45, 0).scale(1, 0.55, 1).translate(0.5, 0.2, 0.3), '#8a7a48'));
+  // berry bush / mushroom cluster
+  B.push(colorize(new THREE.IcosahedronGeometry(0.6, 0).scale(1, 0.75, 1).translate(0, 0.42, 0), '#2f6a2a'));
+  for (let k = 0; k < 7; k++) { const a = k * 2.3; B.push(colorize(new THREE.IcosahedronGeometry(0.07, 0).translate(Math.cos(a) * 0.5, 0.3 + (k % 3) * 0.17, Math.sin(a) * 0.5), k % 2 ? '#3a2a6a' : '#a01830')); }
+  for (const [mx, mz, s] of [[0, 0, 1], [0.22, 0.12, 0.7], [-0.18, 0.16, 0.6]]) { M.push(colorize(new THREE.CylinderGeometry(0.04 * s, 0.05 * s, 0.18 * s, 5).translate(mx, 0.09 * s, mz), '#e8e0cc')); M.push(colorize(new THREE.SphereGeometry(0.13 * s, 6, 3, 0, Math.PI * 2, 0, Math.PI / 2).translate(mx, 0.17 * s, mz), '#b0402a')); }
+  // outdoor stall: counter, poles, canopy, gear crates
+  S.push(colorize(new THREE.BoxGeometry(3.2, 1.0, 0.8).translate(0, 0.5, 0), '#8a6236'), colorize(new THREE.BoxGeometry(3.4, 0.06, 0.95).translate(0, 1.03, 0), '#5a3e22'));
+  for (const sx of [-1.7, 1.7]) for (const sz of [-1.2, 0.5]) S.push(colorize(new THREE.BoxGeometry(0.09, 2.6, 0.09).translate(sx, 1.3, sz), '#3a3d42'));
+  S.push(colorize(new THREE.BoxGeometry(3.8, 0.08, 2.2).rotateX(0.12).translate(0, 2.62, -0.35), '#2f7a3a'));
+  S.push(colorize(new THREE.BoxGeometry(0.6, 0.4, 0.5).translate(-1.0, 1.26, 0), '#c8643a'), colorize(new THREE.BoxGeometry(0.5, 0.25, 0.4).translate(0.9, 1.19, 0.05), '#3fa6a0'), colorize(new THREE.CylinderGeometry(0.15, 0.17, 0.3, 8).translate(0.2, 1.21, 0), '#9aa0a8'));
+  const mk = L => merge(L);
+  return (CMP.geo = { tent: mk(T), fire: mk(F), pile: mk(P), berry: mk(B), mush: mk(M), stall: mk(S),
+    glow: new THREE.CircleGeometry(0.55, 12).rotateX(-Math.PI / 2).translate(0, 0.05, 0), lamp: new THREE.BoxGeometry(0.08, 0.1, 0.08) });
+}
+function cmpMats() {
+  if (CMP.mat) return CMP.mat;
+  return (CMP.mat = { vc: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }),
+    glow: new THREE.MeshBasicMaterial({ color: 0xff7a2a, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false }),
+    lamp: new THREE.MeshBasicMaterial({ color: 0x3a3226 }) });
+}
+function cmpTentGroup() {
+  const G = cmpGeo(), Mt = cmpMats(), g = new THREE.Group(), m = new THREE.Mesh(G.tent, Mt.vc); m.castShadow = QUALITY !== 'low'; m.receiveShadow = true; g.add(m);
+  const lp = new THREE.Mesh(G.lamp, Mt.lamp); lp.position.set(0.62, 1.1, 1.36); lp.visible = false; g.add(lp); g.userData.lamp = lp; scene.add(g); return g;
+}
+function cmpFireGroup() {
+  const G = cmpGeo(), Mt = cmpMats(), g = new THREE.Group(), m = new THREE.Mesh(G.fire, Mt.vc); m.receiveShadow = true; g.add(m);
+  const gl = new THREE.Mesh(G.glow, Mt.glow); gl.renderOrder = 3; g.add(gl); g.userData.glow = gl; scene.add(g); return g;
+}
+const cmpPlace = (g, x, z, h) => { g.position.set(x, groundY(x, z), z); g.rotation.set(0, h, 0); };
+function cmpDrop(g) { if (g) g.removeFromParent(); }
+// ---------------- tent
+function cmpAhead(d) { const a = player.yaw; return [player.pos.x + Math.sin(a) * d, player.pos.z + Math.cos(a) * d]; }
+function cmpPitch() {
+  const L = CMP_L(); if (!L.g.tent) { floatText('⛺ Önce bir çadır al · Patika Outdoor / Çam Kamp Dükkanı'); AudioSys.fail(); return; }
+  if (state.inCar || state.interior || state.swim) { floatText('⛺ Önce araçtan in / dışarı çık'); AudioSys.fail(); return; }
+  const [x, z] = cmpAhead(2.6), why = cmpWhy(x, z, 1.8);
+  if (why) { floatText('⛺ ' + why); AudioSys.fail(); return; }
+  if (L.f && Math.hypot(L.f[0] - x, L.f[1] - z) < 3.2) { floatText('⛺ Ateşe çok yakın'); AudioSys.fail(); return; }
+  const h = player.yaw + Math.PI; L.t = [Math.round(x * 10) / 10, Math.round(z * 10) / 10, Math.round(h * 100) / 100];
+  if (!CMP.tent) CMP.tent = cmpTentGroup(); cmpPlace(CMP.tent, x, z, h);
+  let sub = 'Uyku yeri ve doğuş noktası · E: çadır · ' + (isTouch ? '⛺ düğmesi' : 'N') + ': kamp menüsü';
+  const S0 = cmpNearSpot(x, z, 40);
+  if (S0 && !L.sc[S0.id]) { L.sc[S0.id] = 1; earn(400, '🌄 Manzara bonusu'); sub = `🌄 ${S0.n} · manzara bonusu +$400`; }
+  else if (S0) sub = `🌄 ${S0.n} · manzaralı kamp · daha uzun dinlenirsin`;
+  L.first = 1;
+  showBig('⛺ ÇADIR KURULDU', '#9ae07a', 3, sub); AudioSys.door(); haptic(30); saveGame();
+}
+function cmpPack() {
+  const L = CMP_L(); if (!L.t) return; L.t = null; L.sp = 0; cmpDrop(CMP.tent); CMP.tent = null;
+  floatText('🎒 Çadır toplandı'); AudioSys.door(); saveGame();
+}
+const cmpNearSpot = (x, z, r) => { let b = null, bd = r; for (const S0 of CMP_SPOTS) { const d = Math.hypot(S0.x - x, S0.z - z); if (d < bd) { bd = d; b = S0; } } return b; };
+const cmpTentDoor = () => { const t = CMP_L().t; return t ? [t[0] + Math.sin(t[2]) * 2.0, t[1] + Math.cos(t[2]) * 2.0] : null; };
+// ---------------- sleep (same rules as the camper bed: crvSleep)
+function cmpColdHere(x, z) { return cmpCold(x, z, cmpRegion(x, z)); }
+function cmpSleep(toMorning) {
+  const L = CMP_L(), t = L.t; if (!t) return;
+  const night = state.time >= 19 || state.time < 5, hrs = toMorning ? ((7 - state.time + 24) % 24 || 24) : 2, cold = cmpColdHere(t[0], t[1]), scen = cmpNearSpot(t[0], t[1], 40);
+  if (toMorning && cold > 0.7 && !L.g.bag) { floatText('🥶 Bu soğukta uyku tulumu şart'); AudioSys.fail(); return; }
+  const f = $('fade'); f.style.opacity = 1;
+  setTimeout(() => {
+    const own = !MP.on || MP.host;
+    if (own) { state.time = (state.time + hrs) % 24; state.lastHour = Math.floor(state.time); try { CRV.hourT = state.time; } catch (e) { } }
+    state.health = 100; state.food = Math.max(10, (state.food ?? 100) - Math.min(10, hrs * 1.2)); state.water = Math.max(10, (state.water ?? 100) - Math.min(15, hrs * 1.8));
+    L.w = L.g.bag ? 100 : cold > 0.3 ? 35 : 80;
+    let sub = `${hrs} saat geçti · can doldu · kaydedildi` + (own ? '' : ' · saat oda sahibinde');
+    try { const C = CRV_L(); C.rested = Math.max(C.rested, toMorning ? (scen ? 1500 : 1000) : 300); sub += ' · 🌿 Dinlenmiş'; if (toMorning) C.spawn = 0; } catch (e) { }
+    if (toMorning) {
+      L.sp = 1; L.n++; sub += ' · ⛺ doğuş noktası';
+      if (night) { L.s++; L.sb = Math.max(L.sb, L.s); sub += ` · 🏕 seri ${L.s}/3`; }
+    }
+    if (!L.g.bag && cold > 0.3) sub += ' · 🥶 üşüyerek uyandın';
+    saveGame(); f.style.opacity = 0;
+    showBig(toMorning ? 'GÜNAYDIN!' : 'ŞEKERLEME', '#7dff9a', 3, sub); AudioSys.success();
+    if (toMorning && night && L.s >= 3 && !L.ch) setTimeout(() => { L.ch = 1; earn(2500, '🏕 3 gece doğada'); showBig('🏕 3 GECE DOĞADA!', '#ffd23a', 4, 'Şehre dönmeden ve bayılmadan üç gece · +$2.500'); AudioSys.success(); saveGame(); }, 3200);
+  }, 500);
+}
+function cmpBreak(why) { const L = CMP_L(); if (L.s > 0) { L.s = 0; floatText('🏕 Doğada kalma serin bozuldu · ' + why); } }
+// ---------------- fire
+function cmpLight() {
+  const L = CMP_L();
+  if (state.inCar || state.interior || state.swim) { floatText('🔥 Önce araçtan in / dışarı çık'); AudioSys.fail(); return; }
+  if (L.wood < 4) { floatText(`🪵 Ateş için 4 odun gerekli · elinde ${L.wood} · ağaç ya da çalıların yanında E basılı tut`); AudioSys.fail(); return; }
+  const [x, z] = cmpAhead(2.2), why = cmpWhy(x, z, 1.5);
+  if (why) { floatText('🔥 ' + why); AudioSys.fail(); return; }
+  if (L.t && Math.hypot(L.t[0] - x, L.t[1] - z) < 3.2) { floatText('🔥 Çadıra çok yakın · biraz uzaklaş'); AudioSys.fail(); return; }
+  if (state.rain > 0.75) { floatText('🌧 Bu yağmurda ateş tutuşmuyor'); AudioSys.fail(); return; }
+  L.wood -= 4; L.f = [Math.round(x * 10) / 10, Math.round(z * 10) / 10, Math.round(player.yaw * 100) / 100, 300];
+  if (!CMP.fire) CMP.fire = cmpFireGroup(); cmpPlace(CMP.fire, x, z, L.f[2]);
+  showBig('🔥 KAMP ATEŞİ', '#ffb030', 2.5, 'E: pişir, odun at, otur · ateşin yanında ısınırsın'); AudioSys.burst && AudioSys.burst(0.5, 700, 0.3, 'lowpass'); haptic(20); saveGame();
+}
+function cmpOut(msg) { const L = CMP_L(); if (!L.f) return; L.f = null; cmpDrop(CMP.fire); CMP.fire = null; if (CMP.seat && CMP.seat.own) CMP.seat = null; if (msg) floatText(msg); saveGame(); }
+function cmpAddWood() { const L = CMP_L(); if (!L.f || L.wood < 1) return; L.wood--; L.f[3] = Math.min(CMP_FUEL_MAX, L.f[3] + 150); floatText(`🪵 Ateşe odun attın · 🔥 ${Math.ceil(L.f[3] / 60)} dk`); AudioSys.burst && AudioSys.burst(0.25, 900, 0.2, 'lowpass'); }
+// ---------------- cooking at the fire
+const cmpFish = () => { const F = L2().fish; let bi = -1; for (let i = 0; i < F.length; i++) if (bi < 0 || F[i].v < F[bi].v) bi = i; return bi; };
+function cmpEat(food, water, warm, hp, txt) {
+  const L = CMP_L(); state.food = clamp((state.food ?? 100) + food, 0, 100); state.water = clamp((state.water ?? 100) + water, 0, 100); L.w = clamp(L.w + warm, 0, 100);
+  state.health = Math.min(100, state.health + hp); L.ck++; floatText(`${txt} · 🍔 ${Math.round(state.food)} · 💧 ${Math.round(state.water)}`);
+  AudioSys.tone(180, 0.25, 0.1, 'triangle', 0.6); haptic(15); saveGame();
+}
+function cmpFireItems() {
+  const L = CMP_L(), f = L.f; if (!f) return [{ sec: '🔥 Ateş söndü' }];
+  const fi = cmpFish(), fish = fi >= 0 ? L2().fish[fi] : null, bag = state.bag || {}, pot = !!L.g.pot;
+  const it = [{ sec: `🔥 ${f ? Math.ceil(f[3] / 60) + ' dk yanar' : 'sönük'} · 🪵 ${L.wood} · 🫐 ${L.be} · 🍄 ${L.mu} · 🍔 ${Math.round(state.food ?? 100)} · 💧 ${Math.round(state.water ?? 100)} · 🌡 ${Math.round(L.w)}%` }];
+  it.push({ name: '🪵 Ateşe odun at', desc: '+2,5 dk yanma', price: 0, btn: 'ODUN AT', dis: L.wood < 1 ? 'ODUN YOK' : f[3] >= CMP_FUEL_MAX - 30 ? 'DOLU' : null, buy: cmpAddWood });
+  it.push({ sec: '🍳 Közde pişir' });
+  const take = k => { if (k === 'fish') { L2().fish.splice(cmpFish(), 1); } else if (k === 'be' || k === 'mu') L[k]--; else { bag[k]--; if (!bag[k]) delete bag[k]; } };
+  it.push({ name: `${fish ? fish.e + ' Közde ' + fish.n : '🐟 Közde balık'}`, desc: fish ? 'Soğutucudaki en ucuz balık · 🍔 +45 · ❤ +12' : 'Soğutucu boş · göl ya da denizde balık tut', price: 0, btn: 'PİŞİR', dis: fish ? null : 'YOK', buy: () => { const n = fish.e + ' ' + fish.n; take('fish'); cmpEat(45, 0, 6, 12, n + ' közde pişti'); } });
+  it.push({ name: '🍄 Közde mantar', desc: '1 mantar · 🍔 +16', price: 0, btn: 'PİŞİR', dis: L.mu >= 1 ? null : 'YOK', buy: () => { take('mu'); cmpEat(16, 0, 3, 4, '🍄 Közde mantar'); } });
+  it.push({ name: '🐟🍄 Mantarlı balık', desc: 'Balık + mantar · 🍔 +70 · ❤ +18', price: 0, btn: 'PİŞİR', dis: fish && L.mu >= 1 ? null : 'EKSİK', buy: () => { take('fish'); take('mu'); cmpEat(70, 0, 8, 18, '🐟🍄 Mantarlı balık'); } });
+  it.push({ name: '🌭 Közde sucuk', desc: 'Poşetten sucuk · 🍔 +32', price: 0, btn: 'PİŞİR', dis: bag.sausage ? null : 'YOK', buy: () => { take('sausage'); cmpEat(32, 0, 3, 6, '🌭 Közde sucuk'); } });
+  it.push({ name: '🫐 Böğürtlen ye', desc: 'Çiğ · 🍔 +6 · 💧 +5', price: 0, btn: 'YE', dis: L.be >= 1 ? null : 'YOK', buy: () => { take('be'); cmpEat(6, 5, 0, 2, '🫐 Böğürtlen'); } });
+  it.push({ sec: pot ? '🍲 Tencerede' : '🍲 Tencere ile çorba ve çay (Patika Outdoor)' });
+  it.push({ name: '🍲 Mantar çorbası', desc: '2 mantar · 🍔 +38 · 💧 +22 · 🌡 +30', price: 0, btn: 'PİŞİR', dis: !pot ? 'TENCERE' : L.mu >= 2 ? null : 'EKSİK', buy: () => { take('mu'); take('mu'); cmpEat(38, 22, 30, 10, '🍲 Sıcacık mantar çorbası'); } });
+  it.push({ name: '🫖 Böğürtlen çayı', desc: '2 böğürtlen · 💧 +35 · 🌡 +25', price: 0, btn: 'DEMLE', dis: !pot ? 'TENCERE' : L.be >= 2 ? null : 'EKSİK', buy: () => { take('be'); take('be'); cmpEat(4, 35, 25, 6, '🫖 Böğürtlen çayı'); } });
+  it.push({ sec: '🔥 Ateş' });
+  it.push({ name: '🪵 Ateşin başına otur', desc: 'Isın, dinlen · kalkmak için hareket et', price: 0, btn: 'OTUR', close: true, buy: () => cmpSitAt(f[0], f[1], f[2], true) });
+  if (!MP.on || MP.host) it.push({ name: '🌌 Bir saat yıldızları izle', desc: 'Saat ilerler · ❤ +10 · 🌿 +1 dk dinlenmiş', price: 0, btn: 'İZLE', close: true, buy: () => { const fd = $('fade'); fd.style.opacity = 1; setTimeout(() => { state.time = (state.time + 1) % 24; state.lastHour = Math.floor(state.time); state.health = Math.min(100, state.health + 10); try { CRV_L().rested += 60; CRV.hourT = state.time; } catch (e) { } fd.style.opacity = 0; floatText('🌌 Bir saat ateşin başında yıldızları izledin'); }, 400); } });
+  it.push({ name: '💧 Ateşi söndür', desc: 'Kalan odun yanar gider', price: 0, btn: 'SÖNDÜR', close: true, buy: () => cmpOut('💧 Ateş söndürüldü') });
+  return it;
+}
+// ---------------- sitting by a fire (own or another player's)
+function cmpSitAt(fx, fz, fh, own, ownerId) {
+  if (state.inCar || state.dead) return;
+  let best = null, bd = 1e9;
+  for (const sx of [-1.4, 1.4]) { const x = fx + Math.cos(fh) * sx, z = fz - Math.sin(fh) * sx, d = Math.hypot(player.pos.x - x, player.pos.z - z); if (d < bd) { bd = d; best = [x, z]; } }
+  const [x, z] = best, yaw = Math.atan2(fx - x, fz - z);
+  CMP.seat = { x, z, y: groundY(x, z), yaw, own: !!own, fx, fz };
+  floatText('🪵 Ateşin başına oturdun · kalkmak için hareket et');
+  if (!own && ownerId && MP.on) mpSend({ t: 'cmp', k: 'sit', to: ownerId });
+}
+function cmpSeat(dt) {
+  const S = CMP.seat; if (!S) return;
+  if (state.dead || state.inCar || state.interior || Math.hypot(input.mx, input.my) > 0.2 || keys.Space || input.jump) { CMP.seat = null; return; }
+  player.pos.set(S.x, S.y, S.z); player.yaw = S.yaw; player.vy = 0; player.speed = 0;
+  const h = player.human; if (!h) return;
+  h.g.position.set(S.x, S.y - 0.62, S.z); h.g.rotation.set(0, S.yaw, 0); h.legL.rotation.x = h.legR.rotation.x = -1.5; h.kneeL.rotation.x = h.kneeR.rotation.x = 1.45;
+  h.armL.rotation.x = h.armR.rotation.x = -0.9; if (h.elbowL) h.elbowL.rotation.x = h.elbowR.rotation.x = -0.5;
+  state.health = Math.min(100, state.health + dt * 0.6);
+}
+// ---------------- warmth
+function cmpCold(x, z, reg) {
+  if (state.inCar || state.interior) return 0;
+  const nf = nightF, snow = Math.max(SEASON.snow || 0, WFX.on ? (WFX.snowU.value || 0) : 0);
+  let c = 0;
+  if (reg === 'ski') c = 0.8 + 0.4 * nf;
+  else if (reg === 'north') c = 0.55 * nf + 0.5 * snow;
+  else if (reg === 'rgw') c = 0.35 * nf;
+  else if (reg) c = 0.2 * nf + 0.35 * snow;
+  if (c > 0 || reg) c += 0.25 * (state.rain || 0);
+  if (state.swim && (reg === 'north' || reg === 'ski')) c += 0.4;
+  return c;
+}
+function cmpFireNear(x, z, r) {
+  const L = CMP_L(); if (L.f && Math.hypot(L.f[0] - x, L.f[1] - z) < r) return { x: L.f[0], z: L.f[1], h: L.f[2], own: true };
+  for (const [id, R] of CMP.rem) if (R.f && Math.hypot(R.f[0] - x, R.f[1] - z) < r) return { x: R.f[0], z: R.f[1], h: R.f[2], own: false, id };
+  return null;
+}
+function cmpWarm(dt, P) {
+  const L = CMP_L(); if (state.dead || state.god) return;
+  const fire = cmpFireNear(P.x, P.z, 4.5), sheltered = state.inCar || state.interior;
+  const inTent = L.t && L.g.bag && Math.hypot(P.x - L.t[0], P.z - L.t[1]) < 2.6;
+  if (fire) L.w = Math.min(100, L.w + dt * (CMP.seat ? 4.5 : 3));
+  else if (sheltered) L.w = Math.min(100, L.w + dt * 1.1);
+  else if (inTent) L.w = Math.min(100, L.w + dt * 1);
+  else if (CMP.cold > 0.02) L.w = Math.max(0, L.w - dt * CMP.cold * 0.42);
+  else L.w = Math.min(100, L.w + dt * 0.5);
+  if (L.w <= 0) { applyDamage(dt * 0.7); if (state.now - CMP.warnT > 4) { CMP.warnT = state.now; floatText('🥶 Donuyorsun! Ateş yak, araca ya da içeri gir'); } }
+  else if (L.w < 25 && CMP.cold > 0.02 && state.now - CMP.warnT > 12) { CMP.warnT = state.now; floatText('🥶 Üşüyorsun · ateşin başında ısın'); }
+}
+// ---------------- wood piles (one per 48 m cell, seeded; shown in the 3×3 cells around the player)
+function cmpCell(i, j) {
+  const k = i + '_' + j; if (CMP.cells.has(k)) return CMP.cells.get(k);
+  if (CMP.cells.size > 500) CMP.cells.clear();
+  const r = mulberry32((i * 73856093) ^ (j * 19349663) ^ 5353); let v = null;
+  if (r() < 0.85) { const x = i * CMP_WC + 6 + r() * (CMP_WC - 12), z = j * CMP_WC + 6 + r() * (CMP_WC - 12); if (!cmpWhy(x, z, 0.9, false)) v = { k, x, z, y: groundY(x, z), a: r() * 6.28 }; }
+  CMP.cells.set(k, v); return v;
+}
+function cmpPiles() {
+  const L = CMP_L(), P = player.pos, ci = Math.floor(P.x / CMP_WC), cj = Math.floor(P.z / CMP_WC), now = Date.now(), out = CMP.piles; out.length = 0;
+  if (CMP.reg) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const c = cmpCell(ci + a, cj + b); if (c && !(L.wd[c.k] && now - L.wd[c.k] < DAY_MS)) out.push(c); }
+  if (!CMP.pileM && out.length) { CMP.pileM = new THREE.InstancedMesh(cmpGeo().pile, cmpMats().vc, 9); CMP.pileM.frustumCulled = false; scene.add(CMP.pileM); CMP.o3 = new THREE.Object3D(); }
+  const M = CMP.pileM; if (!M) return;
+  for (let i = 0; i < out.length; i++) { const c = out[i], o = CMP.o3; o.position.set(c.x, c.y, c.z); o.rotation.set(0, c.a, 0); o.updateMatrix(); M.setMatrixAt(i, o.matrix); }
+  M.count = out.length; M.instanceMatrix.needsUpdate = true; M.visible = !state.interior && out.length > 0;
+}
+// ---------------- forage spots (seeded; north: mushrooms + berries, south: berries + mushrooms)
+function cmpForGen(reg) {
+  const b = reg === 'north' ? { x0: -560, x1: 420, z0: -2300, z1: -820 } : { x0: -2100, x1: 380, z0: 900, z1: 2300 };
+  const r = mulberry32(reg === 'north' ? 5301 : 5302), out = [], N = reg === 'north' ? 10 : 8;
+  for (let t = 0; t < 600 && out.length < N; t++) {
+    const x = b.x0 + r() * (b.x1 - b.x0), z = b.z0 + r() * (b.z1 - b.z0);
+    if (cmpWhy(x, z, 0.8, false) || out.some(q => Math.hypot(q.x - x, q.z - z) < 70)) continue;
+    const i = out.length, mush = reg === 'north' ? i % 3 !== 0 : i % 3 === 0;
+    out.push({ id: reg[0] + i, k: mush ? 'mu' : 'be', x, z, y: groundY(x, z) });
+  }
+  return out;
+}
+function cmpForage(dt) {
+  const P = player.pos;
+  if (!CMP.fs) {
+    const nearN = MEM2_rd(RGN_B, P.x, P.z) < 700, nearS = MEM2_rd(RGS.b, P.x, P.z) < 700; if (!nearN && !nearS) return;
+    CMP.fs = [...cmpForGen('north'), ...cmpForGen('rgS')];
+    for (const k of ['be', 'mu']) { const L = CMP.fs.filter(q => q.k === k); const M = new THREE.InstancedMesh(k === 'be' ? cmpGeo().berry : cmpGeo().mush, cmpMats().vc, Math.max(1, L.length)); M.frustumCulled = false; M.userData.list = L; scene.add(M); CMP.forM[k] = M; }
+    CMP.forT = 0;
+  }
+  if ((CMP.forT -= dt) > 0) return; CMP.forT = 1;
+  const L = CMP_L(), now = Date.now(), o = CMP.o3 || (CMP.o3 = new THREE.Object3D()), cp = camera.position;
+  for (const k of ['be', 'mu']) {
+    const M = CMP.forM[k], lst = M.userData.list; let n = 0;
+    for (const q of lst) { q.ok = !(L.fg[q.id] && now - L.fg[q.id] < DAY_MS); if (!q.ok || Math.hypot(q.x - cp.x, q.z - cp.z) > 260) continue; o.position.set(q.x, q.y, q.z); o.rotation.set(0, q.x % 6, 0); o.scale.setScalar(1); o.updateMatrix(); M.setMatrixAt(n++, o.matrix); }
+    M.count = n; M.instanceMatrix.needsUpdate = true; M.visible = n > 0 && !state.interior;
+  }
+}
+function cmpPick(q) {
+  const L = CMP_L();
+  if (nightF > 0.65 && !L.g.lan) { floatText('🏮 Karanlıkta göremiyorsun · kamp feneri gerekli'); AudioSys.fail(); return; }
+  if (L[q.k] >= CMP_FOR_MAX) { floatText(q.k === 'be' ? '🫐 Heybende yer yok (10)' : '🍄 Heybende yer yok (10)'); return; }
+  const n = Math.min(CMP_FOR_MAX - L[q.k], 2 + (Math.random() < 0.4 ? 1 : 0)); L[q.k] += n; L.fg[q.id] = Date.now(); CMP.forT = 0;
+  floatText(q.k === 'be' ? `🫐 ${n} avuç böğürtlen topladın · ${L.be}` : `🍄 ${n} mantar topladın · ${L.mu}`); AudioSys.tone(700, 0.08, 0.06, 'sine', 1.3); haptic(12); saveGame();
+}
+// ---------------- Patika Outdoor stall (next to the Karavan Galerisi, lazily via MEM2)
+function cmpShopP(lx, lz) { const th = CRV_GAL.a, cs = Math.cos(th), sn = Math.sin(th); return [CRV_GAL.x + lx * cs + lz * sn, CRV_GAL.z - lx * sn + lz * cs]; }
+function cmpBuildShop() {
+  const [x, z] = cmpShopP(CMP_SHOP_LOC[0], CMP_SHOP_LOC[1]), y = groundY(x, z), th = CRV_GAL.a, Mt = cmpMats(), G = cmpGeo();
+  const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = th; scene.add(g);
+  const m = new THREE.Mesh(G.stall, Mt.vc); m.castShadow = QUALITY !== 'low'; m.receiveShadow = true; g.add(m);
+  const t = new THREE.Mesh(G.tent, Mt.vc); t.scale.setScalar(0.8); t.position.set(-3.6, 0, -0.6); t.rotation.y = 0.5; g.add(t);
+  const tex = canvasTex(256, 64, c => { c.fillStyle = '#1f4a2a'; c.fillRect(0, 0, 256, 64); c.fillStyle = '#f1ece0'; c.font = 'bold 30px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('PATİKA OUTDOOR', 128, 34); });
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.8), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide })); sign.position.set(0, 3.15, 0.75); g.add(sign);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.2, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x5ad07a, transparent: true, opacity: 0.7, depthWrite: false }));
+  ring.position.set(0, 0.12, 1.6); g.add(ring);
+  addSolidBox(x, z, 3.6, 3.6, y + 2.8, 'cmpShop');
+  const [rx, rz] = cmpShopPos();
+  CMP.shop = { x: rx, z: rz, ring };
+}
+const cmpShopPos = () => { const [x, z] = cmpShopP(CMP_SHOP_LOC[0], CMP_SHOP_LOC[1] + 1.6); return [x, z]; };
+function cmpGearItems() {
+  const L = CMP_L(), it = [{ sec: '🏕 Kamp donanımı · doğada her yere çadır kur' }];
+  for (const [k, G] of Object.entries(CMP_GEAR)) it.push({ name: `${G.i} ${G.n}`, desc: G.d, price: G.p, dis: L.g[k] ? 'SENDE' : null, buy: () => { L.g[k] = 1; floatText(`${G.i} ${G.n} heybende · ${isTouch ? '⛺ düğmesi' : 'N'}: kamp menüsü`); saveGame(); } });
+  it.push({ sec: 'İpucu: ağaç ya da çalı yanında E basılı tut → 🪵 odun · 4 odun = kamp ateşi · ormanda böğürtlen ve mantar topla' });
+  return it;
+}
+// ---------------- camp menu (N / ⛺ button / phone)
+function cmpMenuItems() {
+  const L = CMP_L(), gear = Object.entries(CMP_GEAR).map(([k, G]) => L.g[k] ? G.i : '').join('') || '—', P = player.pos;
+  const it = [{ sec: `🎒 ${gear} · 🪵 ${L.wood}/${CMP_WOOD_MAX} · 🫐 ${L.be} · 🍄 ${L.mu} · 🌡 ${Math.round(L.w)}% · 🏕 seri ${L.s}/3` }];
+  const [ax, az] = cmpAhead(2.6), why = L.g.tent ? cmpWhy(ax, az, 1.8) : 'ÇADIR YOK';
+  const far = L.t ? Math.hypot(P.x - L.t[0], P.z - L.t[1]) : 0;
+  it.push({ name: L.t ? '⛺ Çadırı buraya taşı' : '⛺ Çadırı buraya kur', desc: !L.g.tent ? 'Önce bir çadır al' : why ? why : 'Önündeki düz zemine · doğuş noktası olur', price: 0, btn: 'ÇADIRI KUR', close: true, dis: !L.g.tent ? 'ÇADIR YOK' : why ? 'OLMAZ' : null, buy: () => { if (L.t) { cmpDrop(CMP.tent); CMP.tent = null; L.t = null; } cmpPitch(); } });
+  if (L.t) it.push({ name: '🎒 Çadırı topla', desc: far < 25 ? 'Heybene geri koy' : `Çadırın ${Math.round(far)} m uzakta · yanına git`, price: 0, btn: 'TOPLA', close: true, dis: far < 25 ? null : 'UZAK', buy: cmpPack });
+  it.push({ name: L.f ? '🔥 Ateşi buraya yeniden yak' : '🔥 Kamp ateşi yak', desc: `🪵 4 odun · elinde ${L.wood}`, price: 0, btn: 'YAK', close: true, dis: L.wood < 4 ? 'ODUN AZ' : null, buy: () => { if (L.f) cmpOut(null); cmpLight(); } });
+  if (L.t) it.push({ name: '📍 Çadırımı işaretle', desc: 'GPS ile çadırına git', price: 0, btn: 'İŞARETLE', close: true, buy: () => { state.waypoint = { x: L.t[0], z: L.t[1], label: '⛺ Çadırın' }; floatText('📍 Çadırın işaretlendi'); } });
+  it.push({ name: '🏕 Patika Outdoor', desc: 'Çadır, tulum, fener, tencere · Karavan Galerisi\'nin yanında', price: 0, btn: 'İŞARETLE', close: true, buy: cmpMarkShop });
+  const nx = CMP_SPOTS.filter(q => !L.sc[q.id]).sort((a, b) => Math.hypot(a.x - P.x, a.z - P.z) - Math.hypot(b.x - P.x, b.z - P.z))[0];
+  if (nx) it.push({ name: `🌄 ${nx.n}`, desc: `${nx.r} · en yakın keşfedilmemiş manzara · orada çadır kur: +$400`, price: 0, btn: 'İŞARETLE', close: true, buy: () => { state.waypoint = { x: nx.x, z: nx.z, label: '🌄 ' + nx.n }; floatText('📍 Manzara noktası işaretlendi'); } });
+  it.push({ sec: `E: çadır, ateş, topla · odun için E basılı tut · 🌄 ${CMP_SPOTS.filter(q => L.sc[q.id]).length}/${CMP_SPOTS.length} manzara` });
+  return it;
+}
+function cmpTentItems() {
+  const L = CMP_L(), t = L.t; if (!t) return [{ sec: '⛺ Çadır kurulu değil' }];
+  const cold = t ? cmpColdHere(t[0], t[1]) : 0, sc = t ? cmpNearSpot(t[0], t[1], 40) : null;
+  return [{ sec: `⛺ Saat ${clockStr()} · 🌡 ${Math.round(L.w)}%${sc ? ' · 🌄 ' + sc.n : ''}${L.g.bag ? ' · 🛌 tulum' : ''}` },
+    { name: '🌙 Sabaha kadar uyu (07:00)', desc: 'Can dolar · kaydedilir · çadır doğuş noktan olur · gece uyursan 🏕 seri +1', price: 0, btn: 'UYU', close: true, dis: cold > 0.7 && !L.g.bag ? 'TULUM GEREK' : null, buy: () => cmpSleep(true) },
+    { name: '😴 2 saat şekerleme', desc: 'Kısa bir mola · can dolar', price: 0, btn: 'UYU', close: true, buy: () => cmpSleep(false) },
+    { name: '🛏 Doğuş noktası', desc: L.sp ? 'Açılışta ve bayılınca çadırının yanında başlarsın' : 'Çadırın doğuş noktan olsun', price: 0, btn: L.sp ? 'KALDIR' : 'SEÇ', buy: () => { L.sp = L.sp ? 0 : 1; if (L.sp) try { CRV_L().spawn = 0; } catch (e) { } floatText(L.sp ? '⛺ Doğuş noktası: çadırın' : '⛺ Doğuş noktası kaldırıldı'); saveGame(); } },
+    { name: '🎒 Çadırı topla', desc: 'Heybene geri koy', price: 0, btn: 'TOPLA', close: true, buy: cmpPack }];
+}
+function cmpMarkShop() { MEM2.need('cmp.shop'); const [x, z] = cmpShopPos(); state.waypoint = { x, z, label: '🏕 Patika Outdoor' }; floatText('📍 Patika Outdoor işaretlendi'); }
+function cmpOpenMenu() { if (state.shopOpen || state.phoneOpen || state.dead) return false; openShop('cmpMenu'); return true; }
+// ---------------- phone app
+function cmpAppHtml(head) {
+  const L = CMP_L(), P = player.pos;
+  let h = head('🏕 Kamp', '#3d7a3a') + '<div class="phBody">';
+  const bar = (v, col) => `<div class="crvBar"><i style="width:${clamp(v, 0, 100)}%;background:${col}"></i></div>`;
+  h += `<div class="phRow"><div><b>🌡 Sıcaklık ${Math.round(L.w)}%</b>${bar(L.w, L.w < 30 ? '#5ab0f0' : '#ffb030')}<small>${CMP.cold > 0.05 ? '🥶 burası soğuk · ateş, tulum ya da araç ısıtır' : 'ılık bir yerdesin'}</small></div></div>`;
+  h += `<div class="phRow"><div><b>🎒 ${L.t ? '⛺ çadır kurulu · ' + Math.round(Math.hypot(P.x - L.t[0], P.z - L.t[1])) + ' m' : 'çadır kurulu değil'}</b><small>🪵 ${L.wood} odun · 🫐 ${L.be} böğürtlen · 🍄 ${L.mu} mantar · 🔥 ${L.f ? Math.ceil(L.f[3] / 60) + ' dk' : 'ateş yok'} · 🍳 ${L.ck} yemek</small></div></div>`;
+  h += '<div class="phSec">🎒 Donanım</div>';
+  for (const [k, G] of Object.entries(CMP_GEAR)) h += `<div class="phRow"><i class="phIc">${G.i}</i><div><b>${G.n}</b><small>${G.d}</small></div><b>${L.g[k] ? '✓' : cmpFmt(G.p)}</b></div>`;
+  h += `<div class="phSec">🏕 3 gece doğada · ${L.ch ? '✓ tamamlandı' : `seri ${L.s}/3`}</div><p class="phNote">Gece çadırında uyu · şehre dönme, bayılma · ödül $2.500 · en iyi seri ${L.sb}</p>`;
+  h += `<div class="phSec">🌄 Manzaralı kamp yerleri · ${CMP_SPOTS.filter(q => L.sc[q.id]).length}/${CMP_SPOTS.length}</div>`;
+  for (const S0 of CMP_SPOTS) h += `<div class="phRow"><i class="phIc">${L.sc[S0.id] ? '🌄' : '❔'}</i><div><b>${S0.n}</b><small>${S0.r} · ${L.sc[S0.id] ? 'manzara bonusu alındı' : 'çadır kur: +$400'}</small></div><button class="phBtn" data-cmpspot="${S0.id}">📍</button></div>`;
+  h += `<div class="crvBtns"><button class="phBtn" data-cmpshop="1">🏕 Outdoor</button><button class="phBtn" data-cmptent="1" ${L.t ? '' : 'disabled'}>⛺ Çadır</button><button class="phBtn" data-cmpfor="1">🫐 Topla</button></div>`;
+  h += `<p class="phNote">${isTouch ? '⛺ düğmesi' : 'N tuşu'}: kamp menüsü · E: çadır / ateş / topla · odun için E basılı tut</p>`;
+  return h + '</div>';
+}
+function cmpAppClick(d) {
+  if (d.cmpspot) { const S0 = CMP_SPOTS.find(q => q.id === d.cmpspot); if (S0) { state.waypoint = { x: S0.x, z: S0.z, label: '🌄 ' + S0.n }; floatText('📍 Manzara noktası işaretlendi'); closePhone(); } return true; }
+  if (d.cmpshop) { cmpMarkShop(); closePhone(); return true; }
+  if (d.cmptent) { const t = CMP_L().t; if (t) { state.waypoint = { x: t[0], z: t[1], label: '⛺ Çadırın' }; floatText('📍 Çadırın işaretlendi'); } closePhone(); return true; }
+  if (d.cmpfor) {
+    const P = player.pos;
+    const lst = (CMP.fs || [...cmpForGen('north'), ...cmpForGen('rgS')]).filter(q => q.ok !== false).sort((a, b) => Math.hypot(a.x - P.x, a.z - P.z) - Math.hypot(b.x - P.x, b.z - P.z));
+    const q = lst[0]; if (q) { state.waypoint = { x: q.x, z: q.z, label: q.k === 'be' ? '🫐 Böğürtlen çalısı' : '🍄 Mantar yeri' }; floatText('📍 En yakın toplama yeri işaretlendi'); }
+    closePhone(); return true;
+  }
+  return false;
+}
+// ---------------- multiplayer
+function cmpPacket(d) {
+  if (d.t !== 'cmp') return false;
+  if (d.k === 'sit') { if (!d.to || d.to === myNetId()) floatText(`🔥 ${nameOf(d.id)} ateşinin başına oturdu`); return true; }
+  const id = d.id; if (id == null || id === myNetId()) return true;
+  let R = CMP.rem.get(id);
+  const okT = Array.isArray(d.tt) && d.tt.length === 3 && d.tt.every(isFinite), okF = Array.isArray(d.ff) && d.ff.length === 3 && d.ff.every(isFinite);
+  if (!okT && !okF) { if (R) { cmpDrop(R.tg); cmpDrop(R.fg); CMP.rem.delete(id); } return true; }
+  if (!R) { R = { tg: null, fg: null, f: null }; CMP.rem.set(id, R); }
+  R.t = state.now;
+  if (okT) { if (!R.tg) R.tg = cmpTentGroup(); cmpPlace(R.tg, +d.tt[0], +d.tt[1], +d.tt[2]); R.tg.userData.lamp.userData.on = !!d.ln; } else if (R.tg) { cmpDrop(R.tg); R.tg = null; }
+  if (okF) { if (!R.fg) R.fg = cmpFireGroup(); cmpPlace(R.fg, +d.ff[0], +d.ff[1], +d.ff[2]); R.f = [+d.ff[0], +d.ff[1], +d.ff[2]]; } else { if (R.fg) cmpDrop(R.fg); R.fg = null; R.f = null; }
+  return true;
+}
+function cmpNet(dt) {
+  if (!MP.on) { if (CMP.rem.size) { for (const R of CMP.rem.values()) { cmpDrop(R.tg); cmpDrop(R.fg); } CMP.rem.clear(); } return; }
+  if ((CMP.sendT -= dt) <= 0) {
+    CMP.sendT = 4; const L = CMP_L();
+    if (L.t || L.f) mpSend({ t: 'cmp', k: 's', tt: L.t || null, ff: L.f ? [L.f[0], L.f[1], L.f[2]] : null, ln: L.g.lan ? 1 : 0 });
+    else mpSend({ t: 'cmp', k: 's', hide: 1 });
+  }
+  for (const [id, R] of CMP.rem) if (state.now - R.t > 15 || !MP.remotes.has(id)) { cmpDrop(R.tg); cmpDrop(R.fg); CMP.rem.delete(id); }
+}
+// ---------------- fire crackle: a new one-shot AMB voice (routed, capped and muted like every other ambient sound)
+AMB_SFX.crackle = function (x, z) {
+  const V = ambVoice(x, z, 0.2, 6, 45, 3); if (!V) return; const { c, out } = V, s = c.createBufferSource(), f = ambFilt(c, 'bandpass', ambR(1800, 3600), 1.1), g = ambEnv(c);
+  s.buffer = AudioSys.noise; s.connect(f); f.connect(g); g.connect(out);
+  let t = V.t; const n = 3 + (Math.random() * 6 | 0);
+  for (let i = 0; i < n; i++) { t += ambR(0.03, 0.2); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(ambR(0.3, 1), t + 0.004); g.gain.exponentialRampToValueAtTime(0.001, t + ambR(0.02, 0.06)); }
+  s.start(V.t, Math.random() * 1.5); s.stop(t + 0.12); ambFin(V, s, 3, 'crackle');
+};
+// ---------------- per frame
+function cmpUpdate(dt) {
+  if (!CMP.built) return;
+  const L = CMP_L(), car = state.inCar, P = car && car.group ? car.group.position : player.pos, cp = camera.position;
+  // 1 Hz: region, cold, streak
+  if ((CMP.tickT -= dt) <= 0) {
+    CMP.tickT = 1; CMP.reg = state.interior ? null : cmpRegion(P.x, P.z); CMP.cold = state.interior ? 0 : cmpCold(P.x, P.z, CMP.reg);
+    if (cmpCity(P.x, P.z) && !state.interior) cmpBreak('şehre döndün');
+    for (const k in L.wd) if (Date.now() - L.wd[k] > DAY_MS) delete L.wd[k];
+  }
+  if (state.dead && !CMP.deadW) { CMP.deadW = true; cmpBreak('bayıldın'); CMP.seat = null; } else if (!state.dead) CMP.deadW = false;
+  cmpWarm(dt, P);
+  if ((CMP.cellT -= dt) <= 0) { CMP.cellT = 0.5; cmpPiles(); }
+  cmpForage(dt);
+  // own fire: fuel, rain
+  if (L.f) {
+    L.f[3] -= dt * (1 + 2 * Math.max(0, (state.rain || 0) - 0.3));
+    if (L.f[3] <= 0) cmpOut('🔥 Kamp ateşi söndü · 🪵 odun atmayı unutma');
+  }
+  // flames (FFX shared renderer), glow, crackle
+  const fires = []; if (L.f && CMP.fire) fires.push([L.f[0], L.f[1], CMP.fire, Math.min(1, L.f[3] / 90)]);
+  for (const R of CMP.rem.values()) if (R.f && R.fg) fires.push([R.f[0], R.f[1], R.fg, 1]);
+  let nearF = 1e9, nfx = 0, nfz = 0;
+  for (const [x, z, g, k] of fires) {
+    const d = Math.hypot(x - cp.x, z - cp.z); g.visible = !state.interior && d < 500; if (!g.visible) continue;
+    const y = g.position.y; if (d < 300) { ffxPool(); ffxPt(x, y + 0.05, z, 0.22 + 0.1 * k, 7.3); if (QUALITY !== 'low' && d < 120) ffxPt(x + 0.12, y + 0.05, z - 0.1, 0.15 * k, 2.1); }
+    g.userData.glow.material.opacity = (0.35 + 0.35 * nightF) * (0.85 + Math.random() * 0.15) * k;
+    if (d < nearF) { nearF = d; nfx = x; nfz = z; }
+  }
+  if (nearF < 35 && AMB.live && (CMP.crT -= dt) <= 0) { CMP.crT = ambR(0.35, 1.1); ambShot('crackle', nfx, nfz); }
+  // lanterns glow at night
+  const lit = nightF > 0.3;
+  if (CMP.tent) { const lp = CMP.tent.userData.lamp; lp.visible = !!L.g.lan; }
+  if (CMP.mat) CMP.mat.lamp.color.setHex(lit ? 0xffd27a : 0x3a3226);
+  for (const R of CMP.rem.values()) if (R.tg) R.tg.userData.lamp.visible = !!R.tg.userData.lamp.userData.on;
+  if (CMP.shop) CMP.shop.ring.material.opacity = 0.5 + Math.sin(state.now * 4) * 0.25;
+  cmpSeat(dt);
+  // interactions
+  const pp = player.pos, canAct = !car && !state.interior && !state.dead && !state.shopOpen && !state.swim;
+  let holdOn = false;
+  if (canAct && !state.interact) {
+    const near = (x, z, r) => Math.hypot(pp.x - x, pp.z - z) < r;
+    const fire = !CMP.seat && cmpFireNear(pp.x, pp.z, 2.4), door = cmpTentDoor();
+    if (CMP.shop && near(CMP.shop.x, CMP.shop.z, 1.8)) state.interact = { label: '🏕 PATİKA OUTDOOR · kamp donanımı', fn: () => openShop('cmpShop') };
+    else if (fire && fire.own) state.interact = { label: '🔥 KAMP ATEŞİ · pişir, odun at, otur', fn: () => openShop('cmpFire') };
+    else if (fire) state.interact = { label: `🪵 ${nameOf(fire.id)} · ATEŞİN BAŞINA OTUR`, fn: () => cmpSitAt(fire.x, fire.z, fire.h, false, fire.id) };
+    else if (door && near(door[0], door[1], 1.6)) state.interact = { label: '⛺ ÇADIR · uyu, doğuş noktası', fn: () => openShop('cmpTent') };
+    else {
+      let q = null; if (CMP.fs) for (const f of CMP.fs) if (f.ok && near(f.x, f.z, 1.6)) { q = f; break; }
+      if (q) state.interact = { label: q.k === 'be' ? '🫐 BÖĞÜRTLEN TOPLA' : '🍄 MANTAR TOPLA', fn: () => cmpPick(q) };
+      else if (L.wood < CMP_WOOD_MAX && CMP.reg) {
+        let tgt = null, need = 2;
+        for (const c of CMP.piles) if (near(c.x, c.z, 1.7)) { tgt = 'p' + c.k; break; }
+        if (!tgt && CMP.reg === 'north') { const ti = cmpTreeNear(pp.x, pp.z, 1.3); if (ti >= 0 && !(CMP.treeCd.get(ti) > state.now)) { tgt = 't' + ti; need = 3; } }
+        if (tgt) {
+          if (CMP.holdK !== tgt) { CMP.holdK = tgt; CMP.hold = 0; }
+          const holding = !!(keys.KeyE || keys.TA); holdOn = true;
+          CMP.hold = holding ? CMP.hold + dt : Math.max(0, CMP.hold - dt * 2);
+          state.interact = { label: `🪵 ODUN TOPLA · basılı tut · ${Math.round(Math.min(1, CMP.hold / need) * 100)}%`, fn: () => { } };
+          if (CMP.hold >= need) {
+            CMP.hold = 0; const add = Math.min(CMP_WOOD_MAX - L.wood, tgt[0] === 'p' ? 3 : 1); L.wood += add;
+            if (tgt[0] === 'p') { L.wd[tgt.slice(1)] = Date.now(); CMP.cellT = 0; } else { if (CMP.treeCd.size > 300) CMP.treeCd.clear(); CMP.treeCd.set(+tgt.slice(1), state.now + 240); }
+            floatText(`🪵 +${add} odun · ${L.wood}/${CMP_WOOD_MAX}${L.wood >= 4 && !L.f ? ' · ' + (isTouch ? '⛺' : 'N') + ' → 🔥 ateş yak' : ''}`); AudioSys.burst && AudioSys.burst(0.12, 1200, 0.15, 'bandpass'); haptic(15);
+          }
+        }
+      }
+    }
+  }
+  if (!holdOn) CMP.hold = 0;
+  // HUD (4 Hz)
+  if ((CMP.uiT -= dt) <= 0) {
+    CMP.uiT = 0.25;
+    const own = L.g.tent || L.g.bag || L.g.lan || L.g.pot;
+    if (CMP.btn) CMP.btn.style.display = own && !state.dead && !car && !state.interior && (CMP.reg || (L.t && Math.hypot(pp.x - L.t[0], pp.z - L.t[1]) < 60)) ? 'block' : 'none';
+    const parts = [];
+    if (CMP.cold > 0.05 || L.w < 99) parts.push(`${L.w < 30 ? '🥶' : '🌡'} ${Math.round(L.w)}%`);
+    if (CMP.seat) parts.push('🪵 ateşin başında');
+    else if (L.f && Math.hypot(pp.x - L.f[0], pp.z - L.f[1]) < 30) parts.push(`🔥 ${Math.ceil(L.f[3] / 60)} dk`);
+    if (CMP.reg && L.wood) parts.push(`🪵 ${L.wood}`);
+    if (L.s > 0 && CMP.reg) parts.push(`🏕 ${L.s}/3`);
+    if (CMP.hud) { const t = parts.join(' · '); if (CMP.hud.textContent !== t) CMP.hud.textContent = t; CMP.hud.style.display = t && !state.dead ? 'block' : 'none'; CMP.hud.style.borderColor = L.w < 30 ? '#5ab0f0' : '#ffb030'; }
+  }
+  cmpNet(dt);
+}
+function cmpDots(dot) {
+  if (state.interior) return;
+  const L = CMP_L(), P = player.pos;
+  { const [x, z] = cmpShopPos(); dot(x, z, '#5ad07a', 6, false); }
+  for (const S0 of CMP_SPOTS) dot(S0.x, S0.z, L.sc[S0.id] ? '#c08aff' : '#8a7aa8', 4, false);
+  if (L.t) dot(L.t[0], L.t[1], '#e8742a', 7, Math.sin(state.now * 4) > 0.7);
+  if (L.f) dot(L.f[0], L.f[1], '#ff5020', 5, false);
+  if (CMP.fs) for (const q of CMP.fs) if (q.ok && Math.hypot(q.x - P.x, q.z - P.z) < 160) dot(q.x, q.z, q.k === 'be' ? '#c02050' : '#d8b080', 4, false);
+  for (const R of CMP.rem.values()) { if (R.tg) dot(R.tg.position.x, R.tg.position.z, '#c08040', 5, false); }
+}
+function cmpKey(e) {
+  if (e.code !== 'KeyN' || e.repeat || state.inCar || state.interior || state.shopOpen || state.phoneOpen || state.dialog) return false;
+  const L = CMP_L(); if (!(L.g.tent || L.g.bag || L.g.lan || L.g.pot) && !L.wood) return false;
+  return cmpOpenMenu();
+}
+spawnPoint = (f => function () { const L = state.life53; if (L && L.sp && Array.isArray(L.t)) { const d = cmpTentDoor(); if (d) return [d[0] + Math.sin(L.t[2]) * 0.8, d[1] + Math.cos(L.t[2]) * 0.8]; } return f(); })(spawnPoint);
+crvSleep = (f => function (toMorning) { if (toMorning) { const L = CMP_L(); L.sp = 0; } return f(toMorning); })(crvSleep);
+// ---------------- registration
+try { HUDX_REG.push(hudxR('cmpHud', '💬 Kamp', 'pill', 'dt')); HUDX_BY.cmpHud = HUDX_REG[HUDX_REG.length - 1]; HUDX_REG.push(hudxR('bCmp', 'Kamp menüsü', 'side', 'bfx')); HUDX_BY.bCmp = HUDX_REG[HUDX_REG.length - 1]; } catch (e) { }
+PLUG.shops.cmpShop = { title: '🏕 PATİKA OUTDOOR', items: cmpGearItems };
+PLUG.shops.cmpMenu = { title: '🏕 KAMP', items: cmpMenuItems };
+PLUG.shops.cmpFire = { title: '🔥 KAMP ATEŞİ', items: cmpFireItems };
+PLUG.shops.cmpTent = { title: '⛺ ÇADIR', items: cmpTentItems };
+if (PLUG.shops.rgnCamp) PLUG.shops.rgnCamp.items = (f => () => { const it = f(); it.push(...cmpGearItems()); return it; })(PLUG.shops.rgnCamp.items);
+REGIONS.push({ id: 'cmp', b: { x0: CRV_GAL.x, x1: CRV_GAL.x, z0: CRV_GAL.z, z1: CRV_GAL.z }, pois: [
+  { n: 'Patika Outdoor', sub: 'Çadır · uyku tulumu · fener · tencere', cat: 'arac', ic: '🏕', x: CRV_GAL.x + 24, z: CRV_GAL.z - 10 },
+  ...CMP_SPOTS.map(S0 => ({ n: S0.n, sub: `${S0.r} · manzaralı kamp yeri`, cat: 'eglence', ic: '🌄', x: S0.x, z: S0.z }))] });
+PLUG.build.push(() => {
+  const L = CMP_L();
+  MEM2.zone('cmp.shop', { x0: CRV_GAL.x - 10, x1: CRV_GAL.x + 50, z0: CRV_GAL.z - 40, z1: CRV_GAL.z + 20 }, cmpBuildShop, { deps: ['crv.gal'] });
+  try { const R = REGIONS.find(r => r.id === 'cmp'); const [x, z] = cmpShopPos(); R.pois[0].x = x; R.pois[0].z = z; } catch (e) { }
+  if (L.t) { CMP.tent = cmpTentGroup(); cmpPlace(CMP.tent, L.t[0], L.t[1], L.t[2]); }
+  if (L.f && L.f[3] > 0) { CMP.fire = cmpFireGroup(); cmpPlace(CMP.fire, L.f[0], L.f[1], L.f[2]); } else L.f = null;
+  if (L.t && L.sp) { const d = cmpTentDoor(); player.pos.set(d[0], groundY(d[0], d[1]) + 0.25, d[1]); player.yaw = L.t[2]; camYaw = player.yaw + Math.PI; setTimeout(() => floatText('⛺ Çadırının yanında uyandın'), 1600); }
+  APPS.splice(APPS.findIndex(a => a[0] === 'settings'), 0, ['cmp', '🏕', 'Kamp', '#3d7a3a']);
+  PLUG.apps.cmp = { html: cmpAppHtml, click: cmpAppClick };
+  document.head.insertAdjacentHTML('beforeend', `<style>
+#bCmp{display:none;position:fixed;z-index:22;left:calc(252px + env(safe-area-inset-left,0px));top:calc(168px + env(safe-area-inset-top,0px));width:34px;height:34px;border-radius:10px;background:#14161bc0;border:1.5px solid #ffb03090;color:#fff;font-size:17px;padding:0;cursor:pointer}
+@media (max-height:420px){#bCmp{left:calc(220px + env(safe-area-inset-left,0px));top:calc(136px + env(safe-area-inset-top,0px))}}
+body.photo #bCmp,body.decor #bCmp,body.cinemode #bCmp{display:none!important}
+@media (orientation:portrait){#cmpHud{top:calc(258px + env(safe-area-inset-top,0px))!important}}
+</style>`);
+  const b = CMP.btn = document.createElement('button'); b.id = 'bCmp'; b.title = 'Kamp menüsü (N)'; b.textContent = '⛺';
+  b.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); cmpOpenMenu(); }); document.body.appendChild(b);
+  const h = CMP.hud = document.createElement('div'); h.id = 'cmpHud';
+  h.style.cssText = "position:absolute;left:50%;transform:translateX(-50%);top:calc(130px + env(safe-area-inset-top,0px));z-index:12;background:#2a1a0ae6;border:1px solid #ffb030;color:#fff1dc;font:700 13px 'Barlow Semi Condensed','Noto Emoji',sans-serif;padding:4px 10px;border-radius:9px;pointer-events:none;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis;display:none";
+  (($('disHud') && $('disHud').parentNode) || document.body).appendChild(h);
+  try { ACHIEVEMENTS.push(
+    { id: 'cmpTent', name: 'Doğanın Misafiri', desc: 'Doğada çadır kur', reward: 300, test: () => !!CMP_L().first },
+    { id: 'cmp3', name: '3 Gece Doğada', desc: 'Şehre dönmeden ve bayılmadan üç gece çadırında uyu', reward: 1500, test: () => !!CMP_L().ch },
+    { id: 'cmpView', name: 'Manzara Avcısı', desc: '6 manzaralı kamp yerinin hepsinde çadır kur', reward: 3000, test: () => CMP_SPOTS.every(q => CMP_L().sc[q.id]) },
+    { id: 'cmpChef', name: 'Kamp Aşçısı', desc: 'Kamp ateşinde 10 yemek pişir', reward: 800, test: () => CMP_L().ck >= 10 }); } catch (e) { }
+  CMP.built = true;
+});
+PLUG.update.push(cmpUpdate);
+PLUG.dots.push(cmpDots);
+PLUG.packets.push(cmpPacket);
+PLUG.keys.push(cmpKey);
 
 function polMapDots(dot) { const E = PCR.call; if (!E || state.interior) return; const w = state.waypoint; if (w && w.pol) dot(w.x, w.z, Math.sin(state.now * 8) > 0 ? '#3a7aff' : '#ff3040', 10, true); }
 // ---------------- station: rank, vehicles by rank, dispatch toggle
