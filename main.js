@@ -48,20 +48,22 @@ const MR = (a, b) => a + Math.random() * (b - a);
 // ============================================================ QUALITY / START
 let QUALITY = isTouch ? ((navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4 ? 'low' : 'medium') : 'high';   // PERF: weak phones start on low
 try { const sq = JSON.parse(localStorage.getItem('vistabay_settings') || '{}').quality; if (sq) QUALITY = sq; } catch (e) { }
+const BOOT = { on: 0, busy: 0, q: [] };   // 🚀 BOOT: chunked init (see BOOT_begin)
 const qBtns = document.querySelectorAll('.quality button');
-const setQ = q => { QUALITY = q; qBtns.forEach(b => b.classList.toggle('on', b.dataset.q === q)); };
+const setQ = q => { if (BOOT.on) return; QUALITY = q; qBtns.forEach(b => b.classList.toggle('on', b.dataset.q === q)); };
 qBtns.forEach(b => b.addEventListener('click', () => { setQ(b.dataset.q); settings.qUser = 1; }));
 setQ(QUALITY);
 
 $('playBtn').addEventListener('click', () => startGame(false));
 async function startGame(online) {
+  if (BOOT.on) return; BOOT.on = 1;
   settings.quality = QUALITY; saveSettings();
   $('loading').style.display = 'block';
   try { if (isTouch && document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen(); } catch (e) { }
   try { screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => { }); } catch (e) { }
   AudioSys.init();
-  setTimeout(() => {
-    init();
+  setTimeout(async () => {
+    await init();
     $('start').style.display = 'none';
     $('hud').style.display = 'block'; document.body.classList.add('playing');
     if (isTouch) $('touch').style.display = 'block'; $('cross').style.display = 'block';
@@ -69,6 +71,7 @@ async function startGame(online) {
     if (online) mpAfterStart();
     lastT = performance.now();
     requestAnimationFrame(loop);
+    BOOT_done();
   }, 30);
 }
 
@@ -1253,11 +1256,11 @@ function colorize(geo, hex) {
   if (!geo.attributes.uv) geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 2), 2));
   return geo;
 }
-const merge = list => mergeGeometries(list.map(g => g.index ? g.toNonIndexed() : g));
+const merge = list => BOOT_merge(list);
 
 // ============================================================ INIT
-function init() {
-  loadHumanTemplates(); loadCarTemplates();
+async function init() {
+  BOOT_begin();
   renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', stencil: false, depth: true });
   const dpr = Math.min(devicePixelRatio, QUALITY === 'high' ? (isTouch ? 1.5 : 2) : QUALITY === 'medium' ? (isTouch ? 1 : 1.25) : 0.8);
   renderer.setPixelRatio(dpr);
@@ -1315,30 +1318,37 @@ function init() {
 
   buildMaterials();
   regionsApply();
+  await BOOT_y(4);
   buildGround();
   buildCity();
+  await BOOT_y(9);
   prepCourt(); prepM28(); prepM29(); prepM30(); prepM32();
   M.lampHead = new THREE.MeshBasicMaterial({ color: 0xffe0a0 });
   buildAirport();
   buildIslands();
+  await BOOT_y(12);
   buildDoorMeshes();
   buildOcean();
   buildProps();
   buildEnvExtras();
   buildTreesAndStreet();
+  await BOOT_y(16);
   buildClouds();
   buildWeather();
   regionsApply();
   buildMinimapBase();
   initFX();
+  await BOOT_y(20);
   const save = loadGame(); if (!save) state.money = state.shownMoney = 1500;
   spawnPlayer();
   spawnTraffic();
   buildPoliceForce();
+  await BOOT_y(25);
   buildShops(save);
   buildBusStops();
   spawnBuses();
   buildProperties();
+  await BOOT_y(29);
   if (state.spawnProp) { const [x, z] = spawnPoint(); player.pos.set(x, 0.25, z); }
   buildStarts();
   buildDockAndPads();
@@ -1360,38 +1370,47 @@ function init() {
   buildStuntRamps();
   buildTurfs();
   buildPackages();
+  await BOOT_y(33);
   setWeather('clear', false);
   if (AudioSys.master) AudioSys.master.gain.value = state.soundMode === 2 ? 0 : 0.55;
   spawnPeds();
+  await BOOT_y(38);
   spawnPickups();
   initInput();
   initPhone();
   initExtrasUI();
   initPerf();
+  await BOOT_y(41);
   buildStory();
   buildClothesShop();
   buildInteriors();
+  await BOOT_y(46);
   buildMarkets();
   buildHomes();
+  await BOOT_y(50);
   buildWedding();
   buildCemetery();
   buildPrison();
   buildJobs();
   buildCasino();
+  await BOOT_y(53);
   buildCarClub();
   buildShelter();
   buildBizPremises();
   buildM27();
+  await BOOT_y(56);
   buildM28();
   buildM29();
+  await BOOT_y(60);
   buildM30(); buildM32(); buildM33(); buildM34(); buildM36(); buildM37(); buildM38(); buildM39(); buildFerry(); buildM41(); buildM42(); buildM43(); addM44Ach(); buildM45(); buildM46(); buildM47(); buildM48(); buildM49(); buildM50(); buildM51(); addM53Ach(); addM54Ach(); addM56Ach(); addM57Ach(); addM65Ach(); addM66Ach(); addM68Ach(); addM70Ach();
-  document.addEventListener('keydown', e => { if (e.code === 'KeyO' && STRY.retry && !state.mission && !state.shopOpen && !state.dialog && !state.phoneOpen) retryStory(); }); buildM55(); buildM58(); buildM59(); buildM61(); buildM62(); buildM63(); buildM67(); plugRun(PLUG.build); buildM35();
+  document.addEventListener('keydown', e => { if (e.code === 'KeyO' && STRY.retry && !state.mission && !state.shopOpen && !state.dialog && !state.phoneOpen) retryStory(); }); buildM55(); buildM58(); buildM59(); buildM61(); buildM62(); buildM63(); buildM67(); await BOOT_y(70); await BOOT_plugs(70, 92); buildM35();
   buildParkBeds();
   markWorld();
   initOnlineUI();
   initStage2UI();
   updateSky(0);
   addEventListener('resize', onResize);
+  BOOT_pct(95); await BOOT_finish(); BOOT_pct(100);
 }
 function onResize() {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
@@ -7781,7 +7800,7 @@ function buyCar(kind, name, spot, where) {
 }
 const SAVE_KEY = 'vistabay_save_v1';
 function saveGame() {
-  if (state.noSave) return;
+  if (state.noSave || BOOT.busy) return;
   try {
     localStorage.setItem(SAVE_KEY, JSON.stringify({
       money: Math.round(state.money), ammo: state.ammo.map(a => a === Infinity ? -1 : a), ownedW: state.ownedW,
@@ -36002,6 +36021,123 @@ PLUG.build.push(() => {
 });
 PLUG.update.push(st4Update);
 
+// ============================================================ 🚀 BOOT · startup memory peak + time to playable (weak phones)
+//   init() runs in chunks: `await BOOT_y(pct)` between build stages hands the main thread back for a moment, so the loading bar paints,
+//   the GC can collect the short-lived build garbage of the previous stage and the GPU process keeps working on what was queued.
+//   At the end BOOT_finish queues the shader programs, uploads textures in slices and gives the GC an idle slot (see there).
+//   While booting: saves are blocked (no half-built save if the tab is hidden), the start screen ignores taps / quality changes,
+//   a second Play is ignored and multiplayer packets are queued and replayed after the world exists (the old synchronous init queued them too).
+//   GLB templates (Orta / Yüksek) start loading right after the build instead of at its start, so their parse never lands inside it.
+//   BOOT_merge: same result as mergeGeometries(list.map(toNonIndexed)) without the per-part de-indexed temporaries (falls back when unsure).
+function BOOT_begin() {
+  BOOT.on = 1; BOOT.busy = 1; BOOT.t0 = performance.now(); BOOT.last = BOOT.t0; BOOT.n = 0; BOOT.cN = 0;
+  try { const st = $('start'); if (st) st.style.pointerEvents = 'none'; } catch (e) { }
+  try {
+    const L = $('loading'); if (L && !BOOT.bar) {
+      const w = document.createElement('div'); w.style.cssText = 'margin:8px auto 0;width:min(320px,60vw);height:5px;border-radius:3px;background:rgba(255,255,255,.18);overflow:hidden';
+      const b = document.createElement('i'); b.style.cssText = 'display:block;height:100%;width:2%;background:currentColor;transition:width .2s'; w.appendChild(b); L.appendChild(w); BOOT.bar = b; BOOT.barW = w;
+    }
+  } catch (e) { }
+}
+function BOOT_pct(p) { if (BOOT.bar) BOOT.bar.style.width = Math.max(2, Math.min(100, p)).toFixed(0) + '%'; }
+// yield to the event loop between stages. Every ~200 ms it waits for one paint (loading bar) plus a short idle slot (idle-time GC,
+// GPU process catches up); otherwise a bare macrotask (MessageChannel, not clamped like nested setTimeout) so the yields stay cheap.
+const BOOT_mc = (() => { try { const c = new MessageChannel(), q = []; c.port1.onmessage = () => { const f = q.shift(); if (f) f(); }; return f => { q.push(f); c.port2.postMessage(0); }; } catch (e) { return f => setTimeout(f, 0); } })();
+function BOOT_y(p) {
+  if (p != null) BOOT_pct(p);
+  const now = performance.now(); if (now - BOOT.last < 30) return Promise.resolve();
+  BOOT.n++; BOOT.last = now;
+  if (now - (BOOT.paint || 0) < 200) return new Promise(res => BOOT_mc(res));
+  return new Promise(res => {
+    let done = false; const go = () => { if (done) return; done = true; BOOT.paint = BOOT.last = performance.now(); res(); };
+    setTimeout(go, 50);   // never wait longer than this (background tabs throttle rAF / idle callbacks)
+    requestAnimationFrame(() => { if (window.requestIdleCallback) requestIdleCallback(go, { timeout: 20 }); else setTimeout(go, 0); });
+  });
+}
+// end of the build, before the first frame (which runs the PERF upload pass):
+//  1. PERF_scanGeo now (it drops unused uv's → changes the program variant), then queue the shader programs of everything the first frame
+//     draws: the static meshes PERF marked (renderer.compile on the whole scene would also build variants for hidden templates, pools and
+//     objects the first frame hides again: +13 programs on Düşük). Dynamic objects compile in the first frame as before. Compiling and
+//     linking then runs in the GPU process while the main thread does 2. and 3.
+//  2. one 200 ms idle slot: V8's idle-time GC drops most of the build garbage before the uploads and the first frame allocate their own
+//  3. upload the static canvas textures in small slices with yields (the same PERF_scanTex + initTexture the upload pass would do in one go)
+//  4. with KHR_parallel_shader_compile: wait (polling, non-blocking) until the programs are linked
+function BOOT_target() { return composer && composer.readBuffer ? composer.readBuffer : null; }   // composer qualities render the scene into a target (no tone mapping in the shader)
+async function BOOT_finish() {
+  if (!renderer || !scene || !camera) return;
+  const t = performance.now(), R = renderer, par = !!(R.extensions && R.extensions.has('KHR_parallel_shader_compile'));
+  const pre = PERF_.on && scene.fog && PERF_.scanT > 1e8;   // the conditions under which the first render runs the upload pass
+  if (pre) { try { PERF_scanGeo(); } catch (e) { console.warn('BOOT scan', e); } }
+  const list = [], walk = o => { if (o.isMesh && PERF_.seen.has(o.geometry)) list.push(o); for (const c of o.children) walk(c); };   // the static meshes the upload pass draws (all of them, visible or not)
+  try { walk(scene); } catch (e) { }
+  const sub = { traverse(cb) { for (const o of list) cb(o); }, traverseVisible() { } };
+  const withRT = f => { const rt0 = R.getRenderTarget(); try { R.setRenderTarget(BOOT_target()); return f(); } catch (e) { console.warn('BOOT compile', e); } finally { try { R.setRenderTarget(rt0); } catch (e) { } } };
+  withRT(() => { R.compile(sub, camera, scene); R.getContext().flush(); });
+  BOOT.cMs = Math.round(performance.now() - t);
+  await BOOT_idle();
+  if (pre) {
+    try { PERF_scanTex(); } catch (e) { console.warn('BOOT tex', e); }
+    const q = PERF_.texQ.splice(0);
+    for (let i = 0; i < q.length; i++) { try { R.initTexture(q[i]); } catch (e) { } if ((i & 7) === 7) await BOOT_y(); }
+    BOOT.texN = q.length;
+  }
+  if (par && R.compileAsync) { let pr = withRT(() => R.compileAsync(sub, camera, scene)); if (pr) { try { await Promise.race([pr, new Promise(r => setTimeout(r, 20000))]); } catch (e) { } } }
+  BOOT.wMs = Math.round(performance.now() - t);
+}
+function BOOT_idle() { BOOT_pct(96); return new Promise(r => setTimeout(r, 200)); }
+// PLUG.build with yields (same order, same error handling as plugRun)
+async function BOOT_plugs(p0, p1) {
+  const L = PLUG.build;
+  for (let i = 0; i < L.length; i++) {
+    try { L[i](); } catch (e) { console.error('plugin', e); }
+    await BOOT_y(p0 + (p1 - p0) * (i + 1) / L.length);
+  }
+}
+function BOOT_done() {
+  BOOT.busy = 0; BOOT.ms = Math.round(performance.now() - BOOT.t0);
+  BOOT.stat = { ms: BOOT.ms, yields: BOOT.n, compileMs: BOOT.cMs || 0, tex: BOOT.texN || 0, finishMs: BOOT.wMs || 0, par: !!(renderer && renderer.extensions && renderer.extensions.has('KHR_parallel_shader_compile')) };
+  try { const st = $('start'); if (st) st.style.pointerEvents = ''; } catch (e) { }
+  try { if (BOOT.barW) BOOT.barW.remove(); BOOT.bar = BOOT.barW = null; } catch (e) { }
+  try { loadHumanTemplates(); loadCarTemplates(); } catch (e) { console.warn('BOOT glb', e); }   // Orta / Yüksek: GLB peds + cars, upgraded in place as before
+  const q = BOOT.q.splice(0); if (q.length) setTimeout(() => { for (const [f, a] of q) { try { f.apply(null, a); } catch (e) { console.warn('BOOT mp replay', e); } } }, 0);
+}
+// multiplayer packets that arrive while the world is still being built wait here (hostRecv / clientRecv)
+function BOOT_hold(f, a) { if (!BOOT.busy) return false; if (BOOT.q.length < 4000) BOOT.q.push([f, Array.prototype.slice.call(a)]); return true; }
+
+function BOOT_merge(list) {
+  const N = list.length; if (!N) return mergeGeometries(list);
+  const g0 = list[0], names = Object.keys(g0.attributes), na = names.length, mtr = g0.morphTargetsRelative;
+  const spec = names.map(() => null); let ok = na > 0;
+  const lens = new Array(na).fill(0);
+  for (let i = 0; i < N && ok; i++) {
+    const g = list[i]; if (!g || !g.attributes || Object.keys(g.morphAttributes || {}).length || g.morphTargetsRelative !== mtr) { ok = false; break; }
+    const A = g.attributes; let c = 0; for (const k in A) c++; if (c !== na) { ok = false; break; }
+    const ix = g.index; if (ix && ix.isInterleavedBufferAttribute) { ok = false; break; }
+    for (let k = 0; k < na; k++) {
+      const a = A[names[k]]; if (!a || a.isInterleavedBufferAttribute) { ok = false; break; }
+      const s = { C: a.array.constructor, it: a.itemSize, nm: a.normalized, gt: ix ? THREE.FloatType : a.gpuType };
+      const s0 = spec[k]; if (!s0) spec[k] = s; else if (s0.C !== s.C || s0.it !== s.it || s0.nm !== s.nm || s0.gt !== s.gt) { ok = false; break; }
+      lens[k] += ix ? ix.array.length * a.itemSize : a.array.length;
+    }
+  }
+  if (!ok) return mergeGeometries(list.map(g => g.index ? g.toNonIndexed() : g));
+  const out = new THREE.BufferGeometry();
+  for (let k = 0; k < na; k++) {
+    const s = spec[k], it = s.it, arr = new s.C(lens[k]); let o = 0;
+    for (let i = 0; i < N; i++) {
+      const g = list[i], src = g.attributes[names[k]].array, ix = g.index;
+      if (!ix) { arr.set(src, o); o += src.length; continue; }
+      const I = ix.array, n = I.length;
+      if (it === 3) for (let j = 0; j < n; j++) { const b = I[j] * 3; arr[o] = src[b]; arr[o + 1] = src[b + 1]; arr[o + 2] = src[b + 2]; o += 3; }
+      else if (it === 2) for (let j = 0; j < n; j++) { const b = I[j] * 2; arr[o] = src[b]; arr[o + 1] = src[b + 1]; o += 2; }
+      else for (let j = 0; j < n; j++) { const b = I[j] * it; for (let m = 0; m < it; m++) arr[o++] = src[b + m]; }
+    }
+    const a = new THREE.BufferAttribute(arr, it, s.nm); if (s.gt !== undefined) a.gpuType = s.gt;
+    out.setAttribute(names[k], a);
+  }
+  return out;
+}
+
 function polMapDots(dot) { const E = PCR.call; if (!E || state.interior) return; const w = state.waypoint; if (w && w.pol) dot(w.x, w.z, Math.sin(state.now * 8) > 0 ? '#3a7aff' : '#ff3040', 10, true); }
 // ---------------- station: rank, vehicles by rank, dispatch toggle
 { const _si = stationItems;
@@ -37367,6 +37503,7 @@ function onHostConn(conn) {
   conn.on('error', e => { console.warn('conn', e && e.type); if (!conn.open) dropPlayer(id); });
 }
 function hostRecv(id, d) {
+  if (BOOT_hold(hostRecv, arguments)) return;
   if (d && d.t === '_ch') { d = unchunk(id, d); if (!d) return; }
   if (!d || !d.t || !scene) return;
   if (d.t === 'bye') { const c = MP.conns.get(id); try { c && c.close(); } catch (e) { } dropPlayer(id); return; }
@@ -37465,6 +37602,7 @@ async function mpQuickJoin(status) {
   throw new Error('Tüm genel odalar dolu');
 }
 function clientRecv(d) {
+  if (BOOT_hold(clientRecv, arguments)) return;
   if (d && d.t === '_ch') { d = unchunk('h', d); if (!d) return; }
   if (!d || !d.t) return;
   MP.lastHostT = performance.now();

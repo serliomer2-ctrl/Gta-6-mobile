@@ -902,6 +902,44 @@ Mevcut **💼 Meslekler → 🚒 İtfaiyeci** mesleğinin büyütülmüş hâli:
 - **Bellek:** Doğuşta ek bir şey kurulmaz (JS heap 76,4 → 76,4 MB masaüstü, 77,1 → 77,5 MB telefon, Düşük kalite). Görev veren kişi, masa ve işaret yalnızca 150 m içinde kurulur (~0,04 MB) ve 400 m'de silinir. Final bölümündeki üç tekne yaklaşık 1,7 MB tutar ve bölümden sonra kaldırılır. Yangın FFX'in ortak çizim sistemini kullanır.
 - **Teknik:** Önek `st4` / `ST4`, kayıt anahtarı `life49`. Sistem soygun görev motoru (`STAGE_X`) üzerine kurulu ve Kayıp Harita yardımcılarını (`rst_search`, `rst_talk`, dürbün, kartlar) kullanır. Yeni aşama türleri: `st4_goto`, `dive`, `top`, `bino`, `rail`, `wph`, `fire`, `ski`, `pick`, `race`, `boatrun`, `place`. `patch.py` 1 satır ekler: `costumeHatParts` içinde kaptan şapkası (`look.hat = 'st4'`). Tüm metinler en/de/es/pt/fr/ru dillerine çevrildi.
 
+## 🚀 Açılış belleği ve hızı
+
+Zayıf telefonlarda açılışın donmasını ve "sekme çöktü" riskini azaltmak için yapılan tur. Önek `BOOT`.
+
+- **Parça parça kurulum:** `init()` artık tek seferde çalışmıyor. Dünya yaklaşık 30 parçada kuruluyor ve parçalar arasında tarayıcıya kısa bir nefes payı bırakılıyor.
+  - Yükleme ekranında ilerleme çubuğu dolabiliyor.
+  - Çöp toplayıcı (GC) araya girebiliyor.
+  - Ekran kartı işlemi kuyruktaki işini bitirebiliyor.
+  - Kurulum sırası ve tohumlu `rnd()` dizisi değişmedi. Dünya aynı kalıyor: nesne, çarpışma kutusu ve bölge sayıları aynı, `rnd()` durumu birebir aynı.
+- **İlk karenin yükü önceden dağıtılıyor (`BOOT_finish`):** İlk karedeki tek parça yükleme geçişi (PERF) önceden 3,3–5 sn sürüyordu. Şimdi bu işin bir kısmı kurulumun sonunda yapılıyor:
+  - Statik meshlerin shader programları sıraya alınıyor. Ekran kartı bunları derlerken ana iş parçacığı boşta kalmıyor.
+  - Canvas dokuları 8'erli dilimler halinde yükleniyor.
+  - Araya 200 ms'lik bir boşluk konuyor. Bu sürede V8 kurulum çöpünü temizleyebiliyor.
+  - Böylece ilk karedeki geçiş 1,9–2,7 sn'ye indi.
+  - Program sayısı değişmedi: Düşük'te 58, Ultra'da 102. Tüm sahne yerine yalnızca ilk karenin çizeceği statik meshler derleniyor. Tüm sahne derlenseydi gizli şablonlar için 13 gereksiz program daha oluşurdu.
+  - Telefon `KHR_parallel_shader_compile` destekliyorsa (Android Chrome'da genellikle var) programlar `compileAsync` ile hazır olana kadar bekleniyor. Bu bekleme ekranı kilitlemiyor.
+- **Daha az geçici dizi (`BOOT_merge`):** Ortak `merge()` yardımcısı, indeksli parçaları önce `toNonIndexed()` ile kopyalamıyor, doğrudan hedef diziye açıyor. Sonuç birebir aynı: oyunun 1.444 birleştirmesinde bayt bayt karşılaştırıldı ve 0 fark çıktı. Açılışta yaklaşık 12 MB geçici `ArrayBuffer` ve bir kopyalama turu daha az.
+- **GLB modelleri (Orta / Ultra):** İnsan ve araç modelleri artık kurulum bittikten sonra yüklenmeye başlıyor. Eski senkron kurulum da bu modelleri hiçbir zaman göremiyordu. Bu yüzden dünya yine prosedürel yayalar ve araçlarla açılıyor, modeller gelince eskisi gibi yerine geçiyor.
+- **Kurulum sürerken alınan önlemler:**
+  - Kayıt alınmıyor. Kurulum sırasında sekme arka plana geçerse yarım kurulmuş bir dünya kaydedilmiyor.
+  - Başlangıç ekranı dokunmaya ve kalite değişikliğine kapalı.
+  - İkinci kez "Oyna"ya basılırsa yok sayılıyor.
+  - Multiplayer paketleri (`hostRecv` / `clientRecv`) sıraya alınıyor ve dünya hazır olunca aynı sırayla işleniyor. Eskiden de senkron kurulum bitene kadar bekliyorlardı.
+- **Ölçüm** (swiftshader, paylaşılan 4 çekirdek, önce ve sonra sürümleri sırayla dönüşümlü koşuldu, 0 sayfa hatası):
+
+  | | Düşük · telefon 844×390 | Ultra · PC 1000×600 |
+  |---|---|---|
+  | Oynanabilir olma süresi (medyan) | 15,1 → 13,9 sn (9'ar koşu) | 31,8 → 29,1 sn (3'er koşu) |
+  | En uzun donma (hiç kare çizilmeyen süre) | 7,3–9,1 → 5,3–6,7 sn | 13,6–15,2 → 11,6–14,7 sn |
+  | İlk karedeki yükleme geçişi | 3,3–5,0 → 1,9–2,7 sn | 4,7–5,7 → 4,3–6,4 sn |
+  | GC sonrası kalıcı heap (doğuşta) | 43–44 → 43–44 MB | 55–58 → 56 MB |
+  | GC sonrası kalıcı heap (10 bölge turu sonrası) | 52,2 → 52,3 MB | – |
+  | Açılış heap tepe noktası (100 ms örnekleme, medyan) | 259 → 252 MB | 345 → 366 MB |
+
+  - **Tepe noktası henüz çözülmedi:** Bu turdaki değişiklikler heap'in tepe noktasını ölçülebilir biçimde düşürmedi. Ölçülen tepe büyük ölçüde V8'in ilk büyük GC'yi ne zaman yaptığına bağlı ve koşudan koşuya 210 ile 270 MB arasında oynuyor. Tepe çoğunlukla kurulum sırasında değil, ilk oyun saniyelerinde oluşuyor. Kurulumun kendisi yaklaşık 1 GB geçici nesne üretiyor (insan modelleri ~200 MB, three.js geometri üreteçleri ~350 MB, shader metinleri ~40 MB). Bu çöpü kaynağında azaltmak sonraki tura kaldı.
+  - **Kurulum süresi uzadı:** Düşük'te kurulum 3,3–4,6 sn'den 4,3–5,4 sn'ye çıktı. Bunun yaklaşık 0,5 sn'si ilk kareden kurulumun sonuna taşınan iş. Kalanı parçalara bölmenin maliyeti.
+  - Bütün bölgelere (`REGIONS`) ışınlanıldı: Güney, Batı, Kuzey, demiryolu, Off-Road, kış festivali, itfaiye, Doğu Adaları, Karlıtepe. Türkçe ve İngilizce arayüzde sayfa hatası çıkmadı.
+
 ## 🎨 Görsel iyileştirmeler (3D modeller)
 - 🔫 Silahlar artık sınıfına göre farklı görünüyor: tabanca, UZI tipi hafif makineli, dürbünlü taramalı tüfek, ahşap kundaklı pompalı, omuz roketatarı ve parlayan bobinli lazer — elindeki silah seçtiğin silaha göre anında değişiyor (kaplamalar/altın skin aynen çalışıyor).
 - 🧍 Silah artık eldeki avuca oturuyor ve nişan alırken namlu ileri bakıyor (eskiden hazır karakterlerde kolun içinde kayboluyordu); NPC'ler, polisler ve çeteciler de tabanca/UZI/pompalı taşıyor.
