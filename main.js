@@ -16793,6 +16793,7 @@ function buildStudio() {
 function costumeHatParts(look, C) {
   if (look.hat === 'ffx' && typeof ffxHelmetParts === 'function') return ffxHelmetParts(look, C);
   if (look.hat === 'wfx') return wfxHatParts(look, C);
+  if (look.hat === 'st4') return ST4_hatParts(look, C);
   if (look.hat === 'cowboy') return [C(new THREE.CylinderGeometry(0.27, 0.27, 0.014, 20).scale(1, 1, 0.85).translate(0, 1.865, -0.005), look.hatColor), C(new THREE.CylinderGeometry(0.1, 0.122, 0.14, 14).translate(0, 1.93, -0.005), look.hatColor), C(new THREE.CylinderGeometry(0.123, 0.123, 0.03, 14).translate(0, 1.875, -0.005), '#2a1a0e')];
   if (look.hat === 'space') return [C(new THREE.SphereGeometry(0.205, 18, 12).translate(0, 1.76, -0.01), look.hatColor), C(new THREE.SphereGeometry(0.17, 16, 10, -Math.PI * 0.32, Math.PI * 0.64, Math.PI * 0.3, Math.PI * 0.32).translate(0, 1.76, 0.05), '#d8a020'), C(new THREE.CylinderGeometry(0.2, 0.22, 0.08, 16).translate(0, 1.56, -0.01), '#c8c8c8')];
   if (look.hat === 'knight') return [C(new THREE.CylinderGeometry(0.145, 0.15, 0.27, 14).translate(0, 1.77, -0.005), look.hatColor), C(new THREE.SphereGeometry(0.146, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 1.9, -0.005), look.hatColor), C(new THREE.BoxGeometry(0.2, 0.025, 0.02).translate(0, 1.8, 0.145), '#101010'), C(new THREE.BoxGeometry(0.04, 0.16, 0.2).translate(0, 2.06, -0.03), '#c81e2a')];
@@ -35455,6 +35456,551 @@ function SKI_update(dt) {
   if (!SKI.on && SKI_has() && SKI_onSnow(p.x, p.z) && dd(W.counter[0], W.counter[1]) < 9) state.interact = { label: `🎿 ${SKI_gearType() === 'board' ? 'SNOWBOARDU' : 'KAYAKLARI'} GİY`, fn: () => SKI_setOn(true) };
 }
 PLUG.update.push(SKI_update);
+
+// ============================================================ 🧭 KAYIP FENER SEFERİ — 8-chapter story that tours the newest places (prefix st4 / ST4, save key life49)
+// Arkeolog Selvi hunts "Yıldız Gözü", the lost lantern of Kayalı Burun Feneri that keeper Nazım Usta hid in 1923, against the antique smuggler "Kuzgun" Kenan.
+// Route: Doğu Adaları (Ada Hattı ferry, Yakamoz wreck dive, lighthouse binoculars + shootout) → Güney Kırsalı (Yeşilköy windmill, Vista Ray train north)
+// → Kuzey Ormanları (WPH nature-camera photo clue, FFX wildfire rescue + escort) → Karlıtepe (summit cairn, ski descent chase) → Batı Çölü (race to Kızıl Kanyon,
+// dig, shootout) → finale at sea (boat run to the islands chased by speedboats, shootout, lantern installed on the gallery at night → cutscene, outfit reward).
+// Runs on the heist mission engine (type 'h2' + STAGE_X) and reuses the Kayıp Harita helpers (rst_search, rst_talk, rstBino*, rstToast, rstSet).
+// New stage kinds st4_*: goto (GPS + ferry / boat ride bonus), dive (hold E underwater), top (lighthouse gallery), bino, rail (Vista Ray ride),
+// wph (nature camera photo), fire (FFX wildfire around a trapped person), ski (rival skier on a piste), pick, race (rival jeep on the desert highway),
+// boatrun (speedboats chase you on the sea), place (install the lantern). Cutscene-lite: ST4_cut orbits the camera around a point (intro dialogs, reveals).
+// Multiplayer: progress is per player (life49); enemies / boats / skier are local; the wildfire is an FFX fire, so room players see it and can help (FFX packets);
+// chapter completions are announced with { t: 'st4', k: 'ch' }. Time of day is only changed offline.
+const ST4_L = () => { const L = state.life49 || (state.life49 = { v: 1, ch: 0, done: {}, best: {}, plays: 0, out: 0, wear: 0 }); L.done = L.done || {}; L.best = L.best || {}; return L; };
+PLUG.save.push('life49');
+const ST4 = { npc: {}, npcK: null, sprite: null, props: null, retry: null, cut: null, ia: null, shot: null, cars: [], hench: null, fire: null, gSp: null, toastT: 0, built: false };
+Object.assign(CHARS, {
+  st4_sel: { name: 'Arkeolog Selvi', icon: '🏺', col: '#5ad0e8' }, st4_ruz: { name: 'Rüzgâr', icon: '🏂', col: '#9ad8ff' },
+  st4_hat: { name: 'Hatice Nine', icon: '👵', col: '#f0a0c8' }, st4_kuz: { name: '"Kuzgun" Kenan', icon: '🪶', col: '#b08aff' } });
+{ const INK = '#14161b', W = (bg, body) => `<svg viewBox="0 0 96 96" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><circle cx="48" cy="48" r="48" fill="${bg}"/><g stroke="${INK}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round">${body}</g></svg>`;
+  // Selvi: marine archaeologist · wide-brim field hat, dark braid, round glasses, khaki shirt, brass magnifier
+  PORTRAITS.st4_sel = W('#5ad0e8', `<path d="M12 96c3-17 15-25 36-25s33 8 36 25z" fill="#b8a070"/><path d="M38 72l10 10 10-10" fill="#e8dcc0"/><circle cx="66" cy="86" r="5" fill="none" stroke="#c8a030" stroke-width="2.4"/><path d="M62 90l-6 6" stroke="#c8a030" stroke-width="2.6"/>
+<rect x="41" y="56" width="14" height="14" rx="4" fill="#c88a60"/><path d="M62 44q10 14 4 34" fill="none" stroke="#3a2418" stroke-width="6"/><ellipse cx="48" cy="46" rx="15" ry="18" fill="#d9a57a"/>
+<circle cx="41" cy="46" r="5" fill="#fff" fill-opacity=".3"/><circle cx="55" cy="46" r="5" fill="#fff" fill-opacity=".3"/><path d="M46 46h4"/><circle cx="41" cy="46" r="1.2" fill="${INK}"/><circle cx="55" cy="46" r="1.2" fill="${INK}"/><path d="M42 57q6 4 12 0" fill="none"/>
+<path d="M33 40c0-12 7-17 15-17s15 5 15 17c-4-5-9-7-15-7s-11 2-15 7z" fill="#3a2418"/><path d="M18 36q30-10 60 0-8 4-30 4t-30-4z" fill="#c8b080"/><path d="M32 33c2-12 9-16 16-16s14 4 16 16" fill="#c8b080"/><path d="M33 31q15-4 30 0" fill="none" stroke="#6a5a3a" stroke-width="3"/>`);
+  // Rüzgâr: young ski instructor · yellow beanie, goggles on the forehead, orange jacket
+  PORTRAITS.st4_ruz = W('#9ad8ff', `<path d="M12 96c3-17 15-25 36-25s33 8 36 25z" fill="#e05a1a"/><path d="M48 72v24" stroke="#1a1a22"/><path d="M36 74l12 6 12-6" fill="none" stroke="#f4f4f4" stroke-width="2"/>
+<rect x="41" y="56" width="14" height="14" rx="4" fill="#e8b890"/><ellipse cx="48" cy="47" rx="15" ry="18" fill="#f0c8a0"/><path d="M41 47h0M55 47h0" stroke-width="3.6"/><path d="M41 56q7 5 14 0" fill="none"/><circle cx="38" cy="52" r="3" fill="#f0a090" stroke="none"/><circle cx="58" cy="52" r="3" fill="#f0a090" stroke="none"/>
+<path d="M31 38c0-14 8-20 17-20s17 6 17 20z" fill="#ffd23a"/><rect x="31" y="34" width="34" height="6" fill="#e0b020"/><circle cx="48" cy="16" r="4" fill="#ffd23a"/><rect x="33" y="27" width="30" height="8" rx="4" fill="#4ab0ff" fill-opacity=".85"/><path d="M33 31h30" stroke="#1a1a22" stroke-width="1.4"/>`);
+  // Hatice Nine: Nazım's granddaughter · white headscarf, kind wrinkles, cardigan
+  PORTRAITS.st4_hat = W('#f0a0c8', `<path d="M12 96c3-17 15-25 36-25s33 8 36 25z" fill="#6a3a5a"/><path d="M34 76q14 10 28 0" fill="none" stroke="#d8b8c8" stroke-width="2"/><circle cx="44" cy="86" r="1.8" fill="#f4e8d8"/><circle cx="52" cy="86" r="1.8" fill="#f4e8d8"/>
+<rect x="41" y="56" width="14" height="14" rx="4" fill="#d8a888"/><ellipse cx="48" cy="47" rx="14" ry="17" fill="#e0b090"/><path d="M38 44q3-2 6 0M52 44q3-2 6 0" fill="none"/><path d="M36 49l4 1M60 49l-4 1M42 58q6 4 12 0" fill="none" stroke-width="1.6"/>
+<path d="M28 52c-3-24 8-36 20-36s23 12 20 36c-3-14-10-24-20-24s-17 10-20 24z" fill="#f4f2ec"/><path d="M28 52q-2 12 10 18M68 52q2 12-10 18" fill="none" stroke="#f4f2ec" stroke-width="5"/><path d="M36 26q12-6 24 0" fill="none" stroke="#d8c8d0" stroke-width="1.6"/>`);
+  // Kuzgun Kenan: antique smuggler · slick black hair, hooked nose, scar, black high-collar coat, feather pin
+  PORTRAITS.st4_kuz = W('#b08aff', `<path d="M12 96c3-17 15-25 36-25s33 8 36 25z" fill="#16161c"/><path d="M30 70l10 26M66 70l-10 26" stroke="#2a2a34" stroke-width="3"/><path d="M40 76l8 8 8-8" fill="#3a3a48"/><path d="M62 82q6-8 2-14" fill="none" stroke="#6a4aa8" stroke-width="3"/>
+<rect x="41" y="56" width="14" height="14" rx="4" fill="#c89070"/><ellipse cx="48" cy="45" rx="14" ry="19" fill="#d8a07a"/><path d="M38 41l7 2M58 41l-7 2" fill="none" stroke-width="2.4"/><path d="M40 45h0M56 45h0" stroke-width="3.4"/>
+<path d="M48 44l-4 10h6" fill="none"/><path d="M42 59q6 2 12-1" fill="none" stroke-width="1.6"/><path d="M56 50l4 7" stroke="#a05050" stroke-width="1.6"/><path d="M33 40c-1-15 7-21 15-21 10 0 17 5 16 19-6-6-14-9-24-6-3 1-5 4-7 8z" fill="#0e0e12"/>`);
+}
+// ---------------- places, looks
+const ST4_SP = { pont: [458, 126], koy: [2024, 304], yesil: [-578, 1296], gol: [-505, -1322], ski: [-80, -2446], kaktus: [-624, 66] };
+const ST4_SPN = { pont: 'Ada Hattı iskelesi', koy: 'Mavi Koy', yesil: 'Yeşilköy meydanı', gol: 'Ayna Göl istasyonu', ski: 'Karlıtepe Dağ Evi', kaktus: 'Kaktüs Kavşağı' };
+const ST4_LOOK = {
+  st4_sel: { skin: '#d9a57a', shirt: '#e8dcc0', jacket: '#8a7a4a', pants: '#5a4a38', hair: '#3a2418', longHair: true, hairStyle: 'ponytail', shoes: '#3a2a1a', hat: 'fedora', hatColor: '#c8b080', glasses: true },
+  st4_ruz: { skin: '#f0c8a0', shirt: '#2a6ad8', jacket: '#e05a1a', pants: '#1a1a22', hair: '#d8b060', shoes: '#202020', hat: 'beanie', hatColor: '#ffd23a' },
+  st4_hat: { skin: '#e0b090', shirt: '#6a3a5a', pants: '#3a3040', hair: '#e8e8e8', longHair: true, shoes: '#2a2020', cap: '#f4f2ec' },
+  hen: { skin: '#c89070', shirt: '#1a1a1e', jacket: '#2a2a30', pants: '#1a1a1e', hair: '#101010', shoes: '#101010', hat: 'beanie', hatColor: '#2a2a30', glasses: true } };
+const ST4_CAPTAIN = { shirt: '#f4f4f0', jacket: '#1a2a4a', pants: '#1a2a4a', shoes: '#101010', hat: 'st4', hatColor: '#f4f4f0', cap: null, shorts: false };
+const ST4_OUT_KEYS = ['shirt', 'jacket', 'pants', 'shoes', 'hat', 'hatColor', 'cap', 'shorts'];
+// wreck-local offsets (same frame as the Yakamoz treasures)
+const ST4_wr = (lx, lz) => { const c = Math.cos(ISL_WRECK.yaw), s = Math.sin(ISL_WRECK.yaw); return [ISL_WRECK.x + lx * c + lz * s, ISL_WRECK.z - lx * s + lz * c]; };
+const ST4_door = () => ISL.door || [ISL_LH.x - 3.3, ISL_LH.z];
+const ST4_FIRE = [-360, -1820], ST4_LOGYARD = [-402, -1716], ST4_CANYON = [-1300, 300];
+// ---------------- chapters
+const ST4_CH = [
+  { t: 'Yakamoz\'un Sırrı', at: 'pont', who: 'st4_sel', reward: 3500, rep: 35, region: '🏝 Doğu Adaları',
+    intro: [['st4_sel', 'Merhaba! Ben Selvi, deniz arkeoloğuyum. Doğu Adaları\'ndaki Yakamoz batığını araştırıyorum.'], ['st4_sel', '1923\'te gemi battığı gece Kayalı Burun Feneri\'nin büyük lambası da kayboldu: "Yıldız Gözü". Kimse nerede olduğunu bilmiyor.'],
+      ['you', 'Bir fener lambası mı? Bu kadar mı önemli?'], ['st4_sel', 'Pirinç ve kristalden, eşi benzeri yok. Fenerci Nazım Usta onu saklamış ve ipucu bırakmış. Ada Hattı\'na bin, batığa dal!']],
+    stages: () => [{ kind: 'st4_goto', pos: [1968, 300], r: 26, lbl: 'Mavi Koy İskelesi', ride: 'ferry', bonus: 300, text: 'Ada Hattı ile Mavi Koy\'a git', hint: '⛴ iskelenin ucunda E · tekne de olur' },
+      { kind: 'st4_goto', pos: [ISL_WRECK.x, ISL_WRECK.z], r: 28, lbl: 'Yakamoz batığı', text: 'Lagündeki Yakamoz batığına yüz', hint: '🏊 kumsaldan yüz' },
+      { kind: 'st4_dive', text: 'Batığa dal ve ipucunu ara (suyun altında E basılı tut)', spots: [
+        { lx: -9, lz: 11, n: 'Kırık dümen', msg: '⚓ Yosun tutmuş bir dümen simidi. Güzel ama ipucu değil.' },
+        { lx: 13, lz: -3, n: 'Pruva', msg: '🐙 Bir ahtapot el salladı. Sekiz koluyla birden.' },
+        { lx: 3, lz: -13, n: 'Kıç kamarası', msg: '🧭 Pirinç bir pusula kutusu! İçinde Nazım Usta\'nın mumlu notu var.', key: true }] },
+      { kind: 'rst_talk', lines: [['st4_sel', '(telsizden) Notu buldun mu? Oku bakalım!'], ['you', '"Yıldız Gözü\'nün yolunu fenerin gözü bilir." Başka bir şey yazmıyor.'], ['st4_sel', 'Fenerin gözü… galeri! Kayalı Burun\'a çıkmamız lazım.']], text: 'Selvi telsizde' }],
+    outro: [['st4_sel', 'Harika iş! Ben Mavi Koy\'da bekliyorum. Kuru giysilerle gel, sırılsıklamsın.']] },
+  { t: 'Fenerin Gözü', at: 'koy', who: 'st4_sel', reward: 4000, rep: 40, region: '🏝 Doğu Adaları',
+    intro: [['st4_sel', 'Nazım Usta galeriden üç yere bakmış: Martı Adacığı, batığın direkleri ve Papağan Tepesi.'], ['st4_sel', 'Fenerin tepesine çık, dürbünle bu üç noktayı işaretle. Çizgiler bize yolu gösterecek.']],
+    stages: () => [{ kind: 'st4_top', text: 'Kayalı Burun Feneri\'nin tepesine çık' },
+      { kind: 'st4_bino', text: 'Dürbünle 3 noktayı bul ve işaretle', pts: [{ n: 'Martı Adacığı', x: 2322, z: 562, y: 4 }, { n: 'Yakamoz direkleri', x: ISL_WRECK.x, z: ISL_WRECK.z, y: 3 }, { n: 'Papağan Tepesi', x: ISL_HILL.x, z: ISL_HILL.z, y: 27 }] },
+      { kind: 'rst_talk', lines: [['st4_sel', '(telsizden) Üç çizgi batıyı, anakarayı gösteriyor… Yeşilköy\'ü!'], ['st4_kuz', '(telsiz cızırtısı) Teşekkürler, sevgili arkeolog. Frekansınız çok açık.'], ['st4_sel', 'Kuzgun Kenan! Antika kaçakçısı. Adamları adaya çıktı, dikkat et!']], text: 'Telsizde biri var' },
+      { kind: 'shootout', n: 3, pos: () => [2430, 140], text: 'Kuzgun\'un adamlarını fenerden uzaklaştır' }],
+    outro: [['st4_sel', 'İyi ki buradaydın. Kuzgun her şeyi dinliyor, artık acele etmeliyiz.'], ['st4_sel', 'Nazım Usta\'nın torunu Hatice Nine Yeşilköy\'de yaşıyor. Onu bul!']] },
+  { t: 'Değirmen ve Tren', at: 'yesil', who: 'st4_hat', reward: 4000, rep: 40, region: '🌾 Güney Kırsalı',
+    intro: [['st4_hat', 'Dedem Nazım mı? Ah evladım, ne güzel bir adamdı. Hep "fener yolu bilir" derdi.'], ['st4_hat', 'Yel değirmeninin orada bir sandığı vardı. Git bir bak, ben bu dizlerle gidemem.'],
+      ['you', 'Sandıkta ne olabilir?'], ['st4_hat', 'Bilmem ki. Ama dedem kuzeye çok giderdi, hep o eski trenle.']],
+    stages: () => [{ kind: 'rst_search', text: 'Yel değirmeninin çevresinde Nazım\'ın sandığını ara', spots: [
+        { x: -291, z: 1471, n: 'Un çuvalları', msg: '🌾 Un çuvalları. Hapşu!' },
+        { x: -309, z: 1491, n: 'Eski sandık', msg: '🎫 1931 tarihli bir tren bileti: "Yeşilköy → Ayna Göl". Arkasında bir geyik çizimi!', key: true }] },
+      { kind: 'st4_rail', from: 3, to: 0, bonus: 400, text: 'Vista Ray ile Yeşilköy\'den Ayna Göl\'e git' }],
+    outro: [['st4_sel', 'Sonunda geldin! Bilet ve geyik çizimi… Nazım Usta ormanda bir iz bırakmış olmalı.'], ['st4_sel', 'Az ileride geyiklerin otladığı bir çayır var. Hazır olunca bana gel.']] },
+  { t: 'Geyiğin İzi', at: 'gol', who: 'st4_sel', reward: 4500, rep: 45, region: '🌲 Kuzey Ormanları',
+    intro: [['st4_sel', 'Bilet arkasındaki çizim, geyik çayırındaki yaşlı ağaçları gösteriyor.'], ['st4_sel', 'Doğa kamerasıyla bir geyik çek, fotoğrafı büyütüp arkadaki ağaçları inceleyeyim.'], ['you', 'Ya geyik kaçarsa?'], ['st4_sel', 'Sessizce yaklaş, zoom yap. Başka bir yaban hayvanı da olur, yeter ki çayırda olsun.']],
+    setup: () => { if (!MP.on && (state.time < 7 || state.time > 18.5)) { state.time = 9.5; showBig('🌅 SABAH OLDU', '#ffd890', 2.5, 'Geyikler çayırda'); } },
+    stages: () => [{ kind: 'st4_wph', hab: [-150, -1250], text: 'Çayırda doğa kamerasıyla bir yaban hayvanı fotoğrafla' },
+      { kind: 'rst_talk', lines: [['st4_sel', '(telsizden) Fotoğraf geldi! Sol arkadaki ağacın kabuğunda bir fener oyması var. Oraya git!']], text: 'Selvi fotoğrafı inceliyor' },
+      { kind: 'rst_search', text: 'Fener oymalı ağacı ara', spots: [{ x: -138, z: -1268, n: 'Yaşlı meşe', msg: '🌳 Kabukta bir fener oyması ve bir ok: "Karların altında, dağın yüreğinde."', key: true }] }],
+    outro: [['st4_sel', 'Karların altı… Karlıtepe! Orada Rüzgâr diye bir kayak hocası var, dağı avucunun içi gibi bilir.'], ['st4_sel', 'Onu arayayım, patikadan inip bizimle buluşsun. Biraz sonra yine burada ol.']] },
+  { t: 'Alevler Arasında', at: 'gol', who: 'st4_sel', reward: 5500, rep: 55, region: '🌲 Kuzey Ormanları',
+    intro: [['st4_sel', 'Kötü haber! Kereste Ocağı\'nın arkasında orman yanıyor. Rüzgâr tam oradan iniyordu, telefonu da açmıyor.'], ['st4_kuz', '(telsizden) Ufak bir kamp ateşi, o kadar. Dağa kimse çıkmasın diye.'], ['st4_sel', 'Kuzgun! Hemen git, Rüzgâr\'ı kurtar! Yangın tüpüyle alevleri söndür.']],
+    pre: () => typeof FFX !== 'undefined' && FFX.mine ? 'Önce itfaiye çağrını bitir' : null,
+    stages: () => [{ kind: 'st4_goto', pos: ST4_FIRE, r: 45, lbl: 'Orman yangını', text: 'Kereste Ocağı\'nın arkasındaki yangına git' },
+      { kind: 'st4_fire', c: ST4_FIRE, text: 'Rüzgâr\'ın çevresindeki alevleri söndür ve ona ulaş' },
+      { kind: 'escort', who: 'Rüzgâr', look: ST4_LOOK.st4_ruz, amb: 0, dest: () => ST4_LOGYARD, text: 'Rüzgâr\'ı Kereste Ocağı\'na güvenle götür' },
+      { kind: 'rst_talk', lines: [['st4_ruz', 'Of… Teşekkürler! Bir an kendimi kömür sandım.'], ['st4_ruz', 'Kuzgun\'un adamları teleferiğin oradan zirveye çıkıyordu. Nazım\'ın taş yığınını arıyorlar!']], text: 'Rüzgâr nefesleniyor' }],
+    outro: [['st4_ruz', 'Karlıtepe Dağ Evi\'nde buluşalım. Kayakların yoksa dert etme, ben ayarlarım.']] },
+  { t: 'Karlıtepe İnişi', at: 'ski', who: 'st4_ruz', reward: 6000, rep: 60, region: '⛷ Karlıtepe',
+    intro: [['st4_ruz', 'Zirvede Nazım\'ın taş yığını var, herkes onu eski bir işaret sanır.'], ['st4_ruz', 'Telesiyejle çık, yığının dibini ara. Al şu kayakları, aşağı inmen gerekebilir.'], ['you', 'Neden aşağı ineyim ki?'], ['st4_ruz', 'Kuzgun\'un adamları da kayak biliyor. Hazırlıklı ol!']],
+    setup: () => { const L = SKI_L(); if (!SKI_has()) { L.rent = 'ski'; L.gear = 'ski'; SKI_switch(); floatText('🎿 Rüzgâr sana kayak verdi · I / 🎿 ile giy'); } },
+    stages: () => [{ kind: 'st4_goto', pos: [SKI_TP.x, SKI_TP.z], r: 22, lbl: 'Karlıtepe zirvesi', text: 'Karlıtepe zirvesine çık (telesiyej)', hint: '🚡 telesiyej halkasında E' },
+      { kind: 'rst_search', noCp: true, text: 'Taş yığınının dibini ara', spots: [{ x: -96, z: -2836, n: 'Nazım\'ın taş yığını', msg: '📦 Paslı bir kutu! Üstünde bir fener kabartması var.', key: true }] },
+      { kind: 'rst_talk', lines: [['st4_kuz', '(telsizden) Kutuyu bulduğun için sağ ol! Çocuklar, alın şunu!'], ['you', 'Hey! Kutuyu kaptı, aşağı kayıyor!']], text: 'Biri kutuyu kaptı', noCp: true },
+      { kind: 'st4_ski', p: 0, noCp: true, text: 'Kayakları giy ve kutuyu kapan adamı yakala' },
+      { kind: 'st4_pick', at: m => m.skAt || [player.pos.x + 2, player.pos.z], n: 'Paslı kutu', msg: '📦 Kutu geri alındı!', text: 'Düşen kutuyu al' },
+      { kind: 'rst_talk', lines: [['st4_ruz', 'Süper inişti! Kutuda ne var?'], ['you', 'Bir pirinç anahtar ve bir not: "Kızıl taşların dibinde, kartal yuvasının altında."'], ['st4_ruz', 'Kızıl taşlar… Batı Çölü\'ndeki Kızıl Kanyon!']], text: 'Kutuyu aç' }],
+    outro: [['st4_ruz', 'Selvi\'ye haber verdim, Kaktüs Kavşağı\'nda seni bekliyor. Kuzgun da yola çıkmıştır, acele et!']] },
+  { t: 'Kızıl Kanyon', at: 'kaktus', who: 'st4_sel', reward: 6500, rep: 65, region: '🏜 Batı Çölü',
+    intro: [['st4_sel', 'Kuzgun\'un cipi az önce buradan geçti. Kanyona bizden önce varırsa her şey biter!'], ['st4_sel', 'Bir araca atla ve otoyoldan kanyona yetiş. Ben de arkandan geleceğim.']],
+    stages: () => [{ kind: 'getin', what: 'car', text: 'Bir araca bin', noCpNext: true },
+      { kind: 'st4_race', pos: ST4_CANYON, r: 32, rt: 78, lbl: 'Kızıl Kanyon', text: 'Kuzgun\'dan önce Kızıl Kanyon\'a yetiş', noCp: true },
+      { kind: 'rst_search', dig: true, text: 'Kanyon tabanını kaz (3 nokta)', spots: [
+        { x: -1328, z: 288, n: 'Kartal yuvasının altı', msg: '🪨 Sadece kızıl taş. Bol bol kızıl taş.' },
+        { x: -1282, z: 313, n: 'Kartal yuvasının altı', msg: '🦴 Eski bir kemik. Çakal yemeği.' },
+        { x: -1252, z: 287, n: 'Kartal yuvasının altı', msg: '📦 Demir bir sandık! Pirinç anahtar tam oturdu.', key: true }] },
+      { kind: 'rst_talk', lines: [['you', 'Sandığın içinde kadife bir örtü… ve altında Yıldız Gözü! Kristali hâlâ parlıyor.'], ['st4_kuz', 'Ne güzel parlıyor, değil mi? Şimdi onu bana ver!'], ['st4_sel', 'Kuzgun\'un adamları kanyonu sardı!']], text: 'Sandığı aç' },
+      { kind: 'shootout', n: 4, pos: () => ST4_CANYON, text: 'Kuzgun\'un adamlarını durdur' }],
+    outro: [['st4_kuz', '(uzaktan) Bu iş bitmedi! Denizde görüşürüz!'], ['st4_sel', 'Yıldız Gözü bizde! Onu yerine, Kayalı Burun Feneri\'ne götürelim.'], ['st4_sel', 'Ada Hattı iskelesinde buluşalım. Sana bir tekne ayarladım.']] },
+  { t: 'Fener Yeniden Yanıyor', at: 'pont', who: 'st4_sel', reward: 15000, rep: 150, region: '🏝 Doğu Adaları',
+    intro: [['st4_sel', 'İşte tekne: "Yıldız". Lambayı adaya sen götür, ben radardan takip edeceğim.'], ['st4_sel', 'Kuzgun denizde bekliyor olabilir. Hızlı ol ve geri durma!'], ['you', 'Yüz yıldır karanlık olan fener bu gece yanacak.']],
+    setup: m => { const c = createBoat('#f4f4f0', 534, 124, Math.PI / 2); c.driver = false; c.st4 = true; ST4.cars.push(c); m.boat = c; },
+    stages: () => [{ kind: 'getcar', car: m => m.boat, text: '"Yıldız" teknesine bin', noCpNext: true },
+      { kind: 'st4_boatrun', pos: [1975, 300], r: 26, text: 'Kuzgun\'un teknelerinden kaç ve Mavi Koy\'a ulaş', noCp: true },
+      { kind: 'st4_goto', pos: [2430, 140], r: 16, lbl: 'Kayalı Burun Feneri', text: 'Fener Yolu\'ndan Kayalı Burun\'a çık' },
+      { kind: 'rst_talk', lines: [['st4_kuz', 'Yüz yıllık lamba bir koleksiyoncuya yüz bin eder. Fener için harcanmaz!'], ['you', 'Bu lamba gemilere yol gösterecek, vitrine değil.']], text: 'Kuzgun fenerde' },
+      { kind: 'shootout', n: 5, pos: () => [2430, 140], text: 'Kuzgun ve adamlarını durdur' },
+      { kind: 'st4_top', text: 'Fenerin tepesine çık' },
+      { kind: 'st4_place', text: 'Yıldız Gözü\'nü fenere yerleştir (E basılı tut)' },
+      { kind: 'rst_talk', lines: [['st4_sel', '(telsizden) Görüyorum! Işık ta şehirden görünüyor!'], ['st4_kuz', 'Tamam, tamam… teslim oluyorum. Sahil güvenlik zaten burada.'],
+        ['st4_sel', 'Nazım Usta lambayı yüz yıl korudu, sen de onu yerine taktın. Bu senin hakkın: Fener Kaptanı kıyafeti!'], ['you', 'Kaptan şapkası da var mı?'], ['st4_sel', 'Tabii ki var. Hem de beyaz!']], text: 'Fener yanıyor' }],
+    outro: [['st4_sel', 'Teşekkürler ortak. Yeni bir batık bulursam ilk seni ararım!']] },
+];
+// ---------------- helpers
+const st4Free = () => !state.mission && !state.dead && !state.interior && !(typeof onMoon === 'function' && onMoon());
+const st4Giver = () => { const C = ST4_CH[ST4_L().ch]; return C ? ST4_SP[C.at] : null; };
+function ST4_way(x, z, lbl) { state.waypoint = { x, z, label: '🧭 ' + lbl, st4: 1 }; }
+function ST4_wayClear() { if (state.waypoint && state.waypoint.st4) state.waypoint = null; }
+function ST4_geo() {
+  if (ST4.gSp) return;
+  ST4.gSp = new THREE.OctahedronGeometry(0.3, 0); ST4.mSp = new THREE.MeshBasicMaterial({ color: 0x5ad0e8 });
+  ST4.gRing = new THREE.RingGeometry(0.9, 1.15, 24).rotateX(-Math.PI / 2); ST4.mRing = new THREE.MeshBasicMaterial({ color: 0x5ad0e8, transparent: true, opacity: 0.65, depthWrite: false });
+}
+function ST4_spot(x, y, z) { ST4_geo(); const g = new THREE.Group(); g.position.set(x, y, z); const o = new THREE.Mesh(ST4.gSp, ST4.mSp); o.position.y = 1; g.add(o, new THREE.Mesh(ST4.gRing, ST4.mRing)); scene.add(g); return g; }
+function ST4_dropCars(all) { for (const c of ST4.cars.slice()) { if (c === state.inCar && !all) continue; if (c === state.inCar) { c.st4 = false; c.mode = 'free'; ST4.cars.splice(ST4.cars.indexOf(c), 1); continue; } removeCar(c); ST4.cars.splice(ST4.cars.indexOf(c), 1); } }
+function ST4_henchOff() { const o = ST4.hench; if (!o) return; ST4.hench = null; try { SKI_unwear(o.gear); } catch (e) { } disposeHuman(o.h); }
+function ST4_fireOff(delay) {
+  const F = ST4.fire; if (!F) return;
+  const go = () => { if (ST4.fire !== F) return; ST4.fire = null; try { if (FFX.fires.has(F.id)) { if (F.st === 'on') F.st = 'win'; ffxRemove(F); } } catch (e) { console.warn('st4 fire', e); } };
+  if (delay) setTimeout(() => { if (state.mission && state.mission.st4 === 4) return; if (FFX.fires.has(F.id) && ffxD(F.x, F.z) < 400) floatText('🚒 İtfaiye ekipleri yangını devraldı'); go(); }, delay); else go();
+}
+// ---------------- cutscene-lite camera: orbit around a point (focus can be a function), eased in from the gameplay camera
+function ST4_cut(f, o = {}) { ST4.cut = { f, r: o.r || 6, h: o.h ?? 2, a0: o.a0 ?? Math.atan2(camera.position.x - (typeof f === 'function' ? f() : f).x, camera.position.z - (typeof f === 'function' ? f() : f).z), spd: o.spd ?? 0.15, dur: o.dur || 0, fov: o.fov || 50, t: 0, p0: null }; }
+function ST4_cutEnd() { if (!ST4.cut) return; ST4.cut = null; camera.fov = 60; camera.updateProjectionMatrix(); }
+{ const _uc = updateCamera; updateCamera = function (dt) {
+  const C = ST4.cut;
+  if (!C || RST.bino || WPH.cam || RAIL.ride || state.photo || state.dead) { if (C && state.dead) ST4_cutEnd(); return _uc.apply(this, arguments); }
+  C.t += dt; if (C.dur && C.t > C.dur) { ST4_cutEnd(); return _uc.apply(this, arguments); }
+  const f = typeof C.f === 'function' ? C.f() : C.f, a = C.a0 + C.spd * C.t, e = smooth(0, 0.9, C.t);
+  if (!C.p0) C.p0 = camera.position.clone();
+  const tx = f.x + Math.sin(a) * C.r, tz = f.z + Math.cos(a) * C.r, ty = Math.max(f.y + C.h, groundY(tx, tz) + 1.2);
+  camera.position.set(lerp(C.p0.x, tx, e), lerp(C.p0.y, ty, e), lerp(C.p0.z, tz, e)); camera.lookAt(f.x, f.y, f.z);
+  camera.fov = damp(camera.fov, C.fov, 3, dt); camera.updateProjectionMatrix();
+}; }
+// dialog with the camera orbiting the speaker and you
+function ST4_talkCut(lines, at, done) {
+  const P = player.pos, mid = { x: (P.x + at[0]) / 2, y: (P.y + groundY(at[0], at[1])) / 2 + 1.5, z: (P.z + at[1]) / 2 };
+  ST4_cut(mid, { r: 4.6, h: 0.5, a0: Math.atan2(P.x - at[0], P.z - at[1]) + 1.25, spd: 0.06 });
+  showDialog(lines, () => { ST4_cutEnd(); if (done) done(); });
+}
+// ---------------- new stage kinds (registered in PLUG.build: STAGE_X is declared further down in main.js)
+const ST4_STAGES = {
+  st4_goto: {
+    setup(m, st) { const [x, z] = st.pos; m.tx = x; m.tz = z; setMarker(x, z, 'race'); ST4_way(x, z, st.lbl || st.text); m.rode = false; },
+    tick(dt, m, st) {
+      const [x, z] = st.pos, P = state.inCar ? state.inCar.group.position : player.pos, d = Math.hypot(P.x - x, P.z - z); m.tx = x; m.tz = z; markerGroup.visible = true;
+      if (st.ride === 'ferry' && (ISL.ride || (state.inCar && state.inCar.spec.boat))) m.rode = true;
+      if (ISL.ride) return { extra: ' · ⛴ yolculuk sürüyor' };
+      if (d < st.r) { if (m.rode && st.bonus) { earn(st.bonus, '🧭 Kayıp Fener'); floatText(`⛴ Deniz yolculuğu bonusu +$${st.bonus}`); } return { ok: true }; }
+      return { extra: ` · ${Math.round(d)} m${st.hint ? ' · ' + st.hint : ''}` };
+    },
+    end() { ST4_wayClear(); },
+  },
+  st4_dive: {
+    setup(m, st) { m.sp = st.spots.map(s => { const [x, z] = ST4_wr(s.lx, s.lz), y = groundY(x, z) + 0.4; return { ...s, x, y, z, g: ST4_spot(x, y, z), done: false }; }); m.hold = 0; ST4_way(ISL_WRECK.x, ISL_WRECK.z, 'Yakamoz batığı'); },
+    tick(dt, m, st) {
+      const left = m.sp.filter(s => !s.done); if (!left.length) return { ok: !(state.swim && state.swim.under) };
+      const P = player.pos, sw = state.swim; let n = null, nd = 1e9;
+      for (const s of left) { s.g.children[0].rotation.y += dt * 2.5; s.g.children[0].position.y = 1 + Math.sin(state.now * 3 + s.x) * 0.12; const d = Math.hypot(P.x - s.x, P.z - s.z, (P.y - s.y) * 0.7); if (d < nd) { nd = d; n = s; } }
+      rstSet(m, n.x, n.z, n.y);
+      if (nd < 3.4 && sw) {
+        const hold = !!(keys.KeyE || keys.TA); m.hold = hold ? m.hold + dt : Math.max(0, m.hold - dt * 2);
+        ST4.ia = { label: `🤿 ARA: ${n.n} · basılı tut ${Math.round(Math.min(1, m.hold / 1.2) * 100)}%`, fn: () => { } };
+        if (m.hold >= 1.2) { m.hold = 0; n.done = true; scene.remove(n.g); AudioSys.pickup(); floatText(n.msg); rstToast(`<div style="font-size:12px;opacity:.6">${esc(n.n)}</div>${esc(n.msg)}`); if (n.key) { AudioSys.success(); haptic([30, 30, 80]); } }
+      }
+      const k = m.sp.length - left.length, nl = !sw ? ' · 🌊 suya gir' : !sw.under ? ' · 🤿 C / 🤿 ile dal' : ` · 🫧 %${Math.round(sw.o2 / O2_MAX * 100)}`;
+      return { extra: ` · ${k}/${m.sp.length} · ${Math.round(nd)} m${nl}` };
+    },
+    end(m) { for (const s of m.sp || []) scene.remove(s.g); ST4_wayClear(); },
+  },
+  st4_top: {
+    setup(m) { const d = ST4_door(); setMarker(d[0], d[1], 'race'); ST4_way(d[0], d[1], 'Kayalı Burun Feneri'); },
+    tick(dt, m) { const d = ST4_door(), P = player.pos; m.tx = d[0]; m.tz = d[1]; if (ISL.top) return { ok: true }; rstSet(m, d[0], d[1]);
+      const dd = Math.hypot(P.x - d[0], P.z - d[1]); return { extra: ` · ${Math.round(dd)} m${dd < 12 ? ' · 🗼 kapıda E' : ''}` }; },
+    end() { ST4_wayClear(); },
+  },
+  st4_bino: {
+    setup(m, st) { m.bn = st.pts.map(p => ({ ...p, done: false })); },
+    tick(dt, m, st) {
+      const on = ISL.top, n = m.bn.filter(p => p.done).length; m.tx = ISL_LH.x; m.tz = ISL_LH.z;
+      if (RST.bino) { if (!on && !RST.bino.lock) rstBinoClose(); }
+      else if (n >= m.bn.length) return { ok: true };
+      else if (!on) return { extra: ' · 🗼 fenerin tepesine geri çık' };
+      else ST4.ia = { label: '🔭 DÜRBÜNLE BAK', fn: () => rstBinoOpen(m) };
+      return { extra: ` · 🎯 ${n}/${m.bn.length}` };
+    },
+    end() { rstBinoClose(); },
+  },
+  st4_rail: {
+    setup(m) { m.rode = false; },
+    tick(dt, m, st) {
+      const D = RAIL.st[st.to], F = RAIL.st[st.from]; if (!D || !F) return { ok: true };
+      if (RAIL.ride) { if (RAIL.ride.to === st.to) m.rode = true; m.tx = D.x; m.tz = D.z; markerGroup.visible = false; return { extra: ' · 🚆 yolculuk sürüyor · ⏩ X ile varışa atla' }; }
+      const P = state.inCar ? state.inCar.group.position : player.pos, dd = Math.hypot(P.x - D.x, P.z - D.z);
+      if (dd < 50) { if (m.rode && st.bonus) { earn(st.bonus, '🧭 Kayıp Fener'); floatText(`🚆 Tren yolculuğu bonusu +$${st.bonus}`); } ST4_wayClear(); return { ok: true }; }
+      const fx = F.ix ?? F.x, fz = F.iz ?? F.z, df = Math.hypot(P.x - fx, P.z - fz);
+      m.tx = fx; m.tz = fz; rstSet(m, fx, fz); if (!state.waypoint || !state.waypoint.st4) ST4_way(fx, fz, `${F.n} istasyonu`);
+      return { extra: ` · ${Math.round(df)} m · 🚆 bilet makinesi → ${D.n}` };
+    },
+    end() { ST4_wayClear(); },
+  },
+  st4_wph: {
+    setup(m) { m.ph0 = state.now; ST4.shot = null; },
+    tick(dt, m, st) {
+      const S = ST4.shot, [hx, hz] = st.hab; m.tx = hx; m.tz = hz;
+      if (S && S.t >= m.ph0 && !S.used) { S.used = 1; const sp = WPH.sp[S.id]; if (sp && sp.reg === 'n' && Math.hypot(S.x - hx, S.z - hz) < 260) { ST4.shotOk = S; return { ok: true }; } floatText('📸 Selvi: "Güzel kare ama çayırdaki bir yaban hayvanı lazım"'); }
+      const P = player.pos, d = Math.hypot(P.x - hx, P.z - hz);
+      if (d > 120) { rstSet(m, hx, hz); if (!state.waypoint || !state.waypoint.st4) ST4_way(hx, hz, 'Geyik çayırı'); return { extra: ` · ${Math.round(d)} m` }; }
+      ST4_wayClear(); markerGroup.visible = false;
+      if (!WPH.cam && !state.inCar) ST4.ia = { label: '📸 DOĞA KAMERASINI AÇ', fn: () => wphOpen() };
+      return { extra: WPH.cam ? ' · 📸 hayvanı ortala ve çek' : ' · 📸 Z / 📸 ile doğa kamerası' };
+    },
+    end() { ST4_wayClear(); },
+  },
+  st4_fire: {
+    setup(m, st) {
+      const [cx, cz] = st.c, y = groundY(cx, cz), Z = m.fz = { x: cx, z: cz, y, hold: 0, F: null };
+      Z.h = makeHuman(ST4_LOOK.st4_ruz); Z.h.g.position.set(cx, y, cz); scene.add(Z.h.g);
+      if (ST4.fire) ST4_fireOff(0);
+      if (typeof ffxMakeFire === 'function' && !FFX.mine) {
+        const cs = 8, n = 12, F = ffxMakeFire('wild', { g: [Math.round(cx - n * cs / 2), Math.round(cz - n * cs / 2), cs, n, n], rid: 'north', lim: 900 });
+        const g = F.g; F.st4 = 1; g.p = 0.008; g.max = 9999; g.burnT = 900; F.act = true;
+        for (let k = 0; k < n * n; k++) { const [x, z] = ffxCellXZ(g, k), d = Math.hypot(x - cx, z - cz); if (d > 5 && d < 21 && g.fuel[k] > 0 && (k * 7) % 10 < 7) { g.st[k] = 1; g.hp[k] = 70; g.age[k] = 0; } }
+        ST4.fire = Z.F = F;
+      }
+      showBig('🔥 ORMAN YANGINI!', '#ff6a2a', 2.8, 'Rüzgâr alevlerin ortasında · 🧯 ATEŞ ile söndür');
+      ST4_cut({ x: cx, y: y + 2, z: cz }, { r: 30, h: 16, spd: 0.3, dur: 3.2 });
+    },
+    tick(dt, m) {
+      const Z = m.fz, F = Z.F, P = player.pos; m.tx = Z.x; m.tz = Z.z; markerGroup.visible = true; markerGroup.position.set(Z.x, Z.y, Z.z);
+      const h = Z.h; h.armR.rotation.x = -2.6 + Math.sin(state.now * 8) * 0.5; h.armL.rotation.x = -2.4 + Math.cos(state.now * 7) * 0.4; h.g.rotation.y = Math.atan2(P.x - Z.x, P.z - Z.z);
+      let near = 0;
+      if (F) { if (F.st === 'lose' || !FFX.fires.has(F.id)) return { fail: 'Yangın kontrolden çıktı' }; const g = F.g; for (let k = 0; k < g.nx * g.nz; k++) if (g.st[k] === 1) { const [x, z] = ffxCellXZ(g, k); if (Math.hypot(x - Z.x, z - Z.z) < 15) near++; } }
+      if (m.t > 360) return { fail: 'Rüzgâr dumandan bayıldı · sağlık ekibi aldı' };
+      const d = Math.hypot(P.x - Z.x, P.z - Z.z);
+      if (!near && d < 2.8 && !state.inCar) {
+        const hold = !!(keys.KeyE || keys.TA); Z.hold = hold ? Z.hold + dt : Math.max(0, Z.hold - dt * 2);
+        ST4.ia = { label: `✋ RÜZGÂR'A YARDIM ET · basılı tut ${Math.round(Math.min(1, Z.hold / 1.2) * 100)}%`, fn: () => { } };
+        if (Z.hold >= 1.2) { AudioSys.success(); haptic([30, 30, 80]); floatText('🧑 Rüzgâr ayağa kalktı'); return { ok: true }; }
+      }
+      return { extra: near ? ` · 🔥 ${near} alev · 🧯 ATEŞ ile söndür` : ` · ${Math.round(d)} m · ✋ Rüzgâr'a ulaş (E basılı)` };
+    },
+    end(m) { if (m.fz && m.fz.h) { disposeHuman(m.fz.h); m.fz.h = null; } },
+  },
+  st4_ski: {
+    setup(m, st) {
+      try { SKI_prep(); } catch (e) { }
+      const Ln = SKI.P && SKI.P[st.p || 0]; if (!Ln) { m.skErr = true; return; }
+      ST4_henchOff();
+      const h = makeHuman(ST4_LOOK.hen); scene.add(h.g); const o = ST4.hench = m.sk = { h, Ln, s: 10, v: 0, gear: {}, crash: false, yaw: 0, x: 0, y: 0, z: 0 };
+      SKI_wear(o.gear, h, 'ski'); ST4_skiPlace(o, 0); m.skT = 0;
+      ST4_cut(() => ({ x: o.x, y: o.y + 1.2, z: o.z }), { r: 7, h: 2.5, spd: 0.6, dur: 2.6 });
+      showBig('⛷ KOVALAMACA!', '#9ad8ff', 2.6, 'Kutuyu kapan adam aşağı kayıyor · yakala');
+    },
+    tick(dt, m) {
+      if (m.skErr) return { ok: true };
+      const o = m.sk, P = player.pos; m.skT += dt;
+      const d = Math.hypot(P.x - o.x, P.z - o.z), pv = SKI.on ? Math.hypot(SKI.vx, SKI.vz) : 0;
+      const vt = m.skT < 2.6 ? 0 : !SKI.on ? 4.5 : d > 70 ? 7 : clamp(pv - 1.6, 6, 21);
+      o.v = damp(o.v, vt, 1.4, dt); o.s += o.v * dt; ST4_skiPlace(o, dt);
+      rstSet(m, o.x, o.z, o.y);
+      if (d < 4.2 && SKI.on) { o.crash = true; ST4_skiPlace(o, 0); m.skAt = [o.x + 1.5, o.z + 1.5]; floatText('💥 Yakaladın! Adam karlara gömüldü'); AudioSys.crash && AudioSys.crash(0.4); haptic([40, 40, 90]); return { ok: true }; }
+      if (o.s > o.Ln.L - 4) return { fail: 'Kuzgun\'un adamı kutuyla kaçtı' };
+      if (d > 190) return { fail: 'Kuzgun\'un adamını gözden kaybettin' };
+      return { extra: ` · ${Math.round(d)} m${SKI.on ? '' : ' · 🎿 I / 🎿 ile kayakları giy'}` };
+    },
+    end(m) { setTimeout(() => { if (!state.mission || state.mission.st4 !== 5 || !state.mission.sk) ST4_henchOff(); }, 9000); },
+  },
+  st4_pick: {
+    setup(m, st) { const [x, z] = st.at(m), y = groundY(x, z); m.pk = { x, z, y, g: ST4_spot(x, y, z) }; },
+    tick(dt, m, st) { const K = m.pk, P = player.pos, d = Math.hypot(P.x - K.x, P.z - K.z); K.g.children[0].rotation.y += dt * 3; rstSet(m, K.x, K.z, K.y);
+      if (d < 2.4 && !state.inCar) { AudioSys.pickup(); floatText(st.msg); rstToast(esc(st.msg)); return { ok: true }; }
+      return { extra: ` · ${Math.round(d)} m` }; },
+    end(m) { if (m.pk) scene.remove(m.pk.g); },
+  },
+  st4_race: {
+    setup(m, st) {
+      const [x, z] = st.pos; m.rv = 0; m.rt = Math.max(st.rt, Math.hypot(player.pos.x - x, player.pos.z - z) / 14 + 25); setMarker(x, z, 'race'); ST4_way(x, z, st.lbl);
+      const P0 = typeof RGW !== 'undefined' && RGW.paths && RGW.paths[0];
+      if (P0) {
+        const half = P0.pts.length >> 1, near = (px, pz) => { let bi = 0, bd = 1e9; for (let i = 0; i < half; i++) { const q = P0.pts[i], dd = Math.hypot(q[0] - px, q[1] - pz); if (dd < bd) { bd = dd; bi = i; } } return bi; };
+        const i0 = near(player.pos.x, player.pos.z), i1 = near(x, z); if (i1 > i0 + 2) {
+          const c = createCar('suv', '#1a1a1e', 0, 0, 0, 'st4'); c.driver = true; c.event = true; c.health = c.maxHealth = 400; c.active = true; c.group.visible = true; ST4.cars.push(c);
+          m.rc = { c, P: P0, s: P0.s[i0] + 30, i: i0, v: 0, s1: P0.s[i1] }; m.rc.v = (m.rc.s1 - m.rc.s) / m.rt; rstPlace(m.rc, 0, -2.4);
+        }
+      }
+      showBig('🪶 YARIŞ!', '#b08aff', 2.4, 'Kuzgun\'un cipinden önce kanyona var');
+    },
+    tick(dt, m, st) {
+      m.rv += dt / m.rt; const [x, z] = st.pos, P = state.inCar ? state.inCar.group.position : player.pos, d = Math.hypot(P.x - x, P.z - z); m.tx = x; m.tz = z; markerGroup.visible = true;
+      const R = m.rc; if (R && cars.includes(R.c)) { R.s = Math.min(R.s1, R.s + R.v * dt); rstPlace(R, dt, -2.4); }
+      if (d < st.r) return { ok: true };
+      if (m.rv >= 1) return { fail: 'Kuzgun kanyona senden önce vardı' };
+      return { extra: ` · ${Math.round(d)} m · 🪶 Kuzgun %${Math.round(m.rv * 100)}${state.inCar ? '' : ' · araca bin!'}` };
+    },
+    end(m) { ST4_wayClear(); const R = m.rc; if (R && cars.includes(R.c)) { R.c.vx = R.c.vz = 0; } },
+  },
+  st4_boatrun: {
+    setup(m, st) {
+      const me = state.inCar, P = me ? me.group.position : player.pos, h = me ? me.h : 0; m.bt = []; m.far = 0;
+      for (let i = 0; i < 2; i++) { const s = i ? 1 : -1, x = P.x - Math.sin(h) * 70 + Math.cos(h) * s * 14, z = P.z - Math.cos(h) * 70 - Math.sin(h) * s * 14;
+        const c = createBoat(i ? '#2a1a3a' : '#1a1a1e', x, z, h); c.mode = 'st4'; c.driver = true; c.event = true; c.health = c.maxHealth = 160; c.st4 = true; ST4.cars.push(c); m.bt.push({ c, side: s, v: 0, out: false, h }); }
+      const [x, z] = st.pos; ST4_way(x, z, 'Mavi Koy İskelesi'); setMarker(x, z, 'race');
+      showBig('⚠ KUZGUN\'UN TEKNELERİ!', '#b08aff', 2.6, 'Mavi Koy\'a kadar kaç · ateşlerine dikkat');
+    },
+    tick(dt, m, st) {
+      const me = state.inCar, P = me ? me.group.position : player.pos, [x, z] = st.pos, d = Math.hypot(P.x - x, P.z - z); m.tx = x; m.tz = z; markerGroup.visible = true;
+      if (me && me.dead) return { fail: 'Tekne ağır hasar aldı' };
+      if (!me || !me.spec.boat) { m.far += dt; if (m.far > 25) return { fail: 'Tekneyi terk ettin' }; } else m.far = 0;
+      const mySp = me ? carSpeed(me) : 0; let alive = 0;
+      for (const o of m.bt) {
+        const c = o.c; if (o.out || !cars.includes(c)) { o.out = true; continue; }
+        if (c.dead || c.health / c.maxHealth <= 0.35) { o.out = true; c.mode = 'free'; c.driver = false; c.vx = c.vz = 0; floatText('💥 Kuzgun\'un teknesi durdu!'); continue; }
+        alive++; const cp = c.group.position, hh = me ? me.h : 0, tx = P.x + Math.cos(hh) * o.side * 9 - Math.sin(hh) * 4, tz = P.z - Math.sin(hh) * o.side * 9 - Math.cos(hh) * 4;
+        const dx = tx - cp.x, dz = tz - cp.z, dd = Math.hypot(dx, dz);
+        o.v = damp(o.v, clamp(dd * 0.6, 0, Math.min(36, mySp + 7)), 1.5, dt); o.h += wrapA(Math.atan2(dx, dz) - o.h) * Math.min(1, dt * 2.5);
+        const nx = cp.x + Math.sin(o.h) * o.v * dt, nz = cp.z + Math.cos(o.h) * o.v * dt;
+        if (groundY(nx, nz) < -1.2) { cp.x = nx; cp.z = nz; } else o.v *= 0.5;
+        cp.y = -0.2 + Math.sin(state.now * 2 + o.side) * 0.08; c.h = o.h; c.group.rotation.set(-Math.min(0.12, o.v * 0.004), o.h, Math.sin(state.now * 1.7) * 0.03); c.vx = Math.sin(o.h) * o.v; c.vz = Math.cos(o.h) * o.v;
+        if (Math.hypot(P.x - cp.x, P.z - cp.z) < 55) rstShootAt(o, dt, c);
+      }
+      if (d < st.r) { for (const o of m.bt) o.out = true; return { ok: true }; }
+      return { extra: ` · ${Math.round(d)} m${alive ? ` · 🚤 ${alive}` : ''}${!me || !me.spec.boat ? ' · ⛵ tekneye bin' : ''}${me ? ` · 🛥 %${Math.max(0, Math.round(me.health / me.maxHealth * 100))}` : ''}` };
+    },
+    end(m) { ST4_wayClear(); for (const o of m.bt || []) { const c = o.c; if (cars.includes(c)) { c.vx = c.vz = 0; c.mode = 'free'; c.driver = false; } } setTimeout(() => { for (const o of m.bt || []) { const c = o.c; if (c !== state.inCar && cars.includes(c)) { removeCar(c); const i = ST4.cars.indexOf(c); if (i >= 0) ST4.cars.splice(i, 1); } } }, 12000); },
+  },
+  st4_place: {
+    setup(m) { m.hold = 0; if (!MP.on && state.time > 5.5 && state.time < 19.5) { state.time = 20.4; showBig('🌙 GECE ÇÖKTÜ', '#9ab8ff', 2.4, 'Kayalı Burun karanlıkta'); } },
+    tick(dt, m) {
+      m.tx = ISL_LH.x; m.tz = ISL_LH.z;
+      if (!ISL.top) { const d = ST4_door(); rstSet(m, d[0], d[1]); return { extra: ' · 🗼 fenerin tepesine geri çık' }; }
+      markerGroup.visible = false;
+      const hold = !!(keys.KeyE || keys.TA); m.hold = hold ? m.hold + dt : Math.max(0, m.hold - dt * 2);
+      ST4.ia = { label: `🔦 YILDIZ GÖZÜ'NÜ YERLEŞTİR · basılı tut ${Math.round(Math.min(1, m.hold / 2.5) * 100)}%`, fn: () => { } };
+      if (hold && Math.random() < dt * 5) AudioSys.tone(300 + m.hold * 200, 0.05, 0.04, 'triangle');
+      if (m.hold >= 2.5) {
+        ST4.lit = state.now; AudioSys.tone(392, 0.4, 0.12, 'triangle'); AudioSys.tone(523, 0.6, 0.12, 'triangle', 0, 0.25); AudioSys.tone(659, 0.8, 0.1, 'triangle', 0, 0.5); haptic([40, 40, 120]);
+        showBig('🗼 FENER YENİDEN YANIYOR!', '#fff0a0', 4, 'Yıldız Gözü yüz yıl sonra yerinde');
+        ST4_cut({ x: ISL_LH.x, y: ISL_galY() + 1, z: ISL_LH.z }, { r: 42, h: 6, spd: 0.28, dur: 6.5, fov: 55 });
+        return { ok: true };
+      }
+      return { extra: ` · 🔦 %${Math.round(Math.min(1, m.hold / 2.5) * 100)}` };
+    },
+  },
+};
+function ST4_skiPlace(o, dt) {
+  const q = SKI_at(o.Ln, o.s), w = Math.sin(o.s * 0.045) * o.Ln.w * 0.22, x = q.x + q.tz * w, z = q.z - q.tx * w, y = groundY(x, z);
+  const yaw = Math.atan2(q.tx, q.tz) - Math.cos(o.s * 0.045) * 0.35; o.lean = dt ? damp(o.lean || 0, -Math.cos(o.s * 0.045) * 0.3 * clamp(o.v / 15, 0, 1), 4, dt) : 0;
+  o.x = x; o.y = y; o.z = z; o.yaw = yaw;
+  SKI_pose(o.h, { type: 'ski', crouch: clamp(o.v / 22, 0, 1) * 0.8, lean: o.lean, flip: 0, crash: o.crash }, yaw, x, y, z);
+}
+// ---------------- start / win / fail / retry
+function st4Start(k, from = 0, replay = false, keep = null) {
+  const C = ST4_CH[k]; if (!C) return;
+  if (state.mission) { floatText('Önce mevcut görevi bitir'); return; }
+  const why = C.pre && C.pre(); if (why) { floatText('🧭 ' + why); return; }
+  const go = () => {
+    if (state.mission) return;
+    const L = ST4_L(), stages = C.stages();
+    const m = { type: 'h2', title: C.t, stages, si: from - 1, x: player.pos.x, z: player.pos.z, tx: player.pos.x, tz: player.pos.z, time: 9999, icon: '🧭', st4: k, st4Rep: replay,
+      reward: replay ? Math.round(C.reward * 0.3 / 10) * 10 : C.reward, st4T0: keep ? state.now - keep.el : state.now, tries: keep ? keep.tries : 0, winMsg: `Bölüm ${k + 1}/8 · ${C.t}`, onWin: st4Win };
+    state.mission = m; if (!keep) L.plays = (L.plays || 0) + 1;
+    if (C.setup) C.setup(m);
+    showBig(`🧭 Bölüm ${k + 1}: ${C.t}`, '#5ad0e8', 2.6, keep ? `↻ Kontrol noktası · aşama ${from + 1}/${stages.length}` : `${C.region} · ödül $${m.reward.toLocaleString('tr-TR')}${replay ? ' · tekrar oynama' : ''}`);
+    nextH2(m);
+  };
+  if (from > 0 || keep) go(); else { const sp = ST4_SP[C.at]; ST4_talkCut(C.intro, sp, go); }
+}
+function st4Win(m) {
+  const k = m.st4, C = ST4_CH[k], L = ST4_L(), el = Math.round(state.now - m.st4T0), first = !L.done[k];
+  L.done[k] = 1; if (!m.st4Rep && k === L.ch) L.ch = k + 1;
+  const rec = !L.best[k] || el < L.best[k]; if (rec) L.best[k] = el;
+  addRep(m.st4Rep ? Math.round(C.rep / 3) : C.rep, '🧭 Kayıp Fener');
+  if (MP.on && !m.st4Rep) mpSend({ t: 'st4', k: 'ch', c: k, n: MP.name });
+  if (k === 4) ST4_fireOff(20000);
+  saveGame();
+  setTimeout(() => {
+    const after = () => {
+      if (k === ST4_CH.length - 1 && first) {
+        L.out = 1; st4Outfit(true); saveGame();
+        showBig('🧭 KAYIP FENER SEFERİ TAMAMLANDI', '#5ad0e8', 5, '⚓ Fener Kaptanı kıyafeti senin · telefondaki 🧭 Kayıp Fener uygulamasından giy / çıkar'); AudioSys.success();
+        ST4_cut({ x: player.pos.x, y: player.pos.y + 1.4, z: player.pos.z }, { r: 3.6, h: 0.2, spd: 0.5, dur: 5, fov: 45 });
+        return;
+      }
+      const N = ST4_CH[L.ch]; if (!m.st4Rep && N) floatText(`🧭 Sıradaki: ${N.t} · ${ST4_SPN[N.at]}`);
+    };
+    rstToast(`<div style="font-size:12px;opacity:.6">🧭 Bölüm ${k + 1}/8</div>⏱ ${tFmt(el)}${rec ? ' · 🆕 rekor' : ''}`);
+    if (!state.dialog && !state.mission) showDialog(C.outro, after); else after();
+  }, 2600);
+}
+function st4Retry() {
+  const R = ST4.retry; if (!R || state.mission || state.dead) return;
+  ST4.retry = null; st4Pill(false); st4Start(R.k, R.si, R.rep, { el: R.el, tries: R.tries });
+}
+function st4Pill(on) {
+  let el = $('st4Retry');
+  if (!el) { el = document.createElement('button'); el.id = 'st4Retry'; el.style.cssText = 'position:fixed;left:50%;bottom:36%;transform:translateX(-50%);z-index:25;display:none;background:#0a3a4ad8;color:#fff;border:2px solid #5ad0e8;border-radius:14px;padding:10px 18px;font:800 16px Barlow,sans-serif;cursor:pointer;white-space:nowrap;pointer-events:auto;max-width:94vw;overflow:hidden;text-overflow:ellipsis';
+    const f = e => { e.preventDefault(); e.stopPropagation(); st4Retry(); }; el.addEventListener('click', f); el.addEventListener('touchstart', f, { passive: false }); document.body.appendChild(el); }
+  el.style.display = on ? 'block' : 'none';
+  if (on && ST4.retry) { const t = `↻ ${ST4_CH[ST4.retry.k].t} · tekrar dene · O · ${Math.ceil(ST4.retry.t)} sn`; if (!PERF_same(el, t)) el.textContent = t; }
+}
+// ---------------- ⚓ Fener Kaptanı outfit (look.hat = 'st4' drawn by costumeHatParts through patch.py → remote players see it too)
+function ST4_hatParts(look, C) {
+  const c = look.hatColor || '#f4f4f0';
+  return [C(new THREE.CylinderGeometry(0.152, 0.12, 0.09, 16).translate(0, 1.905, -0.01), c), C(new THREE.CylinderGeometry(0.154, 0.154, 0.018, 16).translate(0, 1.955, -0.01), c),
+    C(new THREE.CylinderGeometry(0.123, 0.123, 0.045, 16).translate(0, 1.86, -0.005), '#141418'),
+    C(new THREE.CylinderGeometry(0.11, 0.11, 0.014, 16, 1, false, -Math.PI / 2, Math.PI).scale(1, 1, 1.15).rotateX(0.12).translate(0, 1.84, 0.085), '#141418'),
+    C(new THREE.BoxGeometry(0.07, 0.04, 0.012).translate(0, 1.89, 0.127), '#e0b030'), C(new THREE.BoxGeometry(0.2, 0.008, 0.008).translate(0, 1.885, 0.122), '#e0b030')];
+}
+function st4Outfit(on) {
+  const L = ST4_L(), lk = state.look; if (!lk || !L.out) return;
+  if (on && !L.wear) { L.prev = {}; for (const k of ST4_OUT_KEYS) L.prev[k] = lk[k] === undefined ? null : lk[k]; Object.assign(lk, ST4_CAPTAIN); L.wear = 1; floatText('⚓ Fener Kaptanı kıyafetini giydin'); }
+  else if (!on && L.wear) { const P = L.prev || {}; for (const k of ST4_OUT_KEYS) { if (P[k] == null) delete lk[k]; else lk[k] = P[k]; } if (lk.hat === 'st4') delete lk.hat; L.wear = 0; L.prev = null; floatText('👕 Kendi kıyafetine döndün'); }
+  else return;
+  applyLook(); saveGame(); AudioSys.pickup();
+}
+// ---------------- giver NPCs (lazy: built the first time you come near), lantern table, marker sprite
+function ST4_buildProps() {
+  if (ST4.props) return;
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, metalness: 0.2 }), parts = [];
+  const bx = (w, h, d, x, y, z, col) => parts.push(colorize(new THREE.BoxGeometry(w, h, d).translate(x, y, z), col));
+  bx(1.2, 0.06, 0.7, 0, 0.78, 0, '#7a5a3a'); for (const [a, b] of [[-0.54, -0.28], [0.54, -0.28], [-0.54, 0.28], [0.54, 0.28]]) bx(0.06, 0.76, 0.06, a, 0.38, b, '#5a4430');
+  bx(0.7, 0.4, 0.5, -1.1, 0.2, 0.4, '#6a5a44'); bx(0.74, 0.06, 0.54, -1.1, 0.42, 0.4, '#c8a030');
+  parts.push(colorize(new THREE.CylinderGeometry(0.13, 0.16, 0.05, 10).translate(0.25, 0.835, 0), '#c8a030'), colorize(new THREE.CylinderGeometry(0.11, 0.11, 0.26, 10, 1, true).translate(0.25, 0.99, 0), '#e8f4ff'),
+    colorize(new THREE.ConeGeometry(0.14, 0.12, 10).translate(0.25, 1.18, 0), '#c8a030'), colorize(new THREE.TorusGeometry(0.06, 0.012, 5, 10).translate(0.25, 1.27, 0), '#c8a030'));
+  bx(0.5, 0.02, 0.34, -0.25, 0.82, 0.05, '#e8dcb8');
+  const G = new THREE.Group(); G.add(new THREE.Mesh(merge(parts), mat)); G.visible = false; scene.add(G); ST4.props = G;
+  ST4.sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: canvasTex(128, 128, g => { g.fillStyle = '#5ad0e8'; g.beginPath(); g.arc(64, 64, 58, 0, 7); g.fill(); g.strokeStyle = '#0a3a4a'; g.lineWidth = 6; g.stroke(); g.font = '72px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('🧭', 64, 70); }), depthTest: true }));
+  ST4.sprite.scale.set(1.1, 1.1, 1); ST4.sprite.visible = false; scene.add(ST4.sprite);
+}
+function ST4_npcFor(who) {
+  if (ST4.npcK === who && ST4.npc.h) return ST4.npc.h;
+  if (ST4.npc.h) { disposeHuman(ST4.npc.h); ST4.npc.h = null; }
+  const h = makeHuman(ST4_LOOK[who] || ST4_LOOK.st4_sel); scene.add(h.g); ST4.npc.h = h; ST4.npcK = who; return h;
+}
+function st4Update(dt) {
+  // interaction prompts from our stages (state.interact is rebuilt every frame)
+  if (ST4.ia) { if (!state.dialog) state.interact = ST4.ia; ST4.ia = null; }
+  const R = ST4.retry;
+  if (R) { if (state.mission) { ST4.retry = null; st4Pill(false); } else if (!state.dead) { R.t -= dt; if (R.t <= 0) { ST4.retry = null; st4Pill(false); } else st4Pill(true); } else st4Pill(false); }
+  // the lit lighthouse after the finale (the island's own beam, used without touching Fenerci Rıza's quest state)
+  const L = ST4_L(), W = ISL.w;
+  if (W && W.beam && (L.done[7] || (ST4.cut && ST4.lit && state.now - ST4.lit < 8))) {
+    const nf = typeof nightF === 'number' ? nightF : 0, own = !!ISL_L().lamp && nf > 0.3;
+    if (nf > 0.3 || ST4.cut) { W.beam.visible = true; if (!own) W.beam.rotation.y += dt * 0.8; }
+  }
+  // giver
+  const C = ST4_CH[L.ch], sp = C && ST4_SP[C.at], P = player.pos, show = !!sp && st4Free() && Math.hypot(P.x - sp[0], P.z - sp[1]) < 150;
+  if (!show) { if (ST4.props && ST4.props.visible) { ST4.props.visible = ST4.sprite.visible = false; if (ST4.npc.h) ST4.npc.h.g.visible = false; }
+    if (ST4.npc.h && (!sp || Math.hypot(P.x - sp[0], P.z - sp[1]) > 400)) { disposeHuman(ST4.npc.h); ST4.npc.h = null; ST4.npcK = null; } return; }
+  ST4_buildProps();
+  const h = ST4_npcFor(C.who), [x, z] = sp, y = groundY(x, z);
+  h.g.visible = ST4.props.visible = ST4.sprite.visible = true;
+  ST4.props.position.set(x + 1.5, groundY(x + 1.5, z + 0.5), z + 0.5);
+  h.g.position.set(x, y, z); if (!state.dialog) h.g.rotation.y = Math.atan2(P.x - x, P.z - z); animHuman(h, 0, dt, false);
+  ST4.sprite.position.set(x, y + 3.3 + Math.sin(state.now * 2.2) * 0.12, z);
+  if (Math.hypot(P.x - x, P.z - z) < 3.2 && !state.interact && !state.dead && !state.dialog) state.interact = state.inCar ? { label: `🧭 ${CHARS[C.who].name} · araçtan in`, fn: null } : { label: `🧭 KAYIP FENER · Bölüm ${L.ch + 1}/8: ${C.t}`, fn: () => st4Start(L.ch) };
+}
+// ---------------- phone app
+function st4App(head) {
+  const L = ST4_L(), n = Math.min(ST4_CH.length, L.ch), cur = ST4_CH[L.ch];
+  const bar = ST4_CH.map((C, k) => `<i style="flex:1;height:8px;border-radius:4px;background:${L.done[k] ? '#5ad0e8' : k === L.ch ? '#5ad0e855' : '#ffffff22'}"></i>`).join('');
+  let h = head('🧭 Kayıp Fener', '#1a6a8a') + `<div class="phBody"><div class="phBal"><small>Arkeolog Selvi'nin seferi · Yıldız Gözü'nün peşinde</small><b>${n}/${ST4_CH.length} bölüm</b><div style="display:flex;gap:3px;margin-top:6px">${bar}</div></div>`;
+  if (cur) h += `<div class="phRow"><i class="phIc">🧭</i><div><b>Sıradaki: ${cur.t}</b><small>${cur.region} · ${CHARS[cur.who].name} · ${ST4_SPN[cur.at]} · ödül $${cur.reward.toLocaleString('tr-TR')}</small></div><button class="phBtn" data-st4go="1">📍 Git</button></div>`;
+  else h += `<p class="phNote">🎉 Kayıp Fener Seferi tamamlandı! Bölümleri tekrar oynayıp rekor kır.</p>`;
+  if (ST4.retry) h += `<div class="phRow"><i class="phIc">↻</i><div><b>${ST4_CH[ST4.retry.k].t}</b><small>Kontrol noktasından devam et</small></div><button class="phBtn" data-st4retry="1">↻ Devam</button></div>`;
+  if (L.out) h += `<div class="phRow"><i class="phIc">⚓</i><div><b>Fener Kaptanı kıyafeti</b><small>Lacivert ceket ve beyaz kaptan şapkası · online herkes görür</small></div><button class="phBtn" data-st4out="1">${L.wear ? 'ÇIKAR' : 'GİY'}</button></div>`;
+  else h += `<div class="phRow"><i class="phIc">🎁</i><div><b>Final ödülü: ⚓ Fener Kaptanı kıyafeti</b><small>8. bölümü bitirince açılır</small></div></div>`;
+  h += `<div class="phSec">BÖLÜMLER</div>`;
+  ST4_CH.forEach((C, k) => {
+    const done = !!L.done[k];
+    h += done ? `<div class="phRow"><i class="phIc">✅</i><div><b>${k + 1}. ${C.t}</b><small>${C.region}${L.best[k] ? ' · rekor ' + tFmt(L.best[k]) : ''}</small></div><button class="phBtn" data-st4rep="${k}">↻ Oyna</button></div>`
+      : `<div class="phRow"><i class="phIc">${k === L.ch ? '▶' : '🔒'}</i><div><b>${k + 1}. ${k === L.ch ? C.t : '???'}</b><small>${k === L.ch ? C.region + ' · ' + ST4_SPN[C.at] : 'Kilitli'}</small></div></div>`;
+  });
+  return h + '<p class="phNote">İlerlemen sana özel; online odada herkes kendi bölümünü oynar. Orman yangınında odadaki oyuncular sana yardım edebilir.</p></div>';
+}
+function st4AppClick(d) {
+  if (d.st4go) { const p = st4Giver(), C = ST4_CH[ST4_L().ch]; if (p) { state.waypoint = { x: p[0], z: p[1], label: '🧭 ' + CHARS[C.who].name }; floatText(`📍 ${CHARS[C.who].name} işaretlendi`); } closePhone(); return true; }
+  if (d.st4retry) { closePhone(); st4Retry(); return true; }
+  if (d.st4out) { const L = ST4_L(); st4Outfit(!L.wear); closePhone(); return true; }
+  if (d.st4rep != null) { const k = +d.st4rep; closePhone(); if (state.inCar) { floatText('Tekrar oynamak için araçtan in'); return true; } st4Start(k, 0, true); return true; }
+  return false;
+}
+{ const i = APPS.findIndex(a => a[0] === 'settings'); APPS.splice(i < 0 ? APPS.length : i, 0, ['st4', '🧭', 'Kayıp Fener', '#1a6a8a']); }
+PLUG.apps.st4 = { html: st4App, click: st4AppClick };
+HUDX_REG.push(hudxR('st4Retry', '💬 Kayıp Fener tekrar', 'pill', 'dt')); HUDX_BY.st4Retry = HUDX_REG[HUDX_REG.length - 1];
+OBD_F.push({ k: 'st4', c: 'hikaye', ic: '🧭', n: 'Kayıp Fener Seferi', d: 'Arkeolog Selvi\'nin adalardan dağa, ormandan çöle 8 bölümlük macerası. Üstünde 🧭 dönen kişiyi bul.', p: () => OBD_xz(st4Giver()), r: 30, ring: 1, app: 'st4', u: () => ST4_L().ch > 0 });
+// ---------------- map markers, multiplayer feed, keys
+PLUG.dots.push(dot => { if (state.interior) return; const p = st4Giver(); if (p && !state.mission) dot(p[0], p[1], '#5ad0e8', 9, true); });
+PLUG.packets.push(d => {
+  if (d.t !== 'st4') return false;
+  if (d.k === 'ch' && Number.isInteger(d.c) && ST4_CH[d.c]) floatText(`🧭 ${String(d.n || 'Bir oyuncu').slice(0, 24)} · Kayıp Fener: ${ST4_CH[d.c].t} ✓`);
+  return true;
+});
+PLUG.keys.push(e => { if (e.code === 'KeyO' && ST4.retry && !state.mission && !state.shopOpen && !state.dialog && !state.phoneOpen) { st4Retry(); return true; } return false; });
+// ---------------- wiring (STAGE_X / missionEnd / story app / POIs / nature camera are defined later in main.js → hook up once the world is built)
+PLUG.build.push(() => {
+  Object.assign(STAGE_X, ST4_STAGES);
+  { const _me = missionEnd; missionEnd = function (ok, sub) {
+    const m = state.mission, r = _me(ok, sub);
+    if (m && m.st4 != null) {
+      ST4_cutEnd(); if (!ok) { rstBinoClose(); ST4_henchOff(); ST4_fireOff(0); ST4_dropCars(false);
+        ST4.retry = { k: m.st4, si: (() => { let s = Math.max(0, m.si); while (s > 0 && (m.stages[s].noCp || (m.stages[s - 1] && m.stages[s - 1].noCpNext && m.stages[s].noCp))) s--; while (s > 0 && m.stages[s - 1].noCpNext) s--; return s; })(), rep: !!m.st4Rep, t: 30, tries: (m.tries || 0) + 1, el: state.now - m.st4T0 }; }
+      else setTimeout(() => { if (!state.mission || state.mission.st4 == null) ST4_dropCars(false); }, 15000);
+    }
+    return r;
+  }; }
+  { const _sp = storyPhoneHtml; storyPhoneHtml = function (head) { const L = ST4_L(), C = ST4_CH[L.ch]; return _sp(head).replace(/<\/div>$/, `<div class="phSec">🧭 KAYIP FENER · ${Math.min(L.ch, 8)}/8</div><div class="phRow"><i class="phIc">🧭</i><div><b>${C ? C.t : 'Tamamlandı ✅'}</b><small>${C ? CHARS[C.who].name + ' · ' + ST4_SPN[C.at] : 'Tüm bölümler bitti'}</small></div>${C ? '<button class="phBtn" data-st4go="1">📍 Git</button>' : ''}</div></div>`); }; }
+  { const _sc = storyPhoneClick; storyPhoneClick = function (d) { if (d.st4go) return st4AppClick(d); return _sc(d); }; }
+  { const _g = gatherPOIs; gatherPOIs = function () { const P = _g(), L = ST4_L(), C = ST4_CH[L.ch]; if (C && !state.mission) { const [x, z] = ST4_SP[C.at]; P.push({ n: `Kayıp Fener: ${C.t}`, cat: 'gorev', ic: '🧭', x, z, sub: `${CHARS[C.who].name} seni bekliyor · ${ST4_SPN[C.at]}` }); } return P; }; }
+  // nature camera: remember the last scored photo (species, score, where) for the photo-clue stage
+  { const _ws = wphShutter; wphShutter = function () {
+    let R = null; try { if (WPH.cam && WPH.cd <= 0 && state.mission && state.mission.st4 != null) R = wphBest(camera); } catch (e) { }
+    const r = _ws.apply(this, arguments);
+    if (R && !R.far && R.o && R.o.S) ST4.shot = { id: R.o.S.id, s: R.s, t: state.now, x: player.pos.x, z: player.pos.z };
+    return r;
+  }; }
+});
+PLUG.update.push(st4Update);
 
 function polMapDots(dot) { const E = PCR.call; if (!E || state.interior) return; const w = state.waypoint; if (w && w.pol) dot(w.x, w.z, Math.sin(state.now * 8) > 0 ? '#3a7aff' : '#ff3040', 10, true); }
 // ---------------- station: rank, vehicles by rank, dispatch toggle
