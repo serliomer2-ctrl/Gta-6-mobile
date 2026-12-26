@@ -5361,7 +5361,7 @@ const AudioSys = {
     // gulls by the water in daylight, more often the closer you are to the beach
     const shore = clamp((player.pos.x - BEACH_X0 + 80) / 120, 0, 1);
     if (shore > 0 && state.time > 6.5 && state.time < 19.5 && state.rain < 0.3 && !state.interior && (this.gullT -= dt * shore) < 0) { this.gullT = 7 + Math.random() * 14; this.gull(); }
-    Radio.update((!!c || state.interior === 'club' || concertNear() || nyeNear()) && state.soundMode === 0 && !state.dead);
+    Radio.update((!!c || state.interior === 'club' || concertNear() || nyeNear() || karRadio()) && state.soundMode === 0 && !state.dead);
   }
 };
 
@@ -39816,6 +39816,791 @@ PLUG.update.push(hbUpdate);
 PLUG.dots.push(hbDots);
 PLUG.packets.push(hbPacket);
 PLUG.keys.unshift(hbKey);
+
+// ============================================================ 🎤 KAR · KARAOKE GECESİ — karaoke bar + singing minigame (prefix kar / KAR · save key life57 · MP packet 'kar')
+//   A karaoke bar ("🎤 Mikrofon Karaoke Bar") behind a real building door in the nightlife blocks next to the Gece Kulübü (blocks[4][2]).
+//   Exterior (neon sign + door ring) is built only while the camera is within 230 m; the interior (stage, back-wall lyric screen, speakers,
+//   bar + bartender, tables, instanced crowd) is built when you walk in and disposed a few seconds after you leave (lazy, like the camper van).
+//   Minigame: 8 ORIGINAL songs (own Turkish lyrics; melodies generated procedurally from a per-song seed, so every client hears the same tune),
+//   backing track synthesized with Web Audio on AudioSys (drums / bass / chords / optional guide melody), notes scroll on a pitch lane,
+//   lyrics highlight syllable by syllable. Hit notes with the 3 pitch buttons (touch) or A S D / J K L / ← ↓ → / 1 2 3 (keys) on time.
+//   Optional 🎙 microphone mode (getUserMedia + autocorrelation pitch detection): singing near the right pitch also counts; taps always work.
+//   Score + combo multiplier, 1–5 stars, crowd mood (cheer / boo sounds, crowd jumps in the vertex shader), tips, songs unlock with stars,
+//   weekly "⭐ Karaoke Yıldızı" contest (best 3 songs of the week vs. seeded rivals + room players, prizes paid next week), "Haftanın şarkısı" ×2 tips.
+//   Online duet: invite a player standing in the bar → both start at the same real-clock moment (cityNow), lines alternate A / B, scores via packets.
+//   Every audio node of a performance (scheduler voices, bus, mic source / analyser, mic tracks) is stopped and disconnected afterwards.
+//   Save: state.life57 = { s: { id: { b, st, n } }, wk: { id, best: { id: score } }, aw, wins, plays, duets, tips, mic, guide, tea }.
+//   Test hooks: KAR (state), karDoorPos(), karEnter(), karStart(i, opt), karFinish(), karWeek(), karSongs().
+const KAR = { door: null, ext: null, I: null, IG: null, dropT: 0, ui: null, run: null, mode: 'menu', au: null, mic: null, scrT: 0, scrKey: '', uT: { value: 0 }, uJ: { value: 0.08 },
+  wkR: new Map(), inv: null, out: null, live: new Map(), sendT: 30, awardChk: 0, lastSong: -1, lastSongT: -1e9, toastT: 0 };
+const KAR_IO = { ox: -8340, z1: -3160, W: 18, D: 16, H: 4.6 };
+const KAR_REG = { id: 'kar', b: { x0: -44, x1: -44, z0: -44, z1: -44 }, pois: [] };   // only lends its poi to Vista Haritalar
+REGIONS.push(KAR_REG);
+PLUG.save.push('life57');
+const KAR_L = () => { const L = state.life57 || (state.life57 = { s: {}, wk: { id: 0, best: {} }, aw: 0, wins: 0, plays: 0, duets: 0, tips: 0, mic: 0, guide: 1, tea: 0 });
+  if (!L.s || typeof L.s !== 'object') L.s = {}; if (!L.wk || typeof L.wk !== 'object') L.wk = { id: 0, best: {} }; if (!L.wk.best) L.wk.best = {}; return L; };
+const karLo = () => QUALITY === 'low';
+const karMe = () => MP.on ? MP.name : (window.I18N && I18N.t ? I18N.t('Sen') : 'Sen');
+const karClean = s => String(s || '').replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, 24);
+// lyrics drawn on a canvas must not go through the translation hook: a word joiner between the letters keeps them out of the phrase matcher
+const karRaw = s => (window.I18N && I18N.lang && I18N.lang !== 'tr') ? Array.from(String(s)).join('\u2060') : String(s);
+
+// ---------------- 🎵 the songs (all original: lyrics written for Vista Bay, melodies generated from the seed)
+//   ly: syllables split with '-', words with spaces · prog: chord degree per bar (scale steps) · st: backing style
+const KAR_SONGS = [
+  { id: 'sahil', t: 'Sahil Yolunda', a: 'Mavi Dalga', g: 'Pop', bpm: 104, key: 60, mi: 0, st: 'pop', prog: [0, 4, 5, 3], seed: 11, need: 0,
+    ly: ['Sa-hil yo-lun-da rüz-gâr e-si-yor', 'Rad-yo-da es-ki bir şar-kı ça-lı-yor', 'Pen-ce-re a-çık, saç-la-rım u-çu-yor', 'Bu ak-şam şe-hir bi-ze gü-lü-yor',
+      'Hey, hey, Vis-ta Bay', 'Gü-neş ba-tar-ken yan-ma-sın kal-bin', 'Hey, hey, Vis-ta Bay', 'Bu ge-ce bi-zim, bi-zim-dir her şey'] },
+  { id: 'marti', t: 'Martı ile Simit', a: 'İskele Üçlüsü', g: 'Halk-pop', bpm: 96, key: 62, mi: 0, st: 'folk', prog: [0, 3, 4, 0], seed: 23, need: 0,
+    ly: ['İs-ke-le-de bir mar-tı var', 'Gö-zü hep e-lim-de-ki si-mit-te', 'Ver-mem de-dim, kap-tı kaç-tı', 'Şim-di gü-lü-yor bü-tün va-pur',
+      'Ah mar-tı, vay mar-tı', 'Si-mi-di ge-tir ge-ri', 'Ah mar-tı, vay mar-tı', 'Ya-rın ge-ti-ri-rim i-ki ta-ne'] },
+  { id: 'kum', t: 'Kum Saati', a: 'Güneş Vakti', g: 'Reggae', bpm: 84, key: 57, mi: 1, st: 'reggae', prog: [0, 3, 6, 4], seed: 37, need: 0,
+    ly: ['Kum-dan bir sa-at yap-tım sa-hil-de', 'Dal-ga-lar gel-di, al-dı gö-tür-dü', 'Hiç ü-zül-me-dim, yi-ne yap-tım', 'Za-man de-di-ğin bir a-vuç kum',
+      'Ya-vaş ya-vaş, a-ce-le yok', 'Gü-neş bi-zim-le, gel o-tur', 'Ya-vaş ya-vaş, dert-ler u-çar', 'Mar-tı-lar bi-le ya-vaş u-çar'] },
+  { id: 'neon', t: 'Neon Kalpler', a: 'Gece Vardiyası', g: 'Synthwave', bpm: 112, key: 57, mi: 1, st: 'synth', prog: [0, 5, 2, 6], seed: 41, need: 4,
+    ly: ['Ne-on ı-şık-lar ıs-lak as-falt-ta', 'Kal-bim a-tı-yor şe-hir rit-min-de', 'Göl-ge-ler dans e-der lam-ba al-tın-da', 'Sen var-sın her ka-re-de, her ka-pı-da',
+      'Ne-on kalp-ler, ya-nıp sö-nen', 'Bir sen bir ben, ge-ce-ye dö-nen', 'Ne-on kalp-ler, hiç dur-ma-dan', 'Sa-ba-ha ka-dar ı-şık ol-sun'] },
+  { id: 'yagmur', t: 'Yağmur Durağı', a: 'Ece Sis', g: 'Balad', bpm: 76, key: 59, mi: 1, st: 'ballad', prog: [0, 5, 3, 4], seed: 53, need: 8,
+    ly: ['O-to-büs du-ra-ğın-da yal-nız bek-le-dim', 'Yağ-mur dam-la-la-rı cam-da şi-ir yaz-dı', 'Sa-at do-kuz, son ses-ler', 'Sen gel-me-din, şem-si-ye bo-şa a-çık',
+      'Yağ-mur du-ra-ğı, kalp-te bir sı-zı', 'Her o-to-büs-te a-dın ya-zı-lı', 'Yağ-mur du-ra-ğı, ya-rın bel-ki', 'Bel-ki ya-rın gü-neş do-ğar'] },
+  { id: 'disko', t: 'Disko Teyze', a: 'Pırıltı Orkestrası', g: 'Disko', bpm: 120, key: 62, mi: 0, st: 'disco', prog: [0, 5, 1, 4], seed: 67, need: 12,
+    ly: ['Pa-zar ak-şa-mı tey-zem gel-di', 'Çan-ta-sın-dan es-ki bir ka-set çık-tı', 'Ha-lı-yı kal-dır, ı-şık-la-rı yak', 'Bu ev bu ge-ce dis-ko ol-du',
+      'Dis-ko tey-ze, dön ba-ba dön', 'Gü-müş top dö-ner ta-van-da', 'Dis-ko tey-ze, dön ba-ba dön', 'Kom-şu-lar da gel-di sa-lo-na'] },
+  { id: 'turbo', t: 'Turbo Tavşan', a: 'Egzoz Kardeşler', g: 'Rock', bpm: 132, key: 64, mi: 1, st: 'rock', prog: [0, 6, 5, 6], seed: 79, need: 18,
+    ly: ['Mo-to-ru ça-lış-tır, yo-la çı-ka-lım', 'Kum-sal yo-lun-da toz-lar kalk-sın', 'Tur-bo tav-şan gi-bi ko-şa-rız', 'Ga-ra-ja var-ma-dan dur-ma-yız',
+      'Vın vın, tur-bo tav-şan', 'Yol bi-zim, rüz-gâr ar-ka-dan', 'Vın vın, tur-bo tav-şan', 'Fi-ni-şe ka-dar hiç dur-ma-dan'] },
+  { id: 'yildiz', t: 'Yıldız Tozu', a: 'Vista Korosu', g: 'Marş-balad', bpm: 92, key: 60, mi: 0, st: 'anthem', prog: [0, 4, 5, 3, 0, 4, 3, 4], seed: 97, need: 25,
+    ly: ['Bir mik-ro-fon, bir sah-ne, bir ses', 'Kor-ku-yu bı-rak, de-rin ne-fes', 'I-şık-lar sen-de, gö-zün ka-pa-lı', 'Her-kes se-nin şar-kı-nı söy-lü-yor',
+      'Yıl-dız to-zu, ü-ze-ri-mi-ze yağ-sın', 'Bu ge-ce her-kes bir yıl-dız ol-sun', 'Yıl-dız to-zu, hiç bit-me-sin', 'Şar-kı-mız gök-yü-zü-ne ka-dar'] },
+];
+const KAR_DUET = ['A', 'A', 'B', 'B', 'A', 'B', 'AB', 'AB'];
+const KAR_SCALE = [[0, 2, 4, 5, 7, 9, 11], [0, 2, 3, 5, 7, 8, 10]];
+const KAR_RIVALS = ['Bülbül Derya', 'Kaan "Bas" Tunç', 'Elif Nota', 'Murat Mikrofon', 'Ayla Tını', 'Cem Ritim', 'Zeynep Melodi'];
+const KAR_INTRO = 2;   // bars before the first line
+const karHash = s => { let h = 2166136261; for (const c of String(s)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
+const karMtoF = m => 440 * Math.pow(2, (m - 69) / 12);
+function karChord(S, bar) {   // midi notes of the triad on this bar (root position, around the key)
+  const sc = KAR_SCALE[S.mi], d = S.prog[((bar % S.prog.length) + S.prog.length) % S.prog.length], n = k => S.key + sc[(d + k) % 7] + 12 * Math.floor((d + k) / 7);
+  return [n(0), n(2), n(4)];
+}
+// melody: each line = 2 bars (16 eighths); rhythm + pitch from a seeded walk over scale steps, chord tones on strong beats, same text → same tune
+function karCompile(S) {
+  if (S._c) return S._c;
+  const sc = KAR_SCALE[S.mi], spb = 60 / S.bpm, notes = [], lines = [];
+  const deg2m = k => S.key + sc[((k % 7) + 7) % 7] + 12 * Math.floor(k / 7);
+  S.ly.forEach((txt, li) => {
+    const rng = mulberry32(S.seed * 1000 + karHash(txt) % 997), words = txt.split(' '), syl = [];
+    words.forEach((w, wi) => w.split('-').forEach((s, si, a) => syl.push({ s, end: si === a.length - 1, last: wi === words.length - 1 && si === a.length - 1 })));
+    const n = syl.length, unit = n > 13 ? 0.5 : 1, slots = 16 / unit, budget = Math.min(slots - 2, Math.max(n + 2, Math.round(slots * 0.82)));
+    const dur = syl.map(() => 1); dur[n - 1] = 3; let extra = budget - n - 2;
+    for (let guard = 0; extra > 0 && guard < 200; guard++) { const i = Math.floor(rng() * (n - 1)); if (dur[i] < 2 && (syl[i].end || rng() < 0.35)) { dur[i]++; extra--; } }
+    const used = dur.reduce((a, b) => a + b, 0), pick = Math.max(0, Math.min(slots - used, rng() < 0.4 ? 1 : 0));
+    const bar0 = KAR_INTRO + li * 2, l0 = bar0 * 4 * spb, L = { i: li, txt, t0: l0, t1: l0 + 8 * spb, n0: notes.length, syl: [] };
+    let pos = pick, k = 2 + Math.floor(rng() * 3);
+    syl.forEach((q, i) => {
+      const beat = pos * unit / 2, bar = bar0 + Math.floor(beat / 4), ch = karChord(S, bar), strong = (pos * unit) % 4 === 0;
+      if (i > 0) k += Math.round((rng() - 0.5) * 3.2); k = Math.max(-1, Math.min(9, k));
+      let m = deg2m(k);
+      if (strong || q.last) { let best = m, bd = 99; for (const c of ch) for (const o of [-12, 0, 12]) { const v = c + o, dd = Math.abs(v - m); if (dd < bd && v >= S.key - 3 && v <= S.key + 16) { bd = dd; best = v; } } m = best; k = Math.round((m - S.key) / 12 * 7); }
+      const t = l0 + beat * spb, d = dur[i] * unit / 2 * spb;
+      notes.push({ t, d: Math.max(0.12, d * 0.92), m, li, si: i, s: q.s, sp: q.end ? ' ' : '', hit: 0, done: false, pv: 0, pn: 0 });
+      L.syl.push(notes.length - 1); pos += dur[i];
+    });
+    L.n1 = notes.length; lines.push(L);
+  });
+  let lo = 999, hi = -999; for (const q of notes) { lo = Math.min(lo, q.m); hi = Math.max(hi, q.m); }
+  const span = Math.max(1, hi - lo); for (const q of notes) q.lane = Math.max(0, Math.min(2, Math.floor((q.m - lo) / span * 3 - 1e-6)));
+  const bars = KAR_INTRO + S.ly.length * 2 + 1;
+  return (S._c = { notes, lines, lo, hi, bars, spb, len: bars * 4 * spb });
+}
+function karSongs() { return KAR_SONGS.map((S, i) => { const c = karCompile(S); return { i, id: S.id, t: S.t, n: c.notes.length, len: +c.len.toFixed(1), lanes: [0, 1, 2].map(l => c.notes.filter(q => q.lane === l).length) }; }); }
+const karStars = () => { const L = KAR_L(); let n = 0; for (const k in L.s) n += L.s[k].st || 0; return n; };
+const karUnlocked = S => karStars() >= S.need;
+const karStarsOf = acc => acc >= 0.93 ? 5 : acc >= 0.83 ? 4 : acc >= 0.7 ? 3 : acc >= 0.55 ? 2 : acc >= 0.35 ? 1 : 0;
+const karStarStr = n => '★'.repeat(n) + '☆'.repeat(5 - n);
+
+// ---------------- ⭐ weekly contest (weeks start Monday 00:00 UTC, real clock)
+const karWeekId = () => Math.floor(((typeof cityNow === 'function' ? cityNow() : Date.now()) / 864e5 + 3) / 7);
+const karWeekLeft = () => { const ms = ((karWeekId() + 1) * 7 - 3) * 864e5 - (typeof cityNow === 'function' ? cityNow() : Date.now()); const d = Math.floor(ms / 864e5), h = Math.floor(ms / 36e5) % 24; return d > 0 ? `${d} gün ${h} sa` : `${h} sa ${Math.floor(ms / 6e4) % 60} dk`; };
+const karFeatured = (w = karWeekId()) => KAR_SONGS[w % KAR_SONGS.length];
+function karRivals(w) {
+  const r = mulberry32(w * 7919 + 13);
+  return KAR_RIVALS.map((n, i) => ({ n, s: Math.round((14000 + r() * 22000 + (i === 0 ? 6000 : 0)) / 10) * 10, npc: 1 })).sort((a, b) => b.s - a.s);
+}
+function karWeekTotal(L = KAR_L(), w = karWeekId()) { if (L.wk.id !== w) return 0; return Object.values(L.wk.best).sort((a, b) => b - a).slice(0, 3).reduce((a, b) => a + b, 0); }
+function karBoard() {
+  const w = karWeekId(), list = karRivals(w).slice(), me = karWeekTotal();
+  list.push({ n: karMe(), s: me, me: 1 });
+  for (const [id, r] of KAR.wkR) if (r.w === w && MP.remotes.has(id)) list.push({ n: r.n, s: r.s, mp: 1 });
+  return list.sort((a, b) => b.s - a.s);
+}
+function karAwardCheck() {   // pays last week's placing once the week has turned
+  const L = KAR_L(), w = karWeekId(); if (!L.wk.id || L.wk.id >= w || L.aw >= L.wk.id) return;
+  const tot = karWeekTotal(L, L.wk.id); L.aw = L.wk.id;
+  if (tot <= 0) { L.wk = { id: w, best: {} }; return; }
+  const rank = karRivals(L.wk.id).filter(r => r.s > tot).length + 1, prize = [5000, 2500, 1200, 600, 600][rank - 1] || 200;
+  earn(prize, `⭐ Karaoke Yıldızı · ${rank}. sıra`); if (rank === 1) L.wins = (L.wins || 0) + 1;
+  L.wk = { id: w, best: {} }; saveGame();
+  setTimeout(() => { showBig(rank === 1 ? '⭐ KARAOKE YILDIZI!' : `⭐ Geçen hafta ${rank}. oldun`, '#ff5ad8', 5, `Haftalık karaoke yarışması · ödül $${prize.toLocaleString('tr-TR')}`); AudioSys.success(); }, 1500);
+}
+
+// ---------------- 🚪 the door (a real building door near the Gece Kulübü) + exterior sign
+function karPickDoor() {
+  const ce = INTERIORS.club && INTERIORS.club.ext; if (!ce) return null;
+  const base = new Set(['id', 'type', 'style', 'fx', 'fz', 'x', 'z', 'nx', 'nz', 'y0', 'face', 'depth', 'h', 'bld', 'blk', 'roof']);
+  const c = DOORS.filter(d => d.y0 < 1 && d.blk && !d.blk.park && (d.type === 'shop' || d.type === 'apt' || d.type === 'office') && Object.keys(d).every(k => base.has(k) || !d[k]) && lifeDoorFree(d))
+    .map(d => [d, Math.hypot(d.x - ce[0], d.z - ce[1])]).filter(([, r]) => r > 16 && r < 320).sort((a, b) => a[1] - b[1]);
+  return c.length ? c[0][0] : null;
+}
+const karDoorPos = () => KAR.door ? { x: KAR.door.x, z: KAR.door.z } : null;
+function karBuildExt() {
+  const d = KAR.door, g = new THREE.Group(), rot = Math.atan2(d.nx, d.nz);
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 1.15), new THREE.MeshBasicMaterial({ map: signTexM(256, 64, '#1a0420', '#ff5ad8', '🎤 KARAOKE BAR', 'Mikrofon Gecesi · her akşam'), toneMapped: false }));
+  sign.position.set(d.fx + d.nx * 0.16, d.y0 + 3.35, d.fz + d.nz * 0.16); sign.rotation.y = rot; g.add(sign);
+  const fr = []; for (const [w, h, y] of [[4.8, 0.06, 2.75], [4.8, 0.06, 3.95]]) fr.push(new THREE.BoxGeometry(w, h, 0.05).translate(0, y, 0));
+  for (const s of [-1, 1]) fr.push(new THREE.BoxGeometry(0.06, 1.26, 0.05).translate(s * 2.4, 3.35, 0));
+  const fm = new THREE.Mesh(merge(fr), new THREE.MeshBasicMaterial({ color: 0x3ad8ff, toneMapped: false })); fm.position.set(d.fx + d.nx * 0.14, d.y0, d.fz + d.nz * 0.14); fm.rotation.y = rot; g.add(fm);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.1, 1.45, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff5ad8, transparent: true, opacity: 0.85, depthWrite: false }));
+  ring.position.set(d.x, groundY(d.x, d.z) + 0.05, d.z); g.add(ring);
+  scene.add(g); KAR.ext = { g, fm, ring };
+}
+function karDispose(o) {
+  if (!o) return; if (o.parent) o.parent.remove(o);
+  o.traverse(n => { if (n.geometry) n.geometry.dispose(); if (n.material) for (const m of (Array.isArray(n.material) ? n.material : [n.material])) { if (m.map) m.map.dispose(); m.dispose(); } });
+}
+
+// ---------------- 🏠 interior (built on entry, dropped after leaving)
+function karCrowdMat(head) {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, emissive: 0x1a1020 });
+  m.onBeforeCompile = sh => {
+    sh.uniforms.uKT = KAR.uT; sh.uniforms.uKJ = KAR.uJ;
+    sh.vertexShader = 'uniform float uKT; uniform float uKJ;\n' + sh.vertexShader.replace('#include <begin_vertex>',
+      `#include <begin_vertex>
+      { float ph = float(gl_InstanceID) * 2.137; float b = abs(sin(uKT * 4.6 + ph)); transformed.y += b * uKJ;
+        ${head ? '' : 'if (abs(position.x) > 0.24 && position.y > 0.7) { float a = clamp((uKJ - 0.08) * 4.0, 0.0, 1.0); transformed.y = mix(position.y, 2.72 - position.y, a) + b * uKJ; transformed.x += sin(uKT * 5.3 + ph) * 0.12 * a * (transformed.y - 1.3); }'} }`);
+  };
+  m.customProgramCacheKey = () => head ? 'karCrowdH2' : 'karCrowdB2';
+  return m;
+}
+function karBuildInterior() {
+  const { ox, z1, W, D, H } = KAR_IO, z0 = z1 - D, x0 = ox - W / 2, x1 = ox + W / 2, lo = karLo(), d = KAR.door, C = colorize;
+  const I = { name: 'Mikrofon Karaoke Bar', x0, x1, z0, z1, h: H, boxes: [], spawn: [ox, z1 - 2.6, Math.PI], exitAt: [ox, z1 - 0.6], ext: [d.x, d.z], extOut: [d.x + d.nx * 1.2, d.z + d.nz * 1.2, Math.atan2(d.nx, d.nz)], kar: true,
+    sing: [ox, z0 + 2.1], mic: [ox, z0 + 3.4], bar: [x0 + 2.9, (z0 + z1) / 2 + 1] };
+  const root = new THREE.Group(); root.name = 'karInterior';
+  const V = [], GL = [], box = (x, y, z, w, h, dd, c) => V.push(C(new THREE.BoxGeometry(w, h, dd).translate(x, y + h / 2, z), c));
+  // shell
+  box(ox, -0.1, (z0 + z1) / 2, W, 0.1, D, '#2a1620'); box(ox, H, (z0 + z1) / 2, W + 0.6, 0.2, D + 0.6, '#120a16');
+  for (const [x, z, w, dd] of [[ox, z0 - 0.15, W + 0.6, 0.3], [ox, z1 + 0.15, W + 0.6, 0.3], [x0 - 0.15, (z0 + z1) / 2, 0.3, D], [x1 + 0.15, (z0 + z1) / 2, 0.3, D]]) box(x, 0, z, w, H, dd, '#3a1442');
+  for (let i = 0; i < 9; i++) box(x0 + 1 + i * 2, 0, z0 + 0.02, 0.08, H, 0.06, '#24102a');                       // acoustic battens on the back wall
+  // stage (low platform so you just step on it), front LED lip, speakers, mic stand
+  box(ox, 0, z0 + 2, 10, 0.14, 4, '#18161e'); GL.push(C(new THREE.BoxGeometry(10, 0.05, 0.05).translate(ox, 0.12, z0 + 4.02), '#ff3ad8'));
+  for (const s of [-1, 1]) { box(ox + s * 4.3, 0.14, z0 + 1, 0.9, 1.8, 0.7, '#0e0e12'); for (const [yy, r] of [[0.6, 0.3], [1.35, 0.17]]) V.push(C(new THREE.CylinderGeometry(r, r, 0.04, 14).rotateX(Math.PI / 2).translate(ox + s * 4.3, 0.14 + yy, z0 + 1.37), '#2c2c34')); I.boxes.push({ x0: ox + s * 4.3 - 0.45, x1: ox + s * 4.3 + 0.45, z0: z0 + 0.65, z1: z0 + 1.35 }); }
+  V.push(C(new THREE.CylinderGeometry(0.018, 0.018, 1.45, 6).translate(ox, 0.14 + 0.72, z0 + 2.55), '#9a9ca2'), C(new THREE.CylinderGeometry(0.16, 0.2, 0.04, 12).translate(ox, 0.16, z0 + 2.55), '#202024'),
+    C(new THREE.SphereGeometry(0.05, 8, 6).translate(ox, 1.62, z0 + 2.55), '#3a3a40'));
+  // big screen on the back wall (audience reads the lyrics) + frame
+  box(ox, 1.0, z0 + 0.18, 6.9, 3.3, 0.12, '#08080c');
+  // bar counter on the left wall + bottle shelf + stools
+  const bz0 = z0 + 6.2, bz1 = z1 - 3.2, bzc = (bz0 + bz1) / 2, bl = bz1 - bz0;
+  box(x0 + 2.0, 0, bzc, 0.8, 1.05, bl, '#4a2430'); box(x0 + 2.0, 1.05, bzc, 0.95, 0.06, bl + 0.1, '#7a4a32'); GL.push(C(new THREE.BoxGeometry(0.03, 0.05, bl).translate(x0 + 2.42, 0.95, bzc), '#3ad8ff'));
+  I.boxes.push({ x0: x0 + 1.55, x1: x0 + 2.45, z0: bz0, z1: bz1 });
+  box(x0 + 0.25, 1.2, bzc, 0.4, 0.05, bl, '#5a3a2a'); box(x0 + 0.25, 1.75, bzc, 0.4, 0.05, bl, '#5a3a2a');
+  const BC = ['#3ad86a', '#ffd23a', '#ff6a3a', '#3ad8ff', '#d83aff', '#ffffff'];
+  for (let i = 0; i < (lo ? 10 : 18); i++) GL.push(C(new THREE.CylinderGeometry(0.05, 0.06, 0.28, 6).translate(x0 + 0.25, (i % 2 ? 1.25 : 1.8) + 0.14, bz0 + 0.3 + (i >> 1) * (bl - 0.6) / Math.max(1, (lo ? 5 : 9) - 1)), BC[i % BC.length]));
+  for (let i = 0; i < 4; i++) { const sz = bz0 + 0.6 + i * (bl - 1.2) / 3; V.push(C(new THREE.CylinderGeometry(0.2, 0.2, 0.06, 10).translate(x0 + 2.85, 0.72, sz), '#c03a6a'), C(new THREE.CylinderGeometry(0.03, 0.03, 0.7, 6).translate(x0 + 2.85, 0.35, sz), '#9a9ca2')); }
+  // round tables with stools in the audience area
+  const tables = [[ox + 4.6, z0 + 7.2], [ox + 4.6, z0 + 11.2], [ox - 1.4, z0 + 12.4], [ox + 7.2, z0 + 9.2]];
+  for (const [tx, tz] of tables) {
+    V.push(C(new THREE.CylinderGeometry(0.55, 0.55, 0.05, 16).translate(tx, 0.76, tz), '#6a3a2a'), C(new THREE.CylinderGeometry(0.05, 0.05, 0.74, 6).translate(tx, 0.37, tz), '#2a2a30'));
+    GL.push(C(new THREE.CylinderGeometry(0.05, 0.05, 0.12, 8).translate(tx, 0.85, tz), '#ffb43a'));
+    I.boxes.push({ x0: tx - 0.5, x1: tx + 0.5, z0: tz - 0.5, z1: tz + 0.5, y0: 0, y1: 0.8 });
+  }
+  // neon strips along the walls, door ring
+  GL.push(C(new THREE.BoxGeometry(W - 0.4, 0.05, 0.05).translate(ox, H - 0.3, z0 + 0.06), '#ff3ad8'), C(new THREE.BoxGeometry(0.05, 0.05, D - 0.4).translate(x1 - 0.06, H - 0.3, (z0 + z1) / 2), '#3ad8ff'),
+    C(new THREE.BoxGeometry(0.05, 0.05, D - 0.4).translate(x0 + 0.06, H - 0.3, (z0 + z1) / 2), '#3ad8ff'), C(new THREE.BoxGeometry(W - 0.4, 0.05, 0.05).translate(ox, H - 0.3, z1 - 0.06), '#ff3ad8'));
+  const mk = (L0, mat) => { const me = new THREE.Mesh(merge(L0), mat); me.receiveShadow = true; root.add(me); for (const g of L0) g.dispose(); return me; };
+  mk(V, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, metalness: 0.05 })); mk(GL, new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }));
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.58, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff5ad8, transparent: true, opacity: 0.8, depthWrite: false })); ring.position.set(ox, 0.03, z1 - 1.2); root.add(ring);
+  const mring = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.66, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffd23a, transparent: true, opacity: 0.8, depthWrite: false })); mring.position.set(I.mic[0], 0.17, I.mic[1]); root.add(mring);
+  // lyric screen (canvas texture) + neon wall sign
+  const cv = document.createElement('canvas'); cv.width = lo ? 384 : 512; cv.height = lo ? 176 : 232; const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+  const scr = new THREE.Mesh(new THREE.PlaneGeometry(6.6, 3.0), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false })); scr.position.set(ox, 2.65, z0 + 0.25); root.add(scr);
+  const sg = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 1.1), new THREE.MeshBasicMaterial({ map: signTexM(256, 64, '#14031c', '#ff5ad8', '🎤 KARAOKE', 'Mikrofon sende!'), toneMapped: false }));
+  sg.position.set(x1 - 0.17, 2.9, (z0 + z1) / 2 + 1); sg.rotation.y = -Math.PI / 2; root.add(sg);
+  // spot beams on the stage (not on low)
+  const beams = [];
+  if (!lo) for (const s of [-1, 1]) { const b = new THREE.Mesh(new THREE.ConeGeometry(1.1, 4.2, 12, 1, true).translate(0, -2.1, 0), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.07, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); b.position.set(ox + s * 2.6, H - 0.1, z0 + 2.4); root.add(b); beams.push(b); }
+  // bartender (shared human rig)
+  const bt = makeHuman({ skin: '#d8a070', shirt: '#14141a', pants: '#141418', hair: '#2a1a10', shoes: '#222', jacket: '#7a1a4a', glasses: false }); scene.remove(bt.g); bt.g.position.set(x0 + 1.0, 0, bzc); bt.g.rotation.y = Math.PI / 2; root.add(bt.g);
+  // crowd: instanced figures facing the stage
+  const n = lo ? 14 : QUALITY === 'high' || QUALITY === 'ultra' ? 34 : 24, rng = mulberry32(5717), pos = [];
+  for (let tries = 0; pos.length < n && tries < n * 10; tries++) {
+    const px = ox - 6.4 + rng() * 14.4, pz = z0 + 5.4 + rng() * (D - 9.4);
+    if (px < x0 + 3.4 || tables.some(([a, b]) => Math.hypot(a - px, b - pz) < 1.05) || Math.abs(px - ox) < 1.1 && pz > z1 - 4.2 || pos.some(q => Math.hypot(q[0] - px, q[1] - pz) < 0.8)) continue;
+    pos.push([px, pz]);
+  }
+  const bodyG = merge([C(new THREE.BoxGeometry(0.34, 0.8, 0.22).translate(0, 0.4, 0), '#4a4a52'), C(new THREE.BoxGeometry(0.44, 0.58, 0.26).translate(0, 1.08, 0), '#ffffff'),
+    C(new THREE.BoxGeometry(0.11, 0.58, 0.11).translate(-0.28, 1.07, 0), '#ffffff'), C(new THREE.BoxGeometry(0.11, 0.58, 0.11).translate(0.28, 1.07, 0), '#ffffff')]);
+  const headG = merge([C(new THREE.SphereGeometry(0.13, 8, 6).translate(0, 1.54, 0), '#ffffff'), C(new THREE.SphereGeometry(0.135, 8, 4, 0, Math.PI * 2, 0, Math.PI * 0.5).translate(0, 1.565, -0.01), '#3a2a20')]);
+  const body = new THREE.InstancedMesh(bodyG, karCrowdMat(false), pos.length), head = new THREE.InstancedMesh(headG, karCrowdMat(true), pos.length);
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), s = new THREE.Vector3(), v = new THREE.Vector3(), col = new THREE.Color();
+  const SH = ['#d8202a', '#1f6ad8', '#2aa84a', '#ffd23a', '#e8e8f0', '#8a3ad8', '#e05a1a', '#d81f7a', '#20a8b8', '#2a2a30'], SK = ['#f0c8a0', '#e0ac80', '#c58c60', '#8d5a3a', '#f4d2b0', '#6a4028'];
+  pos.forEach(([px, pz], i) => {
+    const sc = 0.92 + rng() * 0.14, face = Math.atan2(ox - px, z0 + 2 - pz) + Math.PI; e.set(0, face + Math.PI, 0); q.setFromEuler(e); s.set(sc, sc, sc); v.set(px, 0, pz);
+    m4.compose(v, q, s); body.setMatrixAt(i, m4); head.setMatrixAt(i, m4);
+    body.setColorAt(i, col.set(SH[(i * 7 + (i >> 2)) % SH.length])); head.setColorAt(i, col.set(SK[(i * 5 + 3) % SK.length]));
+    I.boxes.push({ x0: px - 0.22, x1: px + 0.22, z0: pz - 0.18, z1: pz + 0.18 });
+  });
+  for (const m of [body, head]) { m.instanceMatrix.needsUpdate = true; m.computeBoundingSphere(); m.castShadow = false; root.add(m); }
+  scene.add(root);
+  KAR.IG = root; KAR.I = I; INTERIORS.kar = I;
+  Object.assign(KAR, { cv, cg: cv.getContext('2d'), tex, beams, bt, body, head, nCrowd: pos.length, scrKey: '' });
+  return I;
+}
+function karDropInterior() {
+  if (!KAR.IG) return;
+  try { disposeHuman(KAR.bt); } catch (e) { }
+  karDispose(KAR.IG); KAR.IG = null; KAR.I = null; KAR.dropT = 0; KAR.bt = null; KAR.body = KAR.head = null; KAR.cv = KAR.cg = KAR.tex = null; KAR.beams = [];
+  if (state.interior !== 'kar') delete INTERIORS.kar;
+}
+function karEnter() {
+  if (state.inCar) { floatText('İçeri girmek için araçtan in'); return; }
+  const f = $('fade'); f.style.opacity = 1; if (state.costume) try { setCostume(null); } catch (e) { }
+  setTimeout(() => {
+    if (state.interior === 'gen') try { disposeGen(); } catch (e) { }
+    if (state.interior === 'home') try { disposeHome(); } catch (e) { }
+    const I = KAR.I || karBuildInterior(); KAR.dropT = 0; state.interior = 'kar';
+    player.pos.set(I.spawn[0], 0, I.spawn[1]); player.vy = 0; player.yaw = I.spawn[2]; camYaw = player.yaw + Math.PI; camDist = 3.2;
+    interiorLight.position.set(KAR_IO.ox, KAR_IO.H - 0.5, KAR_IO.z1 - KAR_IO.D / 2); interiorLight.color.set(0xff9ad8); interiorLight.intensity = 46;
+    f.style.opacity = 0; AudioSys.door();
+    floatText('🎤 Mikrofon Karaoke Bar · sahnede E: şarkı seç');
+    karAwardCheck();
+  }, 350);
+}
+const karIn = (x, z) => { const { ox, z1, W, D } = KAR_IO; return x > ox - W / 2 && x < ox + W / 2 && z > z1 - D && z < z1; };
+function karRadio() { return state.interior === 'kar' && !KAR.run; }   // the radio engine plays in the bar while nobody sings (patched into Radio.update)
+
+// ---------------- 📺 lyric screen
+function karScreen(force) {
+  const g = KAR.cg; if (!g) return; const R = KAR.run, W = KAR.cv.width, H = KAR.cv.height, k = W / 512;
+  let key, draw;
+  if (R && R.c) {
+    const t = karSongT(), L = R.c.lines.find(l => t < l.t1 + 0.4) || R.c.lines[R.c.lines.length - 1], idx = R.c.notes.findIndex(q => q.t + q.d > t);
+    key = 'r' + L.i + ':' + idx + ':' + Math.floor(R.score / 100);
+    draw = () => {
+      g.fillStyle = '#0a0214'; g.fillRect(0, 0, W, H);
+      g.textAlign = 'center'; g.fillStyle = '#ff5ad8'; g.font = `bold ${16 * k}px Arial`; g.fillText(`🎤 ${karRaw(R.who)} · ${karRaw(R.S.t)}`, W / 2, 24 * k);
+      const parts = L.syl.map(i => R.c.notes[i]); g.font = `bold ${26 * k}px Arial`; let full = parts.map(q => q.s + q.sp).join('');
+      const tw = g.measureText(karRaw(full)).width, sc = Math.min(1, (W - 20) / tw); g.save(); g.translate(W / 2, 96 * k); g.scale(sc, 1); let x = -tw / 2; g.textAlign = 'left';
+      for (const q of parts) { const s = karRaw(q.s + q.sp); g.fillStyle = q.t <= t ? (q.hit === 2 ? '#ffd23a' : q.hit === 1 ? '#9affb8' : q.done ? '#ff6a6a' : '#ffd23a') : '#ffffff'; g.fillText(s, x, 0); x += g.measureText(s).width; }
+      g.restore();
+      const nx = R.c.lines[L.i + 1]; if (nx) { g.textAlign = 'center'; g.fillStyle = '#ffffff80'; g.font = `${18 * k}px Arial`; const s = karRaw(nx.txt.replace(/-/g, '')), w2 = g.measureText(s).width; g.save(); g.translate(W / 2, 140 * k); g.scale(Math.min(1, (W - 20) / w2), 1); g.fillText(s, 0, 0); g.restore(); }
+      g.textAlign = 'center'; g.fillStyle = '#3ad8ff'; g.font = `bold ${20 * k}px Arial`; g.fillText(`${Math.round(R.score).toLocaleString('tr-TR')}`, W / 2, 196 * k);
+    };
+  } else {
+    const live = [...KAR.live.values()].find(v => MP.remotes.has(v.id) && karIn(MP.remotes.get(v.id).x, MP.remotes.get(v.id).z)), F = karFeatured(), top = karBoard()[0];
+    key = 'i' + (live ? live.id + live.song : '') + Math.floor(state.now * 2) % 2 + top.n + top.s;
+    draw = () => {
+      g.fillStyle = '#0a0214'; g.fillRect(0, 0, W, H);
+      for (let i = 0; i < 20; i++) { g.fillStyle = `hsl(${(i * 18 + state.now * 40) % 360},90%,45%)`; const h = (Math.sin(state.now * 3 + i) * 0.5 + 0.5) * 24 * k; g.fillRect(i * W / 20 + 2, H - 6 - h, W / 20 - 4, h); }
+      g.textAlign = 'center'; g.fillStyle = '#ff5ad8'; g.font = `bold ${30 * k}px Arial`; g.fillText('🎤 KARAOKE GECESİ', W / 2, 44 * k);
+      g.font = `bold ${17 * k}px Arial`; g.fillStyle = '#fff';
+      if (live) g.fillText(`🎤 ${karRaw(live.n)} söylüyor`, W / 2, 86 * k);
+      else g.fillText(Math.floor(state.now * 2) % 2 ? 'Mikrofon boşta · sahneye çık!' : 'Sahneye çık, E ile şarkı seç', W / 2, 86 * k);
+      g.fillStyle = '#ffd23a'; g.fillText('⭐ Haftanın şarkısı', W / 2, 124 * k); g.fillStyle = '#fff'; g.fillText(karRaw(F.t), W / 2, 148 * k);
+      g.fillStyle = '#3ad8ff'; g.font = `${15 * k}px Arial`; g.fillText(`⭐ Lider: ${karRaw(top.n)} · ${top.s.toLocaleString('tr-TR')}`, W / 2, 184 * k);
+    };
+  }
+  if (!force && key === KAR.scrKey) return; KAR.scrKey = key; draw(); KAR.tex.needsUpdate = true;
+}
+
+// ---------------- 🔊 audio: per-performance bus, scheduler voices are tracked and freed
+function karAudioOpen() {
+  const ctx = AudioSys.ctx; if (!ctx) return null;
+  try { if (ctx.state === 'suspended') ctx.resume(); } catch (e) { }
+  const bus = ctx.createGain(); bus.gain.value = 0.9; bus.connect(AudioSys.master);
+  const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 3; comp.connect(bus);
+  return { ctx, bus, comp, nodes: new Set(), timer: 0, step: 0, next: 0, ni: 0, t0: 0 };
+}
+function karVoice(A, freq, t, dur, vol, type = 'sawtooth', cut = 1800, att = 0.008, det = 0, dest = null) {
+  const c = A.ctx, o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.value = freq; if (det) o.detune.value = det;
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + att); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  let out = g; if (cut) { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = cut; g.connect(f); out = f; o.onended = () => { try { f.disconnect(); } catch (e) { } }; }
+  o.connect(g); out.connect(dest || A.comp); o.start(t); o.stop(t + dur + 0.05);
+  const prev = o.onended; A.nodes.add(o); o.onended = () => { A.nodes.delete(o); try { o.disconnect(); g.disconnect(); } catch (e) { } if (prev) prev(); };
+}
+function karNoise(A, t, dur, vol, freq, type = 'highpass', q = 1, dest = null) {
+  const c = A.ctx, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = AudioSys.noise;
+  f.type = type; f.frequency.value = freq; f.Q.value = q; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  s.connect(f); f.connect(g); g.connect(dest || A.comp); s.start(t, Math.random() * 1.5); s.stop(t + dur + 0.02);
+  A.nodes.add(s); s.onended = () => { A.nodes.delete(s); try { s.disconnect(); f.disconnect(); g.disconnect(); } catch (e) { } };
+}
+function karKick(A, t, v = 0.8) { const c = A.ctx, o = c.createOscillator(), g = c.createGain(); o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.2); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.3); o.connect(g); g.connect(A.comp); o.start(t); o.stop(t + 0.32); A.nodes.add(o); o.onended = () => { A.nodes.delete(o); try { o.disconnect(); g.disconnect(); } catch (e) { } }; }
+// one 16th step of the backing track
+function karStep(A, S, st, t) {
+  const bar = Math.floor(st / 16), s = st % 16, ch = karChord(S, bar - KAR_INTRO), root = ch[0] - 24, sty = S.st, spb = 60 / S.bpm / 4, end = bar >= KAR_INTRO + S.ly.length * 2;
+  if (end) { if (s === 0) { karKick(A, t, 0.9); karNoise(A, t, 1.2, 0.18, 5000); for (const m of ch) karVoice(A, karMtoF(m), t, 2.2, 0.05, 'sawtooth', 1400, 0.02, 6); karVoice(A, karMtoF(root), t, 2, 0.22, 'triangle', 500); } return; }
+  const intro = bar < KAR_INTRO;
+  if (intro && bar === KAR_INTRO - 1 && s % 4 === 0) karNoise(A, t, 0.05, 0.25, 6000, 'highpass');        // count-in sticks
+  // drums
+  const K = { pop: [0, 8, 10], rock: [0, 6, 8, 10], ballad: [0, 10], disco: [0, 4, 8, 12], reggae: [8], folk: [0, 8], synth: [0, 4, 8, 12], anthem: [0, 8, 11] }[sty] || [0, 8];
+  const SN = { ballad: [8], reggae: [8], anthem: [4, 12] }[sty] || [4, 12];
+  if (!intro || bar === KAR_INTRO - 1) {
+    if (K.includes(s)) karKick(A, t, sty === 'ballad' ? 0.55 : 0.8);
+    if (SN.includes(s)) { karNoise(A, t, sty === 'ballad' ? 0.3 : 0.18, sty === 'ballad' ? 0.22 : 0.36, 1800, 'bandpass', 0.8); karVoice(A, 190, t, 0.08, 0.12, 'triangle', 0); }
+    const hat = sty === 'rock' ? s % 2 === 0 : sty === 'ballad' ? s % 4 === 2 : sty === 'disco' || sty === 'synth' ? s % 4 === 2 : sty === 'folk' ? s % 2 === 1 : s % 2 === 0;
+    if (hat) karNoise(A, t, sty === 'disco' ? 0.12 : 0.04, sty === 'folk' ? 0.12 : 0.09, sty === 'folk' ? 4500 : 7500, sty === 'folk' ? 'bandpass' : 'highpass', 1.2);
+  }
+  // bass
+  const BP = { pop: [0, 6, 8, 14], rock: [0, 2, 4, 6, 8, 10, 12, 14], ballad: [0, 8], disco: [0, 2, 4, 6, 8, 10, 12, 14], reggae: [0, 3, 8, 11], folk: [0, 4, 8, 12], synth: [0, 2, 4, 6, 8, 10, 12, 14], anthem: [0, 4, 8, 12] }[sty] || [0, 8];
+  if (BP.includes(s)) { const oct = (sty === 'disco' || sty === 'synth') && s % 4 === 2 ? 12 : 0; karVoice(A, karMtoF(root + oct), t, spb * (sty === 'ballad' ? 7 : 1.8), 0.26, sty === 'rock' ? 'sawtooth' : 'triangle', sty === 'rock' ? 900 : 600, 0.01); }
+  // chords
+  if (sty === 'ballad' || sty === 'anthem') { if (s === 0) for (const m of ch) karVoice(A, karMtoF(m), t, spb * 15, 0.032, 'sawtooth', 1100, 0.25, 7); if (sty === 'ballad' && s % 4 === 0) karVoice(A, karMtoF(ch[(s / 4) % 3] + 12), t, spb * 3.5, 0.05, 'sine', 0, 0.01); }
+  else if (sty === 'reggae') { if (s % 8 === 4) for (const m of ch) karVoice(A, karMtoF(m), t, spb * 0.9, 0.05, 'square', 2200, 0.004); }
+  else if (sty === 'synth') { if (s === 0) for (const m of ch) karVoice(A, karMtoF(m - 12), t, spb * 15, 0.03, 'sawtooth', 900, 0.1, 9); karVoice(A, karMtoF(ch[s % 3] + 12), t, spb * 0.8, 0.035, 'square', 3000, 0.004); }
+  else if (sty === 'folk') { if (s % 4 === 0 || s % 4 === 3) for (const m of ch) karVoice(A, karMtoF(m), t, spb * 1.5, 0.04, 'triangle', 2600, 0.004); }
+  else if (sty === 'rock') { if (s % 8 === 0) for (const m of [ch[0] - 12, ch[0] - 5, ch[0]]) karVoice(A, karMtoF(m), t, spb * 7, 0.045, 'sawtooth', 1600, 0.006, 12); }
+  else if (sty === 'disco') { if (s % 4 === 2) for (const m of ch) karVoice(A, karMtoF(m), t, spb * 1.2, 0.04, 'sawtooth', 2400, 0.004, 6); }
+  else { if (s === 0 || s === 6 || s === 12) for (const m of ch) karVoice(A, karMtoF(m), t, spb * 2.6, 0.04, 'triangle', 2400, 0.006); }
+}
+function karSched() {
+  const R = KAR.run, A = R && R.au; if (!A) return;
+  const c = A.ctx, spb = 60 / R.S.bpm / 4, total = R.c.bars * 16;
+  while (A.next < c.currentTime + 0.2 && A.step < total) { if (A.next > c.currentTime - 0.05) karStep(A, R.S, A.step, A.next); A.step++; A.next += spb; }
+  // guide melody (soft triangle, your part only in a duet)
+  const N = R.c.notes; while (A.ni < N.length && A.t0 + N[A.ni].t < c.currentTime + 0.2) { const q = N[A.ni++]; if (R.guide && A.t0 + q.t > c.currentTime - 0.02 && karMine(R, q)) karVoice(A, karMtoF(q.m), A.t0 + q.t, q.d, 0.05, 'triangle', 2400, 0.02); }
+}
+function karAudioClose(A, fade = 0.25, hold = 0) {   // stop the scheduler, fade the bus, then stop + disconnect every voice and the bus itself
+  if (!A || A.closed) return; A.closed = true; clearInterval(A.timer); A.timer = 0;
+  const c = A.ctx; try { A.bus.gain.setTargetAtTime(0, c.currentTime + hold, fade / 3); } catch (e) { }
+  setTimeout(() => { for (const n of [...A.nodes]) { try { n.stop(); } catch (e) { } try { n.disconnect(); } catch (e) { } } A.nodes.clear(); for (const n of [A.comp, A.bus]) try { n.disconnect(); } catch (e) { } KAR.freed = (KAR.freed || 0) + 1; }, (hold + fade) * 1000 + 150);
+}
+// crowd sounds on the shared effect bus (one-shots; free themselves)
+function karCheer(big, A = KAR.run && KAR.run.au) {
+  if (!A || A.closed && !big) return; const t = A.ctx.currentTime;
+  karNoise(A, t, big ? 2.2 : 1.1, big ? 0.32 : 0.2, 1700, 'bandpass', 0.5, A.bus);
+  for (let i = 0; i < (big ? 4 : 2); i++) { const o = A.ctx.createOscillator(), g = A.ctx.createGain(), t1 = t + 0.1 + Math.random() * 0.6, f0 = 1600 + Math.random() * 700; o.frequency.setValueAtTime(f0, t1); o.frequency.exponentialRampToValueAtTime(f0 * 1.5, t1 + 0.18); o.frequency.exponentialRampToValueAtTime(f0 * 1.1, t1 + 0.4); g.gain.setValueAtTime(0.0001, t1); g.gain.exponentialRampToValueAtTime(0.05, t1 + 0.04); g.gain.exponentialRampToValueAtTime(0.0001, t1 + 0.45); o.connect(g); g.connect(A.bus); o.start(t1); o.stop(t1 + 0.5); A.nodes.add(o); o.onended = () => { A.nodes.delete(o); try { o.disconnect(); g.disconnect(); } catch (e) { } }; }
+  if (big) for (let i = 0; i < 26; i++) karNoise(A, t + Math.random() * 2, 0.05, 0.12 + Math.random() * 0.1, 1200 + Math.random() * 1500, 'bandpass', 1.5, A.bus);   // applause
+}
+function karBoo(A = KAR.run && KAR.run.au) {
+  if (!A) return; const c = A.ctx, t = c.currentTime;
+  for (let i = 0; i < 4; i++) { const o = c.createOscillator(), g = c.createGain(), f = c.createBiquadFilter(), f0 = 110 + i * 23 + Math.random() * 10; o.type = 'sawtooth'; f.type = 'lowpass'; f.frequency.value = 520;
+    o.frequency.setValueAtTime(f0 * 1.08, t); o.frequency.exponentialRampToValueAtTime(f0 * 0.82, t + 1.3); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.06, t + 0.15); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.4);
+    o.connect(f); f.connect(g); g.connect(A.bus); o.start(t + i * 0.05); o.stop(t + 1.5); A.nodes.add(o); o.onended = () => { A.nodes.delete(o); try { o.disconnect(); f.disconnect(); g.disconnect(); } catch (e) { } }; }
+}
+
+// ---------------- 🎙 microphone (optional): autocorrelation pitch detection
+async function karMicOpen() {
+  if (KAR.mic) return true; const ctx = AudioSys.ctx;
+  if (!ctx || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { karToast('🎙 Mikrofon bu cihazda yok · dokunarak oyna'); return false; }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: false } });
+    const src = ctx.createMediaStreamSource(stream), an = ctx.createAnalyser(); an.fftSize = 2048; src.connect(an);
+    KAR.mic = { stream, src, an, buf: new Float32Array(an.fftSize), f: 0, midi: 0, rms: 0, k: 0 };
+    return true;
+  } catch (e) { karToast('🎙 Mikrofon izni verilmedi · dokunarak oyna'); return false; }
+}
+function karMicClose() {
+  const M = KAR.mic; if (!M) return; KAR.mic = null;
+  try { M.src.disconnect(); } catch (e) { } try { M.an.disconnect(); } catch (e) { }
+  try { for (const t of M.stream.getTracks()) t.stop(); } catch (e) { }
+}
+function karPitch() {   // → midi (float) or 0 when quiet / unvoiced
+  const M = KAR.mic; if (!M) return 0; M.an.getFloatTimeDomainData(M.buf);
+  const b = M.buf, N = 1024, sr = AudioSys.ctx.sampleRate; let rms = 0; for (let i = 0; i < N; i++) rms += b[i] * b[i]; rms = Math.sqrt(rms / N); M.rms = rms;
+  if (rms < 0.012) return 0;
+  const minL = Math.floor(sr / 900), maxL = Math.min(N - 1, Math.floor(sr / 75)); let best = 0, bl = -1, r0 = 0;
+  for (let i = 0; i < N; i++) r0 += b[i] * b[i];
+  let prev = 1;
+  for (let L = minL; L <= maxL; L++) { let s = 0; for (let i = 0; i < N - L; i++) s += b[i] * b[i + L]; s /= r0; if (s > best && s > prev) { best = s; bl = L; } prev = s; }
+  if (bl < 0 || best < 0.45) return 0;
+  // parabolic refinement
+  const ac = L => { let s = 0; for (let i = 0; i < N - L; i++) s += b[i] * b[i + L]; return s; }, y0 = ac(bl - 1), y1 = ac(bl), y2 = ac(bl + 1), sh = (y0 - y2) / (2 * (y0 - 2 * y1 + y2) || 1);
+  const f = sr / (bl + (Math.abs(sh) < 1 ? sh : 0)); M.f = f; return 69 + 12 * Math.log2(f / 440);
+}
+
+// ---------------- 🎤 the performance
+const karMine = (R, q) => !R.duet || KAR_DUET[q.li].includes(R.duet.part);
+function karSongT() { const R = KAR.run; if (!R) return 0; if (R.au) return R.au.ctx.currentTime - R.au.t0 - R.lat; return (performance.now() - R.pt0) / 1000; }
+function karStart(i, opt = {}) {
+  const S = KAR_SONGS[i]; if (!S) return false; const L = KAR_L();
+  if (KAR.run) karAbort();
+  if (!opt.duet && !karUnlocked(S)) { karToast(`🔒 ${S.need} ★ gerekli`); return false; }
+  const c = karCompile(S); for (const q of c.notes) { q.hit = 0; q.done = false; q.pv = q.pn = 0; }
+  const au = karAudioOpen(), lead = opt.start ? Math.max(0.3, (opt.start - cityNow()) / 1000) : 1.4;
+  const R = KAR.run = { i, S, c, au, lat: au ? Math.min(0.25, (au.ctx.outputLatency || au.ctx.baseLatency || 0)) : 0, pt0: performance.now() + lead * 1000, score: 0, combo: 0, maxC: 0, per: 0, good: 0, miss: 0,
+    mood: 0.5, missRun: 0, booT: -9, tips: 0, guide: !!L.guide, duet: opt.duet || null, partner: null, sendT: 0, tea: L.tea > 0, flash: [0, 0, 0], fx: [], who: karMe(), mic: !!KAR.mic, pk: 0, ended: false };
+  if (R.tea) L.tea--;
+  if (au) { au.t0 = au.ctx.currentTime + lead; au.next = au.t0; au.timer = setInterval(karSched, 25); karSched(); }
+  KAR.mode = 'play'; karUiShow(); karPlayDom();
+  const I = KAR.I; if (I) { player.pos.set(I.sing[0], 0, I.sing[1]); player.vy = 0; player.yaw = 0; }
+  if (MP.on) mpSend({ t: 'kar', k: 'on', song: S.id, n: MP.name });
+  return true;
+}
+function karJudge(lane) {
+  const R = KAR.run; if (!R || R.ended) return;
+  const t = karSongT(), W = R.tea ? 0.21 : 0.17, P = R.tea ? 0.095 : 0.075; R.flash[lane] = 0.18;
+  let best = null, bd = 9;
+  for (const q of R.c.notes) { if (q.done || !karMine(R, q)) continue; const d = Math.abs(t - q.t); if (q.t - t > W) break; if (d <= W && d < bd) { bd = d; best = q; } }
+  if (!best) return;
+  if (best.lane !== lane) { if (bd < P) karMark(best, 0, 'wrong'); return; }
+  karMark(best, bd <= P ? 2 : 1);
+}
+function karMark(q, v, why) {
+  const R = KAR.run; q.done = true; q.hit = v;
+  if (v) {
+    R.combo++; R.maxC = Math.max(R.maxC, R.combo); const mult = 1 + Math.min(4, Math.floor(R.combo / 10)) * 0.5;
+    R.score += (v === 2 ? 100 : 55) * mult; if (v === 2) R.per++; else R.good++; R.missRun = 0;
+    R.mood = Math.min(1, R.mood + (v === 2 ? 0.035 : 0.015));
+    R.fx.push({ t: 0.6, s: v === 2 ? 'MÜKEMMEL' : 'İYİ', c: v === 2 ? '#ffd23a' : '#9affb8', y: q.m });
+    if (R.combo % 10 === 0) { karCheer(false); if (R.combo % 20 === 0) { const tip = 5 + Math.floor(Math.random() * 6) * 5; R.tips += tip; karToast(`💵 Seyirciden bahşiş +$${tip}`); } }
+    haptic(v === 2 ? 12 : 6);
+  } else {
+    R.combo = 0; R.miss++; R.missRun++; R.mood = Math.max(0, R.mood - 0.06);
+    R.fx.push({ t: 0.6, s: why === 'wrong' ? 'YANLIŞ NOTA' : 'KAÇTI', c: '#ff6a6a', y: q.m });
+    if ((R.missRun >= 5 || R.mood < 0.18) && karSongT() - R.booT > 6) { R.booT = karSongT(); karBoo(); karToast('👎 Seyirci yuhalıyor!'); }
+  }
+  const el = R.syEl && R.syEl[R.c.notes.indexOf(q)]; if (el) el.className = v === 2 ? 'p' : v === 1 ? 'g' : 'm';
+}
+function karTick(dt) {   // per frame while singing (own rAF)
+  const R = KAR.run; if (!R || R.ended) return;
+  const t = karSongT(), W = R.tea ? 0.21 : 0.17;
+  // microphone: share of the note's frames sung near its pitch class
+  if (KAR.mic && t > -0.2) {
+    const M = KAR.mic; M.k = (M.k + 1) % 2; if (M.k === 0) M.midi = karPitch();
+    for (const q of R.c.notes) { if (q.t > t) break; if (q.done || !karMine(R, q) || t > q.t + q.d) continue; q.pn++; if (M.midi) { const dd = Math.abs(((M.midi - q.m) % 12 + 18) % 12 - 6); if (dd <= 1.5) q.pv++; } }
+  }
+  for (const q of R.c.notes) {
+    if (q.t - W > t) break; if (q.done || !karMine(R, q)) continue;
+    if (KAR.mic && t > q.t + q.d * 0.7 && q.pn > 2) { const r = q.pv / q.pn; if (r >= 0.5) { karMark(q, 2); continue; } if (r >= 0.25 && t > q.t + q.d) { karMark(q, 1); continue; } }
+    if (t > q.t + Math.max(W, KAR.mic ? q.d : 0)) karMark(q, 0);
+  }
+  for (let k = 0; k < 3; k++) R.flash[k] = Math.max(0, R.flash[k] - dt);
+  for (const f of R.fx) f.t -= dt; R.fx = R.fx.filter(f => f.t > 0);
+  if (R.duet && MP.on) { R.sendT -= dt; if (R.sendT <= 0) { R.sendT = 0.5; mpSend({ t: 'kar', k: 'sc', to: R.duet.id, s: Math.round(R.score), c: R.combo }); } }
+  KAR.uJ.value = damp(KAR.uJ.value, 0.03 + R.mood * R.mood * 0.34, 3, dt);
+  if (t > R.c.len + 0.3) karFinish();
+}
+function karAbort() {
+  const R = KAR.run; if (!R) return; KAR.run = null; karAudioClose(R.au, 0.15);
+  if (R.duet && MP.on) mpSend({ t: 'kar', k: 'fin', to: R.duet.id, s: Math.round(R.score), st: 0, quit: 1 });
+  if (MP.on) mpSend({ t: 'kar', k: 'off', song: R.S.id });
+  state.emote = null;
+}
+function karFinish() {
+  const R = KAR.run; if (!R || R.ended) return; R.ended = true; KAR.run = null;
+  const L = KAR_L(), S = R.S, mine = R.c.notes.filter(q => karMine(R, q)), n = Math.max(1, mine.length), acc = (R.per + R.good * 0.6) / n, stars = karStarsOf(acc), score = Math.round(R.score);
+  const rec = L.s[S.id] || (L.s[S.id] = { b: 0, st: 0, n: 0 }), newBest = score > rec.b; rec.n++; rec.b = Math.max(rec.b, score); rec.st = Math.max(rec.st, stars);
+  const w = karWeekId(); if (L.wk.id !== w) { karAwardCheck(); if (L.wk.id !== w) L.wk = { id: w, best: {} }; }
+  const wkOld = karWeekTotal(); L.wk.best[S.id] = Math.max(L.wk.best[S.id] || 0, score); const wkNew = karWeekTotal();
+  const feat = karFeatured(w).id === S.id, same = KAR.lastSong === R.i && state.now - KAR.lastSongT < 600; KAR.lastSong = R.i; KAR.lastSongT = state.now;
+  let tip = Math.round(acc * acc * ((KAR.nCrowd || 14) * 10 + 120) * (feat ? 2 : 1) * (R.duet ? 1.25 : 1) * (same ? 0.5 : 1) / 5) * 5 + R.tips;
+  if (stars === 0) tip = Math.min(tip, 10);
+  L.plays = (L.plays || 0) + 1; L.tips = (L.tips || 0) + tip; if (R.duet && stars >= 1) L.duets = (L.duets || 0) + 1;
+  if (tip > 0) { earn(tip, '🎤 Karaoke bahşişi'); AudioSys.cash(); }
+  if (R.au) { if (stars >= 3) karCheer(true, R.au); else if (stars <= 1) karBoo(R.au); else karCheer(false, R.au); }
+  karAudioClose(R.au, 0.9, 2.0);   // let the last chord + applause ring out, then free everything
+  if (stars >= 3) state.emote = { type: 'cheer', t: 0 };
+  KAR.uJ.value = stars >= 3 ? 0.42 : 0.05;
+  if (R.duet && MP.on) mpSend({ t: 'kar', k: 'fin', to: R.duet.id, s: score, st: stars });
+  if (MP.on) { mpSend({ t: 'kar', k: 'off', song: S.id, s: score, st: stars }); if (wkNew > wkOld) mpSend({ t: 'kar', k: 'wk', w, s: wkNew, n: MP.name }); }
+  saveGame();
+  KAR.res = { S, score, stars, acc, per: R.per, good: R.good, miss: R.miss, maxC: R.maxC, tip, newBest, feat, duet: R.duet, partner: R.partner, wkNew, mood: R.mood };
+  KAR.mode = 'end'; karEndDom();
+}
+
+// ---------------- 🖥 overlay UI (menu · play · results)
+function karCss() {
+  if ($('karCss')) return;
+  document.head.insertAdjacentHTML('beforeend', `<style id="karCss">
+body.karOn #hud,body.karOn #bPhone,body.karOn #bTasks,body.karOn #bFw,body.karOn #bFood,body.karOn #prompt{visibility:hidden}
+#karBox{position:fixed;inset:0;z-index:88;display:none;color:#fff;font-family:'Barlow Semi Condensed',Barlow,Arial,'Noto Emoji',sans-serif;user-select:none;-webkit-user-select:none;overflow:hidden;touch-action:none}
+#karBox.menu,#karBox.end{background:radial-gradient(circle at 50% 0,#4a0a4acc,#0a0216f2 70%)}
+#karMenu,#karEnd{position:absolute;inset:0;overflow-y:auto;padding:calc(12px + env(safe-area-inset-top,0px)) calc(14px + env(safe-area-inset-right,0px)) 14px calc(14px + env(safe-area-inset-left,0px));touch-action:pan-y;display:none}
+#karBox.menu #karMenu,#karBox.end #karEnd{display:block}
+.karTop{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.karLogo{font:400 34px 'Big Shoulders Display',Impact,sans-serif;color:#ff5ad8;text-shadow:0 0 12px #ff5ad8;letter-spacing:1px}
+.karChip{background:#ffffff14;border:1px solid #ffffff2a;border-radius:20px;padding:4px 10px;font-weight:700;font-size:14px}.karX{margin-left:auto}
+.karB{background:#ff5ad8;color:#1a0020;border:0;border-radius:12px;padding:9px 14px;font:700 16px 'Barlow Semi Condensed',Arial,sans-serif;cursor:pointer;touch-action:manipulation}.karB.g{background:#ffffff18;color:#fff;border:1px solid #ffffff40}.karB.on{background:#3ad8ff;color:#001a20}
+.karB:disabled{opacity:.45}.karB:active{transform:scale(.96)}
+.karGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;margin-top:10px}
+.karCard{background:linear-gradient(160deg,#2a0a3a,#100420);border:1px solid #ff5ad866;border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:5px}
+.karCard.lock{opacity:.6;border-color:#ffffff30}.karCard.feat{border-color:#ffd23a;box-shadow:0 0 14px -5px #ffd23a}
+.karCard h3{margin:0;font:400 23px 'Big Shoulders Display',Impact,sans-serif;color:#ffd0f4;letter-spacing:.5px}.karCard small{color:#c8b0e0}.karSt{color:#ffd23a;letter-spacing:1px}
+.karRow{display:flex;gap:6px;flex-wrap:wrap}.karRow .karB{flex:1}
+.karSec{font:400 22px 'Big Shoulders Display',Impact,sans-serif;color:#ffd23a;margin:14px 0 4px;letter-spacing:1px}
+.karBoard{background:#0c0420;border:1px solid #ffffff22;border-radius:12px;padding:6px 10px;font-size:14px;max-width:520px}.karBoard div{display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-top:1px solid #ffffff10}.karBoard div:first-child{border-top:0}.karBoard .me{color:#3ad8ff;font-weight:700}.karBoard .mp{color:#9affb8}
+.karNote{color:#c8b0e0;font-size:13px;margin:4px 0}
+#karPlay{position:absolute;inset:0;display:none}#karBox.play #karPlay{display:block}
+#karHud{position:absolute;left:0;right:0;top:0;padding:calc(6px + env(safe-area-inset-top,0px)) calc(10px + env(safe-area-inset-right,0px)) 6px calc(10px + env(safe-area-inset-left,0px));display:flex;gap:10px;align-items:center;background:linear-gradient(#0a0216e0,#0a021600);pointer-events:none}
+#karHud b{font:400 26px 'Big Shoulders Display',Impact,sans-serif;color:#3ad8ff;min-width:90px}#karHud .t{font-weight:700;font-size:15px;max-width:34vw;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}#karHud .c{color:#ffd23a;font-weight:700}
+#karMood{width:90px;height:10px;border-radius:6px;background:#ffffff22;overflow:hidden;flex:none}#karMood i{display:block;height:100%;background:linear-gradient(90deg,#ff4a4a,#ffd23a,#3aff8a);width:50%}
+#karQuit{pointer-events:auto;margin-left:auto;width:40px;height:40px;border-radius:12px;border:1px solid #ffffff40;background:#0008;color:#fff;font-size:18px;cursor:pointer}
+#karCv{position:absolute;left:0;width:100%;top:12%;height:40%}
+#karLy{position:absolute;left:0;right:0;top:53%;text-align:center;padding:0 12px;pointer-events:none;text-shadow:0 2px 4px #000}
+#karLy .l1{font:700 26px 'Barlow Semi Condensed',Arial,sans-serif;white-space:nowrap}#karLy .l2{font:600 17px 'Barlow Semi Condensed',Arial,sans-serif;color:#ffffffa0;margin-top:2px;white-space:nowrap}
+#karLy .l1 span.s{color:#fff}#karLy .l1 span.p{color:#ffd23a}#karLy .l1 span.g{color:#9affb8}#karLy .l1 span.m{color:#ff6a6a}#karLy .l1 span.o{color:#ffffff55}#karLy .who{font-size:13px;color:#ff9ae8;font-weight:700}
+#karPads{position:absolute;left:0;right:0;bottom:calc(8px + env(safe-area-inset-bottom,0px));display:flex;gap:12px;justify-content:center;padding:0 calc(14px + env(safe-area-inset-right,0px)) 0 calc(14px + env(safe-area-inset-left,0px))}
+#karPads button{flex:1;max-width:210px;height:min(22vh,92px);border-radius:18px;border:2px solid var(--c);background:color-mix(in srgb,var(--c) 22%,#0a0216);color:#fff;font:400 28px 'Big Shoulders Display',Impact,sans-serif;touch-action:none;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1}
+#karPads button small{font:700 12px 'Barlow Semi Condensed',Arial;opacity:.75}#karPads button.f{background:var(--c);color:#0a0216}
+#karToast{position:absolute;left:50%;top:calc(52px + env(safe-area-inset-top,0px));transform:translateX(-50%);background:#2a0a3aee;border:1px solid #ff5ad8;border-radius:12px;padding:6px 12px;font-weight:700;opacity:0;transition:opacity .3s;pointer-events:none;z-index:5;white-space:nowrap}
+.karBig{font:400 60px 'Big Shoulders Display',Impact,sans-serif;line-height:1;color:#3ad8ff;text-shadow:0 0 14px #3ad8ff}.karStars{font-size:38px;color:#ffd23a;letter-spacing:4px;text-shadow:0 0 12px #ffd23a}
+.karPanel{max-width:520px;margin:0 auto;text-align:center;display:flex;flex-direction:column;gap:8px;align-items:center}
+.karStats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;width:100%}.karStats div{background:#ffffff10;border-radius:10px;padding:6px}.karStats b{display:block;font:400 24px 'Big Shoulders Display',Impact}.karStats small{color:#c8b0e0}
+#karInv{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 70px);transform:translateX(-50%);z-index:89;background:linear-gradient(135deg,#4a0a5aee,#140420ee);border:1px solid #ff5ad8;border-radius:14px;padding:8px 12px;color:#fff;font:600 15px 'Barlow Semi Condensed',Arial,sans-serif;display:flex;gap:8px;align-items:center;box-shadow:0 4px 14px #0008}
+@media (max-height:430px){#karCv{top:13%;height:37%}#karLy{top:50%}#karLy .l1{font-size:21px}#karLy .l2{font-size:14px}#karPads button{height:min(24vh,80px)}.karLogo{font-size:28px}.karBig{font-size:46px}.karStars{font-size:30px}}
+</style>`);
+}
+function karDom() {
+  if ($('karBox')) return; karCss();
+  const box = document.createElement('div'); box.id = 'karBox';
+  box.innerHTML = `<div id="karMenu"></div><div id="karEnd"></div>
+    <div id="karPlay"><div id="karHud"><span class="t" id="karHT"></span><b id="karSc">0</b><span class="c" id="karCo"></span><span>😐</span><div id="karMood"><i></i></div><span id="karMic"></span><button id="karQuit" title="Bitir">✕</button></div>
+      <canvas id="karCv"></canvas><div id="karLy"><div class="who" id="karWho"></div><div class="l1" id="karL1" data-noi18n></div><div class="l2" id="karL2" data-noi18n></div></div>
+      <div id="karPads"><button data-lane="0" style="--c:#3ad8ff">▼<small>A · J · ←</small></button><button data-lane="1" style="--c:#ffd23a">●<small>S · K · ↓</small></button><button data-lane="2" style="--c:#ff5ad8">▲<small>D · L · →</small></button></div></div>
+    <div id="karToast"></div>`;
+  document.body.appendChild(box);
+  box.addEventListener('click', karClick);
+  box.addEventListener('touchstart', e => e.stopPropagation(), { passive: true });
+  for (const b of box.querySelectorAll('#karPads button')) b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); karJudge(+b.dataset.lane); }, { passive: false });
+  $('karQuit').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); karAbort(); KAR.mode = 'menu'; karMenuDom(); karUiShow(); });
+  KAR.lane = $('karCv'); KAR.lg = KAR.lane.getContext('2d');
+  box.addEventListener('contextmenu', e => e.preventDefault());
+}
+function karToast(s) { const el = $('karToast'); if (!el) { floatText(s); return; } el.textContent = s; el.style.opacity = 1; clearTimeout(KAR.toastT); KAR.toastT = setTimeout(() => el.style.opacity = 0, 1800); }
+function karOpen() {
+  if (KAR.ui) return; karDom(); KAR.ui = true; KAR.mode = KAR.run ? 'play' : 'menu';
+  for (const k in keys) keys[k] = false; touchState.joyId = touchState.lookId = null; touchState.jdx = touchState.jdy = 0; if ($('joy')) $('joy').style.display = 'none'; if ($('touch')) $('touch').style.display = 'none';
+  try { document.exitPointerLock && document.exitPointerLock(); } catch (e) { }
+  karMenuDom(); karUiShow(); AudioSys.tone(660, 0.08, 0.07, 'triangle'); AudioSys.tone(990, 0.12, 0.07, 'triangle', 1, 0.08);
+  if (!KAR.raf) { let last = performance.now(); const f = now => { if (!KAR.ui) { KAR.raf = 0; return; } KAR.raf = requestAnimationFrame(f); const dt = Math.min(0.05, (now - last) / 1000); last = now; if (document.hidden && KAR.run) { karAbort(); KAR.mode = 'menu'; karMenuDom(); karUiShow(); } karTick(dt); if (KAR.mode === 'play') karDraw(); }; KAR.raf = requestAnimationFrame(f); }
+}
+function karClose() {
+  if (KAR.run) karAbort(); KAR.ui = false; KAR.mode = 'menu'; karUiShow();
+  for (const k in keys) keys[k] = false; if (isTouch && $('touch') && !state.phoneOpen) $('touch').style.display = 'block';
+  karMicClose(); KAR.duetPick = null; KAR.uJ.value = 0.08; saveGame();
+}
+function karUiShow() { const b = $('karBox'); document.body.classList.toggle('karOn', !!KAR.ui); if (!b) return; b.style.display = KAR.ui ? 'block' : 'none'; b.className = KAR.mode; }
+function karMenuDom() {
+  const el = $('karMenu'); if (!el) return; const L = KAR_L(), tot = karStars(), F = karFeatured(), dp = KAR.duetPick && MP.remotes.get(KAR.duetPick);
+  let h = `<div class="karTop"><span class="karLogo">🎤 KARAOKE GECESİ</span><span class="karChip">★ ${tot}</span><span class="karChip">💵 $${Math.round(state.money).toLocaleString('tr-TR')}</span>
+    <button class="karB ${L.mic ? 'on' : 'g'}" data-kar="mic">🎙 ${L.mic ? 'Mikrofon açık' : 'Mikrofon kapalı'}</button><button class="karB ${L.guide ? 'on' : 'g'}" data-kar="guide">🎵 ${L.guide ? 'Rehber melodi açık' : 'Rehber melodi kapalı'}</button>
+    <button class="karB g karX" data-kar="close">✕</button></div>`;
+  h += `<p class="karNote"><span>Notalar sağdan gelir; çizgiye vardığında doğru tuşa bas: ▼ alçak · ● orta · ▲ yüksek.</span> <span>${L.mic ? 'Mikrofon açıkken doğru perdede söylemen de sayılır.' : 'İstersen 🎙 mikrofonla söyle (izin gerekir).'}</span>${L.tea > 0 ? `<span> · 🍯 Ballı ıhlamur: ${L.tea} şarkı geniş zamanlama</span>` : ''}</p>`;
+  if (dp) h += `<div class="karSec">👥 Düet · <span data-noi18n>${esc(dp.info.name)}</span> ile şarkı seç</div><button class="karB g" data-kar="duetx">✕ Düeti iptal et</button>`;
+  else if (KAR.out) h += `<p class="karNote">⏳ Düet daveti gönderildi · <span data-noi18n>${esc(KAR.out.n)}</span> yanıtlıyor…</p>`;
+  h += '<div class="karGrid">';
+  KAR_SONGS.forEach((S, i) => {
+    const r = L.s[S.id] || { b: 0, st: 0, n: 0 }, un = karUnlocked(S) || !!dp, c = karCompile(S);
+    h += `<div class="karCard ${un ? '' : 'lock'} ${F.id === S.id ? 'feat' : ''}"><h3>🎵 <span>${S.t}</span></h3><small><span data-noi18n>${S.a}</span> · <span>${S.g}</span> · <span>${S.bpm} BPM · ${Math.round(c.len)} sn · ${c.notes.length} nota</span></small>
+      <span class="karSt">${karStarStr(r.st)}</span><small><span>${r.b ? `En iyi ${r.b.toLocaleString('tr-TR')} · ${r.n} kez` : 'Henüz söylenmedi'}</span>${F.id === S.id ? '<span> · ⭐ Haftanın şarkısı · bahşiş ×2</span>' : ''}</small>
+      <div class="karRow">${un ? `<button class="karB" data-kar="${dp ? 'duet' : 'sing'}" data-i="${i}">${dp ? '👥 DÜET DAVET' : '🎤 SÖYLE'}</button>` : `<button class="karB g" disabled>🔒 ${S.need} ★ gerekli</button>`}</div></div>`;
+  });
+  h += '</div>';
+  // duet partners: room players standing in the bar
+  if (MP.on && !dp) {
+    const here = [...MP.remotes.entries()].filter(([, r]) => karIn(r.x, r.z));
+    h += `<div class="karSec">👥 Online düet</div>`;
+    h += here.length ? `<div class="karRow" style="max-width:520px">${here.map(([id, r]) => `<button class="karB g" data-kar="pick" data-id="${esc(id)}">👥 <span data-noi18n>${esc(r.info.name)}</span> ile düet</button>`).join('')}</div>`
+      : `<p class="karNote">Bardaki bir oyuncuyu düete davet edebilirsin · şu an barda kimse yok.</p>`;
+  }
+  const B = karBoard();
+  h += `<div class="karSec">⭐ Karaoke Yıldızı · haftalık yarışma</div><p class="karNote"><span>Bu haftaki en iyi 3 şarkının toplamı · bitişe</span> <span>${karWeekLeft()}</span><span> · ödüller: 1. $5.000 · 2. $2.500 · 3. $1.200</span>${L.wins ? `<span> · 🏆 ${L.wins} kez kazandın</span>` : ''}</p>`;
+  h += `<div class="karBoard">${B.slice(0, 9).map((r, k) => `<div class="${r.me ? 'me' : r.mp ? 'mp' : ''}"><span>${k + 1}. <span data-noi18n>${esc(r.n)}</span>${r.mp ? ' 🌐' : ''}</span><span>${r.s.toLocaleString('tr-TR')}</span></div>`).join('')}</div>`;
+  h += `<p class="karNote">Yeni şarkılar yıldızla açılır (her şarkı en fazla 5 ★).</p>`;
+  el.innerHTML = h;
+}
+function karPlayDom() {
+  const R = KAR.run; if (!R) return; $('karHT').textContent = `🎵 ${R.S.t}`; $('karMic').textContent = KAR.mic ? '🎙' : '';
+  KAR.lineI = -1; karLyrics(true);
+}
+function karLyrics(force) {
+  const R = KAR.run; if (!R) return; const t = karSongT(), Ls = R.c.lines; let li = Ls.findIndex(l => t < l.t1 + 0.25); if (li < 0) li = Ls.length - 1;
+  if (!force && li === KAR.lineI) return; KAR.lineI = li;
+  const L = Ls[li], mine = !R.duet || KAR_DUET[li].includes(R.duet.part); R.syEl = {};
+  const l1 = $('karL1'); l1.innerHTML = ''; for (const ni of L.syl) { const q = R.c.notes[ni], sp = document.createElement('span'); sp.textContent = q.s + q.sp; sp.className = mine ? (q.hit === 2 ? 'p' : q.hit === 1 ? 'g' : q.done ? 'm' : 's') : 'o'; l1.appendChild(sp); R.syEl[ni] = sp; }
+  const nx = Ls[li + 1]; $('karL2').textContent = nx ? nx.txt.replace(/-/g, '') : '';
+  const who = $('karWho'); who.textContent = R.duet ? (KAR_DUET[li] === 'AB' ? '👥 BİRLİKTE' : mine ? `🎤 ${R.who}` : `🎤 ${R.partner ? R.partner.n : R.duet.name}`) : '';
+}
+function karDraw() {
+  const R = KAR.run, cv = KAR.lane; if (!R || !cv) return;
+  const dpr = Math.min(2, window.devicePixelRatio || 1), W = Math.round(cv.clientWidth * dpr), H = Math.round(cv.clientHeight * dpr); if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+  const g = KAR.lg, t = karSongT(), hx = W * 0.14, pps = W / 4.2, lo = R.c.lo - 2, hi = R.c.hi + 2, Y = m => H - 8 * dpr - (m - lo) / (hi - lo) * (H - 16 * dpr), nh = Math.max(6 * dpr, (H - 16 * dpr) / (hi - lo) * 0.8);
+  g.clearRect(0, 0, W, H); g.fillStyle = 'rgba(10,2,22,0.62)'; g.fillRect(0, 0, W, H);
+  // lane bands (low / mid / high)
+  const span = R.c.hi - R.c.lo || 1; for (let k = 0; k < 3; k++) { const ya = Y(R.c.lo + span * (k + 1) / 3 + 0.5), yb = Y(R.c.lo + span * k / 3 - 0.5); g.fillStyle = ['#3ad8ff', '#ffd23a', '#ff5ad8'][k] + (R.flash[k] > 0 ? '30' : '10'); g.fillRect(0, ya, W, yb - ya); }
+  // bar lines
+  const bl = R.c.spb * 4; g.strokeStyle = '#ffffff14'; g.lineWidth = 1; for (let b = Math.floor((t - 1) / bl); b * bl < t + 4.4; b++) { const x = hx + (b * bl - t) * pps; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); }
+  // notes
+  const COL = ['#3ad8ff', '#ffd23a', '#ff5ad8'];
+  for (const q of R.c.notes) {
+    const x0 = hx + (q.t - t) * pps, x1 = x0 + q.d * pps; if (x1 < -10) continue; if (x0 > W + 10) break;
+    const mine = karMine(R, q), y = Y(q.m) - nh / 2;
+    g.globalAlpha = mine ? 1 : 0.28; g.fillStyle = q.done ? (q.hit === 2 ? '#ffd23a' : q.hit === 1 ? '#9affb8' : '#ff4a4a88') : COL[q.lane];
+    const r = Math.min(nh / 2, 8 * dpr); g.beginPath(); g.roundRect ? g.roundRect(x0, y, Math.max(nh, x1 - x0), nh, r) : g.rect(x0, y, Math.max(nh, x1 - x0), nh); g.fill();
+    if (mine && !q.done) { g.fillStyle = '#0a0216'; g.font = `bold ${Math.round(nh * 0.8)}px Arial`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(['▼', '●', '▲'][q.lane], x0 + nh / 2, y + nh / 2 + 1); }
+  }
+  g.globalAlpha = 1; g.textBaseline = 'alphabetic';
+  // hit line + mic pitch cursor
+  g.fillStyle = '#ffffffcc'; g.fillRect(hx - 1.5 * dpr, 0, 3 * dpr, H);
+  if (KAR.mic && KAR.mic.midi) { let m = KAR.mic.midi; while (m > hi) m -= 12; while (m < lo) m += 12; g.fillStyle = '#ffffff'; g.beginPath(); g.arc(hx, Y(m), 7 * dpr, 0, 7); g.fill(); g.strokeStyle = '#ff5ad8'; g.lineWidth = 3 * dpr; g.stroke(); }
+  // count-in
+  const first = R.c.notes[0].t; if (t < first && t > first - 3.2) { g.fillStyle = '#ffd23a'; g.font = `bold ${Math.round(H * 0.4)}px Arial`; g.textAlign = 'center'; g.fillText(String(Math.ceil(first - t)), W / 2, H * 0.62); }
+  else if (t < first - 3.2) { g.fillStyle = '#ffffffb0'; g.font = `bold ${Math.round(H * 0.12)}px Arial`; g.textAlign = 'center'; g.fillText(R.duet ? 'Düet başlıyor…' : 'Hazır ol…', W / 2, H * 0.55); }
+  // judgement pops
+  for (const f of R.fx) { g.globalAlpha = Math.min(1, f.t * 2.5); g.fillStyle = f.c; g.font = `bold ${Math.round(16 * dpr)}px Arial`; g.textAlign = 'left'; g.fillText(f.s, hx + 10 * dpr, Y(f.y) - 12 * dpr - (0.6 - f.t) * 40 * dpr); }
+  g.globalAlpha = 1;
+  // duet partner score
+  if (R.duet) { g.fillStyle = '#9affb8'; g.font = `bold ${Math.round(14 * dpr)}px Arial`; g.textAlign = 'right'; g.fillText(`👥 ${R.partner ? R.partner.s.toLocaleString('tr-TR') : '…'}`, W - 10 * dpr, 20 * dpr); }
+  $('karSc').textContent = Math.round(R.score).toLocaleString('tr-TR'); $('karCo').textContent = R.combo >= 5 ? `×${R.combo}` : '';
+  $('karMood').firstChild.style.width = Math.round(R.mood * 100) + '%'; $('karMood').previousSibling.textContent = R.mood > 0.8 ? '🤩' : R.mood > 0.55 ? '😃' : R.mood > 0.3 ? '😐' : '😠';
+  karLyrics(false);
+}
+function karEndDom() {
+  const el = $('karEnd'), Rs = KAR.res; if (!el || !Rs) return; karUiShow();
+  const crowd = Rs.stars >= 4 ? '🤩 Seyirci ayakta alkışlıyor!' : Rs.stars >= 3 ? '👏 Güzel alkış aldın' : Rs.stars >= 2 ? '🙂 Fena değil' : '👎 Seyirci yuhaladı…';
+  let h = `<div class="karPanel"><div class="karLogo">🎵 <span>${Rs.S.t}</span></div><div class="karBig">${Rs.score.toLocaleString('tr-TR')}</div><div class="karStars">${karStarStr(Rs.stars)}</div>
+    ${Rs.newBest ? '<div class="karChip" style="color:#ffd23a">🏆 Yeni rekor!</div>' : ''}<div>${crowd}</div>
+    <div class="karStats"><div><b>${Rs.per}</b><small>Mükemmel</small></div><div><b>${Rs.good}</b><small>İyi</small></div><div><b>${Rs.miss}</b><small>Kaçan</small></div><div><b>×${Rs.maxC}</b><small>En uzun seri</small></div></div>
+    <div class="karChip"><span>💵 Bahşiş +$${Rs.tip.toLocaleString('tr-TR')}</span>${Rs.feat ? '<span> · ⭐ Haftanın şarkısı ×2</span>' : ''}${Rs.duet ? '<span> · 👥 düet ×1,25</span>' : ''}</div>
+    <div class="karNote">⭐ Haftalık puanın: ${Rs.wkNew.toLocaleString('tr-TR')} · sıran ${karBoard().findIndex(r => r.me) + 1}.</div>`;
+  if (Rs.duet) h += `<div class="karChip" id="karDuetRes">👥 <span data-noi18n>${esc(Rs.duet.name)}</span>: ${Rs.partner && Rs.partner.fin ? `${Rs.partner.s.toLocaleString('tr-TR')} · ${karStarStr(Rs.partner.st || 0)} · <span>toplam ${(Rs.score + Rs.partner.s).toLocaleString('tr-TR')}</span>` : '<span>puanı bekleniyor…</span>'}</div>`;
+  h += `<div class="karRow" style="width:100%"><button class="karB" data-kar="again">🔁 Tekrar</button><button class="karB g" data-kar="menu">🎵 Şarkılar</button><button class="karB g" data-kar="close">✕ Kapat</button></div></div>`;
+  el.innerHTML = h;
+}
+async function karClick(e) {
+  const b = e.target.closest('[data-kar]'); if (!b) return; const a = b.dataset.kar, L = KAR_L();
+  if (a === 'close') { karClose(); return; }
+  if (a === 'menu') { KAR.mode = 'menu'; karMenuDom(); karUiShow(); return; }
+  if (a === 'again') { if (KAR.res) karStart(KAR_SONGS.indexOf(KAR.res.S)); return; }
+  if (a === 'guide') { L.guide = L.guide ? 0 : 1; karMenuDom(); return; }
+  if (a === 'mic') { if (L.mic) { L.mic = 0; karMicClose(); } else { L.mic = 1; if (!(await karMicOpen())) L.mic = 0; } karMenuDom(); saveGame(); return; }
+  if (a === 'sing') { if (L.mic && !KAR.mic) await karMicOpen(); karStart(+b.dataset.i); return; }
+  if (a === 'pick') { KAR.duetPick = b.dataset.id; karMenuDom(); return; }
+  if (a === 'duetx') { KAR.duetPick = null; karMenuDom(); return; }
+  if (a === 'duet') {
+    const id = KAR.duetPick, r = MP.remotes.get(id), S = KAR_SONGS[+b.dataset.i]; if (!r || !S) { KAR.duetPick = null; karMenuDom(); return; }
+    KAR.out = { id, n: r.info.name, song: S.id, t: state.now }; KAR.duetPick = null;
+    mpSend({ t: 'kar', k: 'inv', to: id, song: S.id, n: MP.name }); karToast('📩 Düet daveti gönderildi'); karMenuDom();
+  }
+}
+// incoming duet invite toast
+function karInvShow() {
+  let el = $('karInv'); const v = KAR.inv; if (!v) { if (el) el.remove(); return; }
+  karCss(); if (!el) { el = document.createElement('div'); el.id = 'karInv'; document.body.appendChild(el); el.addEventListener('click', e => { const b = e.target.closest('[data-kinv]'); if (b) karInvAnswer(b.dataset.kinv === '1'); }); }
+  const S = KAR_SONGS.find(s => s.id === v.song);
+  el.innerHTML = `<span>👥 <b data-noi18n>${esc(v.n)}</b> <span>seni düete çağırıyor:</span> 🎵 <span>${S ? S.t : ''}</span></span><button class="karB" data-kinv="1">KABUL</button><button class="karB g" data-kinv="0">HAYIR</button>`;
+}
+async function karInvAnswer(ok) {
+  const v = KAR.inv; KAR.inv = null; karInvShow(); if (!v) return;
+  if (!ok || state.interior !== 'kar') { mpSend({ t: 'kar', k: 'no', to: v.id }); return; }
+  if (KAR_L().mic && !KAR.mic) await karMicOpen();
+  mpSend({ t: 'kar', k: 'acc', to: v.id, song: v.song }); karOpen(); karToast('👥 Düet kabul edildi · başlıyor…');
+}
+
+// ---------------- 📱 phone app
+function karAppHtml(head) {
+  const L = KAR_L(), B = karBoard(), me = B.findIndex(r => r.me) + 1, F = karFeatured(), d = KAR.door;
+  let h = head('🎤 Karaoke', '#c02a8a') + `<div class="phBody">`;
+  h += `<div class="phRow"><div><b>🎤 Mikrofon Karaoke Bar</b><small><span>Gece kulübünün yakınında</span> · <span>${state.interior === 'kar' ? 'buradasın' : d ? Math.round(Math.hypot(d.x - player.pos.x, d.z - player.pos.z)) + ' m' : ''}</span> · <span>her saat açık</span></small></div>${d ? '<button class="phBtn" data-karmark="1">📍</button>' : ''}</div>`;
+  h += `<div class="phRow"><div><b>★ ${karStars()} yıldız · ${L.plays || 0} şarkı</b><small>Toplam bahşiş $${(L.tips || 0).toLocaleString('tr-TR')} · ${L.duets || 0} düet</small></div></div>`;
+  h += `<div class="phSec">⭐ Karaoke Yıldızı · bu hafta</div><div class="phRow"><div><b>${me}. sıradasın · ${karWeekTotal().toLocaleString('tr-TR')} puan</b><small><span>En iyi 3 şarkının toplamı · bitişe</span> <span>${karWeekLeft()}</span></small></div></div>`;
+  h += B.slice(0, 5).map((r, k) => `<div class="phRow"><div><b>${k + 1}. <span data-noi18n>${esc(r.n)}</span>${r.me ? ' ⬅' : ''}</b></div><span>${r.s.toLocaleString('tr-TR')}</span></div>`).join('');
+  h += `<div class="phSec">🎵 Şarkılar</div><div class="phRow"><div><b><span>⭐ Haftanın şarkısı:</span> <span>${F.t}</span></b><small>Bu hafta bahşişi ×2</small></div></div>`;
+  h += KAR_SONGS.map(S => { const r = L.s[S.id]; return `<div class="phRow"><div><b>${karUnlocked(S) ? '🎵' : '🔒'} <span>${S.t}</span></b><small><span data-noi18n>${S.a}</span> · <span>${S.g}</span>${karUnlocked(S) ? '' : `<span> · ${S.need} ★ gerekli</span>`}</small></div><span style="color:#ffd23a">${karStarStr(r ? r.st : 0)}</span></div>`; }).join('');
+  h += `<p class="phNote">Sahnede E (dokunmatikte etkileşim düğmesi) → şarkı seç. Online'da bardaki bir oyuncuyla düet söyleyebilirsin.</p>`;
+  return h + '</div>';
+}
+PLUG.apps.kar = {
+  html: karAppHtml,
+  click: d => {
+    if (d.karmark && KAR.door) { state.waypoint = { x: KAR.door.x, z: KAR.door.z, label: '🎤 Karaoke Bar' }; floatText('📍 Karaoke Bar işaretlendi'); closePhone(); return true; }
+    return false;
+  },
+};
+
+// ---------------- 🌐 packets
+PLUG.packets.push(d => {
+  if (d.t !== 'kar') return false;
+  const r = MP.remotes.get(d.id), nm = karClean(d.n || (r && r.info.name) || '?');
+  if (d.k === 'wk') { if (typeof d.s === 'number' && d.s >= 0 && d.s < 1e6) KAR.wkR.set(d.id, { w: d.w | 0, s: Math.round(d.s), n: nm }); return true; }
+  if (d.k === 'on') { KAR.live.set(d.id, { id: d.id, song: String(d.song || ''), n: nm }); if (state.interior === 'kar' && r && karIn(r.x, r.z)) floatText(`🎤 ${nm} sahnede!`); return true; }
+  if (d.k === 'off') { KAR.live.delete(d.id); if (state.interior === 'kar' && r && karIn(r.x, r.z) && d.st >= 3) floatText(`👏 ${nm} · ${karStarStr(d.st | 0)}`); return true; }
+  if (d.k === 'inv') {
+    if (KAR.run || KAR.inv || state.interior !== 'kar') { mpSend({ t: 'kar', k: 'no', to: d.id, busy: 1 }); return true; }
+    KAR.inv = { id: d.id, n: nm, song: String(d.song || ''), t: state.now }; karInvShow(); AudioSys.pickup(); haptic(30); return true;
+  }
+  if (d.k === 'no') { if (KAR.out && KAR.out.id === d.id) { KAR.out = null; karToast(`👥 ${nm} düeti kabul etmedi`); if (KAR.ui && KAR.mode === 'menu') karMenuDom(); } return true; }
+  if (d.k === 'acc') {
+    const o = KAR.out; if (!o || o.id !== d.id) return true; KAR.out = null;
+    const i = KAR_SONGS.findIndex(s => s.id === o.song); if (i < 0) return true;
+    const start = cityNow() + 4000; mpSend({ t: 'kar', k: 'go', to: d.id, song: o.song, start });
+    if (!KAR.ui) karOpen(); karStart(i, { duet: { id: d.id, name: nm, part: 'A' }, start }); return true;
+  }
+  if (d.k === 'go') { const i = KAR_SONGS.findIndex(s => s.id === d.song); if (i < 0 || typeof d.start !== 'number') return true; if (!KAR.ui) karOpen(); karStart(i, { duet: { id: d.id, name: nm, part: 'B' }, start: d.start }); return true; }
+  if (d.k === 'sc' || d.k === 'fin') {
+    const R = KAR.run, Rs = KAR.res, P = { n: nm, s: Math.max(0, Math.round(+d.s || 0)), st: d.st | 0, fin: d.k === 'fin' };
+    if (R && R.duet && R.duet.id === d.id) { if (!r) P.n = R.duet.name; R.partner = P; if (d.quit) karToast(`👥 ${nm} düeti bıraktı`); }
+    else if (Rs && Rs.duet && Rs.duet.id === d.id && KAR.mode === 'end') { Rs.partner = P; karEndDom(); }
+    return true;
+  }
+  return true;
+});
+
+// ---------------- frame update, keys, map, build
+PLUG.update.push(dt => {
+  if (!KAR.door) return;
+  const cam = camera.position, d = KAR.door, dc = Math.hypot(cam.x - d.x, cam.z - d.z);
+  // exterior: lazy
+  if (!KAR.ext && dc < 230 && !state.interior) karBuildExt(); else if (KAR.ext && dc > 330) { karDispose(KAR.ext.g); KAR.ext = null; }
+  if (KAR.ext && !state.interior) { KAR.ext.ring.material.opacity = 0.6 + Math.sin(state.now * 3) * 0.25; KAR.ext.fm.material.color.setHSL(((state.now * 0.08) % 1), 0.9, 0.6); }
+  if (!state.interior && !state.inCar && !state.dead && !state.passenger && Math.hypot(player.pos.x - d.x, player.pos.z - d.z) < 1.6 && player.pos.y < d.y0 + 2) state.interact = { label: '🎤 KARAOKE BAR · içeri gir', fn: karEnter };
+  // interior: drop a while after leaving
+  if (KAR.I && state.interior !== 'kar') { const n = performance.now(); if (!KAR.dropT) KAR.dropT = n; else if (n - KAR.dropT > 5000) karDropInterior(); }
+  if (state.interior === 'kar' && KAR.I) {
+    const I = KAR.I, R = KAR.run, t = state.now; KAR.uT.value = t; KAR.dropT = 0;
+    if (!R && !KAR.ui) KAR.uJ.value = damp(KAR.uJ.value, 0.06, 1, dt);
+    interiorLight.color.setHSL((0.85 + Math.sin(t * 0.3) * 0.08 + (R ? R.mood * 0.1 : 0)) % 1, 0.7, 0.62); interiorLight.intensity = R ? 34 + R.mood * 30 + Math.sin(t * 8) * 6 : 46;
+    for (const [k, b] of KAR.beams.entries()) { b.rotation.z = Math.sin(t * 1.1 + k * 2) * 0.35; b.material.color.setHSL((t * 0.07 + k * 0.5) % 1, 1, 0.6); b.visible = !R; b.material.opacity = 0.05; }   // hidden while singing: the camera sits on the stage then
+    if (KAR.bt) { animHuman(KAR.bt, 0, dt, false); KAR.bt.armR.rotation.x = -0.6 + Math.sin(t * 2.2) * 0.25; }
+    KAR.scrT -= dt; if (KAR.scrT <= 0) { KAR.scrT = R ? 0.1 : 0.5; karScreen(); }
+    if (R) { player.pos.x = I.sing[0]; player.pos.z = I.sing[1]; player.vy = 0; player.yaw = 0; camYaw = Math.PI + 0.42; camPitch = 0.2; camDist = 6.2; state.emote = { type: 'honk', t: 0 }; }
+    else if (!KAR.ui && !state.interact && !state.dead) {
+      if (Math.hypot(player.pos.x - I.mic[0], player.pos.z - I.mic[1]) < 1.5) state.interact = { label: '🎤 SAHNE · şarkı seç', fn: karOpen };
+      else if (Math.hypot(player.pos.x - I.bar[0], player.pos.z - I.bar[1]) < 2.2) state.interact = { label: '🍯 BAR · ballı ıhlamur $25 (3 şarkı geniş zamanlama)', fn: () => { if (state.money < 25) { floatText('💸 $25 gerekli'); AudioSys.fail(); return; } state.money -= 25; state.shownMoney = state.money; ledger('🍯 Ballı ıhlamur', -25); const L = KAR_L(); L.tea = Math.min(9, (L.tea || 0) + 3); AudioSys.pickup(); floatText('🍯 Sesin açıldı · 3 şarkı boyunca zamanlama daha toleranslı'); saveGame(); } };
+    }
+  } else if (KAR.ui && !KAR.run && state.interior !== 'kar') karClose();
+  // invites expire, weekly board sync
+  if (KAR.inv && state.now - KAR.inv.t > 30) { if (MP.on) mpSend({ t: 'kar', k: 'no', to: KAR.inv.id }); KAR.inv = null; karInvShow(); }
+  if (KAR.out && state.now - KAR.out.t > 35) { KAR.out = null; if (KAR.ui && KAR.mode === 'menu') karMenuDom(); }
+  if (MP.on) { KAR.sendT -= dt; if (KAR.sendT <= 0) { KAR.sendT = 120; const s = karWeekTotal(); if (s > 0) mpSend({ t: 'kar', k: 'wk', w: karWeekId(), s, n: MP.name }); } }
+  KAR.awardChk -= dt; if (KAR.awardChk <= 0) { KAR.awardChk = 60; karAwardCheck(); }
+});
+PLUG.keys.push(e => {
+  if (!KAR.ui) return false;
+  if (e.repeat) return true;
+  const c = e.code;
+  if (KAR.mode === 'play') {
+    const lane = { KeyA: 0, KeyJ: 0, ArrowLeft: 0, Digit1: 0, Numpad1: 0, KeyS: 1, KeyK: 1, ArrowDown: 1, Digit2: 1, Numpad2: 1, KeyD: 2, KeyL: 2, ArrowRight: 2, Digit3: 2, Numpad3: 2, ArrowUp: 2 }[c];
+    if (lane != null) { karJudge(lane); return true; }
+    if (c === 'Escape') { karAbort(); KAR.mode = 'menu'; karMenuDom(); karUiShow(); }
+    return true;
+  }
+  if (c === 'Escape') karClose();
+  return true;
+});
+PLUG.dots.push(dot => { if (KAR.door) dot(KAR.door.x, KAR.door.z, '#ff5ad8', 6, false); });
+PLUG.build.push(() => {
+  try {
+    const d = karPickDoor(); if (!d) return; d.karaoke = true; KAR.door = d;
+    KAR_REG.pois.push({ n: 'Mikrofon Karaoke Bar', sub: 'Karaoke · düet · haftalık Karaoke Yıldızı', cat: 'eglence', ic: '🎤', x: d.x, z: d.z });
+  } catch (e) { console.warn('kar door', e); }
+  APPS.splice(Math.max(0, APPS.length - 1), 0, ['kar', '🎤', 'Karaoke', '#c02a8a']);
+  ACHIEVEMENTS.push(
+    { id: 'kar_first', name: 'İlk Mikrofon', desc: 'Karaoke barda ilk şarkını söyle', reward: 300, test: () => (KAR_L().plays || 0) >= 1 },
+    { id: 'kar_5star', name: 'Sahnenin Işığı', desc: 'Bir karaoke şarkısında 5 ★ al', reward: 1500, test: () => Object.values(KAR_L().s).some(r => r.st >= 5) },
+    { id: 'kar_all', name: 'Tam Repertuvar', desc: 'Tüm karaoke şarkılarını aç', reward: 2500, test: () => KAR_SONGS.every(karUnlocked) },
+    { id: 'kar_duet', name: 'Düet Ruhu', desc: 'Online bir düeti bitir', reward: 1000, test: () => (KAR_L().duets || 0) >= 1 },
+    { id: 'kar_star', name: 'Karaoke Yıldızı', desc: 'Haftalık karaoke yarışmasını kazan', reward: 5000, test: () => (KAR_L().wins || 0) >= 1 });
+});
 
 function polMapDots(dot) { const E = PCR.call; if (!E || state.interior) return; const w = state.waypoint; if (w && w.pol) dot(w.x, w.z, Math.sin(state.now * 8) > 0 ? '#3a7aff' : '#ff3040', 10, true); }
 // ---------------- station: rank, vehicles by rank, dispatch toggle
