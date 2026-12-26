@@ -839,3 +839,13 @@ body.incar:not(.hudxEdit) #touch>#hrsBtn{display:none!important}   /* 🐴 BİN 
   body #nyeHud{top:auto;bottom:calc(388px + env(safe-area-inset-bottom,0px));font-size:12px;padding:2px 10px 3px}
   body #nyeHud small{display:none}
 }
+/* qa5: bus / airline / camp HUD on small phones */
+@media (max-width:720px) and (max-height:430px){
+  body #busHud,body #airHud{top:auto!important;right:auto!important;left:calc(150px + env(safe-area-inset-left,0px))!important;bottom:calc(6px + env(safe-area-inset-bottom,0px))!important;width:150px!important;font-size:11px!important}
+  body #busHud button,body #airHud button{font-size:12px!important}
+  body #cmpHud{top:calc(176px + env(safe-area-inset-top,0px))!important}
+}
+@media (orientation:portrait) and (max-width:560px){
+  body #busHud,body #airHud{top:calc(388px + env(safe-area-inset-top,0px))!important}
+  body #cmpHud{top:calc(360px + env(safe-area-inset-top,0px))!important}
+}

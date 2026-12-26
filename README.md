@@ -1270,6 +1270,32 @@ Mevcut havacılığın üstüne kurulan pilot kariyeri: uçak fiziği (`planePhy
   - `patch.py` yoktur.
   - Test kancaları: `hbOpenBuild(i)`, `hbEnc`, `hbCanPlace`, `hbCommit()`, `hbClear()`.
 
+## 🧪 Kalite kontrol 5 (Otobüs şoförlüğü, Doğada kamp, Vista Hava Yolları)
+
+- ⛺✈ Bölgesel pistlerde (Güneş Ovası, Yeşilköy, Karlıtepe) pistin, banketlerin ve apronun üstüne çadır kurulup kamp ateşi
+  yakılabiliyordu; bu düzlüklerde 27 odun yığını da duruyordu. Artık pistler de "Havalimanında olmaz" sayılıyor, odun yığını çıkmıyor.
+- ⛺💀 Dağda (ör. Karlıtepe Omuzu) kurulan çadır doğuş noktası olunca, bayıldıktan sonra oyuncu 0,25 m yüksekliğe, yani dağın içine
+  doğuyor ve dünyanın altına düşüyordu (birkaç saniyede −860 m). Doğuş yüksekliği artık zemine göre ayarlanıyor (karavan için de).
+- 🏠⛺ Çadırdan (ya da karavandan) sonra bir güvenli evi doğuş noktası seçmek işe yaramıyordu, hep çadırda doğuluyordu. Artık son seçim geçerli.
+- ✈📢 Oyunun ilk 20 saniyesinde başlayan uçuşta ilk kabin anonsu "Az önce anons yaptın" diye reddediliyordu. Düzeldi.
+- 🌡 Online başka oyuncunun otobüsünde ya da uçağında yolcuyken, trende ve yolcu uçağı kabininde oyuncu dışarıdaymış gibi üşüyordu
+  (kuzeyde gece otobüste, Karlıtepe üstünde uçakta donma). Bunlar artık kapalı ve sıcak yer sayılıyor.
+- 🪑⛺ Başkasının otobüsünde / uçağında yolcuyken, telesiyejde ya da trende N kamp menüsünü açıyordu; çadır kurma ve ateş yakma da
+  denenebiliyordu. Artık kamp menüsü, ⛺ düğmesi ve kamp etkileşimleri yalnızca yayayken çalışıyor.
+- ❄🚌 Online yolcu koltuğundan G ile kar topu atılabiliyordu. Artık atılamıyor.
+- 📐 Küçük ekranlarda yeni paneller:
+  - Galaxy S9+ yatayda (658×320) otobüs paneli hız göstergesinin, uçuş paneli uçak göstergesinin, kamp hapı da iş ve radyo yazısının üstündeydi.
+  - Dikey telefonda (390×844) otobüs ve uçuş paneli silah, hız göstergesi, iş yazısı ve yemek düğmesinin; kamp hapı iş yazısının üstündeydi.
+  - Artık küçük yatay ekranda paneller sol altta daha dar duruyor, kamp hapı aşağı iniyor. Dikeyde paneller navigasyonun altına iniyor.
+- ✅ Sorunsuz bulunanlar:
+  - N tuşu her modda doğru işi yapıyor: otobüste anons, itfaiye aracında siren, uçuşta anons, yayayken kamp menüsü, nitrolu araçta nitro.
+    Telefon açıkken hiçbiri çalışmıyor.
+  - G tuşu otobüste kapıları açıp kapatıyor, yayayken kar topu atıyor, sinema modunda filtre değiştiriyor.
+  - E tuşunda çadır ya da ateş, durak ve kapı tezgâhından önce geliyor; tek menü açılıyor.
+  - Pistler yollara, Kayıp Fener noktalarına, manzaralı kamp yerlerine ve otobüs duraklarına dokunmuyor.
+  - Online otobüs ve uçağa biniş, koltuk ve bilet sorunsuz; ortak çadır ve ateş de çalışıyor.
+  - Kayıt ve yeniden yükleme (life51–53) sorunsuz; 7 dildeki çeviriler tamam.
+
 ## 🎨 Görsel iyileştirmeler (3D modeller)
 - 🔫 Silahlar artık sınıfına göre farklı görünüyor: tabanca, UZI tipi hafif makineli, dürbünlü taramalı tüfek, ahşap kundaklı pompalı, omuz roketatarı ve parlayan bobinli lazer — elindeki silah seçtiğin silaha göre anında değişiyor (kaplamalar/altın skin aynen çalışıyor).
 - 🧍 Silah artık eldeki avuca oturuyor ve nişan alırken namlu ileri bakıyor (eskiden hazır karakterlerde kolun içinde kayboluyordu); NPC'ler, polisler ve çeteciler de tabanca/UZI/pompalı taşıyor.

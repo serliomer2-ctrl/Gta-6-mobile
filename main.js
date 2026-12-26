@@ -5261,7 +5261,7 @@ function respawn() {
   state.spawnProt = 3;
   const [x, z] = spawnPoint();
   if (packagesFound() >= 5) state.armor = 100;
-  player.pos.set(x, 0.25, z); player.human.g.rotation.x = 0; player.human.g.visible = true;
+  player.pos.set(x, Math.max(0.25, groundY(x, z) + 0.25), z); player.vy = 0; player.human.g.rotation.x = 0; player.human.g.visible = true;
   $('fade').style.opacity = 0;
   for (const c of cars) if (c.police && c.active) { c.active = false; c.group.visible = false; }
   modesRespawn();
@@ -7908,7 +7908,7 @@ function propItems() {
     { name: `${p.icon} ${p.name}`, desc: `${p.desc} · Saatlik gelir +$${p.income}`, price: p.price, dis: own ? 'SENİN' : null, buy: () => buyProperty(p) }];
   if (own) it.push({ sec: 'Güvenli Ev' },
     { name: '💾 KAYDET & DİNLEN', desc: 'Oyunu kaydeder, canını %100 yapar', price: 0, btn: 'KAYDET', buy: () => { state.health = 100; floatText('💾 Oyun kaydedildi'); } },
-    { name: '🛏 DOĞUŞ NOKTASI YAP', desc: 'Oyun açılınca ve bayılınca burada başlarsın', price: 0, btn: 'SEÇ', dis: state.spawnProp === p.id ? 'AKTİF' : null, buy: () => { state.spawnProp = p.id; floatText('Doğuş noktası: ' + p.name); } });
+    { name: '🛏 DOĞUŞ NOKTASI YAP', desc: 'Oyun açılınca ve bayılınca burada başlarsın', price: 0, btn: 'SEÇ', dis: state.spawnProp === p.id ? 'AKTİF' : null, buy: () => { state.spawnProp = p.id; try { if (state.life53) state.life53.sp = 0; if (state.life42) state.life42.spawn = 0; } catch (e) { } floatText('Doğuş noktası: ' + p.name); } });
   if (own) it.push(...heistPlanItems(p));
   it.push({ sec: 'Toplam' }, { name: `🏦 Mülklerin: ${ownedProps()}/${PROPERTIES.length}`, desc: `Saatlik toplam gelir +$${propIncome()}`, price: 0, dis: '—' });
   return it;
@@ -14287,7 +14287,7 @@ function throwSnowball(x, y, z, vx, vy, vz, mine, from) {
   SEASON.balls.push({ m, vx, vy, vz, mine, from, t: 0 });
 }
 function playerThrow() {
-  if (!(isWinter() || wfxOn()) || state.inCar || state.interior || state.dead || state.phoneOpen || state.shopOpen || SEASON.throwCd > 0) return;
+  if (!(isWinter() || wfxOn()) || state.inCar || state.passenger || state.interior || state.dead || state.phoneOpen || state.shopOpen || SEASON.throwCd > 0) return;
   if (!(state.snowballs > 0)) { state.snowballs = 3; SEASON.throwCd = 0.8; floatText('❄ 3 kar topu yaptın · G / ❄ ile at'); AudioSys.tone(300, 0.15, 0.05, 'triangle'); return; }
   state.snowballs--; SEASON.throwCd = 0.45;
   const a = camYaw + Math.PI, p = Math.max(-0.2, Math.min(0.6, camPitch * 0.6)), s = 19, x = player.pos.x + Math.sin(a) * 0.5, z = player.pos.z + Math.cos(a) * 0.5, y = player.pos.y + 1.5;
@@ -37710,11 +37710,12 @@ function cmpRoadD(x, z) {   // distance to the nearest region road edge (negativ
 }
 const CMP_NOGO = [[-560, 1280, 150, 'Yeşilköy\'de'], [-631, 44, 90, 'Kaktüs Kavşağı\'nda'], [-22, -2440, 45, 'Dağ Evi\'nin önünde'], [2045, 300, 70, 'tatil köyünde'], [CRV_GAL.x, CRV_GAL.z, 34, 'galeride'], [-1715, 545, 60, 'hayalet kasabada']];
 const CMP_AIR = { x0: -430, x1: 360, z0: 515, z1: 830 };
+function cmpStrip(x, z) { try { for (const d of AIRL_SDEF) { if (d.ty !== 'strip') continue; const S = airlSite(d.id); if (x < S.b.x0 || x > S.b.x1 || z < S.b.z0 || z > S.b.z1) continue; const [u, v] = airlUV(S, x, z); if (airlFlatD(S, u, v * S.sd) < 6) return true; } } catch (e) { } return false; }
 // null = ok, else the reason (Turkish). trees: also refuse right next to a north-forest trunk
 function cmpWhy(x, z, r = 1.8, trees = true) {
   const reg = cmpRegion(x, z);
   if (!reg) return cmpCity(x, z) ? 'Şehir içinde olmaz · doğaya çık' : 'Burası doğa değil · orman, kırsal, çöl, dağ ya da ada';
-  if (cmpInB(CMP_AIR, x, z)) return 'Havalimanında olmaz';
+  if (cmpInB(CMP_AIR, x, z) || cmpStrip(x, z)) return 'Havalimanında olmaz';
   for (const [nx, nz, nr, w] of CMP_NOGO) if (Math.hypot(x - nx, z - nz) < nr) return w + ' olmaz · biraz uzaklaş';
   const y = groundY(x, z);
   if (!isFinite(y) || y < waterY(x, z) + 0.15 || RGN_inLake(x, z)) return 'Suyun içine olmaz';
@@ -37787,7 +37788,7 @@ function cmpDrop(g) { if (g) g.removeFromParent(); }
 function cmpAhead(d) { const a = player.yaw; return [player.pos.x + Math.sin(a) * d, player.pos.z + Math.cos(a) * d]; }
 function cmpPitch() {
   const L = CMP_L(); if (!L.g.tent) { floatText('⛺ Önce bir çadır al · Patika Outdoor / Çam Kamp Dükkanı'); AudioSys.fail(); return; }
-  if (state.inCar || state.interior || state.swim) { floatText('⛺ Önce araçtan in / dışarı çık'); AudioSys.fail(); return; }
+  if (state.inCar || state.passenger || SKI.ride || RAIL.ride || RAIL.drive || state.interior || state.swim) { floatText('⛺ Önce araçtan in / dışarı çık'); AudioSys.fail(); return; }
   const [x, z] = cmpAhead(2.6), why = cmpWhy(x, z, 1.8);
   if (why) { floatText('⛺ ' + why); AudioSys.fail(); return; }
   if (L.f && Math.hypot(L.f[0] - x, L.f[1] - z) < 3.2) { floatText('⛺ Ateşe çok yakın'); AudioSys.fail(); return; }
@@ -37834,7 +37835,7 @@ function cmpBreak(why) { const L = CMP_L(); if (L.s > 0) { L.s = 0; floatText('�
 // ---------------- fire
 function cmpLight() {
   const L = CMP_L();
-  if (state.inCar || state.interior || state.swim) { floatText('🔥 Önce araçtan in / dışarı çık'); AudioSys.fail(); return; }
+  if (state.inCar || state.passenger || SKI.ride || RAIL.ride || RAIL.drive || state.interior || state.swim) { floatText('🔥 Önce araçtan in / dışarı çık'); AudioSys.fail(); return; }
   if (L.wood < 4) { floatText(`🪵 Ateş için 4 odun gerekli · elinde ${L.wood} · ağaç ya da çalıların yanında E basılı tut`); AudioSys.fail(); return; }
   const [x, z] = cmpAhead(2.2), why = cmpWhy(x, z, 1.5);
   if (why) { floatText('🔥 ' + why); AudioSys.fail(); return; }
@@ -37894,8 +37895,9 @@ function cmpSeat(dt) {
   state.health = Math.min(100, state.health + dt * 0.6);
 }
 // ---------------- warmth
+const cmpIn = () => !!(state.inCar || state.interior || state.passenger || state.cabin || (RAIL.ride && RAIL.ride.phase === 'ride') || RAIL.drive);
 function cmpCold(x, z, reg) {
-  if (state.inCar || state.interior) return 0;
+  if (cmpIn()) return 0;
   const nf = nightF, snow = Math.max(SEASON.snow || 0, WFX.on ? (WFX.snowU.value || 0) : 0);
   let c = 0;
   if (reg === 'ski') c = 0.8 + 0.4 * nf;
@@ -37913,7 +37915,7 @@ function cmpFireNear(x, z, r) {
 }
 function cmpWarm(dt, P) {
   const L = CMP_L(); if (state.dead || state.god) return;
-  const fire = cmpFireNear(P.x, P.z, 4.5), sheltered = state.inCar || state.interior;
+  const fire = cmpFireNear(P.x, P.z, 4.5), sheltered = cmpIn();
   const inTent = L.t && L.g.bag && Math.hypot(P.x - L.t[0], P.z - L.t[1]) < 2.6;
   if (fire) L.w = Math.min(100, L.w + dt * (CMP.seat ? 4.5 : 3));
   else if (sheltered) L.w = Math.min(100, L.w + dt * 1.1);
@@ -38120,7 +38122,7 @@ function cmpUpdate(dt) {
   if (CMP.shop) CMP.shop.ring.material.opacity = 0.5 + Math.sin(state.now * 4) * 0.25;
   cmpSeat(dt);
   // interactions
-  const pp = player.pos, canAct = !car && !state.interior && !state.dead && !state.shopOpen && !state.swim;
+  const pp = player.pos, canAct = !car && !state.passenger && !SKI.ride && !state.interior && !state.dead && !state.shopOpen && !state.swim;
   let holdOn = false;
   if (canAct && !state.interact) {
     const near = (x, z, r) => Math.hypot(pp.x - x, pp.z - z) < r;
@@ -38155,7 +38157,7 @@ function cmpUpdate(dt) {
   if ((CMP.uiT -= dt) <= 0) {
     CMP.uiT = 0.25;
     const own = L.g.tent || L.g.bag || L.g.lan || L.g.pot;
-    if (CMP.btn) CMP.btn.style.display = own && !state.dead && !car && !state.interior && (CMP.reg || (L.t && Math.hypot(pp.x - L.t[0], pp.z - L.t[1]) < 60)) ? 'block' : 'none';
+    if (CMP.btn) CMP.btn.style.display = own && !state.dead && !car && !state.passenger && !SKI.ride && !state.interior && (CMP.reg || (L.t && Math.hypot(pp.x - L.t[0], pp.z - L.t[1]) < 60)) ? 'block' : 'none';
     const parts = [];
     if (CMP.cold > 0.05 || L.w < 99) parts.push(`${L.w < 30 ? '🥶' : '🌡'} ${Math.round(L.w)}%`);
     if (CMP.seat) parts.push('🪵 ateşin başında');
@@ -38177,7 +38179,7 @@ function cmpDots(dot) {
   for (const R of CMP.rem.values()) { if (R.tg) dot(R.tg.position.x, R.tg.position.z, '#c08040', 5, false); }
 }
 function cmpKey(e) {
-  if (e.code !== 'KeyN' || e.repeat || state.inCar || state.interior || state.shopOpen || state.phoneOpen || state.dialog) return false;
+  if (e.code !== 'KeyN' || e.repeat || state.inCar || state.passenger || SKI.ride || RAIL.ride || RAIL.drive || state.interior || state.shopOpen || state.phoneOpen || state.dialog) return false;
   const L = CMP_L(); if (!(L.g.tent || L.g.bag || L.g.lan || L.g.pot) && !L.wood) return false;
   return cmpOpenMenu();
 }
@@ -38534,7 +38536,7 @@ function airlStart(to, cargo, from) {
       c.group.position.set(A.st.x, y, A.st.z); c.y = y; c.h = A.st.h; c.speed = c.thr = c.pitch = c.roll = c.vy = 0; c.gear = true; c.health = c.maxHealth; c.group.rotation.set(0, c.h, 0);
       enterCarDirect(c);
       const cap = airlCap(A.sea), n = cargo ? 0 : Math.max(3, Math.round(cap * MR(0.6, 1)));
-      const F = AIRL.F = { a: from, b: to, R, A, B, c, cargo: !!cargo, cap, n, on: 0, ph: 'board', t: 0, cf: 100, pvy: 0, pn: 1, air: false, airT: 0, ring: 0, miss: 0, rings: [], taxi: A.taxi.slice(), ti: 0, ls: null, dep: 0, ann: 0, offT: 0, wT: 0, hp: c.health, code: 'VH' + RI(100, 899), tips: 0, ok: 0 };
+      const F = AIRL.F = { a: from, b: to, R, A, B, c, cargo: !!cargo, cap, n, on: 0, ph: 'board', t: 0, cf: 100, pvy: 0, pn: 1, air: false, airT: 0, ring: 0, miss: 0, rings: [], taxi: A.taxi.slice(), ti: 0, ls: null, dep: 0, ann: -99, offT: 0, wT: 0, hp: c.health, code: 'VH' + RI(100, 899), tips: 0, ok: 0 };
       airlPlan(F); airlPaxInit(F);
       showBig(`✈ ${F.code} · ${A.code} → ${B.code}`, '#7dd8ff', 3.5, cargo ? '📦 Kargo yükleniyor · bekle' : `🧳 ${n} yolcu biniyor · kapı kapanınca taksi yap`);
       AudioSys.tone(660, 0.25, 0.12, 'sine'); AudioSys.tone(880, 0.3, 0.12, 'sine', 1, 0.25);
@@ -43980,11 +43982,3 @@ addEventListener('beforeunload', () => { if (MP.on) mpLeave(true); });
 
 // start screen: the menu is live now (index.html shows a loading note and catches load errors until this point)
 window.VB_MAIN_READY = true; document.documentElement.classList.remove('vbLoading'); { const m = $('vbLoadMsg'); if (m) m.className = ''; }
-
-
-
-
-
-
-
-
