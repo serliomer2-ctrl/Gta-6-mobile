@@ -4142,6 +4142,10 @@ function aiTarget(a) {
   const fx = DX[a.dir], fz = DZ[a.dir];
   return [nodeP(a.i) + fx * a.t - fz * a.lane, nodeP(a.j) + fz * a.t + fx * a.lane];
 }
+function aiChk(desired, ox, oz, rad, p, fx, fz) {   // MEM4: was a closure created per car per frame
+  const dx = ox - p.x, dz = oz - p.z, ahead = dx * fx + dz * fz, lat = Math.abs(dx * fz - dz * fx);
+  return ahead > 0 && ahead < 13 && lat < rad ? Math.min(desired, Math.max(0, (ahead - 6.5) * 1.6)) : desired;
+}
 function updateAI(c, dt) {
   const a = c.ai, fx = DX[a.dir], fz = DZ[a.dir], p = c.group.position;
   let desired = a.panic > 0 ? 22 : a.cruise;
@@ -4150,13 +4154,9 @@ function updateAI(c, dt) {
   if (a.panic <= 0 && a.t < stopAt && a.t > stopAt - 16) { const st = lightState(a.dir % 2); if (st === 'r' || (st === 'y' && stopAt - a.t > 5)) { desired = Math.min(desired, Math.max(0, (stopAt - a.t) * 1.1 - 0.5)); atLight = true; } }
   if (a.ghost > 0) a.ghost -= dt;
   else {
-    const chk = (ox, oz, rad) => {
-      const dx = ox - p.x, dz = oz - p.z, ahead = dx * fx + dz * fz, lat = Math.abs(dx * fz - dz * fx);
-      if (ahead > 0 && ahead < 13 && lat < rad) desired = Math.min(desired, Math.max(0, (ahead - 6.5) * 1.6));
-    };
-    for (const o of cars) if (o !== c && o.active) chk(o.group.position.x, o.group.position.z, 2.3);
-    if (!state.inCar) chk(player.pos.x, player.pos.z, 1.6);
-    for (const q of peds) if (!q.dead && q.free) chk(q.x, q.z, 1.4);
+    for (let k = 0; k < cars.length; k++) { const o = cars[k]; if (o !== c && o.active) desired = aiChk(desired, o.group.position.x, o.group.position.z, 2.3, p, fx, fz); }
+    if (!state.inCar) desired = aiChk(desired, player.pos.x, player.pos.z, 1.6, p, fx, fz);
+    for (let k = 0; k < peds.length; k++) { const q = peds[k]; if (!q.dead && q.free) desired = aiChk(desired, q.x, q.z, 1.4, p, fx, fz); }
   }
   a.speed = damp(a.speed, desired, desired < a.speed ? 5 : 1.5, dt);
   if (a.speed < 0.5 && !atLight) { a.wait += dt; if (a.wait > 5) { a.ghost = 2; a.wait = 0; } } else a.wait = 0;
@@ -4456,7 +4456,7 @@ function updatePeds(dt) {
       if (c.spec.heli || c.spec.boat) continue;
       const sp = carSpeed(c); if (sp < 5) continue;
       const cp = c.group.position, fx = Math.sin(c.h) * 1.2, fz = Math.cos(c.h) * 1.2;
-      for (const sg of [1, 0, -1]) if (Math.hypot(p.x - cp.x - fx * sg, p.z - cp.z - fz * sg) < 1.35) {
+      for (let sg = 1; sg >= -1; sg--) if ((p.x - cp.x - fx * sg) ** 2 + (p.z - cp.z - fz * sg) ** 2 < 1.35 * 1.35) {
         killPed(p, c.mode === 'player'); if (c.mode === 'player') { state.shake = 0.3; AudioSys.thud(); } break;
       }
       if (p.dead) break;
@@ -42214,6 +42214,29 @@ PLUG.update.push(dt => {
 });
 // test helpers
 function zooTp(x = 112, z = -682.5) { player.pos.set(x, ZOO_Y + 0.1, z); }
+
+// ============================================================ MEM4 · per-frame garbage (memory pass 4)
+//   transparent + DoubleSide materials are drawn by three in two passes (back faces, then front faces), and each pass sets material.needsUpdate,
+//   so their shader parameters and program cache key are rebuilt twice per frame (≈ 45 KB of garbage + CPU per frame for the 3 race /
+//   start-marker materials always visible in the city). Without depth writes the two passes equal one double-sided pass whenever the
+//   blend is order-independent: additive blending, or one flat colour + one opacity for every fragment (MeshBasicMaterial without map /
+//   alphaMap / vertex colours: blending two identical layers gives the same result in any order). Those get forceSinglePass.
+const MEM4 = { t: 0, kids: -1, built: -1, single: 0 };
+const MEM4_ok = x => x.transparent && x.side === THREE.DoubleSide && !x.depthWrite && !x.forceSinglePass &&
+  (x.blending === THREE.AdditiveBlending || (x.blending === THREE.NormalBlending && x.isMeshBasicMaterial && x.onBeforeCompile === THREE.Material.prototype.onBeforeCompile && !x.map && !x.alphaMap && !x.vertexColors && !x.alphaTest));
+function MEM4_single() {
+  scene.traverse(o => {
+    const m = o.material; if (!m) return;
+    for (const x of Array.isArray(m) ? m : [m]) if (MEM4_ok(x)) { x.forceSinglePass = true; MEM4.single++; }
+  });
+}
+PLUG.build.push(() => { try { MEM4_single(); MEM4.kids = scene.children.length; MEM4.built = MEM2.built; } catch (e) { console.warn('mem4', e); } });
+PLUG.update.push(dt => {
+  if ((MEM4.t -= dt) > 0) return; MEM4.t = 2;
+  try {
+    if (scene.children.length !== MEM4.kids || MEM2.built !== MEM4.built) { MEM4.kids = scene.children.length; MEM4.built = MEM2.built; MEM4_single(); }
+  } catch (e) { console.warn('mem4', e); }
+});
 
 function polMapDots(dot) { const E = PCR.call; if (!E || state.interior) return; const w = state.waypoint; if (w && w.pol) dot(w.x, w.z, Math.sin(state.now * 8) > 0 ? '#3a7aff' : '#ff3040', 10, true); }
 // ---------------- station: rank, vehicles by rank, dispatch toggle

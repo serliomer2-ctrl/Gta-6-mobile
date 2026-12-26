@@ -1468,6 +1468,44 @@ Bilinen sınırlar:
 - Doğa kamerası akvaryumun içinden duvar arkasındaki uzak hayvanları da hedefleyebiliyor ("çok uzak" diye gösterir).
 - 390×844'te atlama düğmeleri havadayken soluk araç / radyo düğmelerinin üstüne biner. Atlama düğmeleri üstte olduğu için dokunuş doğru düğmeye gider.
 
+## 🧠 Bellek turu 4 (MEM4) · yeni bölgelerden sonra denetim
+
+"🧠 Bellek turu 3"ten sonra yaklaşık 20 yeni modül eklendi: Doğu Adaları, Karlıtepe, Yılbaşı, otobüs, kamp, havayolu, ev inşası, karaoke, su parkı, hayvanat bahçesi, itfaiye, doğa fotoğrafçılığı ve diğerleri. Bu tur, bu modüllerin telefonun belleğine ve kare süresine etkisini ölçtü. Önek `MEM4`.
+
+- **Tembel bölgeler gerçekten boşalıyor:** `free: true` olan bütün `MEM2.zone` bölgeleri ölçüldü. Bunlar `isl`, `ski`, `air.kt`, `air.mk`, `rgw.ghost`, `rgw.tele` ve `rgw.wind`. Her biri uzaklaşınca boşaltılıyor ve geri dönünce yeniden kuruluyor. Her bölge 3 kez kurulup boşaltıldı. Ekran kartındaki geometri ve doku sayıları her seferinde başlangıç değerine döndü. `wtp`, `zoo`, `air.gs` ve `air.yk` şehre yakın olduğu için şehirdeyken kurulu kalıyor. Bu tasarım gereği.
+- **Sızıntı yok:** Bütün bölgeler ve yeni mekânlar 4 kez gezildi, her turun sonunda şehre dönüldü. İkinci turdan sonra şu değerler artmadı:
+  - JS heap,
+  - GPU geometri ve doku,
+  - zamanlayıcılar (`setInterval`),
+  - olay dinleyicileri.
+
+  İlk turdaki artış beklenen bir durum. İlk kez görülen içerik ekran kartına yükleniyor (PERF, işlemcideki kopyaları bırakıyor). Ayrıca kalıcı ertelenmiş bölgeler kuruluyor: `rgS`, `rgn`, `crv.gal` ve diğerleri. Tek seferlik iki dinleyici telefon araması kartının ilk açılışından geliyor.
+- **Kare başına çöp (düzeltildi):**
+  - **Saydam çift yüzlü malzemeler:** three.js bu malzemeleri iki geçişte çiziyor. Her geçişte `needsUpdate` işaretlendiği için shader parametreleri ve program anahtarı her karede iki kez yeniden üretiliyordu. Şehirde bu, yarış başlangıç işaretinin 3 malzemesi için karede 6 kez oluyordu. Derinlik yazmayan malzemelerde, karışım sıradan bağımsızsa tek geçiş aynı görüntüyü verir. Bu durum iki şekilde sağlanıyor: toplamalı karışım ya da her pikselde aynı tek renk ve aynı opaklık. Bu malzemelere `forceSinglePass` veriliyor. Tarama, oyun kurulduğunda ve sahne değiştiğinde yapılıyor (2 saniyede bir kontrol). Sonuç:
+    - kare başına program yeniden üretimi 6'dan 0'a indi,
+    - shader programı sayısı doğuşta 61'den 58'e, tur sonrasında 96'dan 92'ye indi.
+  - **`updatePeds`:** Her yaya × hızlı giden her araç için her karede yeni bir `[1, 0, -1]` dizisi oluşturuluyordu. Bunun yerine artık sayaçlı bir döngü var. `Math.hypot` sonucu da kutulanıyordu. Artık karesel mesafe karşılaştırılıyor.
+  - **`updateAI`:** Her araç için her karede yeni bir `chk` kapanışı oluşturuluyordu. Bu kapanış, değiştirdiği `desired` değişkeni yüzünden bağlamı da kutuluyordu. Artık modül düzeyinde `aiChk` fonksiyonu kullanılıyor.
+  - Bunların hiçbirinde davranış değişmedi: sıra, eşikler ve sonuçlar aynı.
+- **Kare başına işlemci (`PLUG.update`):** 37 kanca tek tek ölçüldü. Şehirde boşta, gerçek karelerde toplam yaklaşık 0,47 ms/kare. Sıcak döngüde ve kare başına 1/60 s'de ise 0,11 ms. En pahalı olanlar şunlar: `RAIL_update` ve `rgwUpdate` (her biri yaklaşık 0,045 ms), PERF ve `kesifUpdate` (yaklaşık 0,03 ms). Yeni modüllerin her biri 0,02 ms'nin altında. Uzaktayken hepsi ya hemen çıkıyor ya da 0,5–1 saniyelik aralıklarla çalışıyor. Bu yüzden ek bir seyreltme yapılmadı. Yaklaşık 2 ms'lik tepeler bölge kurulduktan hemen sonra tek seferlik oluyor. Bunlar `airlClear` ve `hbClear` temizlik geçişleri (her biri 3–10 ms).
+- **Ölçüm** (844×390 yatay telefon, dokunmatik, Düşük, Türkçe, SwiftShader; heap değerleri GC sonrası). Kare başına çöp 20 saniyelik ısınmadan sonra ölçüldü, iki çalıştırmanın ortalaması alındı:
+
+| | Önce | Sonra |
+|---|---|---|
+| JS heap · doğuşta | 73,8 MB | 75,1 MB (çalıştırmalar arası ±1 MB) |
+| GPU geometri · doğuşta | 54,8 MB | 54,2 MB |
+| GPU doku · doğuşta | 67,1 MB (324) | 66,9 MB (322) |
+| Shader programları · doğuşta / 4 tur sonra | 61 / 96 | 58 / 92 |
+| Çizim çağrısı · doğuşta | 565 | 544 |
+| Tur sonrası şehirde heap / geometri / doku | 85,3 / 66,2 / 72,6 MB | 85,5 / 68,2 / 71,3 MB |
+| Tur başına sızıntı (2.→4. tur) heap / geometri / doku | 0,0 / +0,02 / +0,17 MB | −0,2 / +0,03 / 0,0 MB |
+| `PLUG.update` · şehirde boşta (gerçek kare) | 0,47 ms | 0,48 ms |
+| Kare başına program yeniden üretimi | 6 | 0 |
+| Çöp · boşta | 581 KB/kare (≈ 66 MB / 10 s) | 449 KB/kare (≈ 43–51 MB / 10 s) |
+| Çöp · araç sürerken | 678 KB/kare (≈ 73 MB / 10 s) | 547 KB/kare (≈ 61 MB / 10 s) |
+
+  Kalan çöpün çoğu three.js'in kendi uniform yüklemesinden geliyor: WebGL çağrılarına geçen double değerler kutulanıyor. Bu kod three.js kütüphanesinin içinde, oyun kodundan düzeltilemiyor. Uniform önbelleklerini sayısal dizilere çevirmek de denendi ama ölçülebilir bir fark çıkmadı, bu yüzden geri alındı. Dört tur sonra heap anlık görüntüsü karşılaştırıldı. Artışın çoğu (yaklaşık 15 MB) derlenmiş kod (5 MB) ile kalıcı bölgelerin dizileri ve nesneleri. Tek bir büyük kaynak yok.
+
 ## 🎨 Görsel iyileştirmeler (3D modeller)
 - 🔫 Silahlar artık sınıfına göre farklı görünüyor: tabanca, UZI tipi hafif makineli, dürbünlü taramalı tüfek, ahşap kundaklı pompalı, omuz roketatarı ve parlayan bobinli lazer — elindeki silah seçtiğin silaha göre anında değişiyor (kaplamalar/altın skin aynen çalışıyor).
 - 🧍 Silah artık eldeki avuca oturuyor ve nişan alırken namlu ileri bakıyor (eskiden hazır karakterlerde kolun içinde kayboluyordu); NPC'ler, polisler ve çeteciler de tabanca/UZI/pompalı taşıyor.
