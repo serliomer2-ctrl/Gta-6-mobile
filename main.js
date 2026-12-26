@@ -41326,6 +41326,893 @@ PLUG.apps.wtpApp = { html: head => {
 }, click: d => { if (d.wtpgps === undefined) return false; state.waypoint = { x: WTP_BOOTH.x, z: WTP_BOOTH.z, label: '🌊 Vista Su Parkı' }; floatText('📍 Vista Su Parkı işaretlendi'); closePhone(); return true; } };
 { const i = APPS.findIndex(a => a[0] === 'settings'); APPS.splice(i < 0 ? APPS.length : i, 0, ['wtpApp', '🌊', 'Su Parkı', '#1a9ad8']); }
 
+// ============================================================ 🦁 ZOO · VİSTA HAYVANAT BAHÇESİ & AKVARYUM — zoo + walk-through aquarium on the empty field north of the city
+//   (prefix zoo / ZOO · save key life55 · MP packet 'zoo')
+//   • lot x 125…335, z −765…−600 (flat grass east of Kuzey Ormanları Yolu, checked free of solids / buildings / roads), entrance plaza at the road (x 104…125).
+//     A REGIONS entry ('max', flat y 0.2) gives the map shape + Vista Haritalar pois. Everything heavy is one lazy zone: MEM2.zone('zoo') (free when far).
+//   • 8 enclosures (aslan, zürafa, fil, zebra, flamingo, penguen, maymun, ayı): one InstancedMesh per herd, low-poly merged boxes with an `aAnim`
+//     vertex group; legs / head / tail / trunk / flippers move in the vertex shader (one shared time uniform). The bear is the Doğa Fotoğrafçılığı (WPH)
+//     model (wphGeo), the zebra is the horse model of the riding module (hrsGeo) re-striped, bone ids → animation groups.
+//     Animal paths are a pure function of real time (seeded waypoints), so every online player sees the same animals without packets.
+//   • aquarium: lobby with glowing jellyfish columns, glass walk-through tunnel; fish schools, sharks, rays, turtles and jellies are InstancedMeshes that
+//     swim on the GPU (orbit + wiggle in the vertex shader, zero CPU per frame). CPU mirrors the same formula only for photo scoring.
+//   • 🎫 ticket gate ($40, annual card), info boards, Savana Kafe, keeper building, feeding shows at set game hours (time based → same online),
+//     🛂 Hayvan Pasaportu (10 stamps), 🧑‍🌾 zookeeper shifts (feed at set times, hold-E cleaning, happiness meters), photo album section through the WPH camera.
+const ZOO_B = { x0: 125, x1: 335, z0: -765, z1: -600 };          // fence line
+const ZOO_RB = { x0: 102, x1: 337, z0: -767, z1: -598 };          // region box (lot + entrance plaza)
+const ZOO_PLZ = { x0: 104, x1: 125, z0: -697, z1: -668 };         // entrance plaza (outside the fence)
+const ZOO_AQ = { x0: 290, x1: 332, z0: -712, z1: -653, zc: -682.5, tx0: 297, tr: 3.3 };   // aquarium building, tunnel centre line z, tunnel start x, radius
+const ZOO_Y = 0.2;
+const ZOO_EN = [
+  { id: 'aslan', n: 'Aslan Vadisi', ic: '🦁', x0: 150, x1: 181, row: 'n', gc: '#c9ab6c', food: '🥩 Çiğ et', fact: 'Aslanlar günde 20 saate kadar dinlenir. Kükremeleri 8 km öteden duyulur.' },
+  { id: 'zurafa', n: 'Zürafa Savanı', ic: '🦒', x0: 184, x1: 215, row: 'n', gc: '#bcae70', food: '🌿 Akasya yaprağı', fact: 'Zürafalar en uzun kara hayvanıdır. Dilleri yaklaşık 50 cm uzunluğundadır.' },
+  { id: 'fil', n: 'Fil Koruluğu', ic: '🐘', x0: 218, x1: 249, row: 'n', gc: '#a98f6c', food: '🍉 Karpuz ve saman', fact: 'Filler hortumlarıyla hem su içer hem de dal koparır. Bir fil günde 150 kg ot yer.' },
+  { id: 'zebra', n: 'Zebra Ovası', ic: '🦓', x0: 252, x1: 283, row: 'n', gc: '#a6b06c', food: '🌾 Saman', fact: 'Her zebranın çizgileri parmak izi gibi kendine özgüdür.' },
+  { id: 'flamingo', n: 'Flamingo Gölü', ic: '🦩', x0: 150, x1: 181, row: 's', gc: '#7aa65c', food: '🦐 Karides', fact: 'Flamingolar pembe rengini yedikleri karides ve alglerden alır. Çoğu zaman tek ayak üstünde dinlenir.' },
+  { id: 'penguen', n: 'Penguen Koyu', ic: '🐧', x0: 184, x1: 215, row: 's', gc: '#dfe8ee', food: '🐟 Balık', fact: 'Penguenler uçamaz ama suda saatte 25 km hıza ulaşabilir.' },
+  { id: 'maymun', n: 'Maymun Adası', ic: '🐒', x0: 218, x1: 249, row: 's', gc: '#6a9a4e', food: '🍌 Muz', fact: 'Maymunlar gruplar halinde yaşar ve birbirlerinin tüylerini temizleyerek bağ kurar.' },
+  { id: 'ayi', n: 'Ayı Ormanı', ic: '🐻', x0: 252, x1: 283, row: 's', gc: '#6a7f48', food: '🍯 Meyve ve bal', fact: 'Boz ayıların koku alma duyusu köpeklerinkinden bile güçlüdür. Kışın kış uykusuna yatarlar.' },
+];
+ZOO_EN.forEach((E, i) => {
+  E.i = i; E.cx = (E.x0 + E.x1) / 2;
+  if (E.row === 'n') { E.z0 = -737; E.z1 = -697; E.fz = -697; E.dz = -1; } else { E.z0 = -668; E.z1 = -628; E.fz = -668; E.dz = 1; }
+  E.cz = (E.z0 + E.z1) / 2;
+  E.board = { x: E.cx, z: E.fz - E.dz * 5 };                       // info board on the promenade
+  E.hatch = { x: E.x0 + 2.5, z: E.fz - E.dz * 1.3 };                // keeper hatch (outside the front fence)
+  E.feed = { x: E.x0 + 5, z: E.fz + E.dz * 4.5 };                   // where the animals gather when fed
+  E.show = { x: E.cx, z: E.fz + E.dz * 7 };                         // show: animals gather here, keeper stands in front of them
+});
+const ZOO_PH = [   // photo species (WPH camera) — separate album section
+  { id: 'zoo_aslan', n: 'Aslan', ic: '🦁', sz: 2.2, cy: 0.9, rar: 2 }, { id: 'zoo_zurafa', n: 'Zürafa', ic: '🦒', sz: 4.6, cy: 2.6, rar: 2 },
+  { id: 'zoo_fil', n: 'Fil', ic: '🐘', sz: 3.6, cy: 1.8, rar: 2 }, { id: 'zoo_zebra', n: 'Zebra', ic: '🦓', sz: 2.3, cy: 1.2, rar: 1 },
+  { id: 'zoo_flamingo', n: 'Flamingo', ic: '🦩', sz: 1.4, cy: 1.1, rar: 1 }, { id: 'zoo_penguen', n: 'Penguen', ic: '🐧', sz: 0.8, cy: 0.45, rar: 1 },
+  { id: 'zoo_maymun', n: 'Maymun', ic: '🐒', sz: 0.9, cy: 0.5, rar: 2 }, { id: 'zoo_ayi', n: 'Boz Ayı (bahçe)', ic: '🐻', sz: 1.9, cy: 0.95, rar: 2 },
+  { id: 'zoo_kopek', n: 'Köpekbalığı', ic: '🦈', sz: 2.9, cy: 0, rar: 3 }, { id: 'zoo_vatoz', n: 'Vatoz', ic: '🪁', sz: 2.4, cy: 0, rar: 3 },
+  { id: 'zoo_kaplumbaga', n: 'Deniz Kaplumbağası', ic: '🐢', sz: 1.3, cy: 0, rar: 3 }, { id: 'zoo_balik', n: 'Tropikal Balık Sürüsü', ic: '🐠', sz: 0.7, cy: 0, rar: 1 },
+  { id: 'zoo_denizanasi', n: 'Denizanası', ic: '🪼', sz: 0.8, cy: 0, rar: 2 },
+];
+ZOO_PH.forEach(S => { S.zoo = true; S.act = null; });
+const ZOO_PHS = Object.fromEntries(ZOO_PH.map(S => [S.id, S]));
+const ZOO_SHOWS = [
+  { h: 11, e: 5, n: 'Penguen besleme gösterisi', ic: '🐧' },
+  { h: 14, e: 0, n: 'Aslan besleme gösterisi', ic: '🦁' },
+  { h: 17, e: 2, n: 'Fil banyosu ve besleme', ic: '🐘' },
+  { h: 20, e: -1, n: 'Köpekbalığı besleme (akvaryum)', ic: '🦈' },
+];
+const ZOO_SHOWLEN = 1.5;   // game hours (60 s real)
+const ZOO_RANKS = ['Stajyer Bakıcı', 'Bakıcı', 'Kıdemli Bakıcı', 'Baş Bakıcı'];
+const ZOO_XP = [0, 150, 450, 1000];
+const ZOO_STAMPS = [...ZOO_EN.map(E => E.id), 'akvaryum', 'gosteri'];
+const ZOO_PRICE = 40, ZOO_YPRICE = 900;
+const ZOO = { built: false, uT: { value: 0 }, herds: [], swim: [], mats: null, dung: null, bits: null, npc: null, hud: null, card: null, cardT: 0,
+  shift: null, hold: {}, feedT: {}, uiT: 0, chkT: 0, inside: false, near: false, stampT: {}, showSeen: -1, showWarn: -1, showAt: 0, lastFar: 0, sendT: 0 };
+PLUG.save.push('life55');
+const ZOO_L = () => {
+  const L = state.life55 && typeof state.life55 === 'object' ? state.life55 : (state.life55 = { v: 1 });
+  for (const k of ['xp', 'shifts', 'earned', 'fed', 'cleaned', 'toys', 'shows', 'best']) if (typeof L[k] !== 'number') L[k] = 0;
+  if (!L.pp || typeof L.pp !== 'object') L.pp = {};
+  if (!L.ph || typeof L.ph !== 'object') L.ph = {};
+  if (!Array.isArray(L.m) || L.m.length !== 8) L.m = ZOO_EN.map(() => [70, 70]);
+  if (typeof L.mt !== 'number') L.mt = Date.now();
+  L.tk = !!L.tk; L.yk = !!L.yk;
+  return L;
+};
+const zooLvl = () => { const x = ZOO_L().xp; let l = 0; ZOO_XP.forEach((t, i) => { if (x >= t) l = i; }); return l; };
+const zooFmt = n => '$' + Math.round(n).toLocaleString('tr-TR');
+const zooIn = (b, x, z, m = 0) => x > b.x0 - m && x < b.x1 + m && z > b.z0 - m && z < b.z1 + m;
+const zooD = (x, z) => Math.hypot(player.pos.x - x, player.pos.z - z);
+const zooHap = i => { const m = ZOO_L().m[i]; return Math.round(m[0] * 0.55 + m[1] * 0.45); };
+const zooHapC = v => v >= 75 ? '#5fe08a' : v >= 50 ? '#ffd23a' : '#ff6a50';
+const zooHm = h => { const hh = ((Math.floor(h) % 24) + 24) % 24, mm = Math.floor((h - Math.floor(h)) * 60); return String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0'); };
+function zooHash(a, b) { let h = (a * 374761393 + b * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16; return (h >>> 0) / 4294967296; }
+
+// ---------------- map region (flat ground, minimap shape, Vista Haritalar pois)
+REGIONS.push({ id: 'zoo', b: ZOO_RB, mode: 'max', ownBanner: true,
+  ground: (x, z) => (zooIn(ZOO_B, x, z) || zooIn(ZOO_PLZ, x, z)) ? ZOO_Y : null,
+  mapDraw: (g, X, Z) => {
+    const R = (b, c) => { g.fillStyle = c; g.fillRect(X(b.x0), Z(b.z0), X(b.x1) - X(b.x0), Z(b.z1) - Z(b.z0)); };
+    R(ZOO_B, '#4f8a42'); R(ZOO_PLZ, '#cdbb92'); R({ x0: 125, x1: 290, z0: -694, z1: -671 }, '#d8c79c');
+    for (const E of ZOO_EN) R(E, E.gc);
+    R(ZOO_AQ, '#2a6aa8'); R({ x0: 128, x1: 146, z0: -722, z1: -702 }, '#8a6a4a'); R({ x0: 128, x1: 146, z0: -660, z1: -642 }, '#c8603a');
+  },
+  pois: [{ n: 'Vista Hayvanat Bahçesi', sub: '🦁 8 hayvan alanı · 🎫 giriş $40 · 🧑‍🌾 bakıcı vardiyası', cat: 'eglence', ic: '🦁', x: 112, z: -683 },
+    { n: 'Vista Akvaryum', sub: '🦈 yürüyüş tüneli · 🪼 denizanası salonu', cat: 'eglence', ic: '🐠', x: 290, z: -683 }] });
+
+// ---------------- materials (created inside the lazy build → disposed with the zone)
+function zooAnimMat() {
+  const m = new THREE.MeshLambertMaterial({ vertexColors: true });
+  m.onBeforeCompile = sh => {
+    sh.uniforms.uT = ZOO.uT;
+    sh.vertexShader = 'attribute float aAnim;\nattribute vec4 iAnim;\nuniform float uT;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      { float ph = iAnim.x, wk = iAnim.y, hip = iAnim.z, fq = iAnim.w;
+        if (aAnim > 0.5 && aAnim < 2.5) { float a = (aAnim < 1.5 ? 1.0 : -1.0) * sin(uT * fq + ph) * 0.5 * wk; float d = hip - transformed.y; if (d > 0.0) { transformed.z += d * sin(a); transformed.y = hip - d * cos(a); } }
+        else if (aAnim > 2.5 && aAnim < 3.5) { float g = (1.0 - wk) * smoothstep(0.25, 0.9, sin(uT * 0.33 + ph * 1.7)); transformed.y += sin(uT * 1.7 + ph) * 0.03 * hip - g * 0.3 * hip; transformed.z += g * 0.12 * hip; }
+        else if (aAnim > 3.5 && aAnim < 4.5) { transformed.x += sin(uT * 2.6 + ph) * 0.12 * hip; }
+        else if (aAnim > 4.5 && aAnim < 5.5) { transformed.x += sin(uT * 1.3 + ph) * 0.18 * max(0.0, 2.2 - transformed.y); }
+        else if (aAnim > 5.5) { transformed.y += sin(uT * (3.0 + 9.0 * wk) + ph) * 0.24 * abs(transformed.x); } }`);
+  };
+  m.customProgramCacheKey = () => 'zooAnim1';
+  return m;
+}
+function zooSwimMat(m, kind) {   // kind 0 fish · 1 shark · 2 ray / turtle · 3 jellyfish
+  m.defines = Object.assign(m.defines || {}, { ZK: kind });
+  m.onBeforeCompile = sh => {
+    sh.uniforms.uT = ZOO.uT;
+    sh.vertexShader = `attribute vec4 iSw;
+uniform float uT;
+vec2 zooDir() { float a = uT * iSw.z + iSw.w; vec2 v = vec2(-sin(a) * iSw.x, cos(a) * iSw.y) * sign(iSw.z); float l = length(v); return l > 1e-4 ? v / l : vec2(0.0, 1.0); }
+vec3 zooRot(vec3 p, vec2 v) { return vec3(p.x * v.y + p.z * v.x, p.y, -p.x * v.x + p.z * v.y); }
+` + sh.vertexShader.replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+#if ZK != 3
+  objectNormal = zooRot(objectNormal, zooDir());
+#endif`).replace('#include <begin_vertex>', `#include <begin_vertex>
+#if ZK == 3
+  { float pu = sin(uT * 2.0 + iSw.w); transformed.xz *= 1.0 + 0.16 * pu * step(-0.05, transformed.y); transformed.y += sin(uT * 0.45 * iSw.z + iSw.w) * iSw.x + (transformed.y < -0.05 ? pu * 0.05 * transformed.y : 0.0); }
+#else
+#if ZK == 0
+  transformed.x += sin(uT * 9.0 + iSw.w * 5.0 - transformed.z * 6.0) * 0.07 * clamp(0.2 - transformed.z, 0.0, 1.0);
+#elif ZK == 1
+  transformed.x += sin(uT * 2.4 + iSw.w - transformed.z * 1.6) * 0.16 * clamp(0.6 - transformed.z * 0.5, 0.0, 2.0);
+#else
+  transformed.y += sin(uT * 2.2 + iSw.w - abs(transformed.x) * 1.8) * 0.2 * abs(transformed.x);
+#endif
+  { float a = uT * iSw.z + iSw.w; transformed = zooRot(transformed, zooDir()); transformed += vec3(cos(a) * iSw.x, sin(uT * 0.6 + iSw.w * 3.0) * 0.25, sin(a) * iSw.y); }
+#endif`);
+    if (kind !== 3) sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * 0.5;');   // aquarium lighting: visible at night too
+  };
+  m.customProgramCacheKey = () => 'zooSw' + kind;
+  return m;
+}
+function zooMats() {
+  if (ZOO.mats) return ZOO.mats;
+  return (ZOO.mats = {
+    vc: new THREE.MeshLambertMaterial({ vertexColors: true }),
+    int: new THREE.MeshBasicMaterial({ vertexColors: true }),
+    glass: new THREE.MeshLambertMaterial({ color: 0xa8dcff, transparent: true, opacity: 0.17, depthWrite: false, side: THREE.DoubleSide }),
+    anim: zooAnimMat(),
+  });
+}
+
+// ---------------- geometry helpers: colored boxes with an animation group
+function zooPart(geo, col, g = 0) {
+  const q = colorize(geo, col); if (q.attributes.uv) q.deleteAttribute('uv');
+  q.setAttribute('aAnim', new THREE.BufferAttribute(new Float32Array(q.attributes.position.count).fill(g), 1)); return q;
+}
+function zooBox(P, w, h, d, col, x, y, z, g = 0, rx = 0, ry = 0, rz = 0) { P.push(zooPart(new THREE.BoxGeometry(w, h, d).rotateX(rx).rotateY(ry).rotateZ(rz).translate(x, y, z), col, g)); }
+function zooAnimAttr(geo, legTop, headZ, tailZ) {   // derive groups from positions (reused models without groups)
+  const p = geo.attributes.position, n = p.count, a = new Float32Array(n);
+  for (let i = 0; i < n; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i); a[i] = y < legTop ? ((x > 0) === (z > 0) ? 1 : 2) : z > headZ ? 3 : z < tailZ ? 4 : 0; }
+  geo.setAttribute('aAnim', new THREE.BufferAttribute(a, 1)); return geo;
+}
+const zooLegG = (x, z) => (x > 0) === (z > 0) ? 1 : 2;
+function zooPack(g) {   // GPU size: colours → 8 bit, normals → 16 bit, animation group → 8 bit
+  const cv = (k, C, s) => { const a = g.attributes[k]; if (!a || a.array instanceof C) return; const o = new C(a.array.length); for (let i = 0; i < o.length; i++) o[i] = Math.round(clamp(a.array[i], s < 0 ? -1 : 0, 1) * Math.abs(s)); g.setAttribute(k, new THREE.BufferAttribute(o, a.itemSize, true)); };
+  cv('color', Uint8Array, 255); cv('normal', Int16Array, -32767);
+  const a = g.attributes.aAnim; if (a && !(a.array instanceof Uint8Array)) g.setAttribute('aAnim', new THREE.BufferAttribute(Uint8Array.from(a.array), 1));
+  return g;
+}
+// ---------------- animal models (+z forward, ground y 0)
+function zooGeoLion(male) {
+  const P = [], B = (...a) => zooBox(P, ...a), c = '#c89a58', d = '#b0844a';
+  B(0.62, 0.56, 1.45, c, 0, 0.98, 0); B(0.5, 0.12, 1.2, '#dcbb80', 0, 0.68, 0);
+  B(0.44, 0.42, 0.44, c, 0, 1.18, 0.9, 3); B(0.26, 0.18, 0.22, '#e2c48e', 0, 1.06, 1.14, 3); B(0.11, 0.07, 0.04, '#3a2418', 0, 1.13, 1.25, 3);
+  for (const s of [1, -1]) { B(0.05, 0.05, 0.03, '#1a120a', s * 0.12, 1.27, 1.12, 3); B(0.11, 0.11, 0.05, d, s * 0.16, 1.42, 0.84, 3); }
+  if (male) { B(0.76, 0.74, 0.42, '#7a4a20', 0, 1.2, 0.72, 3); B(0.56, 0.42, 0.32, '#7a4a20', 0, 0.94, 0.62, 3); }
+  for (const x of [0.2, -0.2]) for (const z of [0.5, -0.5]) B(0.17, 0.74, 0.19, d, x, 0.37, z, zooLegG(x, z));
+  B(0.06, 0.06, 0.72, d, 0, 1.02, -0.98, 4, -0.6); B(0.13, 0.13, 0.15, '#5a3418', 0, 0.8, -1.26, 4);
+  return merge(P);
+}
+function zooGeoGiraffe() {
+  const P = [], B = (...a) => zooBox(P, ...a), c = '#dcaa5e', sp = '#8a5426', l = '#d4b47a';
+  for (const x of [0.27, -0.27]) for (const z of [0.6, -0.6]) B(0.15, 1.95, 0.15, l, x, 0.98, z, zooLegG(x, z));
+  B(0.74, 0.86, 1.7, c, 0, 2.3, 0); B(0.62, 0.2, 1.5, '#e8cc96', 0, 1.88, 0);
+  for (const s of [1, -1]) for (let k = 0; k < 6; k++) B(0.02, 0.22, 0.26, sp, s * 0.38, 2.15 + (k % 2) * 0.3, -0.62 + k * 0.25);
+  B(0.3, 1.9, 0.34, c, 0, 3.4, 0.86, 3, 0.36); for (let k = 0; k < 4; k++) B(0.31, 0.16, 0.2, sp, 0, 2.85 + k * 0.42, 0.68 + k * 0.15, 3, 0.36);
+  B(0.07, 0.5, 0.12, '#6a3a1a', 0, 3.6, 0.66, 3, 0.36);
+  B(0.28, 0.3, 0.58, c, 0, 4.36, 1.32, 3); B(0.2, 0.2, 0.2, '#e2c48e', 0, 4.27, 1.6, 3);
+  for (const s of [1, -1]) { B(0.05, 0.2, 0.05, '#4a2a12', s * 0.08, 4.6, 1.18, 3); B(0.12, 0.06, 0.08, c, s * 0.2, 4.45, 1.14, 3); B(0.04, 0.05, 0.03, '#141010', s * 0.14, 4.42, 1.46, 3); }
+  B(0.05, 0.05, 0.8, c, 0, 2.3, -1.05, 4, -1.2); B(0.1, 0.16, 0.1, '#3a2010', 0, 1.88, -1.32, 4);
+  return merge(P);
+}
+function zooGeoElephant() {
+  const P = [], B = (...a) => zooBox(P, ...a), c = '#aaa8a4', d = '#9a9894';
+  B(1.5, 1.45, 2.4, c, 0, 2.05, 0); B(1.3, 0.3, 2.0, d, 0, 1.38, 0);
+  for (const x of [0.48, -0.48]) for (const z of [0.78, -0.78]) { B(0.46, 1.32, 0.46, d, x, 0.66, z, zooLegG(x, z)); B(0.5, 0.08, 0.5, '#d8d0c0', x, 0.04, z, zooLegG(x, z)); }
+  B(1.0, 1.0, 0.85, c, 0, 2.4, 1.45, 5);
+  for (const s of [1, -1]) { B(0.1, 1.05, 0.85, '#9a9696', s * 0.62, 2.3, 1.2, 5, 0, s * 0.45); B(0.06, 0.06, 0.03, '#161414', s * 0.32, 2.55, 1.88, 5); B(0.08, 0.08, 0.55, '#f2eee0', s * 0.24, 1.82, 2.02, 5, -0.5); }
+  B(0.32, 0.6, 0.32, c, 0, 1.95, 1.92, 5); B(0.25, 0.6, 0.25, c, 0, 1.4, 2.02, 5); B(0.2, 0.55, 0.2, c, 0, 0.88, 2.08, 5);
+  B(0.07, 0.07, 0.9, d, 0, 2.2, -1.4, 4, -0.9);
+  return merge(P);
+}
+function zooGeoZebra() {   // the riding module's horse, re-striped (bones → animation groups)
+  const bi = Math.max(0, HRS_BREEDS.findIndex(b => b.id === 'kir')), key = bi + 'w', had = !!(HRS.geo && HRS.geo[key]);
+  const cc = new THREE.Color(HRS_BREEDS[bi].coat), cl = cc.r * 0.3 + cc.g * 0.59 + cc.b * 0.11;
+  let src = null; try { src = hrsGeo(bi, false); } catch (e) { src = null; }
+  if (!src || !src.attributes.skinIndex) { const P = [], B = (...a) => zooBox(P, ...a); B(0.6, 0.7, 1.6, '#eeeee8', 0, 1.25, 0); for (const x of [0.2, -0.2]) for (const z of [0.6, -0.6]) B(0.14, 1.0, 0.14, '#202020', x, 0.5, z, zooLegG(x, z)); B(0.3, 0.8, 0.4, '#eeeee8', 0, 1.8, 0.9, 3, 0.6); B(0.25, 0.3, 0.55, '#202020', 0, 2.05, 1.25, 3); return merge(P); }
+  const g = src.clone(); if (!had) { try { src.dispose(); delete HRS.geo[key]; } catch (e) { } }
+  const p = g.attributes.position, si = g.attributes.skinIndex, col = g.attributes.color, n = p.count, a = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const b = si.getX(i), x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    a[i] = b === 5 || b === 6 || b === 11 || b === 12 ? 1 : b === 7 || b === 8 || b === 9 || b === 10 ? 2 : b === 2 || b === 3 ? 3 : b === 4 ? 4 : 0;
+    const r = col.getX(i), gg = col.getY(i), bb = col.getZ(i), lum = r * 0.3 + gg * 0.59 + bb * 0.11;
+    let v;
+    if (lum < cl * 0.42) v = 0.06;                                               // mane, hooves, eyes stay dark
+    else if (b >= 5) v = Math.sin(y * 26) > 0.15 ? 0.07 : 0.92;            // legs: horizontal rings
+    else if (b === 3 || b === 2) v = z > 1.42 ? 0.12 : Math.sin(y * 24 + z * 5) > 0.05 ? 0.07 : 0.92;
+    else if (b === 4) v = 0.85;
+    else v = (y < 0.98 && b === 1) ? 0.92 : Math.sin(z * 17 + y * (z < -0.2 ? 9 : -5)) > 0.05 ? 0.07 : 0.92;
+    col.setXYZ(i, v, v, v * 0.97);
+  }
+  g.deleteAttribute('skinIndex'); g.deleteAttribute('skinWeight'); if (g.attributes.uv) g.deleteAttribute('uv');
+  g.setAttribute('aAnim', new THREE.BufferAttribute(a, 1)); col.needsUpdate = true; return g;
+}
+function zooGeoFlamingo() {
+  const P = [], B = (...a) => zooBox(P, ...a), c = '#f38aa8', d = '#e46c8e';
+  B(0.32, 0.32, 0.56, c, 0, 1.06, 0); for (const s of [1, -1]) { B(0.04, 0.9, 0.045, '#e87898', s * 0.06, 0.45, 0, s > 0 ? 1 : 2); B(0.04, 0.2, 0.4, d, s * 0.17, 1.08, -0.04); }
+  B(0.07, 0.52, 0.07, c, 0, 1.44, 0.22, 3, 0.3); B(0.07, 0.38, 0.07, c, 0, 1.78, 0.28, 3, -0.3); B(0.1, 0.1, 0.15, c, 0, 1.96, 0.36, 3);
+  B(0.05, 0.06, 0.15, '#2a2020', 0, 1.91, 0.48, 3, 0.55); B(0.2, 0.08, 0.2, d, 0, 1.12, -0.33, 4);
+  return merge(P);
+}
+function zooGeoPenguin() {
+  const P = [], B = (...a) => zooBox(P, ...a), k = '#1c1c26';
+  B(0.36, 0.62, 0.32, k, 0, 0.46, 0); B(0.28, 0.5, 0.04, '#f4f4f0', 0, 0.44, 0.165);
+  B(0.26, 0.24, 0.26, k, 0, 0.86, 0.02, 3); B(0.06, 0.05, 0.14, '#f0a020', 0, 0.84, 0.2, 3); B(0.27, 0.05, 0.1, '#f0c828', 0, 0.92, 0.06, 3);
+  for (const s of [1, -1]) { B(0.05, 0.36, 0.14, k, s * 0.2, 0.5, 0, 6); B(0.1, 0.04, 0.15, '#f0a020', s * 0.08, 0.02, 0.06, s > 0 ? 1 : 2); B(0.04, 0.04, 0.02, '#ffffff', s * 0.07, 0.9, 0.14, 3); }
+  return merge(P);
+}
+function zooGeoMonkey() {
+  const P = [], B = (...a) => zooBox(P, ...a), c = '#7a5638', f = '#e0b890';
+  B(0.3, 0.38, 0.3, c, 0, 0.56, 0, 0, -0.35); B(0.26, 0.24, 0.24, c, 0, 0.86, 0.12, 3); B(0.18, 0.15, 0.04, f, 0, 0.84, 0.245, 3);
+  for (const s of [1, -1]) { B(0.07, 0.07, 0.03, f, s * 0.15, 0.88, 0.1, 3); B(0.08, 0.42, 0.08, c, s * 0.2, 0.5, 0.12, 6); B(0.09, 0.36, 0.09, c, s * 0.12, 0.18, -0.04, s > 0 ? 1 : 2); }
+  B(0.04, 0.04, 0.62, c, 0, 0.55, -0.42, 4, 0.8);
+  return merge(P);
+}
+function zooGeoBear() {   // Doğa Fotoğrafçılığı (WPH) boz ayı model, groups from positions
+  let g = null; try { g = wphGeo(WPH.sp.ayi); } catch (e) { g = null; }
+  if (!g) { const P = [], B = (...a) => zooBox(P, ...a); B(0.86, 0.86, 1.6, '#4a3424', 0, 1.0, 0); B(0.52, 0.48, 0.48, '#4a3424', 0, 1.15, 0.98, 3); for (const x of [0.27, -0.27]) for (const z of [0.55, -0.55]) B(0.28, 0.62, 0.28, '#3a281a', x, 0.31, z, zooLegG(x, z)); return merge(P); }
+  if (g.attributes.uv) g.deleteAttribute('uv');
+  return zooAnimAttr(g, 0.62, 0.75, -0.9);
+}
+function zooGeoTurtle() {
+  const P = [], B = (...a) => zooBox(P, ...a), s = '#5a6a3a';
+  B(0.9, 0.28, 1.0, s, 0, 0, 0); B(0.7, 0.12, 0.8, '#6e8048', 0, 0.18, 0); B(0.8, 0.1, 0.9, '#c8c090', 0, -0.16, 0);
+  B(0.26, 0.2, 0.32, '#7a8a58', 0, 0.02, 0.64); for (const x of [1, -1]) { B(0.6, 0.05, 0.28, '#7a8a58', x * 0.62, -0.02, 0.28); B(0.32, 0.05, 0.2, '#7a8a58', x * 0.42, -0.04, -0.46); }
+  return merge(P);
+}
+function zooGeoFish() {
+  const a = colorize(new THREE.OctahedronGeometry(0.5, 0).scale(0.13, 0.24, 0.34), '#ffffff'), b = colorize(new THREE.BoxGeometry(0.02, 0.22, 0.16).translate(0, 0, -0.24), '#d8d8d8');
+  const c = colorize(new THREE.BoxGeometry(0.135, 0.05, 0.05).translate(0, 0.04, 0.12), '#202020');
+  for (const q of [a, b, c]) if (q.attributes.uv) q.deleteAttribute('uv');
+  return merge([a, b, c]);
+}
+function zooGeoShark() {
+  const P = [], B = (w, h, d, col, x, y, z, rx = 0, ry = 0, rz = 0) => { const q = colorize(new THREE.BoxGeometry(w, h, d).rotateX(rx).rotateY(ry).rotateZ(rz).translate(x, y, z), col); q.deleteAttribute('uv'); P.push(q); };
+  B(0.55, 0.55, 2.2, '#6c7c8a', 0, 0, 0); B(0.45, 0.2, 2.0, '#e8ecee', 0, -0.25, 0.05); B(0.4, 0.38, 0.6, '#6c7c8a', 0, -0.02, 1.35); B(0.3, 0.26, 0.3, '#6c7c8a', 0, -0.06, 1.75);
+  B(0.06, 0.6, 0.5, '#5a6a78', 0, 0.5, 0.1, -0.5); B(0.07, 0.9, 0.32, '#5a6a78', 0, 0.15, -1.45, -0.35); B(0.3, 0.32, 0.5, '#6c7c8a', 0, 0, -1.1);
+  for (const s of [1, -1]) B(0.7, 0.05, 0.36, '#5a6a78', s * 0.5, -0.22, 0.45, 0, s * 0.4, s * 0.2);
+  return merge(P);
+}
+function zooGeoRay() {
+  const a = colorize(new THREE.OctahedronGeometry(0.5, 0).scale(2.4, 0.22, 1.7), '#6a5a48'), b = colorize(new THREE.BoxGeometry(0.05, 0.05, 1.3).translate(0, 0, -1.3), '#4a3a2a');
+  const c = colorize(new THREE.OctahedronGeometry(0.5, 0).scale(2.0, 0.12, 1.4).translate(0, -0.03, 0), '#e8e0d0');
+  for (const q of [a, b, c]) if (q.attributes.uv) q.deleteAttribute('uv');
+  return merge([a, b, c]);
+}
+function zooGeoJelly() {
+  const P = [new THREE.SphereGeometry(0.34, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2)];
+  for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2; P.push(new THREE.BoxGeometry(0.025, 0.8, 0.025).translate(Math.cos(a) * 0.2, -0.42, Math.sin(a) * 0.2)); }
+  P.push(new THREE.CylinderGeometry(0.08, 0.14, 0.5, 6).translate(0, -0.25, 0));
+  return merge(P.map(g => { const q = g.index ? g.toNonIndexed() : g; q.deleteAttribute('uv'); return q; }));
+}
+
+// ---------------- 🏗 static build (merged): ground, promenade, fences, enclosures, buildings, aquarium shell, signs
+function zooSignAtlas() {   // 512×256: row 0 gate | aquarium · row 1 keeper | ticket | café · rows 2–3: 8 boards
+  return canvasTex(512, 256, g => {
+    const cell = (x, y, w, h, bg, ac, t1, t2, big) => {
+      g.fillStyle = bg; g.fillRect(x, y, w, h); g.fillStyle = ac; g.fillRect(x, y + h - 7, w, 7); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.font = `800 ${big ? 25 : 17}px 'Barlow Semi Condensed', Arial, sans-serif`; g.fillText(t1, x + w / 2, y + (t2 ? h * 0.36 : h * 0.45), w - 8);
+      if (t2) { g.font = `600 ${big ? 15 : 12}px 'Barlow Semi Condensed', Arial, sans-serif`; g.fillText(t2, x + w / 2, y + h * 0.7, w - 8); }
+    };
+    cell(0, 0, 256, 64, '#2f6a2a', '#f0b030', '🦁 VİSTA HAYVANAT BAHÇESİ', 'HOŞ GELDİNİZ · AKVARYUM İÇERİDE', true);
+    cell(256, 0, 256, 64, '#164a7a', '#3ad0ff', '🐠 VİSTA AKVARYUM', 'YÜRÜYÜŞ TÜNELİ', true);
+    cell(0, 64, 128, 64, '#5a4630', '#9ad06a', '🧑‍🌾 BAKICI', 'YALNIZ PERSONEL');
+    cell(128, 64, 128, 64, '#7a2a1a', '#f0b030', '🎫 GİŞE', 'GİRİŞ $' + ZOO_PRICE);
+    cell(256, 64, 256, 64, '#a8502a', '#ffe0a0', '☕ SAVANA KAFE', 'SANDVİÇ · DONDURMA · LİMONATA', true);
+    ZOO_EN.forEach((E, i) => cell((i % 4) * 128, 128 + Math.floor(i / 4) * 64, 128, 64, '#2a3a2a', E.gc, E.ic + ' ' + E.n.toLocaleUpperCase('tr'), E.food));
+  });
+}
+function zooSignQuad(L, w, h, cx, cy, cw, ch, x, y, z, ry, rx = 0) {   // plane with the atlas cell (cx, cy, cw, ch in px)
+  const g = new THREE.PlaneGeometry(w, h), uv = g.attributes.uv, u0 = cx / 512, u1 = (cx + cw) / 512, vt = 1 - cy / 256, vb = 1 - (cy + ch) / 256;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, u0 + uv.getX(i) * (u1 - u0), vb + uv.getY(i) * (vt - vb));
+  L.push(g.rotateX(rx).rotateY(ry).translate(x, y, z));
+}
+function zooBuildStatic() {
+  const Mt = zooMats(), Y = ZOO_Y, lo = QUALITY === 'low', P = [], I = [], G = [], S = [];
+  const box = (w, h, d, col, x, y, z, ry = 0, L = P) => { const q = colorize(new THREE.BoxGeometry(w, h, d).rotateY(ry).translate(x, y, z), col); q.deleteAttribute('uv'); L.push(q); };
+  const quad = (x0, x1, z0, z1, y, col, L = P) => { const q = colorize(new THREE.PlaneGeometry(x1 - x0, z1 - z0).rotateX(-Math.PI / 2).translate((x0 + x1) / 2, y, (z0 + z1) / 2), col); q.deleteAttribute('uv'); L.push(q); };
+  const disc = (x, z, r, y, col, seg = 14, L = P) => { const q = colorize(new THREE.CircleGeometry(r, seg).rotateX(-Math.PI / 2).translate(x, y, z), col); q.deleteAttribute('uv'); L.push(q); };
+  const rock = (x, z, s, col = '#8a8478', sy = 0.7) => { const q = colorize(new THREE.DodecahedronGeometry(s, 0).scale(1, sy, 1.15).rotateY(x * 1.3).translate(x, Y + s * sy * 0.55, z), col); q.deleteAttribute('uv'); P.push(q); };
+  const tree = (x, z, h, r, col = '#4f8a3a', kind = 0) => {
+    box(0.35, h, 0.35, '#6a4a2a', x, Y + h / 2, z);
+    if (kind === 1) { const q = colorize(new THREE.CylinderGeometry(r, r * 0.8, 0.7, 7).translate(x, Y + h + 0.2, z), col); q.deleteAttribute('uv'); P.push(q); }        // acacia
+    else if (kind === 2) { for (const [k, s] of [[0, 1], [1, 0.72]]) { const q = colorize(new THREE.ConeGeometry(r * s, h * 0.7, 7).translate(x, Y + h * 0.55 + k * h * 0.35, z), col); q.deleteAttribute('uv'); P.push(q); } }   // pine
+    else { const q = colorize(new THREE.IcosahedronGeometry(r, 0).translate(x, Y + h + r * 0.5, z), col); q.deleteAttribute('uv'); P.push(q); }
+  };
+  // ground slab of the lot + plaza, promenade, side paths
+  quad(ZOO_B.x0, ZOO_B.x1, ZOO_B.z0, ZOO_B.z1, Y, '#5f9a48'); quad(ZOO_PLZ.x0, ZOO_PLZ.x1, ZOO_PLZ.z0, ZOO_PLZ.z1, Y + 0.012, '#cfc2a0');
+  quad(125, 290, -694, -671, Y + 0.012, '#d9caa0'); quad(125, 290, -683.6, -681.4, Y + 0.02, '#c4b088');
+  quad(134, 140, -702, -694, Y + 0.012, '#d9caa0'); quad(134, 140, -671, -660, Y + 0.012, '#d9caa0');
+  // perimeter wall (stone base + green panel) with the gate opening on the west side
+  const wall = (x0, x1, z0, z1) => { const w = x1 - x0, d = z1 - z0; box(w, 0.6, d, '#8a8478', (x0 + x1) / 2, Y + 0.3, (z0 + z1) / 2); box(Math.max(0.16, w - 0.2), 1.6, Math.max(0.16, d - 0.2), '#2e5a34', (x0 + x1) / 2, Y + 1.4, (z0 + z1) / 2); addSolid(x0, x1, z0, z1, 3, 'zoo'); };
+  wall(124.7, 125.3, ZOO_B.z0, -686.2); wall(124.7, 125.3, -678.8, ZOO_B.z1); wall(334.7, 335.3, ZOO_B.z0, ZOO_B.z1);
+  wall(ZOO_B.x0, ZOO_B.x1, -765.3, -764.7); wall(ZOO_B.x0, ZOO_B.x1, -600.3, -599.7);
+  // gate: arch pillars, beam, turnstiles (cars cannot pass), sign both sides
+  for (const z of [-685.8, -679.2]) { box(0.8, 5.2, 0.8, '#7a5a3a', 125, Y + 2.6, z); addSolidBox(125, z, 0.8, 0.8, 5, 'zoo'); }
+  box(1.0, 1.4, 7.6, '#3a6a2e', 125, Y + 5.6, -682.5); box(1.1, 0.25, 7.8, '#f0b030', 125, Y + 4.9, -682.5);
+  zooSignQuad(S, 7.2, 1.8, 0, 0, 256, 64, 124.42, Y + 5.6, -682.5, -Math.PI / 2); zooSignQuad(S, 7.2, 1.8, 0, 0, 256, 64, 125.58, Y + 5.6, -682.5, Math.PI / 2);
+  for (const z of [-683.5, -681.5]) { box(0.6, 1.0, 0.8, '#b8bcc0', 125, Y + 0.5, z); addSolidBox(125, z, 0.7, 0.8, 1.6, 'zoo'); box(0.04, 0.06, 1.3, '#d0d4d8', 125, Y + 0.95, z, 0.8); }
+  // ticket booth (outside, plaza north side) + keeper building + Savana Kafe
+  box(7, 3, 5, '#e8d8b0', 115.5, Y + 1.5, -693.5); box(7.6, 0.4, 5.6, '#7a2a1a', 115.5, Y + 3.2, -693.5); box(5, 1.3, 0.1, '#3a4a5a', 115.5, Y + 1.7, -690.97);
+  addSolid(112, 119, -696, -691, 3.4, 'zoo'); zooSignQuad(S, 3.6, 1.8, 128, 64, 128, 64, 115.5, Y + 2.75, -690.9, 0);
+  box(18, 3.6, 20, '#c8b48c', 137, Y + 1.8, -712); box(19, 0.5, 21, '#5a4630', 137, Y + 3.85, -712); box(2.2, 2.6, 0.1, '#4a3420', 137, Y + 1.3, -701.97);
+  addSolid(128, 146, -722, -702, 4, 'zoo'); zooSignQuad(S, 3.6, 1.8, 0, 64, 128, 64, 137, Y + 3.1, -701.9, 0);
+  box(18, 3.4, 18, '#f0e0c0', 137, Y + 1.7, -651); box(19.4, 0.5, 19.4, '#a8502a', 137, Y + 3.65, -651); box(6, 1.6, 0.1, '#3a4a5a', 137, Y + 1.9, -660.02);
+  addSolid(128, 146, -660, -642, 4, 'zoo'); zooSignQuad(S, 7, 1.75, 256, 64, 256, 64, 137, Y + 3.05, -660.08, Math.PI);
+  for (const [x, z] of [[130.5, -665], [143.5, -665], [130.5, -669], [143.5, -669]]) { box(1.1, 0.06, 1.1, '#f4f4f0', x, Y + 0.78, z); box(0.1, 0.78, 0.1, '#808080', x, Y + 0.39, z); box(0.05, 2.3, 0.05, '#909090', x, Y + 1.15, z); const q = colorize(new THREE.ConeGeometry(1.4, 0.6, 8).translate(x, Y + 2.4, z), '#e86a3a'); q.deleteAttribute('uv'); P.push(q); }
+  // promenade: planters with trees, benches, lamps
+  for (let x = 150; x <= 282; x += 22) { box(3, 0.5, 3, '#8a8478', x, Y + 0.25, -682.5); addSolidBox(x, -682.5, 3, 3, 0.6, 'zoo'); tree(x, -682.5, 2.2, 1.3, '#4a8a36'); if (x + 11 < 285 && (!lo || x % 44 === 18)) for (const z of [-690.5, -674.5]) { const b = x + 11; box(1.8, 0.1, 0.5, '#8a5a2a', b, Y + 0.48, z); box(1.8, 0.45, 0.08, '#8a5a2a', b, Y + 0.72, z + (z < -682 ? -0.22 : 0.22)); box(0.08, 0.45, 0.4, '#404040', b - 0.8, Y + 0.22, z); box(0.08, 0.45, 0.4, '#404040', b + 0.8, Y + 0.22, z); } }
+  // enclosures
+  for (const E of ZOO_EN) zooBuildEnclosure(E, P, G, S, box, quad, disc, rock, tree);
+  // aquarium shell (outside) + interior (unlit) + glass
+  zooBuildAquarium(P, I, G, S, box);
+  // more trees along the walls (corners)
+  for (const [x, z] of [[160, -760], [200, -758], [240, -760], [280, -757], [318, -758], [160, -606], [205, -604], [250, -607], [300, -605], [320, -625], [320, -735]]) if (!lo || (x | 0) % 2 === 0) tree(x, z, 3 + (x % 3), 2, '#3f7a30');
+  const mk = (L, m, sh) => { if (!L.length) return null; const o = new THREE.Mesh(merge(L), m); o.receiveShadow = !!sh; o.matrixAutoUpdate = false; o.updateMatrix(); scene.add(o); return o; };
+  mk(P, Mt.vc, true); mk(I, Mt.int); const gl = mk(G, Mt.glass); if (gl) gl.renderOrder = 3;
+  const sm = mk(S, new THREE.MeshLambertMaterial({ map: zooSignAtlas() }));
+}
+function zooBuildEnclosure(E, P, G, S, box, quad, disc, rock, tree) {
+  const Y = ZOO_Y, lo = QUALITY === 'low', fz = E.fz, dz = E.dz, bz = E.row === 'n' ? E.z0 : E.z1;
+  quad(E.x0, E.x1, E.z0, E.z1, Y + 0.025, E.gc);
+  // back + side rock walls, low front wall with railing (glass for the penguins)
+  box(E.x1 - E.x0 + 0.8, 2.6, 0.8, '#8c8172', E.cx, Y + 1.3, bz);
+  for (const x of [E.x0, E.x1]) box(0.8, 2.6, E.z1 - E.z0, '#8c8172', x, Y + 1.3, E.cz);
+  box(E.x1 - E.x0, 0.8, 0.5, '#9a8e7e', E.cx, Y + 0.4, fz);
+  if (E.id === 'penguen') { const q = new THREE.PlaneGeometry(E.x1 - E.x0, 1.5).translate(E.cx, Y + 1.55, fz); q.deleteAttribute('uv'); G.push(q); }
+  else { box(E.x1 - E.x0, 0.08, 0.1, '#3a3a3a', E.cx, Y + 1.3, fz); for (let x = E.x0 + 1; x < E.x1; x += 3) box(0.08, 0.5, 0.08, '#3a3a3a', x, Y + 1.05, fz); }
+  addSolid(E.x0 - 0.4, E.x1 + 0.4, E.z0 - 0.4, E.z1 + 0.4, 3, 'zoo');
+  // keeper hatch (small door in the front wall) + info board on the promenade
+  box(1.4, 1.6, 0.12, '#5a4630', E.hatch.x, Y + 0.8, fz - dz * 0.3); box(1.6, 0.12, 0.3, '#f0b030', E.hatch.x, Y + 1.66, fz - dz * 0.3);
+  {   // lectern-style info board (tilted, below eye level so it does not hide the animals)
+    const ry = E.row === 'n' ? 0 : Math.PI, tl = -0.75, pb = new THREE.BoxGeometry(2.5, 1.25, 0.08).rotateX(tl).rotateY(ry).translate(E.board.x, Y + 1.0, E.board.z);
+    const q = colorize(pb, '#2a3a2a'); q.deleteAttribute('uv'); P.push(q);
+    box(0.12, 0.8, 0.12, '#4a3a2a', E.board.x - 1.0, Y + 0.4, E.board.z); box(0.12, 0.8, 0.12, '#4a3a2a', E.board.x + 1.0, Y + 0.4, E.board.z);
+    zooSignQuad(S, 2.4, 1.2, (E.i % 4) * 128, 128 + Math.floor(E.i / 4) * 64, 128, 64, E.board.x - dz * 0.0, Y + 1.0 + 0.05 * Math.sin(-tl), E.board.z - dz * 0.05 * Math.cos(tl), ry, tl);
+  }
+  // props
+  const X = f => E.x0 + (E.x1 - E.x0) * f, Z = f => E.fz + dz * (E.z1 - E.z0) * f;
+  const wat = '#3f86b0';
+  switch (E.id) {
+    case 'aslan': rock(X(0.65), Z(0.65), 3.2, '#a8906a', 0.8); rock(X(0.78), Z(0.55), 2.2, '#9a8462'); rock(X(0.3), Z(0.8), 1.4, '#a8906a'); box(4, 0.5, 0.5, '#6a4a2a', X(0.35), Y + 0.25, Z(0.45), 0.5); tree(X(0.15), Z(0.7), 3, 2.4, '#7a8a3a', 1); break;
+    case 'zurafa': tree(X(0.3), Z(0.7), 4.8, 3, '#6a9a3a', 1); tree(X(0.75), Z(0.6), 5.2, 3.2, '#5f8f36', 1); box(0.3, 4.3, 0.3, '#6a4a2a', X(0.55), Y + 2.15, Z(0.25)); box(1.4, 0.6, 1.4, '#8a6a3a', X(0.55), Y + 4.3, Z(0.25)); box(1.2, 0.4, 1.2, '#6a9a3a', X(0.55), Y + 4.7, Z(0.25)); break;
+    case 'fil': disc(X(0.65), Z(0.6), 6, Y + 0.05, wat, 16); disc(X(0.65), Z(0.6), 7.2, Y + 0.04, '#7a6448', 16); tree(X(0.2), Z(0.75), 4.5, 3.2, '#4f8a3a'); box(5, 0.6, 0.6, '#6a4a2a', X(0.3), Y + 0.3, Z(0.35), -0.4); break;
+    case 'zebra': box(3, 0.6, 1, '#7a7a7a', X(0.3), Y + 0.3, Z(0.3)); box(2.7, 0.08, 0.7, wat, X(0.3), Y + 0.61, Z(0.3)); tree(X(0.7), Z(0.7), 3.5, 2.6, '#6a9a3a', 1); if (!lo) for (let k = 0; k < 6; k++) rock(X(0.15 + k * 0.13), Z(0.85), 0.35, '#8a8060'); break;
+    case 'flamingo': disc(X(0.5), Z(0.55), 11, Y + 0.05, '#4a9ab8', 18); for (let k = 0; k < (lo ? 6 : 12); k++) { const a = k / 12 * Math.PI * 2; box(0.08, 1.1, 0.08, '#6a8a3a', X(0.5) + Math.cos(a) * 11.5, Y + 0.55, Z(0.55) + Math.sin(a) * 11.5 * 0.8); } break;
+    case 'penguen': quad(E.x0 + 0.4, E.x1 - 0.4, Math.min(Z(0.5), Z(0.98)), Math.max(Z(0.5), Z(0.98)), Y + 0.05, '#3a8ac8'); rock(X(0.3), Z(0.25), 1.8, '#f4f8fa', 0.6); rock(X(0.75), Z(0.3), 2.2, '#e8f0f4', 0.55); rock(X(0.55), Z(0.7), 1.6, '#f4f8fa', 0.45); break;
+    case 'maymun': { const px = X(0.6), pz = Z(0.55); for (const [ox, oz] of [[-3, -3], [3, -3], [-3, 3], [3, 3]]) box(0.25, 3.3, 0.25, '#6a4a2a', px + ox, Y + 1.65, pz + oz); box(6.6, 0.25, 6.6, '#8a6a3a', px, Y + 3.2, pz); box(0.06, 0.06, 9, '#c8b080', px + 3, Y + 2.6, pz - 7.5, 0); box(0.25, 2.8, 0.25, '#6a4a2a', px + 3, Y + 1.4, pz - 12); tree(X(0.2), Z(0.75), 4, 3, '#3f8a30'); disc(X(0.25), Z(0.3), 3.5, Y + 0.05, wat, 12); break; }
+    case 'ayi': rock(X(0.75), Z(0.75), 3.4, '#6e665c', 0.9); box(2.4, 2, 0.3, '#1a1614', X(0.72), Y + 1, Z(0.75) - dz * 2.6); disc(X(0.3), Z(0.4), 4, Y + 0.05, wat, 12); for (const f of [0.15, 0.45, 0.9]) tree(X(f), Z(0.88), 5, 1.8, '#2f5a2a', 2); box(4, 0.6, 0.6, '#5a3a20', X(0.5), Y + 0.3, Z(0.25), 0.7); break;
+  }
+}
+function zooBuildAquarium(P, I, G, S, box) {
+  const A = ZOO_AQ, Y = ZOO_Y, H = 9, zc = A.zc, r = A.tr, ib = (w, h, d, col, x, y, z) => box(w, h, d, col, x, y, z, 0, I);
+  // shell: walls (door gap 8 m in the west wall), facade band, roof
+  const wcol = '#e8eef2';
+  box(0.5, H, zc - 4 - A.z0, wcol, A.x0, Y + H / 2, (A.z0 + zc - 4) / 2); box(0.5, H, A.z1 - zc - 4, wcol, A.x0, Y + H / 2, (zc + 4 + A.z1) / 2); box(0.5, H - 4.2, 8, wcol, A.x0, Y + 4.2 + (H - 4.2) / 2, zc);
+  box(0.5, H, A.z1 - A.z0, wcol, A.x1, Y + H / 2, (A.z0 + A.z1) / 2); box(A.x1 - A.x0, H, 0.5, wcol, (A.x0 + A.x1) / 2, Y + H / 2, A.z0); box(A.x1 - A.x0, H, 0.5, wcol, (A.x0 + A.x1) / 2, Y + H / 2, A.z1);
+  box(A.x1 - A.x0 + 0.6, 0.5, A.z1 - A.z0 + 0.6, '#b8c4cc', (A.x0 + A.x1) / 2, Y + H + 0.25, (A.z0 + A.z1) / 2);
+  box(0.2, 1.2, A.z1 - A.z0 + 0.6, '#2a7ac8', A.x0 - 0.3, Y + H - 1, (A.z0 + A.z1) / 2); for (const s of [-1, 1]) box(0.3, 4.2, 0.6, '#1a5a9a', A.x0 - 0.2, Y + 2.1, zc + s * 4.2);
+  zooSignQuad(S, 9, 2.25, 256, 0, 256, 64, A.x0 - 0.45, Y + 6.2, zc, -Math.PI / 2);
+  addSolid(A.x0 - 0.3, A.x0 + 0.3, A.z0, zc - 4, H, 'zoo'); addSolid(A.x0 - 0.3, A.x0 + 0.3, zc + 4, A.z1, H, 'zoo');
+  addSolid(A.x1 - 0.3, A.x1 + 0.3, A.z0, A.z1, H, 'zoo'); addSolid(A.x0, A.x1, A.z0 - 0.3, A.z0 + 0.3, H, 'zoo'); addSolid(A.x0, A.x1, A.z1 - 0.3, A.z1 + 0.3, H, 'zoo');
+  // tanks are solid (you walk in the lobby and the tunnel only)
+  addSolid(A.tx0, A.x1, A.z0, zc - r, H, 'zoo'); addSolid(A.tx0, A.x1, zc + r, A.z1, H, 'zoo'); addSolid(A.x1 - 1.6, A.x1, zc - r, zc + r, H, 'zoo');
+  // interior (unlit vertex colours): lobby walls + floor + ceiling, tank walls with depth gradient, sand, rocks, coral, kelp, LED strips
+  const deep = '#0a2a4a', mid = '#12507a', top = '#1e78a8';
+  ib(A.tx0 - A.x0 - 0.5, 0.04, A.z1 - A.z0 - 1, '#1c2630', (A.x0 + A.tx0) / 2 + 0.25, Y + 0.03, (A.z0 + A.z1) / 2);
+  ib(A.x1 - A.x0 - 0.6, 0.1, A.z1 - A.z0 - 0.6, '#0c2236', (A.x0 + A.x1) / 2, Y + H - 0.1, (A.z0 + A.z1) / 2);
+  for (const [z, d] of [[A.z0 + 0.3, 1], [A.z1 - 0.3, -1]]) { ib(A.tx0 - A.x0 - 0.5, H - 0.3, 0.05, '#16222c', (A.x0 + A.tx0) / 2 + 0.25, Y + H / 2, z + d * 0.02); }
+  for (const [y, c] of [[1.5, deep], [4.5, mid], [7.5, top]]) {
+    ib(A.x1 - A.tx0, 3, 0.05, c, (A.tx0 + A.x1) / 2, Y + y, A.z0 + 0.32); ib(A.x1 - A.tx0, 3, 0.05, c, (A.tx0 + A.x1) / 2, Y + y, A.z1 - 0.32); ib(0.05, 3, A.z1 - A.z0 - 0.6, c, A.x1 - 0.32, Y + y, (A.z0 + A.z1) / 2);
+  }
+  ib(0.05, 2.9, 8, '#0f1a24', A.x0 + 0.32, Y + 5.6, zc);
+  for (const [z0, z1] of [[A.z0 + 0.4, zc - r], [zc + r, A.z1 - 0.4]]) ib(A.x1 - A.tx0 - 0.4, 0.3, z1 - z0, '#c8b482', (A.tx0 + A.x1) / 2, Y - 0.05, (z0 + z1) / 2);
+  ib(A.x1 - A.tx0, 0.06, 2 * r - 0.4, '#1a2028', (A.tx0 + A.x1) / 2, Y + 0.03, zc);                                    // tunnel walkway
+  for (const s of [-1, 1]) ib(A.x1 - A.tx0, 0.05, 0.12, '#3ae0ff', (A.tx0 + A.x1) / 2, Y + 0.08, zc + s * (r - 0.35));   // LED strips
+  const lo = QUALITY === 'low', sd = (k, i) => zooHash(k + 77, i);
+  for (let i = 0; i < (lo ? 14 : 26); i++) {   // rocks + coral + kelp in the two tanks
+    const side = i % 2 ? 1 : -1, x = A.tx0 + 2 + sd(1, i) * (A.x1 - A.tx0 - 4), z = zc + side * (r + 1.5 + sd(2, i) * 20), k = i % 4;
+    if (Math.abs(z - zc) > A.z1 - zc - 1) continue;
+    if (k === 0) { const q = colorize(new THREE.DodecahedronGeometry(0.8 + sd(3, i) * 1.4, 0).scale(1, 0.6, 1).translate(x, Y + 0.3, z), '#5a6a72'); q.deleteAttribute('uv'); I.push(q); }
+    else if (k === 1) { const q = colorize(new THREE.ConeGeometry(0.4 + sd(4, i) * 0.4, 1.2 + sd(5, i), 5).translate(x, Y + 0.6, z), ['#ff6a5a', '#ffa040', '#e05ad0', '#ffd860'][i % 4]); q.deleteAttribute('uv'); I.push(q); }
+    else { const hh = 2 + sd(6, i) * 3.5; ib(0.12, hh, 0.3, '#2a8a4a', x, Y + hh / 2, z); ib(0.12, hh * 0.7, 0.25, '#3aa05a', x + 0.3, Y + hh * 0.35, z + 0.2); }
+  }
+  // glass: tunnel half-cylinder, tunnel end dome, lobby tank windows, two jellyfish columns
+  { const L = A.x1 - 1.6 - A.tx0, g = new THREE.CylinderGeometry(r, r, L, lo ? 14 : 22, 1, true, 0, Math.PI).rotateZ(Math.PI / 2).translate((A.tx0 + A.x1 - 1.6) / 2, Y, zc); g.deleteAttribute('uv'); G.push(g); }
+  for (const [z0, z1] of [[A.z0 + 0.3, zc - r], [zc + r, A.z1 - 0.3]]) { const g = new THREE.PlaneGeometry(z1 - z0, H - 0.4).rotateY(Math.PI / 2).translate(A.tx0, Y + H / 2 - 0.1, (z0 + z1) / 2); g.deleteAttribute('uv'); G.push(g); }
+  { const g = new THREE.PlaneGeometry(2 * r, H - 0.4 - r).rotateY(Math.PI / 2).translate(A.tx0, Y + r + (H - 0.4 - r) / 2, zc); g.deleteAttribute('uv'); G.push(g); }
+  for (let k = 0; k < 7; k++) { const x = A.tx0 + 0.3 + k * (A.x1 - 1.9 - A.tx0) / 6, g = new THREE.TorusGeometry(r + 0.02, 0.06, 4, lo ? 10 : 16, Math.PI).rotateY(Math.PI / 2).translate(x, Y, zc); const q = colorize(g, '#9aa8b0'); q.deleteAttribute('uv'); P.push(q); }
+  for (const z of [A.z0 + 2.4, A.z1 - 2.4]) { const g = new THREE.CylinderGeometry(1.0, 1.0, 4.2, lo ? 10 : 16, 1, true).translate(A.x0 + 3.2, Y + 2.3, z); g.deleteAttribute('uv'); G.push(g); ib(2.3, 0.2, 2.3, '#0a1018', A.x0 + 3.2, Y + 0.1, z); ib(2.3, 0.2, 2.3, '#0a1018', A.x0 + 3.2, Y + 4.5, z); ib(1.9, 0.05, 1.9, '#2a0a3a', A.x0 + 3.2, Y + 0.22, z); }
+  addSolid(A.x0 + 2, A.x0 + 4.4, A.z0, A.z0 + 3.6, H, 'zoo'); addSolid(A.x0 + 2, A.x0 + 4.4, A.z1 - 3.6, A.z1, H, 'zoo');
+}
+
+// ---------------- 🦁 animals: herds (InstancedMesh per herd), paths from seeded real-time waypoints
+const ZOO_HERDS = [   // e: enclosure, geo, n (low n), spd m/s, D slot s, hip, fq (leg rad/s), sc scale range, ph photo id
+  { e: 0, geo: 'lionM', n: 1, nl: 1, spd: 1.2, D: 22, hip: 0.74, fq: 5.5, sc: [1.08, 1.08], ph: 'zoo_aslan' },
+  { e: 0, geo: 'lionF', n: 2, nl: 1, spd: 1.3, D: 20, hip: 0.74, fq: 5.5, sc: [0.92, 1.0], ph: 'zoo_aslan' },
+  { e: 1, geo: 'giraffe', n: 3, nl: 2, spd: 1.1, D: 18, hip: 1.95, fq: 3.2, sc: [0.85, 1.05], ph: 'zoo_zurafa' },
+  { e: 2, geo: 'elephant', n: 3, nl: 2, spd: 0.85, D: 20, hip: 1.32, fq: 3.0, sc: [0.55, 1.05], ph: 'zoo_fil' },
+  { e: 3, geo: 'zebra', n: 4, nl: 3, spd: 1.4, D: 15, hip: 1.05, fq: 5.0, sc: [0.88, 1.0], ph: 'zoo_zebra' },
+  { e: 4, geo: 'flamingo', n: 8, nl: 5, spd: 0.6, D: 16, hip: 0.9, fq: 4.0, sc: [0.85, 1.05], ph: 'zoo_flamingo', wade: 1 },
+  { e: 5, geo: 'penguin', n: 7, nl: 5, spd: 0.55, D: 13, hip: 0.12, fq: 9.0, sc: [0.85, 1.1], ph: 'zoo_penguen', swim: 1 },
+  { e: 6, geo: 'monkey', n: 5, nl: 4, spd: 1.6, D: 11, hip: 0.36, fq: 9.0, sc: [0.8, 1.05], ph: 'zoo_maymun', climb: 1 },
+  { e: 7, geo: 'bear', n: 2, nl: 2, spd: 0.9, D: 21, hip: 0.62, fq: 4.0, sc: [0.95, 1.1], ph: 'zoo_ayi' },
+];
+function zooArea(E) { return { x0: E.x0 + 2.2, x1: E.x1 - 2.2, z0: Math.min(E.z0, E.z1) + 2.2, z1: Math.max(E.z0, E.z1) - 2.2 }; }
+function zooWp(A, k) {   // waypoint k of animal A (pure function → same for every player)
+  const a = A.area, H = A.H, E = ZOO_EN[H.e], u = zooHash(A.seed, k * 3), v = zooHash(A.seed, k * 3 + 1), w = zooHash(A.seed, k * 3 + 2);
+  let x = a.x0 + (a.x1 - a.x0) * u, z = a.z0 + (a.z1 - a.z0) * v, y = 0, sw = 0;
+  if (H.climb && w < 0.3) { const px = E.x0 + (E.x1 - E.x0) * 0.6, pz = E.fz + E.dz * (E.z1 - E.z0) * 0.55; x = px + (u - 0.5) * 5; z = pz + (v - 0.5) * 5; y = 3.33; }
+  if (H.swim) { const zf = (z - E.fz) * E.dz / (E.z1 - E.z0); if (zf > 0.52) { y = -0.25; sw = 1; } }
+  if (H.wade) { const cx = E.x0 + (E.x1 - E.x0) * 0.5, cz = E.fz + E.dz * (E.z1 - E.z0) * 0.55; if (Math.hypot(x - cx, (z - cz) / 0.8) > 10.5 && w < 0.65) { const t = Math.atan2(z - cz, x - cx); x = cx + Math.cos(t) * 8 * u; z = cz + Math.sin(t) * 8 * v; } y = -0.06; }
+  return [x, z, y, sw];
+}
+function zooPose(A, T, out) {   // position / heading / walk at real time T
+  const H = A.H, D = H.D, t = T + A.off, k = Math.floor(t / D), u = t - k * D;
+  const p0 = zooWp(A, k), p1 = zooWp(A, k + 1), dx = p1[0] - p0[0], dz = p1[1] - p0[1], d = Math.hypot(dx, dz), sp = H.spd * (p0[3] && p1[3] ? 1.8 : 1);
+  const tw = Math.min(D * 0.8, d / sp), ti = D - tw;
+  if (u < ti) { const q = zooWp(A, k - 1); out.x = p0[0]; out.z = p0[1]; out.y = p0[2]; out.h = Math.atan2(p0[0] - q[0], p0[1] - q[1]) + Math.sin(t * 0.21) * 0.4; out.w = 0; out.sw = p0[3]; }
+  else { const f = (u - ti) / tw; out.x = p0[0] + dx * f; out.z = p0[1] + dz * f; out.y = p0[2] + (p1[2] - p0[2]) * smooth(0.15, 0.85, f); out.h = Math.atan2(dx, dz); out.w = 1; out.sw = p0[3] && p1[3] ? 1 : 0; }
+  return out;
+}
+function zooGatherW(e) {   // 0..1: show at this enclosure or a recent feeding (own or online)
+  let w = 0; const S = zooShowNow(); if (S && S.e === e) { const p = S.p; w = clamp(p / 0.1, 0, 1) * clamp((1 - p) / 0.1, 0, 1); }
+  const f = ZOO.feedT[e]; if (f) { const a = state.now - f; if (a > 30) delete ZOO.feedT[e]; else w = Math.max(w, clamp(a / 3, 0, 1) * clamp((30 - a) / 3, 0, 1)); }
+  return w;
+}
+function zooBuildAnimals() {
+  const Mt = zooMats(), lo = QUALITY === 'low', geos = {};
+  const mkGeo = k => k === 'lionM' ? zooGeoLion(true) : k === 'lionF' ? zooGeoLion(false) : k === 'giraffe' ? zooGeoGiraffe() : k === 'elephant' ? zooGeoElephant() : k === 'zebra' ? zooGeoZebra() : k === 'flamingo' ? zooGeoFlamingo() : k === 'penguin' ? zooGeoPenguin() : k === 'monkey' ? zooGeoMonkey() : zooGeoBear();
+  ZOO.herds = [];
+  for (const H of ZOO_HERDS) {
+    const n = lo ? H.nl : H.n, E = ZOO_EN[H.e], g = zooPack(mkGeo(H.geo)); geos[H.geo] = g;
+    const ia = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); g.setAttribute('iAnim', ia);
+    const m = new THREE.InstancedMesh(g, Mt.anim, n); m.frustumCulled = false; m.castShadow = QUALITY === 'high'; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    const R = { H, E, m, ia, list: [], d: 1e9 };
+    for (let i = 0; i < n; i++) {
+      const seed = 1000 + H.e * 100 + ZOO_HERDS.indexOf(H) * 17 + i, sc = H.sc[0] + (H.sc[1] - H.sc[0]) * (n > 1 ? i / (n - 1) : 0.5);
+      const A = { H, R, i, seed, area: zooArea(E), off: zooHash(seed, 9) * 500, sc: H.geo === 'elephant' && i === n - 1 && n > 1 ? 0.55 : sc, x: E.cx, z: E.cz, y: 0, h: 0, hs: 0, w: 0, sw: 0, ph: zooHash(seed, 5) * 6.28 };
+      ia.setXYZW(i, A.ph, 0, H.hip, H.fq); R.list.push(A);
+    }
+    scene.add(m); ZOO.herds.push(R);
+  }
+}
+const _zC = new THREE.Color(), _zM = new THREE.Matrix4(), _zQ = new THREE.Quaternion(), _zE = new THREE.Euler(0, 0, 0, 'YXZ'), _zV = new THREE.Vector3(), _zS = new THREE.Vector3(), _zP = {};
+function zooAnimTick(dt) {
+  if (!ZOO.herds.length) return;
+  const T = Date.now() / 1000, px = player.pos.x, pz = player.pos.z;
+  for (const R of ZOO.herds) {
+    const d = Math.hypot(R.E.cx - px, R.E.cz - pz); R.d = d;
+    const vis = d < (QUALITY === 'low' ? 320 : 480) || (WPH.cam && d < 600); if (R.m.visible !== vis) R.m.visible = vis; if (!vis) continue;
+    const sk = d > 180 ? 4 : d > 80 ? 2 : 1; if ((frame + R.H.e) % sk) continue;
+    const gw = zooGatherW(R.E.i), E = R.E; let iaDirty = false;
+    for (const A of R.list) {
+      zooPose(A, T, _zP); let x = _zP.x, z = _zP.z, y = _zP.y, h = _zP.h, w = _zP.w;
+      if (gw > 0) {   // gather in a ring in front of the keeper / feeding spot
+        const S = zooShowNow(), sp = S && S.e === E.i ? E.show : E.feed, a = A.i * 2.39 + 0.6, rr = 1.6 + (A.i % 3) * 1.1 + (A.H.geo === 'elephant' || A.H.geo === 'giraffe' ? 1.8 : 0);
+        const tx = sp.x + Math.cos(a) * rr, tz = sp.z + E.dz * Math.abs(Math.sin(a)) * rr + E.dz * 0.8;
+        x = lerp(x, tx, gw); z = lerp(z, tz, gw); y = lerp(y, A.H.climb ? 0 : y, gw);
+        if (gw > 0.02 && gw < 0.98) { w = 1; h = Math.atan2(tx - _zP.x, tz - _zP.z); } else if (gw >= 0.98) { w = 0; h = Math.atan2(sp.x - x, sp.z - z); }
+      }
+      A.x = x; A.z = z; A.y = y; A.w = w; A.sw = _zP.sw;
+      A.hs += wrapA(h - A.hs) * Math.min(1, dt * sk * 4);
+      const wad = A.H.geo === 'penguin' && w > 0.5 && !A.sw ? Math.sin(T * 9 + A.ph) * 0.14 : 0, swimTilt = A.sw ? 1.2 : 0;
+      _zE.set(swimTilt, A.hs, wad); _zQ.setFromEuler(_zE); _zV.set(x, ZOO_Y + y + (A.sw ? Math.sin(T * 2 + A.ph) * 0.04 : 0), z); _zS.setScalar(A.sc);
+      _zM.compose(_zV, _zQ, _zS); R.m.setMatrixAt(A.i, _zM);
+      const wv = A.sw ? 0.6 : w; if (Math.abs(R.ia.getY(A.i) - wv) > 0.01) { R.ia.setY(A.i, wv); iaDirty = true; }
+    }
+    R.m.instanceMatrix.needsUpdate = true; if (iaDirty) R.ia.needsUpdate = true;
+  }
+}
+
+// ---------------- 🐠 aquarium life (GPU swimming)
+function zooBuildAqua() {
+  const A = ZOO_AQ, Y = ZOO_Y, zc = A.zc, lo = QUALITY === 'low', cx = (A.tx0 + A.x1 - 1.6) / 2;
+  ZOO.swim = [];
+  const mk = (geo, mat, list, kind, ph, col) => {
+    const n = list.length, iw = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); geo.setAttribute('iSw', iw);
+    const m = new THREE.InstancedMesh(geo, mat, n); m.frustumCulled = false;
+    list.forEach((s, i) => { _zM.makeScale(s.sc, s.sc, s.sc).setPosition(s.x, s.y, s.z); m.setMatrixAt(i, _zM); iw.setXYZW(i, s.rx, s.rz, s.sp, s.ph); if (col && m.setColorAt) m.setColorAt(i, new THREE.Color(s.c)); });
+    if (m.instanceColor) m.instanceColor.needsUpdate = true;
+    m.renderOrder = kind === 3 ? 4 : 0; scene.add(m); ZOO.swim.push({ m, list, kind, ph }); return m;
+  };
+  // fish schools: low ones in the side tanks, high ones arc over the tunnel
+  const fish = [], cols = ['#ffd020', '#3a8aff', '#ff7a20', '#c8d8e8', '#ff4a8a', '#40e0c0'];
+  const schools = [{ y: 1.6, z: zc - 13, rx: 12, rz: 7, sp: 0.32 }, { y: 2.4, z: zc + 13, rx: 13, rz: 7.5, sp: -0.28 }, { y: 5.2, z: zc, rx: 13, rz: 20, sp: 0.18 },
+    { y: 6.8, z: zc, rx: 11, rz: 18, sp: -0.2 }, { y: 1.2, z: zc + 14, rx: 9, rz: 5, sp: 0.45 }, { y: 4.2, z: zc - 14, rx: 10, rz: 6, sp: -0.36 }];
+  const per = lo ? 10 : 22;
+  schools.forEach((S, si) => { for (let i = 0; i < per; i++) { const j = (k) => zooHash(si * 100 + i, k) - 0.5; fish.push({ x: cx + j(1) * 1.6, y: Y + S.y + j(2) * 1.4, z: S.z + j(3) * 1.6, rx: S.rx + j(4) * 1.2, rz: S.rz + j(5) * 1.2, sp: S.sp * (1 + j(6) * 0.06), ph: j(7) * 0.5 + si * 1.3, sc: 0.85 + j(8) * 0.4, c: cols[si % cols.length] }); } });
+  mk(zooGeoFish(), zooSwimMat(new THREE.MeshLambertMaterial({ vertexColors: true }), 0), fish, 0, 'zoo_balik', true);
+  const sharks = [{ x: cx, y: Y + 4.8, z: zc, rx: 13.5, rz: 21, sp: 0.11, ph: 0, sc: 1.1 }, { x: cx, y: Y + 1.8, z: zc - 14, rx: 12, rz: 7, sp: -0.16, ph: 2, sc: 0.9 }];
+  if (!lo) sharks.push({ x: cx, y: Y + 2.2, z: zc + 14, rx: 12.5, rz: 7, sp: 0.14, ph: 4, sc: 0.95 });
+  mk(zooGeoShark(), zooSwimMat(new THREE.MeshLambertMaterial({ vertexColors: true }), 1), sharks, 1, 'zoo_kopek');
+  const rays = [{ x: cx, y: Y + 0.9, z: zc + 13, rx: 11, rz: 6, sp: -0.12, ph: 1, sc: 0.8 }, { x: cx, y: Y + 6.2, z: zc, rx: 12, rz: 19, sp: 0.09, ph: 3, sc: 0.75 }];
+  if (!lo) rays.push({ x: cx, y: Y + 1.1, z: zc - 13, rx: 10, rz: 6.5, sp: 0.13, ph: 5, sc: 0.65 });
+  mk(zooGeoRay(), zooSwimMat(new THREE.MeshLambertMaterial({ vertexColors: true }), 2), rays, 2, 'zoo_vatoz');
+  const turt = [{ x: cx, y: Y + 4.0, z: zc, rx: 12, rz: 17, sp: -0.08, ph: 0.5, sc: 1.0 }]; if (!lo) turt.push({ x: cx, y: Y + 3.0, z: zc + 13, rx: 8, rz: 5, sp: 0.1, ph: 2.5, sc: 0.8 });
+  mk(zooGeoTurtle(), zooSwimMat(new THREE.MeshLambertMaterial({ vertexColors: true }), 2), turt, 2, 'zoo_kaplumbaga');
+  // jellyfish: two lobby columns + a few high in the big tank (additive glow)
+  const jel = [], jc = ['#ff7ad8', '#7ae0ff', '#c89aff', '#ffb070'];
+  for (const z of [A.z0 + 2.4, A.z1 - 2.4]) for (let i = 0; i < (lo ? 4 : 6); i++) { const j = k => zooHash(i * 7 + (z > zc ? 50 : 0), k); jel.push({ x: A.x0 + 3.2 + (j(1) - 0.5) * 1.1, y: Y + 1.0 + j(2) * 2.8, z: z + (j(3) - 0.5) * 1.1, rx: 0.35, rz: 0, sp: 1 + j(4), ph: j(5) * 6.28, sc: 0.55 + j(6) * 0.35, c: jc[i % jc.length] }); }
+  for (let i = 0; i < (lo ? 3 : 6); i++) { const j = k => zooHash(i * 13 + 200, k); jel.push({ x: A.tx0 + 4 + j(1) * (A.x1 - A.tx0 - 8), y: Y + 5 + j(2) * 2.5, z: zc + (j(3) < 0.5 ? -1 : 1) * (4 + j(4) * 10), rx: 0.8, rz: 0, sp: 0.6 + j(5) * 0.5, ph: j(6) * 6.28, sc: 0.9 + j(7) * 0.4, c: jc[i % jc.length] }); }
+  mk(zooGeoJelly(), zooSwimMat(new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }), 3), jel, 3, 'zoo_denizanasi', true);
+}
+function zooSwimPos(s, kind, t, out) {   // CPU mirror of the vertex shader (photo scoring only)
+  if (kind === 3) { out.x = s.x; out.z = s.z; out.y = s.y + Math.sin(t * 0.45 * s.sp + s.ph) * s.rx; out.h = 0; return out; }
+  const a = t * s.sp + s.ph, vx = -Math.sin(a) * s.rx * Math.sign(s.sp), vz = Math.cos(a) * s.rz * Math.sign(s.sp);
+  out.x = s.x + Math.cos(a) * s.rx * s.sc; out.z = s.z + Math.sin(a) * s.rz * s.sc; out.y = s.y + Math.sin(t * 0.6 + s.ph * 3) * 0.25 * s.sc; out.h = Math.atan2(vx, vz); return out;
+}
+
+// ---------------- 🧍 people: ticket seller, barista (not on low), show keeper (also the diver of the shark show); dung piles + thrown food bits
+function zooBuildPeople() {
+  const lo = QUALITY === 'low', mkH = (look, x, z, h) => { const H = makeHuman(look); H.g.position.set(x, ZOO_Y, z); H.g.rotation.y = h; if (H.g.parent !== scene) scene.add(H.g); return H; };
+  ZOO.npc = {
+    seller: mkH({ skin: '#c58c60', shirt: '#2f6a2a', pants: '#2a2a2a', hair: '#2a1a10', shoes: '#222', cap: '#f0b030' }, 115.5, -692.6, 0),
+    barista: lo ? null : mkH({ skin: '#e0b090', shirt: '#f4f0e8', pants: '#3a2a1a', hair: '#6a3a1a', shoes: '#333', longHair: true }, 139.6, -660.9, Math.PI),
+    keeper: mkH({ skin: '#a87050', shirt: '#6a7a3a', pants: '#4a4030', hair: '#111', shoes: '#3a2a1a', cap: '#6a7a3a' }, 140, -699, 0),
+  };
+  // dung piles (cleaning task) + food bits (shows / feeding)
+  const dg = merge([new THREE.DodecahedronGeometry(0.22, 0).scale(1, 0.55, 1), new THREE.DodecahedronGeometry(0.15, 0).scale(1, 0.6, 1).translate(0.2, 0.02, 0.12)].map(g => { const q = colorize(g, '#5a3a1e'); q.deleteAttribute('uv'); return q; }));
+  ZOO.dung = new THREE.InstancedMesh(dg, zooMats().vc, 32); ZOO.dung.count = 0; ZOO.dung.frustumCulled = false; scene.add(ZOO.dung);
+  const bg = colorize(new THREE.BoxGeometry(0.22, 0.14, 0.3), '#ffffff'); bg.deleteAttribute('uv');
+  ZOO.bits = new THREE.InstancedMesh(bg, new THREE.MeshLambertMaterial({ vertexColors: true }), 8); ZOO.bits.count = 0; ZOO.bits.frustumCulled = false; scene.add(ZOO.bits);
+}
+function zooPeopleTick(dt) {
+  const N = ZOO.npc; if (!N) return;
+  const d0 = zooD(200, -682); if (d0 > 220) return;
+  const sh = zooShowNow();
+  // keeper: at the show spot during a show, otherwise at the keeper building; the diver feeds the sharks
+  const K = N.keeper;   // the keeper doubles as the diver of the shark show
+  if (sh && sh.e >= 0) { const E = ZOO_EN[sh.e]; K.g.position.set(E.show.x, ZOO_Y, E.fz + E.dz * 2.2); K.g.rotation.set(0, E.dz > 0 ? 0 : Math.PI, 0); animHuman(K, 0, dt); }
+  else if (sh) { const t = state.now; K.g.position.set(306 + Math.sin(t * 0.3) * 3, ZOO_Y + 3.6 + Math.sin(t * 0.8) * 0.3, ZOO_AQ.zc - 9); K.g.rotation.set(0.9, Math.PI / 2 + Math.sin(t * 0.3) * 0.4, 0); animHuman(K, 1.2, dt); }
+  else { K.g.position.set(140, ZOO_Y, -699.5); K.g.rotation.set(0, 0, 0); }
+  // food bits thrown during a show (deterministic arcs)
+  const B = ZOO.bits; let n = 0;
+  if (sh && d0 < 160) {
+    const src = sh.e >= 0 ? [K.g.position.x, ZOO_Y + 1.5, K.g.position.z] : [K.g.position.x, K.g.position.y + 1, K.g.position.z];
+    const E = sh.e >= 0 ? ZOO_EN[sh.e] : null, col = sh.e === 5 ? '#c0c8d0' : sh.e === 0 ? '#a02a2a' : sh.e === 2 ? '#40a040' : '#a8b0b8';
+    for (let k = 0; k < 6; k++) {
+      const f = ((state.now * 0.6 + k / 6) % 1), a = k * 2.1, rr = 2 + (k % 3);
+      const tx = E ? E.show.x + Math.cos(a) * rr : src[0] + Math.cos(a) * 4, tz = E ? E.show.z + E.dz * Math.abs(Math.sin(a)) * rr : src[2] + Math.sin(a) * 4, ty = E ? ZOO_Y + 0.1 : src[1] - 1;
+      _zV.set(lerp(src[0], tx, f), lerp(src[1], ty, f) + Math.sin(f * Math.PI) * 1.4, lerp(src[2], tz, f)); _zQ.setFromEuler(_zE.set(f * 6, k, 0)); _zS.setScalar(1);
+      _zM.compose(_zV, _zQ, _zS); B.setMatrixAt(n, _zM); B.setColorAt(n, _zC.set(col)); n++;
+    }
+  }
+  if (B.count !== n || n) { B.count = n; B.instanceMatrix.needsUpdate = true; if (B.instanceColor) B.instanceColor.needsUpdate = true; }
+}
+function zooDungDraw() {
+  const D = ZOO.dung; if (!D) return; let n = 0; const sh = ZOO.shift;
+  if (sh) for (const c of sh.clean) { if (c.done) continue; const E = ZOO_EN[c.e], k = ZOO.hold.e === c.e ? Math.max(0.15, 1 - (ZOO.hold.hold || 0) / 3) : 1;
+    for (let j = 0; j < 4 && n < 32; j++) { const x = E.x0 + 4 + zooHash(c.e * 9 + j, 1) * (E.x1 - E.x0 - 8), z = E.fz + E.dz * (3 + zooHash(c.e * 9 + j, 2) * (E.z1 - E.z0 - 7));
+      _zM.makeScale(k, k, k).setPosition(x, ZOO_Y + 0.05, z); D.setMatrixAt(n++, _zM); } }
+  D.count = n; D.instanceMatrix.needsUpdate = true;
+}
+
+// ---------------- build / drop (lazy zone)
+function zooBuild() {
+  ZOO.mats = null; zooBuildStatic(); zooBuildAnimals(); zooBuildAqua(); zooBuildPeople(); ZOO.built = true; zooDungDraw();
+}
+function zooDrop() { ZOO.built = false; ZOO.mats = null; ZOO.herds = []; ZOO.swim = []; ZOO.npc = null; ZOO.dung = null; ZOO.bits = null; }
+
+// ---------------- 🎪 feeding shows (time based → identical for everyone online)
+function zooShowNow() {
+  const t = state.time; for (const S of ZOO_SHOWS) { const d = ((t - S.h) % 24 + 24) % 24; if (d < ZOO_SHOWLEN) return { ...S, p: d / ZOO_SHOWLEN, d }; } return null;
+}
+function zooShowNext() {
+  const t = state.time; let best = null, bd = 99; for (const S of ZOO_SHOWS) { const d = ((S.h - t) % 24 + 24) % 24; if (d < bd) { bd = d; best = S; } } return { ...best, in: bd };
+}
+function zooShowWhere(S) { return S.e >= 0 ? ZOO_EN[S.e].n : 'Vista Akvaryum'; }
+
+// ---------------- 🛂 Hayvan Pasaportu
+function zooStamp(k) {
+  const L = ZOO_L(); if (L.pp[k]) return; L.pp[k] = Date.now();
+  const n = ZOO_STAMPS.filter(s => L.pp[s]).length, E = ZOO_EN.find(q => q.id === k), nm = E ? `${E.ic} ${E.n}` : k === 'akvaryum' ? '🐠 Akvaryum tüneli' : '🎪 Besleme gösterisi';
+  AudioSys.pickup(); haptic(25);
+  if (n >= ZOO_STAMPS.length) {
+    const pay = 1500; earn(pay, '🛂 Hayvan Pasaportu tamamlandı'); L.yk = true; addRep(5, 'hayvan pasaportu');
+    showBig('🛂 PASAPORT TAMAM!', '#ffd23a', 4.5, `Tüm damgalar toplandı · +${zooFmt(pay)} · 🎟 ücretsiz yıllık kart`); AudioSys.success && AudioSys.success();
+    if (MP.on) mpSend({ t: 'zoo', k: 'pp', nm: MP.name });
+  } else showBig('🛂 DAMGA!', '#9ae07a', 2.4, `${nm} · Hayvan Pasaportu ${n}/${ZOO_STAMPS.length}`);
+  saveGame();
+}
+
+// ---------------- 🧑‍🌾 zookeeper shift
+function zooShiftStart() {
+  if (ZOO.shift) return; if (JOB && JOB.cur) { floatText('💼 Önce şu anki mesleğindeki vardiyayı bitir'); return; }
+  const L = ZOO_L(), H0 = Math.ceil(state.time + 0.25), lv = zooLvl();
+  const order = ZOO_EN.map(E => E.i).sort((a, b) => L.m[a][0] - L.m[b][0]);   // hungriest first
+  const slots = []; for (let i = 0; i < 6; i++) slots.push({ e: order[i], h: H0 + i, st: 0 });   // st 0 waiting · 1 fed on time · 2 fed late · 3 missed
+  const dirty = ZOO_EN.map(E => E.i).sort((a, b) => L.m[a][1] - L.m[b][1]).slice(0, 2 + (lv >= 2 ? 1 : 0));
+  ZOO.shift = { slots, clean: dirty.map(e => ({ e, done: false, h: 0 })), carry: -1, pay: 0, ok: 0, late: 0, miss: 0, cl: 0, t0: state.now, away: 0, extra: false, h0: H0 };
+  showBig('🧑‍🌾 VARDİYA BAŞLADI', '#9ae07a', 3.5, `İlk besleme ${zooHm(H0)} · bakıcı binasından yemi al, kapakçıktan besle · 🧹 kirli alanları temizle`);
+  AudioSys.pickup(); zooDungDraw(); zooHudShow();
+}
+function zooShiftEnd(why) {
+  const sh = ZOO.shift; if (!sh) return; ZOO.shift = null; const L = ZOO_L(), lv = zooLvl(), mult = 1 + lv * 0.2;
+  for (const s of sh.slots) if (s.st === 0) { s.st = 3; sh.miss++; }
+  const hap = Math.round(ZOO_EN.reduce((a, E) => a + zooHap(E.i), 0) / 8);
+  const base = sh.ok * 140 + sh.late * 60 + sh.cl * 110, bonus = hap * 6, pay = why === 'quit' && !sh.ok && !sh.cl ? 0 : Math.round((base + bonus) * mult);
+  const xp = sh.ok * 12 + sh.late * 5 + sh.cl * 10 + (hap >= 85 ? 20 : 0);
+  if (pay > 0) { earn(pay, '🧑‍🌾 Bakıcı vardiyası'); L.earned += pay; }
+  L.xp += xp; if (sh.ok + sh.late + sh.cl > 0) L.shifts++; L.best = Math.max(L.best, hap);
+  zooDungDraw(); ZOO.hold = {};
+  const t = why === 'quit' ? '⏹ VARDİYA BİTİRİLDİ' : why === 'left' ? '🚶 VARDİYA BIRAKILDI' : '🏁 VARDİYA BİTTİ';
+  showBig(t, '#ffd23a', 4.5, `🍽 ${sh.ok} zamanında · ${sh.late} geç · ${sh.miss} kaçtı · 🧹 ${sh.cl} · 😊 ortalama mutluluk %${hap} · +${zooFmt(pay)} · +${xp} XP`);
+  if (pay > 0) AudioSys.cash(); saveGame(); zooHudTick();
+}
+function zooMeters() {   // decay of the happiness meters (real time; other staff keep a floor when nobody works)
+  const L = ZOO_L(), now = Date.now(), dtm = clamp((now - L.mt) / 60000, 0, 600); L.mt = now; if (dtm <= 0) return;
+  const f = ZOO.shift ? 3.2 : 1;
+  for (const m of L.m) { m[0] = clamp(m[0] - dtm * 1.4 * f, ZOO.shift ? 5 : 35, 100); m[1] = clamp(m[1] - dtm * 0.9 * f, ZOO.shift ? 5 : 35, 100); }
+}
+function zooShiftTick(dt) {
+  const sh = ZOO.shift; if (!sh) return;
+  if (state.dead) { zooShiftEnd('left'); return; }
+  const inz = zooIn(ZOO_B, player.pos.x, player.pos.z, 25) && !state.inCar;
+  sh.away = inz ? 0 : sh.away + dt; if (sh.away > 30) { zooShiftEnd('left'); return; }
+  if (sh.away > 0 && sh.away < 0.5 + dt) floatText('⚠ Vardiya sırasında bahçeden ayrılma (30 sn)');
+  const t = state.time, rel = h => { let d = t - h; if (d < -12) d += 24; if (d > 12) d -= 24; return d; };
+  for (const s of sh.slots) if (s.st === 0 && rel(s.h) > 1.5) { s.st = 3; sh.miss++; const E = ZOO_EN[s.e], m = ZOO_L().m[s.e]; m[0] = Math.max(5, m[0] - 20); floatText(`😟 ${E.ic} ${E.n} beslenmedi`); if (sh.carry === sh.slots.indexOf(s)) sh.carry = -1; }
+  // one extra dirty enclosure halfway through
+  if (!sh.extra && sh.slots[2].st) { sh.extra = true; const L = ZOO_L(), have = new Set(sh.clean.map(c => c.e)), e = ZOO_EN.map(E => E.i).filter(i => !have.has(i)).sort((a, b) => L.m[a][1] - L.m[b][1])[0]; if (e != null) { sh.clean.push({ e, done: false }); L.m[e][1] = Math.min(L.m[e][1], 40); floatText(`🧹 ${ZOO_EN[e].ic} ${ZOO_EN[e].n} kirlendi`); zooDungDraw(); } }
+  if (sh.slots.every(s => s.st) && sh.clean.every(c => c.done)) { zooShiftEnd('done'); return; }
+  if (sh.slots.every(s => s.st) && rel(sh.slots[5].h) > 1.5) { zooShiftEnd('done'); return; }
+}
+function zooNextSlot() { const sh = ZOO.shift; if (!sh) return -1; let b = -1; sh.slots.forEach((s, i) => { if (s.st === 0 && b < 0) b = i; }); return b; }
+function zooFeed(i) {
+  const sh = ZOO.shift, s = sh.slots[i], E = ZOO_EN[s.e], L = ZOO_L(); let d = state.time - s.h; if (d < -12) d += 24; if (d > 12) d -= 24;
+  const ok = d < 1; s.st = ok ? 1 : 2; if (ok) sh.ok++; else sh.late++; sh.carry = -1; L.fed++;
+  L.m[s.e][0] = 100; L.m[s.e][1] = Math.min(100, L.m[s.e][1] + 5);
+  ZOO.feedT[s.e] = state.now; if (MP.on) mpSend({ t: 'zoo', k: 'fd', e: s.e });
+  AudioSys.pickup(); haptic(20); floatText(ok ? `🍽 ${E.ic} ${E.n} zamanında beslendi · 😊 %${zooHap(s.e)}` : `🍽 ${E.ic} ${E.n} geç beslendi · 😊 %${zooHap(s.e)}`);
+}
+function zooClean(c) {
+  const L = ZOO_L(); c.done = true; ZOO.shift.cl++; L.cleaned++; L.m[c.e][1] = 100; ZOO.hold = {};
+  AudioSys.pickup(); haptic(30); floatText(`🧹 ${ZOO_EN[c.e].ic} ${ZOO_EN[c.e].n} tertemiz · 😊 %${zooHap(c.e)}`); zooDungDraw();
+}
+
+// ---------------- 🎫 gate, interactions, stamps (per frame, only near the zoo)
+function zooCanEnter() { const L = ZOO_L(); return L.tk || L.yk || !!ZOO.shift; }
+function zooInside(x, z) { return x > ZOO_B.x0 + 0.4 && x < ZOO_B.x1 && z > ZOO_B.z0 && z < ZOO_B.z1; }
+function zooInteract(dt) {
+  if (state.inCar || state.dead || state.interior || state.phoneOpen || state.shopOpen || state.dialog || state.passenger || (typeof WPH !== 'undefined' && WPH.cam)) return;
+  const px = player.pos.x, pz = player.pos.z, L = ZOO_L(), sh = ZOO.shift;
+  const near = (p, r) => Math.hypot(px - p.x, pz - p.z) < r;
+  if (near({ x: 115.5, z: -689.2 }, 2.6)) { state.interactSoft = { label: L.yk ? '🎟 GİŞE · yıllık kartın var' : L.tk ? '🎫 GİŞE · biletin var' : `🎫 GİŞE · bilet al ${zooFmt(ZOO_PRICE)}`, fn: () => openShop('zooGate') }; return; }
+  if (near({ x: 137, z: -661.6 }, 2.6)) { state.interactSoft = { label: '☕ SAVANA KAFE', fn: () => openShop('zooCafe') }; return; }
+  if (near({ x: 137, z: -700.8 }, 2.6)) {
+    if (!sh) { state.interactSoft = { label: '🧑‍🌾 BAKICI VARDİYASI BAŞLAT', fn: zooShiftStart }; return; }
+    const i = zooNextSlot();
+    if (sh.carry >= 0) { const E = ZOO_EN[sh.slots[sh.carry].e]; state.interactSoft = { label: `🪣 Elinde: ${E.food} → ${E.n}`, fn: null }; return; }
+    if (i >= 0) { const s = sh.slots[i], E = ZOO_EN[s.e]; let d = state.time - s.h; if (d < -12) d += 24; if (d > 12) d -= 24;
+      if (d < -0.75) { state.interactSoft = { label: `⏳ Sıradaki besleme ${zooHm(s.h)} · ${E.ic} ${E.n}`, fn: null }; return; }
+      state.interactSoft = { label: `🪣 YEM AL · ${E.food} (${E.ic} ${E.n})`, fn: () => { sh.carry = i; AudioSys.pickup(); floatText(`🪣 ${E.food} alındı → ${E.ic} ${E.n} kapakçığı`); } }; return; }
+  }
+  // enclosure hatches (keeper) and boards (everyone)
+  for (const E of ZOO_EN) {
+    if (sh && near(E.hatch, 2.2)) {
+      if (sh.carry >= 0 && sh.slots[sh.carry].e === E.i) { state.interactSoft = { label: `🍽 BESLE · ${E.food}`, fn: () => zooFeed(sh.carry) }; return; }
+      const c = sh.clean.find(q => q.e === E.i && !q.done);
+      if (c) { ZOO.hold.e = E.i; if (holdE(ZOO.hold, dt, 3, `🧹 ${E.n} TEMİZLE`)) zooClean(c); else zooDungDraw(); return; }
+      if (sh.carry >= 0) { state.interactSoft = { label: `🪣 Bu yem başka bir alan için · ${ZOO_EN[sh.slots[sh.carry].e].n}`, fn: null }; return; }
+    }
+    if (near(E.board, 3)) {
+      state.interactSoft = { label: `📋 ${E.ic} ${E.n} · bilgi`, fn: () => zooInfo(E) };
+      const k = 's' + E.i; ZOO.stampT[k] = (ZOO.stampT[k] || 0) + dt; if (ZOO.stampT[k] > 1.2 && !L.pp[E.id]) zooStamp(E.id);
+      return;
+    }
+  }
+  if (ZOO.hold.e != null && !(keys.KeyE || keys.TA)) ZOO.hold = {};
+  if (px > ZOO_AQ.tx0 + 8 && px < ZOO_AQ.x1 - 6 && Math.abs(pz - ZOO_AQ.zc) < 3 && !L.pp.akvaryum) zooStamp('akvaryum');
+}
+function zooGate(dt) {
+  const px = player.pos.x, pz = player.pos.z, L = ZOO_L();
+  const ins = zooInside(px, pz) || (state.inCar && zooInside(state.inCar.group.position.x, state.inCar.group.position.z));
+  if (ins && !zooCanEnter() && !state.dead) {
+    if (state.inCar) { if (state.now - (ZOO.carWarn || -9) > 4) { ZOO.carWarn = state.now; floatText('🚫 Hayvanat bahçesine araçla girilmez'); } }
+    else { player.pos.set(ZOO_PLZ.x0 + 8, ZOO_Y + 0.05, -682.5); player.vy = 0; floatText('🎫 Hayvanat bahçesine girmek için gişeden bilet al'); }
+  }
+  if (ins && !ZOO.inside) { ZOO.inside = true; const N = zooShowNext(); if (!L.seenTip) { L.seenTip = 1; showBig('🦁 VİSTA HAYVANAT BAHÇESİ', '#9ae07a', 4, `🛂 Pasaport için tabelaları gez · 🎪 sıradaki gösteri ${zooHm(N.h)} · 📸 Z ile fotoğraf`); } }
+  if (!ins) ZOO.inside = false;
+  if (L.tk && zooD(230, -682) > 260 && !zooInside(px, pz)) { L.tk = false; }   // a day ticket ends when you leave the area
+}
+function zooShowTick(dt) {
+  const S = zooShowNow(), N = zooShowNext(), dz = zooD(230, -682);
+  if (N.in < 0.5 && N.in > 0.05 && ZOO.showWarn !== N.h && dz < 260) { ZOO.showWarn = N.h; floatText(`🎪 Yakında: ${N.ic} ${N.n} · ${zooHm(N.h)} · ${zooShowWhere(N)}`); }
+  if (!S) { ZOO.showAt = 0; return; }
+  if (ZOO.showSeen !== S.h && dz < 300) { ZOO.showSeen = S.h; showBig(`🎪 ${S.n}`, '#ffd23a', 3, `${zooShowWhere(S)} · ${zooHm(S.h)}–${zooHm(S.h + ZOO_SHOWLEN)}`); }
+  const at = S.e >= 0 ? zooD(ZOO_EN[S.e].board.x, ZOO_EN[S.e].board.z) < 22 : (player.pos.x > ZOO_AQ.x0 && player.pos.x < ZOO_AQ.x1 && player.pos.z > ZOO_AQ.z0 && player.pos.z < ZOO_AQ.z1);
+  if (at && !state.inCar) { ZOO.showAt += dt; if (ZOO.showAt > 8 && ZOO.showAt - dt <= 8) { const L = ZOO_L(); L.shows++; zooStamp('gosteri'); floatText(`🎪 ${S.n} izlendi`); } }
+}
+function zooInfo(E) {
+  const c = zooCardEl(), L = ZOO_L(), hp = zooHap(E.i), S = ZOO_SHOWS.find(q => q.e === E.i), ph = L.ph['zoo_' + E.id];
+  c.innerHTML = `<b>${E.ic} ${E.n}</b><p>${E.fact}</p><small>🍽 ${E.food} · 😊 mutluluk <span style="color:${zooHapC(hp)}">%${hp}</span>${S ? ` · 🎪 gösteri ${zooHm(S.h)}` : ''} · 🛂 ${L.pp[E.id] ? 'damgalandı' : 'damga yok'}${ph ? ` · 📸 ${ph.s}` : ''}</small><i>✕</i>`;
+  c.style.display = 'block'; ZOO.cardT = 9;
+}
+
+// ---------------- 🖥 HUD (registered in the HUD editor) + info card
+function zooUi() {
+  if (ZOO.hud) return;
+  const st = document.createElement('style'); st.textContent = `
+#zooHud{position:fixed;right:calc(12px + env(safe-area-inset-right,0px));top:calc(192px + env(safe-area-inset-top,0px));z-index:26;display:none;background:#10241ae8;color:#eaf6ea;border:1px solid #7ad07a;border-radius:10px;padding:6px 9px;font:600 12.5px/1.35 'Barlow Semi Condensed','Noto Emoji',Arial,sans-serif;max-width:min(280px,46vw);pointer-events:none}
+#zooHud .zh{font-weight:800;color:#ffd23a}#zooHud .zc{opacity:.85;font-size:11.5px}#zooHud .zm{display:flex;flex-wrap:wrap;gap:2px 7px;margin-top:3px}#zooHud .zw{color:#ff9a6a}#zooHud small{opacity:.85}
+#zooCard{position:fixed;left:50%;bottom:calc(205px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:40;display:none;background:#14231ae8;color:#eef6ee;border:1px solid #7ad07a;border-radius:12px;padding:10px 30px 10px 13px;max-width:min(420px,86vw);font:500 13.5px/1.4 'Barlow Semi Condensed','Noto Emoji',Arial,sans-serif;pointer-events:auto;cursor:pointer}
+#zooCard b{font-size:16px;color:#ffd23a}#zooCard p{margin:4px 0}#zooCard i{position:absolute;right:10px;top:7px;font-style:normal;opacity:.7}
+@media (max-height:430px){#zooHud{top:calc(6px + env(safe-area-inset-top,0px));right:auto;left:calc(178px + env(safe-area-inset-left,0px));font-size:11.5px;padding:4px 7px;width:230px}#zooHud small{display:none}#zooCard{bottom:calc(6px + env(safe-area-inset-bottom,0px));max-width:min(380px,46vw);font-size:12px;padding:7px 26px 7px 10px}#zooCard b{font-size:14px}}
+body.photo #zooHud,body.wphcam #zooHud,body.photo #zooCard,body.decor #zooHud,body.cinemode #zooHud{display:none!important}
+@media (orientation:portrait) and (max-width:560px){#zooHud{right:calc(8px + env(safe-area-inset-right,0px));top:calc(150px + env(safe-area-inset-top,0px));width:205px;font-size:11.5px}}`;
+  document.head.appendChild(st);
+  const el = document.createElement('div'); el.id = 'zooHud'; document.body.appendChild(el); ZOO.hud = el;
+  try { const r = hudxR('zooHud', '🦁 Hayvanat bahçesi paneli', 'hud', 't'); if (!HUDX_BY[r.id]) { HUDX_REG.push(r); HUDX_BY[r.id] = r; } } catch (e) { }
+}
+function zooCardEl() {
+  if (ZOO.card) return ZOO.card;
+  const c = document.createElement('div'); c.id = 'zooCard'; document.body.appendChild(c); ZOO.card = c;
+  const hide = e => { e.preventDefault(); e.stopPropagation(); c.style.display = 'none'; ZOO.cardT = 0; };
+  c.addEventListener('click', hide); c.addEventListener('touchstart', hide, { passive: false });
+  return c;
+}
+function zooHudSet(h) { const el = ZOO.hud; if (!el) return; if (!h) { if (el.style.display !== 'none') el.style.display = 'none'; return; } if (el._h !== h) { el._h = h; el.innerHTML = h; } if (el.style.display !== 'block') el.style.display = 'block'; }
+function zooHudShow() { ZOO.uiT = 0; }
+function zooHudTick() {
+  const sh = ZOO.shift, S = zooShowNow(), N = zooShowNext(), dz = zooD(230, -682);
+  let h = '';
+  if (sh) {
+    const i = zooNextSlot(), s = i >= 0 ? sh.slots[i] : null, E = s ? ZOO_EN[s.e] : null;
+    let d = s ? state.time - s.h : 0; if (d < -12) d += 24; if (d > 12) d -= 24;
+    h += `<div class="zh">🧑‍🌾 Bakıcı vardiyası · ${clockStr()}</div>`;
+    if (sh.carry >= 0) { const C = ZOO_EN[sh.slots[sh.carry].e]; h += `<div>🪣 Elinde: ${C.food} → ${C.ic} ${C.n} kapakçığı</div>`; }
+    else if (E) h += `<div>🍽 Sıradaki: ${E.ic} ${E.n} · ${zooHm(s.h)} ${d >= 1 ? '<span class="zw">· geç kaldın!</span>' : d >= -0.5 ? '· ⏰ şimdi besle' : ''}</div><small>🪣 Yemi bakıcı binasından al</small>`;
+    const cl = sh.clean.filter(c => !c.done); if (cl.length) h += `<div>🧹 Temizle: ${cl.map(c => ZOO_EN[c.e].ic + ' ' + ZOO_EN[c.e].n).join(', ')}</div><small>${isTouch ? 'kapakçıkta eylem düğmesini basılı tut' : 'kapakçıkta E basılı tut'}</small>`;
+    h += `<div class="zm">${ZOO_EN.map(E => { const v = zooHap(E.i); return `<span style="color:${zooHapC(v)}">${E.ic}${v}</span>`; }).join('')}</div><div class="zc">🍽 ${sh.ok + sh.late}/6 · 🧹 ${sh.cl}/${sh.clean.length}</div>`;
+  }
+  if (S && dz < 300) h += `<div class="zh">🎪 ${S.ic} ${S.n}</div><small>${zooShowWhere(S)} · bitiş ${zooHm(S.h + ZOO_SHOWLEN)}</small>`;
+  else if (!sh && ZOO.inside) h += `<div class="zh">🦁 Vista Hayvanat Bahçesi</div><small>🎪 Sıradaki gösteri: ${N.ic} ${zooHm(N.h)} · ${zooShowWhere(N)} · 🛂 ${ZOO_STAMPS.filter(k => ZOO_L().pp[k]).length}/${ZOO_STAMPS.length}</small>`;
+  zooHudSet(h);
+}
+
+// ---------------- 📸 WPH camera: zoo animals + aquarium life are subjects, scores go to the zoo album
+function zooSubjects(out) {
+  if (!ZOO.built || zooD(230, -682) > 260) return;
+  const px = player.pos.x, pz = player.pos.z, inAq = px > ZOO_AQ.x0 && px < ZOO_AQ.x1 && pz > ZOO_AQ.z0 && pz < ZOO_AQ.z1;
+  if (!inAq) for (const R of ZOO.herds) { if (!R.m.visible) continue; const S = ZOO_PHS[R.H.ph]; for (const A of R.list) out.push({ S, x: A.x, y: ZOO_Y + A.y + S.cy * A.sc, z: A.z, h: A.hs, mode: A.sw ? 6 : A.w > 0.5 ? 1 : 0, A, zoo: 1 }); }
+  else { const t = state.now, o = {}; for (const W of ZOO.swim) { const S = ZOO_PHS[W.ph]; W.list.forEach((s, i) => { if (W.kind === 0 && i % 5) return; zooSwimPos(s, W.kind, t, o); out.push({ S, x: o.x, y: o.y, z: o.z, h: o.h, mode: W.kind === 3 ? 0 : 6, zoo: 1 }); }); } }
+}
+wphSubjects = (f => function (out) { f(out); try { zooSubjects(out); } catch (e) { } return out; })(wphSubjects);
+wphZoneNow = (f => function () { return f() || (zooIn(ZOO_B, player.pos.x, player.pos.z, 12) && !state.inCar); })(wphZoneNow);
+wphShutter = (f => function () {
+  if (!WPH.cam || WPH.cd > 0) return f();
+  const R = wphBest(camera); if (!R || R.far || !R.o.S.zoo) return f();
+  WPH.cd = 0.7; AudioSys.burst(0.08, 4000, 0.4, 'highpass'); AudioSys.tone(2400, 0.03, 0.05, 'square'); haptic(20);
+  const fl = $('wphFlash'); if (fl) { fl.style.transition = 'none'; fl.style.opacity = 0.75; requestAnimationFrame(() => { fl.style.transition = 'opacity .45s'; fl.style.opacity = 0; }); }
+  const W = WPH_L(); W.n++;
+  const L = ZOO_L(), S = R.o.S, s = Math.max(1, Math.min(100, Math.round(R.s))), prev = L.ph[S.id];
+  const lines = [`Kadraj +${R.pc}`, `Boyut/mesafe +${R.pd}`, `Nadirlik +${R.pr}`]; if (R.pa) lines.push(`${WPH_ACT[R.o.mode] || ''} +${R.pa}`); if (R.face) lines.push(`Göz teması +${R.face}`); if (R.herd) lines.push(`Sürü bonusu +${R.herd}`);
+  let extra = '';
+  if (!prev) { const pay = 80 + S.rar * 60; earn(pay, '📸 Hayvanat bahçesi albümü: ' + S.n); extra = ` · 🆕 +${zooFmt(pay)}`; showBig('📸 YENİ KARE!', '#9ae07a', 2.6, `${S.ic} ${S.n} · Hayvanat Bahçesi albümü ${Object.keys(L.ph).length + 1}/${ZOO_PH.length}`); }
+  else if (s > prev.s) extra = ` · 🏅 yeni rekor (önceki rekor ${prev.s})`;
+  if (!prev || s > prev.s) L.ph[S.id] = { s, d: Math.round(R.dist), a: R.o.mode, h: Math.floor(state.time), t: Date.now() };
+  wphCard(`${S.ic} ${S.n} · ${s} puan ${wphStarStr(s)}`, `🦁 Hayvanat Bahçesi albümü · ${wphGrade(s)} · ${Math.round(R.dist)} m · ${lines.join(' · ')}${extra}`, s >= 75 ? '#7dff9a' : s >= 50 ? '#ffd040' : '#ffffff');
+  saveGame();
+})(wphShutter);
+function zooAlbumHtml(big) {
+  const L = ZOO_L(), n = ZOO_PH.filter(S => L.ph[S.id]).length;
+  let h = `<div class="phSec">🦁 Hayvanat Bahçesi & Akvaryum · ${n}/${ZOO_PH.length}</div><div class="wphGrid">`;
+  for (const S of ZOO_PH) { const e = L.ph[S.id];
+    h += `<div class="wphPc${e ? '' : ' lock'}"><div class="wphNo">${S.ic}</div>${e ? `<span class="wphSc">${e.s} ${wphStarStr(e.s)}</span>` : ''}<b>${S.ic} ${S.n}</b><small>${e ? `${e.d} m · ${String(e.h).padStart(2, '0')}:00 · ${new Date(e.t).toLocaleDateString()}` : S.id === 'zoo_kopek' || S.id === 'zoo_vatoz' || S.id === 'zoo_kaplumbaga' || S.id === 'zoo_balik' || S.id === 'zoo_denizanasi' ? 'Akvaryum tünelinde çek' : 'Vista Hayvanat Bahçesi\'nde çek'}</small></div>`; }
+  h += '</div>';
+  if (big) h += `<div class="phRow"><div><small>📸 Doğa kamerası hayvanat bahçesinde de çalışır (Z ya da 📸). Her türün en iyi karesi burada saklanır, ilk kare para kazandırır.</small></div><button class="phBtn" data-zoogps="1">📍</button></div>`;
+  return h;
+}
+PLUG.build.push(() => {   // album section inside the Doğa Albümü app
+  const A = PLUG.apps.wph; if (!A || A._zoo) return; const f = A.html; A._zoo = true;
+  A.html = head => { const h = f(head); if (WPH.tab !== 'al' || !h.endsWith('</div>')) return h; return h.slice(0, -6) + zooAlbumHtml(true) + '</div>'; };
+});
+
+// ---------------- 🛒 shops: ticket gate + Savana Kafe
+PLUG.shops.zooGate = { title: '🎫 VİSTA HAYVANAT BAHÇESİ · GİŞE', items: () => {
+  const L = ZOO_L(), it = [{ sec: `🦁 8 hayvan alanı · 🐠 akvaryum tüneli · 🎪 gösteriler ${ZOO_SHOWS.map(S => zooHm(S.h)).join(', ')}` }];
+  it.push({ name: '🎫 Günlük bilet', desc: 'Bir giriş · bahçeden uzaklaşınca biter', price: ZOO_PRICE, dis: L.yk ? 'YILLIK KART' : L.tk ? 'VAR' : null, close: true, buy: () => { L.tk = true; floatText('🎫 Bilet alındı · turnikeden geçebilirsin'); } });
+  it.push({ name: '🎟 Yıllık kart', desc: 'Sınırsız giriş · Hayvan Pasaportu\'nu tamamlayana ücretsiz', price: ZOO_YPRICE, dis: L.yk ? 'VAR' : null, buy: () => { L.yk = true; floatText('🎟 Yıllık kart senin'); } });
+  it.push({ name: '🛂 Hayvan Pasaportu', desc: `${ZOO_STAMPS.filter(k => L.pp[k]).length}/${ZOO_STAMPS.length} damga · tabelaları gez, tüneli yürü, bir gösteri izle`, price: 0, btn: 'AÇ', close: true, buy: () => { openPhone(); renderPhone('zoo'); } });
+  it.push({ name: '🐠 Akvaryumu işaretle', desc: 'Promenadın sonundaki mavi bina', price: 0, btn: 'İŞARETLE', close: true, buy: () => { state.waypoint = { x: ZOO_AQ.x0 - 2, z: ZOO_AQ.zc, label: '🐠 Vista Akvaryum' }; floatText('📍 Akvaryum işaretlendi'); } });
+  return it;
+} };
+PLUG.shops.zooCafe = { title: '☕ SAVANA KAFE', items: () => {
+  const L = ZOO_L(), it = [{ sec: '🦁 Vista Hayvanat Bahçesi · terasta otur, gösteriyi bekle' }];
+  it.push({ name: '🥪 Savana sandviç', desc: 'Açlık +35', price: 9, buy: () => { state.food = Math.min(100, (state.food ?? 100) + 35); floatText('🥪 Afiyet olsun'); } });
+  it.push({ name: '🍦 Penguen dondurma', desc: 'Açlık +10 · susuzluk +10', price: 5, buy: () => { state.food = Math.min(100, (state.food ?? 100) + 10); state.water = Math.min(100, (state.water ?? 100) + 10); floatText('🍦 Buz gibi!'); } });
+  it.push({ name: '🥤 Flamingo limonata', desc: 'Susuzluk +40', price: 4, buy: () => { state.water = Math.min(100, (state.water ?? 100) + 40); } });
+  it.push({ name: '☕ Kahve', desc: 'Susuzluk +15 · can +5', price: 4, buy: () => { state.water = Math.min(100, (state.water ?? 100) + 15); state.health = Math.min(100, state.health + 5); } });
+  it.push({ name: '🧸 Peluş hayvan (hatıra)', desc: `Koleksiyonun: ${L.toys} peluş`, price: 35, buy: () => { L.toys++; floatText(`🧸 Yeni peluş hatıra koleksiyonuna eklendi · ${L.toys}`); } });
+  return it;
+} };
+
+// ---------------- 📱 🦁 Hayvanat Bahçesi app
+function zooAppHtml(head) {
+  const L = ZOO_L(), l = zooLvl(), nx = ZOO_XP[l + 1], sh = ZOO.shift, S = zooShowNow(), N = zooShowNext(), np = ZOO_STAMPS.filter(k => L.pp[k]).length;
+  let h = head('🦁 Hayvanat Bahçesi', 'linear-gradient(90deg,#2f6a2a,#6aa83a)') + `<div class="phBody">`;
+  h += `<div class="phRow"><i class="phIc">🎫</i><div><b>${L.yk ? '🎟 Yıllık kart' : L.tk ? '🎫 Günlük bilet var' : 'Bilet yok'}</b><small>Giriş ${zooFmt(ZOO_PRICE)} · şehrin kuzeyi, Kuzey Ormanları Yolu kenarı</small></div><button class="phBtn" data-zoogps="1">📍 GİT</button></div>`;
+  h += `<div class="phSec">🎪 Besleme gösterileri</div>`;
+  if (S) h += `<div class="phRow"><i class="phIc">${S.ic}</i><div><b>ŞİMDİ: ${S.n}</b><small>${zooShowWhere(S)} · bitiş ${zooHm(S.h + ZOO_SHOWLEN)}</small></div></div>`;
+  for (const q of ZOO_SHOWS) h += `<div class="phRow"><div><b>${q.ic} ${zooHm(q.h)} · ${q.n}</b><small>${zooShowWhere(q)}${N.h === q.h && !S ? ` · ⏳ ${Math.round(N.in * 40)} sn sonra` : ''}</small></div></div>`;
+  h += `<div class="phSec">🛂 Hayvan Pasaportu · ${np}/${ZOO_STAMPS.length}</div><div class="phRow" style="flex-wrap:wrap;gap:4px">`;
+  for (const k of ZOO_STAMPS) { const E = ZOO_EN.find(q => q.id === k), ic = E ? E.ic : k === 'akvaryum' ? '🐠' : '🎪', nm = E ? E.n : k === 'akvaryum' ? 'Akvaryum tüneli' : 'Bir gösteri'; h += `<span class="zooSt${L.pp[k] ? ' on' : ''}" title="${nm}">${ic}<small>${L.pp[k] ? '✅' : '·'}</small></span>`; }
+  h += `</div><p class="phNote">Her hayvan alanının tabelasını oku, akvaryum tünelini yürü ve bir besleme gösterisi izle. Pasaport tamamlanınca $1.500 ve ücretsiz yıllık kart.</p>`;
+  h += `<div class="phSec">🧑‍🌾 Bakıcı · ${ZOO_RANKS[l]}</div><div class="phRow"><i class="phIc">🎖</i><div><b>${L.xp} XP${nx ? ' / ' + nx : ' · en üst rütbe'}</b><small>${L.shifts} vardiya · 🍽 ${L.fed} besleme · 🧹 ${L.cleaned} temizlik · ${zooFmt(L.earned)} · kazanç ×${(1 + l * 0.2).toFixed(1)}</small></div></div>`;
+  if (sh) { const i = zooNextSlot(); h += `<div class="phRow"><div><b>Vardiya sürüyor</b><small>🍽 ${sh.ok + sh.late}/6 · 🧹 ${sh.cl}/${sh.clean.length}${i >= 0 ? ` · sıradaki ${ZOO_EN[sh.slots[i].e].ic} ${zooHm(sh.slots[i].h)}` : ''}</small></div><button class="phBtn" data-zooend="1">BİTİR</button></div>`; }
+  else h += `<div class="phRow"><div><b>Vardiya başlat</b><small>Bakıcı binasında (girişin solunda) E · 6 besleme saati, kirli alanları temizle, mutluluğu yüksek tut</small></div><button class="phBtn" data-zoohut="1">📍</button></div>`;
+  h += `<div class="phSec">😊 Hayvanların mutluluğu</div>`;
+  for (const E of ZOO_EN) { const v = zooHap(E.i), m = L.m[E.i]; h += `<div class="phRow"><div><b>${E.ic} ${E.n} · <span style="color:${zooHapC(v)}">%${v}</span></b><small>🍽 tokluk %${Math.round(m[0])} · 🧹 temizlik %${Math.round(m[1])} · ${E.food}</small></div></div>`; }
+  h += zooAlbumHtml(false);
+  h += `<div class="phRow"><div><small>${isTouch ? 'Etkileşim: eylem düğmesi · temizlik: eylem düğmesini basılı tut · 📸 düğmesi: kamera' : 'Etkileşim: E · temizlik: E basılı tut · Z: doğa kamerası'}</small></div><button class="phBtn" data-zoocam="1">📸</button></div></div>`;
+  return h;
+}
+PLUG.apps.zoo = {
+  html: zooAppHtml,
+  click: d => {
+    if (d.zoogps) { state.waypoint = { x: ZOO_PLZ.x0 + 4, z: -682.5, label: '🦁 Vista Hayvanat Bahçesi' }; floatText('📍 Hayvanat bahçesi işaretlendi'); closePhone(); return true; }
+    if (d.zoohut) { state.waypoint = { x: 137, z: -699, label: '🧑‍🌾 Bakıcı binası' }; floatText('📍 Bakıcı binası işaretlendi'); closePhone(); return true; }
+    if (d.zooend) { zooShiftEnd('quit'); renderPhone('zoo'); return true; }
+    if (d.zoocam) { closePhone(); setTimeout(() => { try { wphOpen(); } catch (e) { } }, 60); return true; }
+    return false;
+  },
+};
+PLUG.packets.push(d => {
+  if (d.t !== 'zoo') return false;
+  if (d.k === 'fd' && d.e >= 0 && d.e < 8 && ZOO.built) ZOO.feedT[d.e] = state.now;
+  else if (d.k === 'pp') floatText(`🛂 ${nameOf(d.id)} Hayvan Pasaportu'nu tamamladı!`);
+  return true;
+});
+PLUG.dots.push(dot => {
+  dot(ZOO_PLZ.x0 + 3, -682.5, '#e0902a', 6, false);
+  const S = zooShowNow(); if (S && zooD(230, -682) < 600) { const p = S.e >= 0 ? ZOO_EN[S.e].board : { x: ZOO_AQ.x0, z: ZOO_AQ.zc }; dot(p.x, p.z, '#ffd23a', 6, true); }
+  const sh = ZOO.shift; if (sh) { if (sh.carry >= 0) { const E = ZOO_EN[sh.slots[sh.carry].e]; dot(E.hatch.x, E.hatch.z, '#40ff80', 7, true); } else if (zooNextSlot() >= 0) dot(137, -701, '#40ff80', 7, true); for (const c of sh.clean) if (!c.done) dot(ZOO_EN[c.e].hatch.x, ZOO_EN[c.e].hatch.z, '#c08a40', 6, false); }
+});
+PLUG.build.push(() => {
+  zooUi(); ZOO_L();
+  const st = document.createElement('style'); st.textContent = '.zooSt{display:inline-flex;flex-direction:column;align-items:center;width:38px;padding:3px 0;border-radius:8px;background:#ffffff14;font-size:18px;opacity:.45}.zooSt.on{opacity:1;background:#3a8a3a55}.zooSt small{font-size:10px}'; document.head.appendChild(st);
+  MEM2.zone('zoo', ZOO_RB, zooBuild, { free: true, m: -150, drop: zooDrop, keep: () => !!ZOO.shift });
+  if (!APPS.some(a => a[0] === 'zoo')) APPS.splice(Math.max(0, APPS.findIndex(a => a[0] === 'settings')), 0, ['zoo', '🦁', 'Hayvanat Bahçesi', '#2f7a3a']);
+  ACHIEVEMENTS.push(
+    { id: 'zoo_pp', name: 'Hayvan Pasaportu', desc: 'Hayvan Pasaportu\'ndaki 10 damganın hepsini topla', reward: 2000, test: () => ZOO_STAMPS.every(k => ZOO_L().pp[k]) },
+    { id: 'zoo_shift', name: 'Bakıcı Önlüğü', desc: 'İlk bakıcı vardiyanı tamamla', reward: 600, test: () => ZOO_L().shifts >= 1 },
+    { id: 'zoo_happy', name: 'Mutlu Hayvanlar', desc: 'Bir vardiyayı %90 ortalama mutlulukla bitir', reward: 2500, test: () => ZOO_L().best >= 90 },
+    { id: 'zoo_photo', name: 'Bahçe Fotoğrafçısı', desc: 'Hayvanat bahçesi albümündeki 13 türün hepsini fotoğrafla', reward: 3000, test: () => ZOO_PH.every(S => ZOO_L().ph[S.id]) },
+    { id: 'zoo_top', name: 'Baş Bakıcı', desc: 'Bakıcılıkta en üst rütbeye yüksel', reward: 6000, test: () => zooLvl() >= 3 });
+});
+// ---------------- per frame
+PLUG.update.push(dt => {
+  if (!ZOO.hud) return;
+  ZOO.uT.value = state.now;
+  ZOO.chkT -= dt; if (ZOO.chkT <= 0) { ZOO.chkT = 0.25; zooMeters(); zooGate(0.25); }
+  zooShiftTick(dt); zooShowTick(dt);
+  if (ZOO.built && zooD(230, -682) < 700) { zooAnimTick(dt); zooPeopleTick(dt); if (zooD(230, -682) < 160) zooInteract(dt); }
+  if (ZOO.cardT > 0) { ZOO.cardT -= dt; if (ZOO.cardT <= 0 && ZOO.card) ZOO.card.style.display = 'none'; }
+  ZOO.uiT -= dt; if (ZOO.uiT <= 0) { ZOO.uiT = 0.3; zooHudTick(); }
+});
+// test helpers
+function zooTp(x = 112, z = -682.5) { player.pos.set(x, ZOO_Y + 0.1, z); }
+
 function polMapDots(dot) { const E = PCR.call; if (!E || state.interior) return; const w = state.waypoint; if (w && w.pol) dot(w.x, w.z, Math.sin(state.now * 8) > 0 ? '#3a7aff' : '#ff3040', 10, true); }
 // ---------------- station: rank, vehicles by rank, dispatch toggle
 { const _si = stationItems;

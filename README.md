@@ -1364,6 +1364,77 @@ Mevcut havacılığın üstüne kurulan pilot kariyeri: uçak fiziği (`planePhy
   - `updatePlayerFoot`, `enterCar`, `shouldSwim`, `underwaterFx`, `myState` ve `wphBeach` fonksiyonları sarmalandı. Fok balıkları artık parkta çıkmıyor.
   - Arayüz öğeleri HUDX'e eklendi: `wtpHud`, `wtpTq`, `wtpTr`, `wtpTx`.
 
+## 🦁 Vista Hayvanat Bahçesi & Akvaryum
+Şehrin kuzeyinde, **Kuzey Ormanları Yolu**'nun doğusundaki boş çayırda (x 125…335, z −765…−600) yeni bir hayvanat bahçesi var. Arsa önceden tarandı: bina, çarpışma kutusu, yol ve ağaç yok, zemin düz. Haritada turuncu noktadır. Vista Haritalar'da Eğlence kategorisinde **Vista Hayvanat Bahçesi** ve **Vista Akvaryum** olarak görünür. Telefondaki **🦁 Hayvanat Bahçesi** uygulamasındaki 📍 GİT düğmesi de yolu gösterir.
+- **Giriş:** Yol kenarındaki meydanda **🎫 gişe** var (E). Günlük bilet $40'dır ve bahçeden uzaklaşınca biter. **🎟 Yıllık kart** $900'dır ve Hayvan Pasaportu'nu tamamlayana ücretsizdir.
+  - Bilet olmadan turnikeden geçen oyuncu meydana geri konur.
+  - Turnikeler arabaların geçemeyeceği kadar dardır.
+  - Bakıcı vardiyasındaki oyuncu bilet almadan girer.
+- **8 hayvan alanı:** 🦁 Aslan Vadisi, 🦒 Zürafa Savanı, 🐘 Fil Koruluğu, 🦓 Zebra Ovası, 🦩 Flamingo Gölü, 🐧 Penguen Koyu, 🐒 Maymun Adası, 🐻 Ayı Ormanı.
+  - Her alanın kendine ait zemini ve donatısı var: kayalar, akasyalar, havuz, göl, buz kayaları, tırmanma platformu, mağara.
+  - Önde alçak duvar ve korkuluk var. Penguenlerde korkuluk yerine cam bulunur.
+  - Promenadda eğik **bilgi tabelaları** var. E'ye basınca hayvan bilgisi, mutluluk, gösteri saati ve damga durumu görünür.
+  - Ayrıca ağaçlı saksılar, banklar, **☕ Savana Kafe** (sandviç, dondurma, limonata, kahve, 🧸 peluş hatıra) ve **🧑‍🌾 bakıcı binası** var.
+- **Hayvanlar:** Düşük poligonlu ve instanced çizilir. Yürür, durur, otlar, başlarını eğer, kuyruk sallar. Filin hortumu sallanır, penguen paytak paytak yürür.
+  - Penguenler havuzda yüzer, maymunlar platforma tırmanır, flamingolar gölde dolaşır.
+  - Hareket ekran kartında yapılır: bacak, baş, kuyruk, hortum ve yüzgeç gruplarını vertex shader oynatır.
+  - Var olan modeller yeniden kullanıldı. **Ayı**, Doğa Fotoğrafçılığı'nın boz ayısıdır (`wphGeo`). **Zebra**, binicilik modülünün atına (`hrsGeo`) çizgi boyanarak yapıldı. Atın kemikleri animasyon gruplarına çevrildi.
+  - Yollar gerçek saatten tohumlanan ara noktalarla hesaplanır. Bu yüzden online'da herkes hayvanları aynı yerde görür ve paket gerekmez.
+- **🐠 Akvaryum:** Promenadın sonundaki mavi binadır.
+  - Lobide parlayan **denizanası sütunları** var. İçeride cam bir **yürüyüş tüneli** uzanır.
+  - Tünelin iki yanındaki tanklarda ve üstünde **balık sürüleri**, **köpekbalıkları**, **vatozlar**, **deniz kaplumbağaları** ve **denizanaları** yüzer. Tanklarda kum, kaya, mercan ve yosun da var.
+  - Bütün canlılar InstancedMesh ile çizilir. Yüzme hareketini (yörünge, kuyruk kıvrımı, kanat çırpma, nabız) vertex shader hesaplar, işlemciye kare başına yük binmez.
+  - Akvaryum içi gece de aydınlıktır.
+- **🎪 Besleme gösterileri** (oyun saatiyle):
+  - 11:00 Penguen
+  - 14:00 Aslan
+  - 17:00 Fil banyosu
+  - 20:00 Köpekbalığı. Bu gösteride bakıcı dalgıç olarak tanka girer.
+  - Gösteriler 1,5 oyun saati sürer. Bakıcı alanın önünde durup yem atar, hayvanlar onun önünde toplanır.
+  - Gösteri başlamadan önce ve başlayınca duyuru yapılır. Gösteri sırasında haritada sarı nokta yanıp söner.
+  - Gösteriler saate bağlıdır. Online'da oyun saati senkron olduğu için herkes aynı gösteriyi görür.
+- **🛂 Hayvan Pasaportu:** 10 damga vardır:
+  - 8 alanın tabelası
+  - akvaryum tüneli
+  - en az 8 sn izlenen bir besleme gösterisi
+  - Pasaport tamamlanınca **$1.500**, ücretsiz **yıllık kart** ve itibar kazanılır. Odaya duyuru yapılır (`zoo` paketi, `k:'pp'`).
+- **🧑‍🌾 Bakıcı vardiyası:** Bakıcı binasında **E → BAKICI VARDİYASI BAŞLAT** ile başlar.
+  - Vardiyada 6 besleme saati vardır. En aç alan önce beslenir.
+  - Besleme saatinden en fazla 45 oyun dakikası önce binadan **🪣 yem** alınır. Doğru yem her alan için farklıdır: et, akasya yaprağı, karpuz ve saman, saman, karides, balık, muz, meyve ve bal.
+  - Yem, alanın **kapakçığında E** ile verilir. Hayvanlar yemin başına toplanır. Online'da diğer oyuncular da bunu görür (`k:'fd'`).
+  - Besleme saatinden sonraki ilk oyun saati içinde verilen yem zamanında sayılır, sonraki yarım saatte verilen geç sayılır. Daha sonrası kaçırılmış besleme olur.
+  - Kirli alanlarda dışkı yığınları görünür. Kapakçıkta **E** (dokunmatikte eylem düğmesi) **3 sn basılı tutulunca** alan temizlenir. Vardiyanın ortasında bir alan daha kirlenir.
+  - Her alanın **tokluk** ve **temizlik** göstergesi vardır. Mutluluk bunlardan hesaplanır. Vardiyada göstergeler hızlı düşer. Bakıcı yokken başka personel onları %35'in üstünde tutar.
+  - Kazanç zamanında besleme, geç besleme ve temizlik sayısına, bir de ortalama mutluluk bonusuna göre hesaplanır.
+  - 4 rütbe var: Stajyer, Bakıcı, Kıdemli, Baş Bakıcı. Kazanç çarpanı rütbeyle ×1,0'dan ×1,6'ya çıkar.
+  - Vardiyada bahçeden 30 sn uzak kalırsan vardiya biter. Uygulamadan da bitirilebilir.
+- **📸 Fotoğraf:** Doğa Fotoğrafçılığı kamerası (Z ya da 📸 düğmesi) bahçede de çalışır. 📸 düğmesi bahçede görünür.
+  - Fotoğraflanabilen 13 tür var: 8 bahçe hayvanı, akvaryumun 4 türü ve balık sürüsü.
+  - Puanlama Doğa Albümü'yle aynıdır. Kareler ayrı bir albüme yazılır: **🦁 Hayvanat Bahçesi & Akvaryum**. Bu bölüm Doğa Albümü uygulamasının Albüm sekmesinin sonunda ve bahçe uygulamasında görünür.
+  - Her türün ilk karesi para kazandırır. Doğa Albümü'nün 16 türlük sayacı ve başarımları değişmez.
+- **📱 Uygulama:** Uygulamada şunlar var:
+  - bilet durumu
+  - gösteri programı ve şu anki gösteri
+  - pasaport damgaları
+  - bakıcı rütbesi ve istatistikleri
+  - vardiya durumu ve BİTİR düğmesi
+  - 8 alanın mutluluk göstergeleri
+  - bahçe albümü
+  - kamera düğmesi
+  - Vardiya ve gösteri bilgisi sağdaki **🦁 Hayvanat bahçesi paneli**nde de görünür. Panel Arayüz Düzenleyici'de taşınabilir. Telefonda sadeleşir, kamera açıkken gizlenir.
+- **5 başarım:** Hayvan Pasaportu, Bakıcı Önlüğü (ilk vardiya), Mutlu Hayvanlar (%90 ortalamayla vardiya), Bahçe Fotoğrafçısı (13 tür), Baş Bakıcı.
+- **Bellek ve performans:**
+  - Bütün bahçe tek bir tembel bölgedir: `MEM2.zone('zoo')`. Bölge düşük kalitede yaklaşık 450 m, orta kalitede yaklaşık 750 m kala kurulur. Uzaklaşınca boşaltılır, geri gelince yeniden kurulur. Vardiya sürerken bölge kurulu kalır.
+  - Statik geometri malzemeye göre 4 birleşik mesh halindedir. Hayvanlar her sürü için bir InstancedMesh'tir. Renkleri 8 bit, normalleri 16 bittir.
+  - Tek doku 512×256 tabela atlasıdır. Gerçek zamanlı ışık yoktur.
+  - Düşük kalitede daha az hayvan, balık ve NPC bulunur ve gölge yoktur.
+  - Ölçüm (GC sonrası, eklenen GPU geometrisi): düşükte ≈ 0,9 MB, ortada ≈ 1,3–2,3 MB. Orta kalitedeki fark NPC parçalarının şehirle paylaşılıp paylaşılmamasından gelir.
+  - Ölçüm (düşük kalite, 1000×600): bahçe kurulunca JS heap +1 MB civarı artar, +2 doku eklenir. Doğuşta fark yoktur, çünkü bölge kurulmaz.
+- **Teknik:**
+  - Önek `zoo` / `ZOO`, kayıt anahtarı `life55`, MP paketi `zoo` (`fd`, `pp`).
+  - `patch.py` gerekmedi. `wphSubjects`, `wphShutter` ve `wphZoneNow` sarmalanır, Doğa Albümü'nün HTML'ine bir bölüm eklenir.
+  - Test için: `zooTp(x, z)`, `zooShiftStart()`, `zooStamp(id)`, `zooShowNow()`.
+
 ## 🎨 Görsel iyileştirmeler (3D modeller)
 - 🔫 Silahlar artık sınıfına göre farklı görünüyor: tabanca, UZI tipi hafif makineli, dürbünlü taramalı tüfek, ahşap kundaklı pompalı, omuz roketatarı ve parlayan bobinli lazer — elindeki silah seçtiğin silaha göre anında değişiyor (kaplamalar/altın skin aynen çalışıyor).
 - 🧍 Silah artık eldeki avuca oturuyor ve nişan alırken namlu ileri bakıyor (eskiden hazır karakterlerde kolun içinde kayboluyordu); NPC'ler, polisler ve çeteciler de tabanca/UZI/pompalı taşıyor.
