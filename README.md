@@ -1311,6 +1311,59 @@ Mevcut havacılığın üstüne kurulan pilot kariyeri: uçak fiziği (`planePhy
 - **Bellek:** dış tabela + halka yalnızca kamera 230 m'den yakınken kurulur (0,007 MB). İç mekân içeri girerken kurulur, çıktıktan 5 sn sonra tamamen silinir: 2 birleşik mesh, 2 InstancedMesh kalabalık (Düşük 14, Orta 24, Yüksek 34 kişi; zıplama vertex shader'da), 1 barmen, tek doku 384×176 (Düşük) / 512×232 söz ekranı + 256×64 tabela; eklenen GPU geometrisi ~0,031 MB (Düşük) / 0,042 MB (Orta). Düşük kalite telefon (844×390), GC sonrası JS heap: modülsüz kapı önü 78,0–78,4 MB; modüllü kapı önü 78,2–79,3 MB, barın içinde 81,5–82,5 MB, çıkıp iç mekân silindikten sonra 82,5–82,9 MB (ilk ziyarette bir kez kurulan arayüz + şarkı verisi + radyo motoru); 3 kez gir-söyle-çık döngüsünde heap 86,3 → 86,7 → 87,1 MB, geometri sayısı sabit (sızıntı yok).
 - **Teknik:** önek `kar` / `KAR`, kayıt anahtarı `life57` (`s` şarkı rekorları/yıldızlar, `wk` haftalık en iyiler, `aw`, `wins`, `plays`, `duets`, `tips`, `mic`, `guide`, `tea`). Paket `{ t: 'kar', k: 'inv' | 'acc' | 'no' | 'go' | 'sc' | 'fin' | 'on' | 'off' | 'wk' }`. `REGIONS` kaydı `kar` (yalnızca durak). `patch.py` 1 küçük değişiklik: barda kimse söylemezken radyo çalar (`karRadio()`). Test: `karEnter()`, `karOpen()`, `karStart(i, { duet, start })`, `karFinish()`, `karSongs()`, `karWeekId()`, `karAwardCheck()`.
 
+## 🌊 Vista Su Parkı (kaydıraklar, dalga havuzu, tembel nehir, atlama kulesi)
+- **Konum:** Sahil Yolu'nun güneye kıvrıldığı yerde, kumsalın üstünde (x 374…478, z 966…1214). Park, kumdan 2,6 m yüksek bir güverte üzerine kurulu. Etrafında korkuluk var. Tek giriş batıdaki rampa; rampanın tepesindeki babalar araçları dışarıda tutar. Haritada ve Vista Haritalar'da "Vista Su Parkı" olarak görünür. Telefondaki **🌊 Su Parkı** uygulamasından GPS ile işaretlenir.
+- **🎟 Gişe (rampanın dibinde):** Bilet **$35**, gerçek zamanla **40 dakika** geçerli. Gişe aynı zamanda kişisel rekor listesini gösterir. Biletsiz içeri girersen 12 saniye içinde 🦺 cankurtaran seni gişeye geri götürür.
+- **👙 Soyunma kabinleri:**
+  - Önce dolap kirala (**$5**, bilet süresince geçerli).
+  - 6 mayo var: 4 şort mayo ve 2 tek parça mayo. Bir mayoyu bir kez satın alırsın, sonra her gelişinde ücretsiz giyersin.
+  - Mayo, mevcut görünüm sistemiyle (`state.look`) giyilir. Online'da diğer oyuncular da mayonu görür.
+  - Kendi kıyafetlerin kayıtta saklanır. "Kendi kıyafetlerin" seçeneğiyle geri giyersin. Mayoyla parktan 450 m'den fazla uzaklaşırsan dolap görevlisi kıyafetlerini teslim eder.
+- **🛝 Kaydırak kulesi (16 m):** Kulenin önünde E'ye (dokunmatikte eylem düğmesine) basınca kaydırak seçilir. Platformda tekrar E ile kayarsın, F ile (araç düğmesi) inersin.
+  - **⚡ Kamikaze:** 36 m uzunluğunda, 45° eğimli açık oluk. 16 m düşüşle saatte 55 km'nin üstüne çıkarsın.
+  - **🌀 Spiral Tüp:** 157 m uzunluğunda, 3 tur dönen kapalı ve yarı saydam bir tüp.
+  - **🛶 Aile Raftı:** 83 m uzunluğunda, geniş ve kıvrımlı bir oluk. Simit botla kayarsın.
+  - **🪐 Uzay Hunisi:** 97 m'lik tüpün sonunda dev bir huniye girersin. Huninin içinde turlar atar, sonra dibindeki delikten 4 m serbest düşüşle havuza dalarsın.
+  - **Fizik:**
+    - Hız, oluğun eğiminden gelir. Sürtünme ve hava direnci hızı azaltır.
+    - Viraj ne kadar keskin ve sen ne kadar hızlıysan duvara o kadar tırmanırsın (yatış).
+    - Joystick ileri ya da W ile yatarsın ve hızlanırsın. Geri ya da S ile yavaşlarsın. Sol/sağ ya da A/D ile yaslanırsın.
+    - Kaydırağın sonunda havuza sıçrayarak düşersin, sonra mevcut yüzme sistemine geçersin.
+  - **Süre ve madalya:** Her kayışın süresi tutulur. 🥉 / 🥈 / 🥇 madalya sınırları, kaydırak simüle edilerek hesaplanır. Her kaydırakta ilk kayışta **+$40** kazanırsın. Dördünde de altın madalya alırsan **🌊 Kaydırak Ustası** olursun ve **+$500** kazanırsın.
+- **🌊 Dalga havuzu:** Kumsal gibi sığ bir girişten derine iner. Her 80 saniyede 22 saniye boyunca büyük dalgalar gelir ("🌊 Dalga zamanı!"). Dalgalar gerçek saate bağlı, bu yüzden online'da herkes aynı dalgayı görür. Yüzerken dalgayla birlikte inip kalkarsın.
+- **🛟 Tembel Nehir:** Adanın çevresinde 328 m'lik bir döngü. 12 ile 18 arası simit gerçek saatle akıntıda süzülür. Kıyıdan ya da yüzerken "🛟 SİMİDE BİN" ile en yakın simide binersin.
+  - W ile kürek çekersin, A/D ile yön verirsin, E ile inersin.
+  - İlk tam turda **+$60** kazanırsın.
+  - Bir köprü adaya geçer.
+- **🤸 Atlama kulesi:** 3, 5, 7,5 ve 10 m platformlar var. Kulenin önünde platformu seçip E ile atlarsın.
+  - Havada **🤸 takla** (Q), **🌀 burgu** (R) ya da **💣 bomba** (X) yaparsın. Dokunmatikte bunlar için 3 düğme çıkar.
+  - Suya girmeden hareketi bitirirsen temiz giriş sayılır. Yarım kalan hareket **💥 göbekleme** olur: puanın düşer ve 5 can kaybedersin.
+  - **Puan:** 3 hakem 0–10 arası puan verir. Toplamları, yükseklik ve hareketlerden gelen zorluk katsayısıyla çarpılır. Bombada puanı sıçramanın büyüklüğü belirler. 40 puanı ilk geçişinde **+$150** kazanırsın.
+- **🧒 Çocuk havuzu:** Sığ su sahası, 3 mantar fıskiye ve kaydırak var. Ayrıca her 24 saniyede dolup boşalan dev bir kova var: altında durursan "💦 Şıpır!" olur ve +5 can kazanırsın.
+- **🏆 Rekorlar:** Kaydırak havuzunun yanındaki rekor tablosu, gişe ve telefon uygulaması kişisel rekorlarını gösterir. Online'da odanın sıralamasını gösterir: her kaydırakta en iyi süre ve en iyi atlayış. Oda rekoru kırılınca parktaki herkese bildirim gider.
+- **🌐 Online:**
+  - Kaydıraktayken, huni içindeyken, simitteyken ve atlarken vücut duruşun normal `st` paketinde (`o.wp`) gider. Diğer oyuncular seni kayarken, simitte ya da havada takla atarken görür. Aldığın simit akıntıdan kaybolur. Rafttayken raftın da görünür.
+  - `{ t: 'wtp' }` paketleri:
+    - `rec`: kaydırak süresi,
+    - `dv`: atlama puanı,
+    - `q` ve `b`: odaya girince rekorların paylaşılması.
+- **Bellek:**
+  - Tüm park bir `MEM2.zone('wtp', { free: true })` bölgesi. Yaklaşınca kurulur, uzaklaşınca boşaltılır. Kayarken, simitteyken ya da atlarken tutulur.
+  - **Güverte:** havuz ve nehir delikli tek bir `ShapeGeometry`.
+  - **Kaydıraklar:** spline üzerinde süpürülmüş, indeksli, uv'siz ve renksiz tek mesh. Düşük kalitede halka başına 8 köşe ve daha seyrek kesit kullanılır.
+  - Sabit parçalar malzemeye göre birleştirilir.
+  - Simitler tek InstancedMesh. Palmiyeler şehrin palmiye geometrisini paylaşır.
+  - Dalga yüzeyi düşük kalitede 9×25 köşeli, saniyede 20 kez güncellenir.
+  - **Eklenen GPU verisi:** geometri ≈ **0,5 MB**, dokular 6 küçük tabela ve rekor tablosu ≈ 0,4 MB.
+  - Uzaklaşınca 22 geometri ve 4 doku serbest kalır.
+  - Gerçek ışık eklenmez.
+- **Teknik:**
+  - Önek `WTP` / `wtp`, kayıt anahtarı `life56`.
+  - Bölge `REGIONS`'a `mode: 'set'` olarak kayıtlı. Güverte, rampa, havuz tabanları, nehir ve köprü `groundY`'den okunur.
+  - `patch.py` tek bir satırı değiştirir: `waterY()` park havuzlarında `WTP_wY()` değerini döndürür. Bu sayede mevcut yüzme ve dalış havuzlarda da çalışır.
+  - `updatePlayerFoot`, `enterCar`, `shouldSwim`, `underwaterFx`, `myState` ve `wphBeach` fonksiyonları sarmalandı. Fok balıkları artık parkta çıkmıyor.
+  - Arayüz öğeleri HUDX'e eklendi: `wtpHud`, `wtpTq`, `wtpTr`, `wtpTx`.
+
 ## 🎨 Görsel iyileştirmeler (3D modeller)
 - 🔫 Silahlar artık sınıfına göre farklı görünüyor: tabanca, UZI tipi hafif makineli, dürbünlü taramalı tüfek, ahşap kundaklı pompalı, omuz roketatarı ve parlayan bobinli lazer — elindeki silah seçtiğin silaha göre anında değişiyor (kaplamalar/altın skin aynen çalışıyor).
 - 🧍 Silah artık eldeki avuca oturuyor ve nişan alırken namlu ileri bakıyor (eskiden hazır karakterlerde kolun içinde kayboluyordu); NPC'ler, polisler ve çeteciler de tabanca/UZI/pompalı taşıyor.

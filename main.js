@@ -9636,7 +9636,7 @@ function buildMarina() {
 }
 // ---------------- swimming & diving
 const WATER_Y = -0.25, O2_MAX = 30;
-const waterY = (x, z) => (x < WATERLINE - 4 && typeof RGN_inLake === 'function' && RGN_inLake(x, z)) ? RGN_WL : WATER_Y + (x > WATERLINE ? waveH(x, z) * 0.6 : 0);
+const waterY = (x, z) => (x > 370 && x < 480 && z > 960 && z < 1220 && typeof WTP_in === 'function' && WTP_in(x, z)) ? WTP_wY(x, z) : (x < WATERLINE - 4 && typeof RGN_inLake === 'function' && RGN_inLake(x, z)) ? RGN_WL : WATER_Y + (x > WATERLINE ? waveH(x, z) * 0.6 : 0);
 function shouldSwim() {
   const p = player.pos; if (state.interior || (p.x < WATERLINE - 4 && !(typeof RGN_inLake === 'function' && RGN_inLake(p.x, p.z)))) return false;
   return waterY(p.x, p.z) - groundY(p.x, p.z) > 1.15 && p.y < waterY(p.x, p.z) + 0.2;
@@ -40601,6 +40601,730 @@ PLUG.build.push(() => {
     { id: 'kar_duet', name: 'Düet Ruhu', desc: 'Online bir düeti bitir', reward: 1000, test: () => (KAR_L().duets || 0) >= 1 },
     { id: 'kar_star', name: 'Karaoke Yıldızı', desc: 'Haftalık karaoke yarışmasını kazan', reward: 5000, test: () => (KAR_L().wins || 0) >= 1 });
 });
+
+// ============================================================ 🌊 VISTA SU PARKI — water park on the south beach (prefix WTP / wtp, save life56, MP packet 'wtp')
+//   Raised park deck (x 374..478, z 966..1214) east of Sahil Yolu: 4 spline slides (Kamikaze, Spiral Tüp, Aile Raftı, Uzay Hunisi) with ride physics along the
+//   spline (speed from slope, banking from curvature, splash landing), a wave pool (waves on a real-time schedule = same for everyone online), a lazy river with
+//   drifting rings (real-time positions), a diving tower with trick scoring, a kids' splash pad, ticket booth, lockers and swimwear (state.look swap).
+//   Heavy content is a MEM2 zone ('wtp', freed when far). Water: patch.py lets waterY() read WTP_wY() inside the pools, so the existing swimming/diving works there.
+//   Online: rider pose rides in the 'st' packet (o.wp), slide records / dive scores / room board via { t: 'wtp' } packets.
+const WTP_B = { x0: 374, x1: 478, z0: 966, z1: 1214 };
+const WTP_DY = 2.6, WTP_WL = 2.4, WTP_G = 9.81;
+const WTP_PRICE = { tk: 35, lk: 5 };
+const WTP_TKMIN = 40;   // ticket validity (real minutes)
+const WTP_RAMP = { x0: 361, x1: 374, z0: 978, z1: 990 };
+const WTP_BOOTH = { x: 357, z: 972 };
+const WTP_CHG = { x: 389, z: 978.5 };          // changing house door (south face of the house)
+const WTP_TOWER = { x: 405, z: 1020, h: 16 };  // slide tower (7 × 7 m)
+const WTP_DIVE = { x: 443, z: 1131, H: [3, 5, 7.5, 10] };
+const WTP_BOARD = { x: 433, z: 1066 };
+const WTP_POOLS = [
+  { id: 'sp', n: 'Kaydırak havuzu', x0: 378, x1: 428, z0: 1046, z1: 1086, fl: 0.7 },
+  { id: 'wv', n: 'Dalga havuzu', x0: 440, x1: 476, z0: 998, z1: 1092, fl: null },
+  { id: 'dv', n: 'Atlama havuzu', x0: 430, x1: 456, z0: 1134, z1: 1162, fl: 0.45 }];
+const WTP_RIV = { cx: 426, cz: 1154, hx: 40, hz: 48, r: 14, w: 2.6, fl: 1.2, v: 1.25 };
+const WTP_BR = { x0: 418, x1: 422, z0: 1096, z1: 1116, y: WTP_DY + 1.7 };   // footbridge over the lazy river
+const WTP_KIDS = { x0: 396, x1: 424, z0: 1118, z1: 1158 };
+const WTP_BUCKET = { x: 410, z: 1138, P: 24 };
+const WTP_SUITS = [
+  { n: 'Lacivert şort mayo', p: 25, f: { pants: '#1e2e5a' } },
+  { n: 'Hawaii şort mayo', p: 35, f: { pants: '#2a9ab8' } },
+  { n: 'Kırmızı cankurtaran şortu', p: 40, f: { pants: '#d8202a' } },
+  { n: 'Neon yeşil şort', p: 30, f: { pants: '#5ad83a' } },
+  { n: 'Siyah tek parça mayo', p: 45, f: { shirt: '#18181c', pants: '#18181c', one: 1 } },
+  { n: 'Mercan tek parça mayo', p: 45, f: { shirt: '#f07060', pants: '#f07060', one: 1 } }];
+const WTP_LKEYS = ['shirt', 'jacket', 'pants', 'shoes', 'shorts', 'cap', 'hat', 'hatColor', 'glasses', 'backpack', 'print', 'stripe', 'stripes', 'mask'];
+const WTP_MEDN = ['', '🥉 Bronz', '🥈 Gümüş', '🥇 Altın'];
+const WTP = { w: null, paths: null, ride: null, ring: null, dive: null, hud: null, hudH: '', btnS: '', room: {}, rem: new Map(), t: 0, noTk: 0, qT: -99, boardT: 0, boardDirty: true, waveOn: false, bucketN: -1, mats: null, v: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()], c0: new THREE.Vector3(), x0: new THREE.Vector3(), m4: new THREE.Matrix4(), q: new THREE.Quaternion() };
+const WTP_L = () => { const L = state.life56 || (state.life56 = {}); L.best = L.best || {}; L.med = L.med || {}; L.runs = L.runs || {}; L.last = L.last || {}; L.own = L.own || 0; L.first = L.first || 0; L.dive = L.dive || 0; L.dives = L.dives || 0; L.ringM = L.ringM || 0; if (L.suit === undefined) L.suit = -1; return L; };
+PLUG.save.push('life56');
+const WTP_tk = () => (WTP_L().tk || 0) > Date.now();
+const WTP_lk = () => (WTP_L().lk || 0) > Date.now();
+const WTP_fmt = ms => (ms / 1000).toFixed(2) + ' sn', WTP_fmtH = ms => `<span>${WTP_fmt(ms)}</span>`;   // own text node: the translator turns '{n} sn' into seconds
+const WTP_inB = (x, z, m = 0) => x > WTP_B.x0 - m && x < WTP_B.x1 + m && z > WTP_B.z0 - m && z < WTP_B.z1 + m;
+const WTP_inR = (P, x, z, m = 0) => x > P.x0 - m && x < P.x1 + m && z > P.z0 - m && z < P.z1 + m;
+function WTP_rsd(x, z) {   // signed distance to the lazy river's centre line (rounded rectangle): < 0 inside (island side)
+  const R = WTP_RIV, qx = Math.abs(x - R.cx) - (R.hx - R.r), qz = Math.abs(z - R.cz) - (R.hz - R.r);
+  return Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qz), 0) - R.r;
+}
+const WTP_onBridge = (x, z) => x > WTP_BR.x0 && x < WTP_BR.x1 && z > WTP_BR.z0 && z < WTP_BR.z1;
+function WTP_pool(x, z) { for (const P of WTP_POOLS) if (WTP_inR(P, x, z)) return P; return null; }
+function WTP_in(x, z) {   // inside one of the water bodies
+  if (!WTP_inB(x, z)) return false;
+  if (WTP_pool(x, z)) return true;
+  return Math.abs(WTP_rsd(x, z)) < WTP_RIV.w;
+}
+// wave pool: waves roll from the machine house (south) to the beach entry (north) on a real-time schedule (80 s: 22 s of big waves)
+function WTP_waveA(now = Date.now() / 1000) { const t = now % 80; return 0.06 + 0.5 * clamp(Math.min(t / 3, (22 - t) / 3), 0, 1); }
+function WTP_waveH(x, z, now = Date.now() / 1000, A = WTP_waveA(now)) {
+  const dep = WTP_WL - WTP_wvFloor(z), f = clamp(dep / 1.1, 0.25, 1);
+  return A * f * Math.sin(z * 0.7 + now * 2.3 + Math.sin(x * 0.15) * 0.4) + 0.03 * Math.sin(x * 0.9 + now * 1.7);
+}
+const WTP_wvFloor = z => clamp(WTP_DY - 0.1 - (z - 998) * 0.12, 0.45, WTP_DY);
+function WTP_wY(x, z) { const P = WTP_pool(x, z); return P && P.id === 'wv' ? WTP_WL + WTP_waveH(x, z) : WTP_WL; }
+// ground of the raised deck, ramp, pools, river and bridge (REGION, mode 'set')
+function WTP_ground(x, z) {
+  if (WTP_inR(WTP_RAMP, x, z)) return WTP_DY * clamp((x - WTP_RAMP.x0) / (WTP_RAMP.x1 - WTP_RAMP.x0), 0, 1);
+  if (!WTP_inB(x, z)) return null;
+  if (WTP_onBridge(x, z)) { const B = WTP_BR; return WTP_DY + (B.y - WTP_DY) * clamp(Math.min(z - B.z0, B.z1 - z) / 5, 0, 1); }
+  const P = WTP_pool(x, z); if (P) return P.fl !== null ? P.fl : WTP_wvFloor(z);
+  if (Math.abs(WTP_rsd(x, z)) < WTP_RIV.w) return WTP_RIV.fl;
+  return WTP_DY;
+}
+REGIONS.push({ id: 'wtp', name: 'Vista Su Parkı', ic: '🌊', b: { x0: WTP_RAMP.x0, x1: WTP_B.x1, z0: WTP_B.z0, z1: WTP_B.z1 }, ground: WTP_ground, mode: 'set',
+  roads: [{ pts: [[354, 900], [356, 940], [WTP_BOOTH.x + 1, WTP_BOOTH.z + 2], [WTP_RAMP.x0, 984]], w: 3, name: 'Su Parkı Yolu' }],
+  mapDraw: (g, X, Z, k) => {
+    const B = WTP_B, R = WTP_RIV, rr = (x0, z0, x1, z1, c) => { g.fillStyle = c; g.fillRect(X(x0), Z(z0), (x1 - x0) * k, (z1 - z0) * k); };
+    rr(B.x0, B.z0, B.x1, B.z1, '#e4dccb'); rr(WTP_RAMP.x0, WTP_RAMP.z0, WTP_RAMP.x1, WTP_RAMP.z1, '#c8c0b0');
+    for (const P of WTP_POOLS) rr(P.x0, P.z0, P.x1, P.z1, '#3fc4e0');
+    g.strokeStyle = '#3fc4e0'; g.lineWidth = Math.max(2, R.w * 2 * k); g.beginPath();
+    if (g.roundRect) g.roundRect(X(R.cx - R.hx), Z(R.cz - R.hz), R.hx * 2 * k, R.hz * 2 * k, R.r * k); else g.rect(X(R.cx - R.hx), Z(R.cz - R.hz), R.hx * 2 * k, R.hz * 2 * k);
+    g.stroke(); rr(WTP_KIDS.x0, WTP_KIDS.z0, WTP_KIDS.x1, WTP_KIDS.z1, '#9adff0');
+    const cols = ['#e8402a', '#2a8ad8', '#ffb020', '#7a3ad8']; g.lineWidth = Math.max(1, 1.2 * k);
+    WTP_SL.forEach((S, i) => { g.strokeStyle = cols[i]; g.beginPath(); S.pts.forEach((p, j) => j ? g.lineTo(X(p[0]), Z(p[2])) : g.moveTo(X(p[0]), Z(p[2]))); g.stroke(); });
+    rr(WTP_TOWER.x - 3.5, WTP_TOWER.z - 3.5, WTP_TOWER.x + 3.5, WTP_TOWER.z + 3.5, '#d8202a');
+  },
+  pois: [{ n: 'Vista Su Parkı', sub: '4 kaydırak · dalga havuzu · tembel nehir · atlama kulesi', cat: 'eglence', ic: '🌊', x: WTP_BOOTH.x, z: WTP_BOOTH.z }] });
+
+// ---------------- slides: control points → arc-length samples (pure data, no GPU; physics and geometry share them)
+const WTP_SL = [
+  { id: 'kz', n: 'Kamikaze', ic: '⚡', ty: 'chute', R: 0.8, A: 1.25, col: '#e8402a', mu: 0.03, kd: 0.006, d: 'Dik düşüş · 16 m', pts: [[405, 18.6, 1023.4], [405, 18.45, 1025.6], [405, 17.7, 1027.8], [405, 9.2, 1036.4], [405, 4.1, 1042.6], [405, 3.05, 1047.6], [405, 2.9, 1054]] },
+  { id: 'sp', n: 'Spiral Tüp', ic: '🌀', ty: 'tube', R: 0.62, A: 1.5, col: '#2a8ad8', mu: 0.018, kd: 0.008, d: 'Kapalı tüp · 3 tur sarmal', pts: null },
+  { id: 'fm', n: 'Aile Raftı', ic: '🛶', ty: 'raft', R: 1.45, A: 1.3, col: '#ffb020', mu: 0.035, kd: 0.012, d: 'Geniş oluk · simit bot', pts: [[408.5, 10.6, 1020], [412, 10.45, 1020], [418, 9.9, 1015.5], [424, 9.3, 1010], [430, 8.6, 1012], [432.5, 7.8, 1020], [430, 7.0, 1028], [424, 6.2, 1032], [418, 5.4, 1034.5], [414, 4.6, 1040], [416, 3.7, 1046], [418, 3.1, 1052], [418, 2.95, 1058]] },
+  { id: 'uh', n: 'Uzay Hunisi', ic: '🪐', ty: 'bowl', R: 0.66, A: 1.5, col: '#7a3ad8', mu: 0.025, kd: 0.008, d: 'Tüp + dev huni · 4 m serbest düşüş', pts: [[405, 18.6, 1016.6], [405, 18.4, 1013], [403, 17.9, 1008], [397, 17.3, 1004], [389, 16.7, 1002.5], [382, 16.0, 1005], [378, 15.2, 1011], [377.5, 14.2, 1018], [377.5, 12.8, 1030], [377.6, 11.5, 1042], [378.4, 10.6, 1052], [379.3, 9.9, 1061], [379.5, 9.6, 1068]], bowl: { x: 385, z: 1068, r: 5.5, rh: 0.9, y0: 9.6, y1: 7.0 } }];
+{ const S = WTP_SL[1], c = [388, 1027], r = 6.5, P = [[401.5, 14.6, 1020], [398.5, 14.5, 1020.3], [396, 14.3, 1022.5]];
+  for (let k = 0; k <= 36; k++) { const a = k / 36 * Math.PI * 6; P.push([c[0] + r * Math.cos(a), 14.0 - 9 * k / 36, c[1] + r * Math.sin(a)]); }
+  P.push([394.5, 4.1, 1034], [394.5, 3.2, 1042], [394.5, 2.9, 1050]); S.pts = P; }
+const WTP_bowlY = (B, r) => B.y1 + (B.y0 - B.y1) * Math.pow(clamp((r - B.rh) / (B.r - B.rh), 0, 1), 1.5);
+function WTP_samp(S) {
+  if (S.sm) return S.sm;
+  const up = new THREE.Vector3(0, 1, 0), c = new THREE.CatmullRomCurve3(S.pts.map(p => new THREE.Vector3(p[0], p[1], p[2])), false, 'centripetal');
+  const L = c.getLength(), n = Math.max(4, Math.ceil(L / 0.4)), ds = L / n, P = [], T = [], SD = [], NR = [], K = new Float32Array(n + 1);
+  for (let i = 0; i <= n; i++) { P.push(c.getPointAt(i / n)); T.push(c.getTangentAt(i / n).normalize()); }
+  let last = new THREE.Vector3(1, 0, 0);
+  for (let i = 0; i <= n; i++) { const s = new THREE.Vector3().crossVectors(T[i], up); if (s.length() < 0.05) s.copy(last); s.normalize(); last = s; SD.push(s); NR.push(new THREE.Vector3().crossVectors(s, T[i]).normalize()); }
+  const d = new THREE.Vector3();
+  for (let i = 0; i <= n; i++) { const a = Math.max(0, i - 1), b = Math.min(n, i + 1); d.subVectors(T[b], T[a]).divideScalar((b - a) * ds); K[i] = d.dot(SD[i]); }
+  return (S.sm = { L, n, ds, P, T, SD, NR, K });
+}
+// one physics step along the slide. R: { s, v, th } · inp: { tuck, brake, lean }
+function WTP_step(S, R, dt, inp) {
+  const sm = WTP_samp(S), f = clamp(R.s / sm.ds, 0, sm.n), i = Math.min(sm.n, Math.round(f)), T = sm.T[i];
+  const mu = S.mu * (inp.tuck ? 0.55 : inp.brake ? 2.2 : 1), kd = S.kd * (inp.tuck ? 0.65 : 1);
+  const a = -WTP_G * T.y - mu * WTP_G * Math.sqrt(Math.max(0, 1 - T.y * T.y)) - kd * R.v * R.v;
+  R.v = Math.max(0.8, R.v + a * dt); R.s += R.v * dt;
+  const lim = S.A - 0.12, tgt = clamp(-Math.atan2(R.v * R.v * sm.K[i], WTP_G) + inp.lean * 0.35, -lim, lim);
+  R.th += (tgt - R.th) * (1 - Math.exp(-6 * dt));
+  return R.s >= sm.L;
+}
+function WTP_simTime(S, tuck) {   // headless ride for medal times (end of chute → water; bowl + drop included)
+  const R = { s: 0, v: 2.0, th: 0 }, inp = { tuck, brake: false, lean: 0 }; let t = 0;
+  while (t < 200) { t += 1 / 60; if (WTP_step(S, R, 1 / 60, inp)) break; }
+  if (S.bowl) t += WTP_bowlT(R.v) + Math.sqrt(2 * (S.bowl.y1 - WTP_WL) / WTP_G);
+  else t += 0.12;
+  return t;
+}
+const WTP_bowlT = v0 => clamp(2.2 + v0 * 0.5, 4.5, 10);
+function WTP_medT(S) { if (!S.med) { const t0 = WTP_simTime(S, false), t1 = WTP_simTime(S, true); S.med = [Math.round(t0 * 1080), Math.round(t0 * 1010), Math.round((t1 + (t0 - t1) * 0.25) * 1000)]; } return S.med; }   // bronze, silver, gold (ms)
+
+// ---------------- world (MEM2 zone)
+function WTP_sweep(sm, R, a0, a1, rs, step) {   // indexed ring sweep along the samples: cross-section arc a0..a1 (0 = bottom)
+  const idx = []; for (let i = 0; i < sm.n; i += step) idx.push(i); if (idx[idx.length - 1] !== sm.n) idx.push(sm.n);
+  const nr = rs + 1, pos = new Float32Array(idx.length * nr * 3), nor = new Float32Array(idx.length * nr * 3), ind = [];
+  idx.forEach((i, k) => { const P = sm.P[i], N = sm.NR[i], Sd = sm.SD[i];
+    for (let j = 0; j < nr; j++) { const a = a0 + (a1 - a0) * j / rs, cx = -N.x * Math.cos(a) + Sd.x * Math.sin(a), cy = -N.y * Math.cos(a) + Sd.y * Math.sin(a), cz = -N.z * Math.cos(a) + Sd.z * Math.sin(a), o = (k * nr + j) * 3;
+      pos[o] = P.x + cx * R; pos[o + 1] = P.y + cy * R; pos[o + 2] = P.z + cz * R; nor[o] = -cx; nor[o + 1] = -cy; nor[o + 2] = -cz; } });
+  for (let k = 0; k < idx.length - 1; k++) for (let j = 0; j < rs; j++) { const a = k * nr + j, b = a + nr; ind.push(a, b, a + 1, b, b + 1, a + 1); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setIndex(ind); return g;
+}
+function WTP_rrPts(cx, cz, hx, hz, r, seg) {   // rounded rectangle outline (x, z), clockwise on the map
+  const out = [], C = [[cx + hx - r, cz - hz + r, -Math.PI / 2], [cx + hx - r, cz + hz - r, 0], [cx - hx + r, cz + hz - r, Math.PI / 2], [cx - hx + r, cz - hz + r, Math.PI]];
+  for (const [x, z, a0] of C) for (let k = 0; k <= seg; k++) { const a = a0 + k / seg * Math.PI / 2; out.push([x + r * Math.cos(a), z + r * Math.sin(a)]); }
+  return out;
+}
+function WTP_shape(pts, holes) {   // world (x, z) outline → THREE.Shape in (x, -z) so rotateX(-π/2) puts it back at (x, z)
+  const S = new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, -z)));
+  for (const h of holes || []) S.holes.push(new THREE.Path(h.map(([x, z]) => new THREE.Vector2(x, -z))));
+  return S;
+}
+const WTP_rect = (x0, z0, x1, z1) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
+function WTP_wallStrip(pts, y0f, y1, closed) {   // vertical wall along a polyline (y0f(x, z) → bottom), two-sided material
+  const pos = [], n = pts.length - (closed ? 0 : 1);
+  for (let i = 0; i < n; i++) { const [ax, az] = pts[i], [bx, bz] = pts[(i + 1) % pts.length], ya = y0f(ax, az), yb = y0f(bx, bz);
+    pos.push(ax, ya, az, bx, yb, bz, bx, y1, bz, ax, ya, az, bx, y1, bz, ax, y1, az); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); return g.toNonIndexed ? g : g;
+}
+function WTP_build() {
+  const lo = QUALITY === 'low', DY = WTP_DY, B = WTP_B, R = WTP_RIV;
+  const MS = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.8, ...o });
+  const M = WTP.mats = {
+    deck: MS(0xd9ccb0, { roughness: 0.9 }), tile: MS(0x58c2e2, { roughness: 0.5, side: THREE.DoubleSide }), white: MS(0xf2f2ee, { roughness: 0.6 }), wall: MS(0xc9c1b2, { roughness: 0.95 }),
+    vc: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }),
+    water: new THREE.MeshStandardMaterial({ color: 0x1ea4d8, transparent: true, opacity: 0.74, roughness: 0.08, metalness: 0.1, depthWrite: false }),
+    film: new THREE.MeshStandardMaterial({ color: 0x8fe0f4, transparent: true, opacity: 0.45, roughness: 0.05, depthWrite: false })
+  };
+  const W = WTP.w = { root: new THREE.Group(), wave: null, rings: null, bucket: null, board: null, boardTex: null, raft: null };
+  const g = W.root; scene.add(g);
+  const QW = [], QV = [], QL = [], qa = (Q, geo) => { if (Array.isArray(geo)) Q.push(...geo); else Q.push(geo); };   // merged at the end: one mesh per shared material
+  const add = (geo, mat, sh) => { const m = new THREE.Mesh(geo, mat); m.castShadow = !!sh && !lo; m.receiveShadow = !lo; g.add(m); return m; };
+  const flat = (geo, y) => geo.rotateX(-Math.PI / 2).translate(0, y, 0);
+  // ---- deck with holes (pools + river), island inside the river, ramp, retaining wall
+  const pH = WTP_POOLS.filter(P => P.id !== 'dv').map(P => WTP_rect(P.x0, P.z0, P.x1, P.z1)), seg = lo ? 4 : 7;
+  const rOut = WTP_rrPts(R.cx, R.cz, R.hx + R.w, R.hz + R.w, R.r + R.w, seg), rIn = WTP_rrPts(R.cx, R.cz, R.hx - R.w, R.hz - R.w, R.r - R.w, seg), dvP = WTP_POOLS[2];
+  const deck = [flat(new THREE.ShapeGeometry(WTP_shape(WTP_rect(B.x0, B.z0, B.x1, B.z1), [...pH, rOut])), DY), flat(new THREE.ShapeGeometry(WTP_shape(rIn, [WTP_rect(dvP.x0, dvP.z0, dvP.x1, dvP.z1)])), DY)];
+  { const rp = new THREE.PlaneGeometry(Math.hypot(WTP_RAMP.x1 - WTP_RAMP.x0, DY), WTP_RAMP.z1 - WTP_RAMP.z0); rp.rotateX(-Math.PI / 2).rotateZ(Math.atan2(DY, WTP_RAMP.x1 - WTP_RAMP.x0)).translate((WTP_RAMP.x0 + WTP_RAMP.x1) / 2, DY / 2 + 0.02, (WTP_RAMP.z0 + WTP_RAMP.z1) / 2); deck.push(rp); }
+  add(merge(deck), M.deck);
+  const outer = [new THREE.BoxGeometry(B.x1 - B.x0 + 0.6, DY, 0.6).translate((B.x0 + B.x1) / 2, DY / 2, B.z0), new THREE.BoxGeometry(B.x1 - B.x0 + 0.6, DY, 0.6).translate((B.x0 + B.x1) / 2, DY / 2, B.z1),
+    new THREE.BoxGeometry(0.6, DY, B.z1 - B.z0).translate(B.x1, DY / 2, (B.z0 + B.z1) / 2),
+    new THREE.BoxGeometry(0.6, DY, WTP_RAMP.z0 - B.z0).translate(B.x0, DY / 2, (B.z0 + WTP_RAMP.z0) / 2), new THREE.BoxGeometry(0.6, DY, B.z1 - WTP_RAMP.z1).translate(B.x0, DY / 2, (WTP_RAMP.z1 + B.z1) / 2)];
+  for (const s of [-1, 1]) outer.push(new THREE.BoxGeometry(WTP_RAMP.x1 - WTP_RAMP.x0, 0.5, 0.3).rotateZ(Math.atan2(DY, WTP_RAMP.x1 - WTP_RAMP.x0)).translate((WTP_RAMP.x0 + WTP_RAMP.x1) / 2, DY / 2 + 0.5, s < 0 ? WTP_RAMP.z0 : WTP_RAMP.z1));
+  qa(QL, outer);
+  // railings on the outer edge (posts + top rail), solids that keep cars and walkers out (except the ramp gap)
+  const rail = [], railH = 1.1, rl = (x0, z0, x1, z1) => { const L = Math.hypot(x1 - x0, z1 - z0), a = Math.atan2(z1 - z0, x1 - x0); rail.push(new THREE.BoxGeometry(L, 0.08, 0.08).rotateY(-a).translate((x0 + x1) / 2, DY + railH, (z0 + z1) / 2)); for (let t = 0; t <= L; t += lo ? 4 : 2.5) rail.push(new THREE.BoxGeometry(0.07, railH, 0.07).translate(x0 + (x1 - x0) * t / L, DY + railH / 2, z0 + (z1 - z0) * t / L)); };
+  rl(B.x0, B.z0, B.x1, B.z0); rl(B.x1, B.z0, B.x1, B.z1); rl(B.x0, B.z1, B.x1, B.z1); rl(B.x0, B.z0, B.x0, WTP_RAMP.z0); rl(B.x0, WTP_RAMP.z1, B.x0, B.z1);
+  addSolid(B.x0 - 0.4, B.x1 + 0.4, B.z0 - 0.4, B.z0 + 0.3, DY + railH, 'wtp'); addSolid(B.x0 - 0.4, B.x1 + 0.4, B.z1 - 0.3, B.z1 + 0.4, DY + railH, 'wtp');
+  addSolid(B.x1 - 0.3, B.x1 + 0.4, B.z0, B.z1, DY + railH, 'wtp'); addSolid(B.x0 - 0.4, B.x0 + 0.3, B.z0, WTP_RAMP.z0, DY + railH, 'wtp'); addSolid(B.x0 - 0.4, B.x0 + 0.3, WTP_RAMP.z1, B.z1, DY + railH, 'wtp');
+  for (const z of [WTP_RAMP.z0 - 0.2, WTP_RAMP.z1 + 0.2]) addSolid(WTP_RAMP.x0, WTP_RAMP.x1, z - 0.2, z + 0.2, DY + 1, 'wtp');
+  for (let z = WTP_RAMP.z0 + 2.4; z < WTP_RAMP.z1 - 1; z += 2.4) { rail.push(new THREE.CylinderGeometry(0.14, 0.14, 0.9, 8).translate(B.x0 + 0.8, DY + 0.45, z)); addSolidBox(B.x0 + 0.8, z, 0.3, 0.3, DY + 0.9, 'wtp'); }   // bollards: walkers pass, cars don't
+  qa(QW, rail);
+  // ---- pools: tiled floors + walls, white coping; water surfaces
+  const tile = [], wat = [], cop = [];
+  for (const P of WTP_POOLS) {
+    const fl = P.fl !== null ? () => P.fl : (x, z) => WTP_wvFloor(z);
+    if (P.fl !== null) tile.push(flat(new THREE.PlaneGeometry(P.x1 - P.x0, P.z1 - P.z0), P.fl).translate((P.x0 + P.x1) / 2, 0, (P.z0 + P.z1) / 2));
+    else { const pg = new THREE.PlaneGeometry(P.x1 - P.x0, P.z1 - P.z0, 1, 24); flat(pg, 0).translate((P.x0 + P.x1) / 2, 0, (P.z0 + P.z1) / 2); const pa = pg.attributes.position; for (let i = 0; i < pa.count; i++) pa.setY(i, WTP_wvFloor(pa.getZ(i))); pg.computeVertexNormals(); tile.push(pg); }
+    const ring = WTP_rect(P.x0, P.z0, P.x1, P.z1), dense = []; for (let i = 0; i < 4; i++) { const [ax, az] = ring[i], [bx, bz] = ring[(i + 1) % 4], n = P.fl === null && ax === bx ? 24 : 1; for (let k = 0; k < n; k++) dense.push([ax + (bx - ax) * k / n, az + (bz - az) * k / n]); }
+    tile.push(WTP_wallStrip(dense, fl, DY, true));
+    if (P.id !== 'wv') wat.push(flat(new THREE.PlaneGeometry(P.x1 - P.x0, P.z1 - P.z0), WTP_WL).translate((P.x0 + P.x1) / 2, 0, (P.z0 + P.z1) / 2));
+    for (const [x0, z0, x1, z1] of [[P.x0, P.z0, P.x1, P.z0], [P.x0, P.z1, P.x1, P.z1], [P.x0, P.z0, P.x0, P.z1], [P.x1, P.z0, P.x1, P.z1]]) cop.push(new THREE.BoxGeometry(Math.abs(x1 - x0) + 0.5, 0.08, Math.abs(z1 - z0) + 0.5).translate((x0 + x1) / 2, DY + 0.03, (z0 + z1) / 2));
+  }
+  // lazy river: floor, both walls, water, coping
+  tile.push(flat(new THREE.ShapeGeometry(WTP_shape(rOut, [rIn])), R.fl), WTP_wallStrip(rOut, () => R.fl, DY, true), WTP_wallStrip(rIn, () => R.fl, DY, true));
+  wat.push(flat(new THREE.ShapeGeometry(WTP_shape(rOut, [rIn])), WTP_WL));
+  add(merge(tile.map(t => t.index ? t.toNonIndexed() : t).map(t => { if (!t.attributes.uv) t.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(t.attributes.position.count * 2), 2)); return t; })), M.tile);
+  add(merge(wat), M.water);
+  qa(QW, cop);
+  { const P = WTP_POOLS[1], wg = new THREE.PlaneGeometry(P.x1 - P.x0, P.z1 - P.z0, lo ? 8 : 12, lo ? 24 : 36); flat(wg, WTP_WL).translate((P.x0 + P.x1) / 2, 0, (P.z0 + P.z1) / 2); wg.deleteAttribute('uv');
+    W.wave = add(wg, M.water); W.wave.frustumCulled = false; W.waveT = 0; }
+  // footbridge (arched deck on two beams + rails)
+  { const Bq = WTP_BR, L = [], st = 10; for (let k = 0; k < st; k++) { const z0 = Bq.z0 + (Bq.z1 - Bq.z0) * k / st, z1 = Bq.z0 + (Bq.z1 - Bq.z0) * (k + 1) / st, y0 = WTP_ground((Bq.x0 + Bq.x1) / 2, z0 + 0.01), y1 = WTP_ground((Bq.x0 + Bq.x1) / 2, z1 - 0.01), a = Math.atan2(y1 - y0, z1 - z0);
+      L.push(colorize(new THREE.BoxGeometry(Bq.x1 - Bq.x0, 0.18, (z1 - z0) / Math.cos(a) + 0.05).rotateX(-a).translate((Bq.x0 + Bq.x1) / 2, (y0 + y1) / 2 - 0.09, (z0 + z1) / 2), '#b88a5a'));
+      for (const x of [Bq.x0 + 0.1, Bq.x1 - 0.1]) L.push(colorize(new THREE.BoxGeometry(0.08, 1.0, 0.08).translate(x, (y0 + y1) / 2 + 0.5, (z0 + z1) / 2), '#f2f2ee')); }
+    for (const x of [Bq.x0 + 0.1, Bq.x1 - 0.1]) L.push(colorize(new THREE.BoxGeometry(0.08, 0.08, 10).translate(x, Bq.y + 1.0, (Bq.z0 + Bq.z1) / 2), '#f2f2ee'));
+    qa(QV, L); }
+  // ---- slides: per slide one swept mesh (indexed, no uv/colour) + shared supports
+  const sup = [], up = new THREE.Vector3(0, 1, 0);
+  for (const S of WTP_SL) {
+    const sm = WTP_samp(S), step = lo ? 3 : 2, tube = S.ty === 'tube' || S.ty === 'bowl';
+    const geo = tube ? WTP_sweep(sm, S.R, 0, Math.PI * 2, lo ? 8 : 10, step) : WTP_sweep(sm, S.R, -S.A - 0.12, S.A + 0.12, lo ? 6 : 8, step);
+    const mat = tube ? new THREE.MeshStandardMaterial({ color: S.col, transparent: true, opacity: 0.45, roughness: 0.25, side: THREE.DoubleSide, depthWrite: false }) : new THREE.MeshStandardMaterial({ color: S.col, roughness: 0.35, side: THREE.DoubleSide });
+    const m = add(geo, mat); m.renderOrder = tube ? 2 : 0;
+    if (tube) add(WTP_sweep(sm, S.R + 0.03, -0.5, 0.5, 2, step), new THREE.MeshStandardMaterial({ color: S.col, roughness: 0.4 }));   // opaque keel strip so the tube reads from below
+    for (let i = 6; i < sm.n - 4; i += lo ? 18 : 13) { const P = sm.P[i], gy = WTP_ground(P.x, P.z) ?? 0, h = P.y - S.R - gy; if (h < 1.2 || WTP_in(P.x, P.z) && gy < 1.5) continue; sup.push(new THREE.CylinderGeometry(0.14, 0.18, h, 6).translate(P.x, gy + h / 2, P.z)); }
+    if (S.bowl) { const Bw = S.bowl, prof = []; for (let k = 0; k <= 10; k++) { const r = Bw.rh + (Bw.r + 0.2 - Bw.rh) * k / 10; prof.push(new THREE.Vector2(r, WTP_bowlY(Bw, Math.min(r, Bw.r)) - 0.05)); }
+      add(new THREE.LatheGeometry(prof, lo ? 18 : 28).translate(Bw.x, 0, Bw.z), new THREE.MeshStandardMaterial({ color: 0x3a1a8a, roughness: 0.3, side: THREE.DoubleSide, emissive: 0x2a0a5a, emissiveIntensity: 0.3 }));
+      add(new THREE.TorusGeometry(Bw.r + 0.15, 0.12, 6, lo ? 18 : 28).rotateX(Math.PI / 2).translate(Bw.x, Bw.y0 + 0.05, Bw.z), new THREE.MeshStandardMaterial({ color: 0xffd23a, roughness: 0.4 }));
+      for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + 0.4, x = Bw.x + Math.cos(a) * (Bw.r - 0.4), z = Bw.z + Math.sin(a) * (Bw.r - 0.4), y0 = WTP_POOLS[0].fl, h = Bw.y0 - y0 - 0.3; sup.push(new THREE.CylinderGeometry(0.18, 0.22, h, 6).translate(x, y0 + h / 2, z)); } }
+  }
+  // ---- slide tower: columns, 3 platforms, zig-zag stairs, canopy
+  { const T = WTP_TOWER, L = [], C = [], hw = 3.5;
+    for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) L.push(new THREE.BoxGeometry(0.4, T.h + 3.2, 0.4).translate(T.x + sx * hw, DY + (T.h + 3.2) / 2, T.z + sz * hw));
+    for (const hh of [8, 12, 16]) { L.push(new THREE.BoxGeometry(hw * 2 + 0.6, 0.3, hw * 2 + 0.6).translate(T.x, DY + hh - 0.15, T.z)); for (const s of [-1, 1]) { C.push(colorize(new THREE.BoxGeometry(hw * 2 + 0.6, 0.06, 0.06).translate(T.x, DY + hh + 1.05, T.z + s * (hw + 0.3)), '#ffd23a'), colorize(new THREE.BoxGeometry(0.06, 0.06, hw * 2 + 0.6).translate(T.x + s * (hw + 0.3), DY + hh + 1.05, T.z), '#ffd23a')); } }
+    for (let k = 0; k < 16; k++) { const y = DY + k + 0.5, side = Math.floor(k / 4) % 4, f = (k % 4) / 4 - 0.4, x = T.x + [f * 6, hw + 0.9, -f * 6, -hw - 0.9][side], z = T.z + [hw + 0.9, -f * 6, -hw - 0.9, f * 6][side]; L.push(new THREE.BoxGeometry(side % 2 ? 1.4 : 1.6, 0.12, side % 2 ? 1.6 : 1.4).translate(x, y, z)); }
+    C.push(colorize(new THREE.ConeGeometry(5.4, 2.6, 4).rotateY(Math.PI / 4).translate(T.x, DY + T.h + 4.4, T.z), '#d8202a'), colorize(new THREE.CylinderGeometry(0.06, 0.06, 2, 4).translate(T.x, DY + T.h + 6.6, T.z), '#f2f2ee'), colorize(new THREE.ConeGeometry(0.5, 0.9, 3).rotateZ(-Math.PI / 2).translate(T.x + 0.45, DY + T.h + 7.2, T.z), '#ffd23a'));
+    qa(QW, L); qa(QV, C);
+    addSolidBox(T.x, T.z, hw * 2 + 1.2, hw * 2 + 1.2, DY + T.h + 3, 'wtp'); }
+  qa(QW, sup);
+  // ---- diving tower (concrete column, boards at 3 / 5 / 7.5 / 10 m, ladders)
+  { const D = WTP_DIVE, L = [], C = [];
+    L.push(new THREE.BoxGeometry(2.4, 11.2, 2.0).translate(D.x, DY + 5.6, D.z - 1));
+    D.H.forEach((h, i) => { const x = D.x + (i - 1.5) * 0.9; C.push(colorize(new THREE.BoxGeometry(0.7, 0.12, 3.6).translate(x, DY + h, D.z + 1.6), ['#2a8ad8', '#ffb020', '#e8402a', '#7a3ad8'][i])); });
+    C.push(colorize(new THREE.BoxGeometry(0.5, 11.2, 0.12).translate(D.x - 1.4, DY + 5.6, D.z - 2.1), '#c8c8cc'), colorize(new THREE.BoxGeometry(3.2, 0.25, 3).translate(D.x, DY + 10.95, D.z - 0.4), '#f2f2ee'));
+    qa(QL, L); qa(QV, C); addSolidBox(D.x, D.z - 1, 2.6, 2.2, DY + 11.5, 'wtp'); }
+  // ---- buildings: ticket booth (outside), changing house + lockers, wave machine house, snack bar; entrance arch
+  { const L = [], bx = (w, h, d, c, x, y, z) => L.push(colorize(new THREE.BoxGeometry(w, h, d).translate(x, y, z), c));
+    bx(3.4, 2.6, 2.6, '#f2f2ee', WTP_BOOTH.x, 1.3, WTP_BOOTH.z); bx(3.8, 0.25, 3.0, '#1a9ad8', WTP_BOOTH.x, 2.72, WTP_BOOTH.z); bx(0.06, 0.9, 1.6, '#2a3a4a', WTP_BOOTH.x - 1.71, 1.4, WTP_BOOTH.z);
+    addSolidBox(WTP_BOOTH.x, WTP_BOOTH.z, 3.4, 2.6, 2.7, 'wtp');
+    bx(18, 3.4, 8, '#f2f2ee', 389, DY + 1.7, 972); bx(18.6, 0.3, 8.6, '#1a9ad8', 389, DY + 3.55, 972);
+    for (let k = 0; k < 6; k++) bx(1.1, 2.2, 0.08, ['#ffb020', '#e8402a', '#2a8ad8', '#5ad83a', '#ff7ae0', '#ffd23a'][k], 381.5 + k * 1.3 + (k > 2 ? 4.6 : 0), DY + 1.1, 976.05);
+    bx(2.0, 2.4, 0.1, '#2a3a4a', WTP_CHG.x, DY + 1.2, 976.05);
+    addSolidBox(389, 972, 18, 8, DY + 3.6, 'wtp');
+    const P = WTP_POOLS[1]; bx(P.x1 - P.x0 + 1, 3.2, 5, '#f2f2ee', (P.x0 + P.x1) / 2, DY + 1.6, P.z1 + 3.2); bx(P.x1 - P.x0 + 1.4, 0.3, 5.4, '#1a9ad8', (P.x0 + P.x1) / 2, DY + 3.35, P.z1 + 3.2);
+    for (let k = 0; k < 6; k++) bx(4, 1.0, 0.1, '#2a4a6a', P.x0 + 3.5 + k * 6, DY + 0.8, P.z1 + 0.66);
+    addSolidBox((P.x0 + P.x1) / 2, P.z1 + 3.2, P.x1 - P.x0 + 1, 5, DY + 3.5, 'wtp');
+    bx(8, 3, 4, '#ffb020', 452, DY + 1.5, 1192); bx(9, 0.3, 5.4, '#e8402a', 452, DY + 3.15, 1192.6); addSolidBox(452, 1192, 8, 4, DY + 3.2, 'wtp');   // snack hut on the island
+    for (const z of [WTP_RAMP.z0 - 0.4, WTP_RAMP.z1 + 0.4]) bx(0.5, 5.2, 0.5, '#1a9ad8', B.x0 + 0.4, DY + 2.6, z);
+    bx(0.4, 0.8, WTP_RAMP.z1 - WTP_RAMP.z0 + 1.3, '#1a9ad8', B.x0 + 0.4, DY + 5.4, (WTP_RAMP.z0 + WTP_RAMP.z1) / 2);
+    qa(QV, L); }
+  // ---- kids' splash pad: water film, 3 mushroom fountains, tipping bucket frame, mini slide
+  { const K = WTP_KIDS, L = [];
+    add(flat(new THREE.PlaneGeometry(K.x1 - K.x0, K.z1 - K.z0), DY + 0.03).translate((K.x0 + K.x1) / 2, 0, (K.z0 + K.z1) / 2), M.film);
+    W.mush = [[401, 1124], [418, 1126], [402, 1152]];
+    for (const [x, z] of W.mush) L.push(colorize(new THREE.CylinderGeometry(0.18, 0.22, 2.2, 6).translate(x, DY + 1.1, z), '#f2f2ee'), colorize(new THREE.SphereGeometry(1.3, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.5, 1).translate(x, DY + 2.1, z), '#e8402a'));
+    const Bk = WTP_BUCKET; for (const s of [-1, 1]) L.push(colorize(new THREE.BoxGeometry(0.25, 5, 0.25).translate(Bk.x + s * 1.6, DY + 2.5, Bk.z), '#2a8ad8'));
+    L.push(colorize(new THREE.BoxGeometry(3.6, 0.25, 0.25).translate(Bk.x, DY + 5, Bk.z), '#2a8ad8'));
+    L.push(colorize(new THREE.BoxGeometry(1.2, 1.4, 1.2).translate(420, DY + 0.7, 1150), '#ffd23a'), colorize(new THREE.BoxGeometry(0.9, 0.1, 3.2).rotateX(0.42).translate(420, DY + 0.75, 1152.3), '#5ad83a'));
+    qa(QV, L);
+    const bucket = new THREE.Mesh(colorize(new THREE.CylinderGeometry(0.85, 0.6, 1.1, 10, 1, true).translate(0, -0.75, 0), '#ffd23a'), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, side: THREE.DoubleSide }));
+    bucket.position.set(Bk.x, DY + 5, Bk.z); g.add(bucket); W.bucket = bucket;
+    addSolidBox(Bk.x - 1.6, Bk.z, 0.3, 0.3, DY + 5, 'wtp'); addSolidBox(Bk.x + 1.6, Bk.z, 0.3, 0.3, DY + 5, 'wtp'); }
+  // ---- loungers + umbrellas (one merged mesh), palms (city palm instances: geometry + material shared)
+  { const L = [], pos = [], r = typeof mdSeaRng === 'function' ? mdSeaRng(5656) : Math.random;
+    const spots = [[382, 994, 0], [388, 994, 0], [394, 994, 0], [430, 1094, 0], [436, 1094, 0], [404, 1186, Math.PI], [410, 1186, Math.PI], [416, 1186, Math.PI], [422, 1186, Math.PI], [436, 1176, Math.PI / 2], [436, 1170, Math.PI / 2], [463, 1030, -Math.PI / 2], [474, 1104, Math.PI]];
+    for (const [x, z, a] of (lo ? spots.slice(0, 9) : spots)) { const c = ['#f2f2ee', '#2a8ad8', '#ffb020'][Math.floor(r() * 3)];
+      L.push(colorize(new THREE.BoxGeometry(0.7, 0.12, 1.9).translate(0, 0.35, 0).rotateY(a).translate(x, DY, z), c), colorize(new THREE.BoxGeometry(0.7, 0.1, 0.7).rotateX(-0.7).translate(0, 0.6, -0.8).rotateY(a).translate(x, DY, z), c)); }
+    for (const [x, z] of [[385, 997], [397, 997], [433, 1097], [413, 1189], [439, 1173]]) L.push(colorize(new THREE.CylinderGeometry(0.04, 0.04, 2.5, 4).translate(x, DY + 1.25, z), '#f2f2ee'), colorize(new THREE.ConeGeometry(1.5, 0.6, 8).translate(x, DY + 2.5, z), r() < 0.5 ? '#e8402a' : '#2a8ad8'));
+    qa(QV, L);
+    for (const p of [[377, 1000], [377, 1095], [436, 999], [437, 1030], [436.5, 1062], [476, 1100], [476, 1150], [476, 1206], [377, 1206], [377, 1160], [456, 1118], [392, 1170], [394, 1192], [462, 1186], [362, 996], [362, 970]]) pos.push([p[0], WTP_ground(p[0], p[1]) ?? 0, p[1], r() * 6.28, 0.7 + r() * 0.25]);
+    const src = typeof ISL_palmSrc === 'function' ? ISL_palmSrc() : null;
+    if (src) { const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3(), upv = new THREE.Vector3(0, 1, 0);
+      for (const s0 of src) { const im = new THREE.InstancedMesh(s0.geometry, s0.material, pos.length); pos.forEach(([x, y, z, a, s], i) => im.setMatrixAt(i, m4.compose(v.set(x, y - 0.1, z), q.setFromAxisAngle(upv, a), sc.set(s, s, s)))); im.castShadow = !lo; g.add(im); } } }
+  // ---- lazy river rings (InstancedMesh, real-time positions) + the raft / ring meshes riders use
+  { const n = lo ? 12 : 18, im = new THREE.InstancedMesh(colorize(new THREE.TorusGeometry(0.62, 0.24, 6, lo ? 10 : 14).rotateX(Math.PI / 2), '#ffffff'), M.vc, n), c = new THREE.Color();
+    for (let i = 0; i < n; i++) im.setColorAt(i, c.set(['#ffb020', '#e8402a', '#2a8ad8', '#5ad83a', '#ff7ae0'][i % 5]));
+    im.frustumCulled = false; g.add(im); W.rings = im; W.ringN = n; }
+  // ---- signs + leaderboard (canvas textures)
+  { const sg = (w, h, t1, t2, bg, fg, x, y, z, ry, pw, ph) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(pw, ph), new THREE.MeshBasicMaterial({ map: signTexM(w, h, bg, fg, t1, t2), side: THREE.DoubleSide })); m.position.set(x, y, z); m.rotation.y = ry; g.add(m); };
+    sg(512, 128, '🌊 VİSTA SU PARKI', 'Kaydıraklar · Dalga havuzu · Tembel nehir', '#1a9ad8', '#fff8e0', B.x0 + 0.1, DY + 5.4, (WTP_RAMP.z0 + WTP_RAMP.z1) / 2, -Math.PI / 2, 9, 2.25);
+    sg(256, 64, '🎟 GİŞE', `Bilet $${WTP_PRICE.tk}`, '#ffb020', '#1a1a1a', WTP_BOOTH.x - 1.72, 2.25, WTP_BOOTH.z, -Math.PI / 2, 2.8, 0.7);
+    sg(256, 64, '👙 SOYUNMA', 'Dolaplar · mayo', '#1a9ad8', '#ffffff', WTP_CHG.x, DY + 3.0, 976.1, 0, 3.6, 0.9);
+    if (!lo) { sg(256, 64, '🛝 KAYDIRAK KULESİ', '4 kaydırak', '#d8202a', '#ffffff', WTP_TOWER.x, DY + 4.5, WTP_TOWER.z - 3.75, Math.PI, 3.6, 0.9);
+      sg(256, 64, '🤸 ATLAMA KULESİ', '3 · 5 · 7,5 · 10 m', '#7a3ad8', '#ffffff', WTP_DIVE.x, DY + 3.2, WTP_DIVE.z - 2.08, Math.PI, 3.2, 0.8);
+      sg(256, 64, '🌊 DALGA HAVUZU', 'Her 80 sn dalga', '#1a9ad8', '#ffffff', 458, DY + 2.6, WTP_POOLS[1].z1 + 0.6, 0, 3.6, 0.9); }
+    const tex = W.boardTex = canvasTex(384, 256, () => { }); tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+    const bd = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 2.8), new THREE.MeshBasicMaterial({ map: tex })); bd.position.set(WTP_BOARD.x, DY + 2.4, WTP_BOARD.z); bd.rotation.y = -Math.PI / 2; g.add(bd); W.board = bd;
+    qa(QW, [new THREE.BoxGeometry(0.15, 3.8, 0.15).translate(WTP_BOARD.x + 0.1, DY + 1.9, WTP_BOARD.z - 2), new THREE.BoxGeometry(0.15, 3.8, 0.15).translate(WTP_BOARD.x + 0.1, DY + 1.9, WTP_BOARD.z + 2)]);
+    WTP.boardDirty = true; WTP_boardDraw(); }
+  add(merge(QW), M.white, true); add(merge(QL), M.wall, true); add(merge(QV), M.vc, true);
+}
+function WTP_drop() { WTP.w = null; WTP.mats = null; }
+PLUG.build.push(() => { MEM2.zone('wtp', { x0: WTP_RAMP.x0 - 6, x1: WTP_B.x1, z0: WTP_B.z0 - 6, z1: WTP_B.z1 }, WTP_build, { free: true, m: 60, drop: WTP_drop, keep: () => !!(WTP.ride || WTP.ring || WTP.dive) }); });
+
+// ---------------- leaderboard (local bests + online room)
+function WTP_roomAdd(k, n, v, me) {   // k: slide id (time, lower better) or 'dv' (score, higher better)
+  const list = WTP.room[k] || (WTP.room[k] = []), e = list.find(q => q.n === n);
+  if (e) { if (k === 'dv' ? v > e.v : v < e.v) e.v = v; else return false; } else list.push({ n, v, me: !!me });
+  list.sort((a, b) => k === 'dv' ? b.v - a.v : a.v - b.v); if (list.length > 10) list.length = 10; WTP.boardDirty = true; return list[0].n === n && list[0].v === v;
+}
+function WTP_top(k) {   // room list when online (incl. me), else my own best only
+  const L = WTP_L();
+  if (MP.on && WTP.room[k] && WTP.room[k].length) return WTP.room[k];
+  const v = k === 'dv' ? L.dive : L.best[k]; return v ? [{ n: MP.name || 'Sen', v, me: true }] : [];
+}
+function WTP_boardDraw() {
+  const W = WTP.w; if (!W || !W.boardTex || !WTP.boardDirty) return; WTP.boardDirty = false;
+  const cv = W.boardTex.image, g = cv.getContext('2d'), w = cv.width, h = cv.height;
+  g.fillStyle = '#0b2a40'; g.fillRect(0, 0, w, h); g.fillStyle = '#1a9ad8'; g.fillRect(0, 0, w, 38);
+  g.fillStyle = '#fff'; g.font = 'bold 22px sans-serif'; g.textAlign = 'center'; g.fillText(MP.on ? '🏆 REKORLAR · ODA' : '🏆 REKORLAR', w / 2, 27);
+  g.textAlign = 'left'; g.font = '16px sans-serif';
+  let y = 62; for (const S of WTP_SL) { const t = WTP_top(S.id)[0]; g.fillStyle = S.col; g.fillText(`${S.ic} ${S.n}`, 14, y); g.fillStyle = '#fff'; g.textAlign = 'right'; if (t) { g.fillText(WTP_fmt(t.v), w - 14, y); g.fillStyle = '#9fd8f0'; g.fillText(t.n.slice(0, 12), w - 110, y); } else g.fillText('—', w - 14, y); g.textAlign = 'left'; y += 38; }
+  const d = WTP_top('dv')[0]; g.fillStyle = '#c8a8ff'; g.fillText('🤸 Atlama', 14, y); g.fillStyle = '#fff'; g.textAlign = 'right'; g.fillText(d ? `${d.n.slice(0, 12)} ${d.v.toFixed(1)}` : '—', w - 14, y); g.textAlign = 'left';
+  W.boardTex.needsUpdate = true;
+}
+function WTP_send(o) { if (MP.on) mpSend(Object.assign({ t: 'wtp' }, o)); }
+PLUG.packets.push(d => {
+  if (d.t !== 'wtp') return false;
+  const r = MP.remotes.get(d.id), n = r && r.info ? String(r.info.name || 'Oyuncu').slice(0, 20) : 'Oyuncu';
+  if (d.k === 'rec' && WTP_SL.some(S => S.id === d.s) && d.tm > 1000) { const S = WTP_SL.find(q => q.id === d.s); if (WTP_roomAdd(d.s, n, d.tm) && WTP_inB(player.pos.x, player.pos.z, 200)) floatText(`🏆 ${n}: ${S.ic} ${S.n} oda rekoru ${WTP_fmt(d.tm)}`); }
+  else if (d.k === 'dv' && d.sc > 0 && d.sc < 400) { const top = WTP_roomAdd('dv', n, d.sc); if (WTP_inB(player.pos.x, player.pos.z, 200)) floatText(`🤸 ${n} ${d.sc.toFixed(1)} puanla atladı${top ? ' · oda rekoru!' : ''}`); }
+  else if (d.k === 'q') WTP_shareBests();
+  else if (d.k === 'b' && d.b) { for (const S of WTP_SL) if (d.b[S.id] > 1000) WTP_roomAdd(S.id, n, d.b[S.id]); if (d.b.dv > 0) WTP_roomAdd('dv', n, d.b.dv); }
+  return true;
+});
+function WTP_shareBests() { const L = WTP_L(), b = { dv: L.dive || 0 }; for (const S of WTP_SL) if (L.best[S.id]) b[S.id] = L.best[S.id]; if (Object.keys(b).length > 1 || b.dv) WTP_send({ k: 'b', b }); }
+
+// ---------------- swimwear (state.look swap; original clothing kept in the save)
+function WTP_wear(i) {
+  const L = WTP_L(), S = WTP_SUITS[i]; if (!S) return;
+  if (!state.look) state.look = { ...DEFAULT_LOOK };
+  const lk = state.look; if (L.suit < 0) { L.prev = {}; for (const k of WTP_LKEYS) L.prev[k] = lk[k] === undefined ? null : lk[k]; }
+  Object.assign(lk, WTP_suitLook(S)); L.suit = i; applyLook(); floatText(`👙 ${S.n} giyildi`);
+}
+function WTP_suitLook(S) { const sk = (state.look && state.look.skin) || '#c58c60'; return { shirt: S.f.one ? S.f.shirt : sk, jacket: null, pants: S.f.pants, shoes: sk, shorts: true, cap: null, hat: null, glasses: false, backpack: null, print: null, stripe: null, mask: null }; }
+function WTP_unwear(msg) {
+  const L = WTP_L(); if (L.suit < 0) return; const S = WTP_SUITS[L.suit], lk = state.look, cur = S ? WTP_suitLook(S) : {};
+  if (lk && L.prev) for (const k of WTP_LKEYS) { if (k in cur && lk[k] !== cur[k]) continue; const v = L.prev[k]; if (v === null || v === undefined) delete lk[k]; else lk[k] = v; }
+  L.suit = -1; L.prev = null; applyLook(); floatText(msg || '👕 Kıyafetlerini giydin');
+}
+
+// ---------------- shops: ticket booth · changing rooms · slide tower · diving tower · records
+PLUG.shops.wtpGate = { title: '🎟 VİSTA SU PARKI · GİŞE', items: () => {
+  const L = WTP_L(), it = [{ sec: WTP_tk() ? `🎟 Biletin geçerli · ${Math.ceil((L.tk - Date.now()) / 60000)} dk kaldı` : '🎟 Günlük bilet · tüm kaydıraklar, nehir, havuzlar, atlama kulesi' }];
+  it.push({ name: `🎟 Su parkı bileti · ${WTP_TKMIN} dk`, desc: 'Kaydıraklar · Tembel Nehir · Dalga Havuzu · Atlama Kulesi · Çocuk Havuzu', price: WTP_PRICE.tk, dis: WTP_tk() ? 'BİLETİN VAR' : null, buy: () => { L.tk = Date.now() + WTP_TKMIN * 60000; L.visits = (L.visits || 0) + 1; floatText('🎟 Hoş geldin! Soyunma kabininde dolap ve mayo var'); } });
+  it.push({ sec: '🏆 Rekorların' });
+  for (const S of WTP_SL) { const b = L.best[S.id], m = L.med[S.id] || 0; it.push({ name: `${S.ic} ${S.n}`, desc: `${S.d} · ${L.runs[S.id] || 0} kayış`, price: 0, btn: b ? WTP_fmtH(b) : '—', dis: b ? `${WTP_fmtH(b)} ${m ? WTP_MEDN[m].split(' ')[0] : ''}` : '—', buy: () => { } }); }
+  it.push({ name: '🤸 Atlama kulesi', desc: `${L.dives || 0} atlayış`, price: 0, dis: L.dive ? `${L.dive.toFixed(1)} puan` : '—', buy: () => { } });
+  return it;
+} };
+PLUG.shops.wtpLock = { title: '👙 SOYUNMA KABİNLERİ · DOLAPLAR', items: () => {
+  const L = WTP_L(), it = [{ sec: WTP_lk() ? '🔐 Dolabın açık · kıyafetlerin güvende' : `🔐 Dolap · $${WTP_PRICE.lk} · bilet süresince` }];
+  it.push({ name: '🔐 Dolap kirala', desc: 'Kıyafetlerini ve eşyalarını bırak · mayo giymek için gerekli', price: WTP_PRICE.lk, dis: WTP_lk() ? 'DOLABIN VAR' : !WTP_tk() ? 'BİLET GEREKLİ' : null, buy: () => { L.lk = Math.max(L.tk || 0, Date.now() + 10 * 60000); floatText('🔐 Dolap 17 senin · anahtar bileğinde'); } });
+  it.push({ sec: '👙 Mayolar · bir kez al, her gelişinde giy' });
+  WTP_SUITS.forEach((S, i) => { const own = (L.own >> i) & 1, worn = L.suit === i;
+    it.push({ name: `<i class="sw" style="background:${S.f.pants}"></i>${S.n}`, desc: own ? 'Senin · giymek için dokun' : 'Alınca hemen giyilir', price: own ? 0 : S.p, btn: 'GİY', dis: worn ? 'GİYİLİ' : !WTP_lk() ? 'DOLAP GEREKLİ' : null, buy: () => { L.own |= 1 << i; WTP_wear(i); } }); });
+  it.push({ name: '👕 Kendi kıyafetlerin', desc: 'Dolaptan al ve giy', price: 0, btn: 'GİY', dis: L.suit < 0 ? 'GİYİLİ' : null, buy: () => WTP_unwear() });
+  return it;
+} };
+PLUG.shops.wtpSlides = { title: '🛝 KAYDIRAK KULESİ', items: () => {
+  const L = WTP_L(), it = [{ sec: isTouch ? '🛝 Kaydırakta: joystick ileri = yat ve hızlan · geri = yavaşla · sol/sağ = yaslan' : '🛝 Kaydırakta: W = yat ve hızlan · S = yavaşla · A/D = yaslan' }];
+  for (const S of WTP_SL) { const b = L.best[S.id], m = L.med[S.id] || 0, md = WTP_medT(S), top = WTP_top(S.id)[0];
+    it.push({ name: `${S.ic} ${S.n} · ${Math.round(WTP_samp(S).L)} m`, desc: `${S.d} · 🥇 ${WTP_fmtH(md[2])} · 🥈 ${WTP_fmtH(md[1])} · 🥉 ${WTP_fmtH(md[0])} · rekorun ${b ? WTP_fmtH(b) : '—'} ${m ? WTP_MEDN[m].split(' ')[0] : ''}${MP.on && top && !top.me ? ` · oda: ${esc(top.n)} ${WTP_fmtH(top.v)}` : ''}`, price: 0, btn: 'KAY', close: true, buy: () => WTP_rideStart(S) }); }
+  return it;
+} };
+PLUG.shops.wtpDive = { title: '🤸 ATLAMA KULESİ', items: () => {
+  const L = WTP_L(), it = [{ sec: isTouch ? '🤸 Havada: 🤸 TAKLA · 🌀 BURGU · 💣 BOMBA · temiz giriş için hareketi bitir' : '🤸 Havada: Q = takla · R = burgu · X = bomba · temiz giriş için hareketi bitir' }];
+  for (const h of WTP_DIVE.H) it.push({ name: `🤸 ${String(h).replace('.', ',')} m platform`, desc: h >= 7.5 ? 'Yüksek atlayış · zorluk puanı yüksek' : 'Isınma için ideal', price: 0, btn: 'ÇIK', close: true, buy: () => WTP_diveStart(h) });
+  it.push({ sec: `🏅 En iyi atlayışın: ${L.dive ? L.dive.toFixed(1) + ' puan' : '—'} · ${L.dives || 0} atlayış` });
+  return it;
+} };
+
+// ---------------- rides
+function WTP_needTk() { if (WTP_tk()) return true; floatText(`🎟 Önce gişeden bilet al ($${WTP_PRICE.tk})`); state.waypoint = { x: WTP_BOOTH.x, z: WTP_BOOTH.z, label: '🎟 Su Parkı gişesi' }; return false; }
+function WTP_free() { return !state.inCar && !state.dead && !state.interior && !state.passenger && !(SKI.on || SKI.ride) && !(typeof HRS !== 'undefined' && HRS.ride) && !WTP.ride && !WTP.ring && !WTP.dive; }
+function WTP_rideStart(S) {
+  if (!WTP_needTk() || !WTP_free()) return;
+  if (state.swim) endSwim(); state.hover = false;
+  const sm = WTP_samp(S); WTP.ride = { S, ph: 'ready', s: 0, v: 2.0, th: 0, t: 0, bt: 0, phi: 0, r: 0, pos: new THREE.Vector3().copy(sm.P[0]), vel: new THREE.Vector3(), laps: 0, top: 0 };
+  player.yaw = Math.atan2(sm.T[0].x, sm.T[0].z); camYaw = player.yaw + Math.PI; camPitch = 0.3;
+  WTP_pose(); floatText(`${S.ic} ${S.n} · ${isTouch ? 'eylem düğmesi' : 'E'} ile kay!`);
+}
+function WTP_rideEnd(splash) {
+  const R = WTP.ride; WTP.ride = null; WTP_resetPose();
+  if (splash) { const x = player.pos.x, z = player.pos.z; player.pos.set(x, WTP_WL - 1.0, z); startSwim(); if (state.swim) state.swim.under = true; }
+}
+function WTP_finish(R) {
+  const L = WTP_L(), S = R.S, ms = Math.round(R.t * 1000), md = WTP_medT(S), med = ms <= md[2] ? 3 : ms <= md[1] ? 2 : ms <= md[0] ? 1 : 0, old = L.best[S.id];
+  L.runs[S.id] = (L.runs[S.id] || 0) + 1; L.last[S.id] = ms;
+  const rec = !old || ms < old; if (rec) L.best[S.id] = ms; if (med > (L.med[S.id] || 0)) L.med[S.id] = med;
+  const bit = WTP_SL.indexOf(S); let extra = '';
+  if (!((L.first >> bit) & 1)) { L.first |= 1 << bit; earn(40, `${S.ic} ${S.n} · ilk kayış`); extra = ' · +$40'; }
+  if (WTP_SL.every(q => (L.med[q.id] || 0) >= 3) && !L.allGold) { L.allGold = 1; earn(500, '🌊 Kaydırak Ustası'); setTimeout(() => showBig('🌊 KAYDIRAK USTASI', '#ffd23a', 3.5, 'Dört kaydırakta da altın madalya · +$500'), 3200); }
+  showBig(`💦 ${WTP_fmtH(ms)}`, med === 3 ? '#ffd23a' : '#7fe8ff', 3, `${S.ic} ${S.n}${med ? ' · ' + WTP_MEDN[med] : ''}${rec ? (old ? ' · 🏆 yeni rekor!' : ' · ilk rekorun') : ` · rekor ${WTP_fmtH(old)}`}${R.laps ? ` · 🪐 ${R.laps} tur` : ''}${extra}`);
+  AudioSys.success(); haptic([40, 30, 80]);
+  if (MP.on) { WTP_roomAdd(S.id, MP.name || 'Sen', ms, true); WTP_send({ k: 'rec', s: S.id, tm: ms }); }
+  WTP.boardDirty = true;
+}
+function WTP_splash(x, z, n, big) {
+  const y = WTP_WL + 0.05; for (let k = 0; k < n; k++) FX.norm.spawn(x + MR(-0.5, 0.5), y, z + MR(-0.5, 0.5), MR(-2.5, 2.5) * (big ? 1.6 : 1), MR(3, big ? 9 : 6), MR(-2.5, 2.5) * (big ? 1.6 : 1), MR(0.6, 1.1), MR(0.35, 0.7), 1.2, 0.85, 0.95, 1, 0.8, 11);
+  AudioSys.burst && AudioSys.burst(big ? 0.9 : 0.5, 700, big ? 0.9 : 0.6, 'lowpass', 0.5);
+}
+const WTP_inp = { tuck: false, brake: false, lean: 0 };
+function WTP_rideTick(dt) {
+  const R = WTP.ride, S = R.S, sm = WTP_samp(S), v = WTP.v;
+  if (R.ph === 'ready') { const P = sm.P[0]; R.pos.set(P.x, P.y - S.R + 0.05, P.z); player.pos.copy(R.pos); WTP_pose(); return; }
+  R.t += dt; WTP_inp.tuck = input.my > 0.3 || input.sprint; WTP_inp.brake = input.my < -0.3; WTP_inp.lean = input.mx;
+  if (R.ph === 'go') {
+    let done = false; const n = Math.max(1, Math.ceil(dt * 120)); for (let k = 0; k < n && !done; k++) done = WTP_step(S, R, dt / n, WTP_inp);
+    R.top = Math.max(R.top, R.v);
+    if (done) {
+      if (S.bowl) { const Bw = S.bowl; R.ph = 'bowl'; R.bt = 0; R.v0 = R.v; R.Tb = WTP_bowlT(R.v); R.phi = Math.PI; R.r = Bw.r - 0.35; AudioSys.burst && AudioSys.burst(0.6, 300, 0.4, 'lowpass', 0.4); }
+      else { R.ph = 'fly'; const T = sm.T[sm.n]; R.vel.copy(T).multiplyScalar(R.v); R.pos.copy(sm.P[sm.n]).addScaledVector(sm.NR[sm.n], -S.R + 0.2); }
+    }
+  } else if (R.ph === 'bowl') {
+    const Bw = S.bowl; R.bt += dt; const f = clamp(R.bt / R.Tb, 0, 1), r = Bw.r - 0.35 - (Bw.r - 0.35 - Bw.rh - 0.1) * Math.pow(f, 1.4), y = WTP_bowlY(Bw, r);
+    R.v = Math.sqrt(Math.max(4, R.v0 * R.v0 + 2 * WTP_G * (Bw.y0 - y))) * (1 - 0.3 * f); const w = Math.min(7, R.v / r); R.phi -= w * dt; R.r = r; R.laps = Math.floor((Math.PI - R.phi) / (Math.PI * 2));
+    if (f >= 1) { R.ph = 'fly'; R.pos.set(Bw.x, Bw.y1 - 0.3, Bw.z); R.vel.set(Math.sin(R.phi) * 1.2, -1.5, -Math.cos(R.phi) * 1.2); floatText('🪐 Hunin dibinden düşüyorsun!'); }
+  } else if (R.ph === 'fly') {
+    R.vel.y -= WTP_G * dt; R.pos.addScaledVector(R.vel, dt);
+    if (R.pos.y <= WTP_WL) { R.pos.y = WTP_WL; player.pos.copy(R.pos); WTP_splash(R.pos.x, R.pos.z, S.bowl ? 40 : 28, !!S.bowl); WTP_finish(R); WTP_rideEnd(true); return; }
+  }
+  WTP_pose();
+  if (state.now - (state.lastLookInput || 0) > 1.3) { const h = R.ph === 'bowl' ? Math.atan2(Math.sin(R.phi), -Math.cos(R.phi)) : player.yaw; camYaw += wrapA(h + Math.PI - camYaw) * (1 - Math.exp(-3 * dt)); camPitch = damp(camPitch, R.ph === 'bowl' ? 0.75 : 0.32, 2, dt); }
+}
+// rider pose for the current phase (player.pos = feet, the human group follows)
+function WTP_basis(feet, head, chest, h) {   // local +y → head, +z → chest
+  const X = WTP.x0.crossVectors(head, chest).normalize(); chest.crossVectors(X, head).normalize();
+  WTP.m4.makeBasis(X, head, chest); h.g.quaternion.setFromRotationMatrix(WTP.m4); h.g.position.copy(feet);
+}
+function WTP_limbs(h, mode, t) {
+  const A = h.armL, Bq = h.armR;
+  if (mode === 1) { A.rotation.set(-0.2, 0, 0.35); Bq.rotation.set(-0.2, 0, -0.35); h.elbowL.rotation.x = h.elbowR.rotation.x = -0.3; h.legL.rotation.x = h.legR.rotation.x = 0.05; h.kneeL.rotation.x = h.kneeR.rotation.x = 0.05; h.legL.rotation.z = -0.04; h.legR.rotation.z = 0.04; }
+  else if (mode === 2 || mode === 3) { A.rotation.set(-0.5, 0, 0.9); Bq.rotation.set(-0.5, 0, -0.9); h.elbowL.rotation.x = h.elbowR.rotation.x = -0.4; h.legL.rotation.x = h.legR.rotation.x = -1.35; h.kneeL.rotation.x = h.kneeR.rotation.x = mode === 3 ? 0.9 : 0.5; h.legL.rotation.z = h.legR.rotation.z = 0; }
+  else if (mode === 4) { A.rotation.set(-1.3, 0, 0.2); Bq.rotation.set(-1.3, 0, -0.2); h.elbowL.rotation.x = h.elbowR.rotation.x = -1.6; h.legL.rotation.x = h.legR.rotation.x = -2.1; h.kneeL.rotation.x = h.kneeR.rotation.x = 2.3; }
+  else if (mode === 5) { A.rotation.set(-3.0, 0, 0.1); Bq.rotation.set(-3.0, 0, -0.1); h.elbowL.rotation.x = h.elbowR.rotation.x = 0; h.legL.rotation.x = h.legR.rotation.x = 0; h.kneeL.rotation.x = h.kneeR.rotation.x = 0.05; }
+  h.g.children[4].position.y = 0; WTP_gun(h, false);
+}
+function WTP_gun(h, vis) { if (!h) return; if (h.mdWpn && h.mdWpn.grp) h.mdWpn.grp.visible = vis; for (const o of h.elbowR.children) if (o.isMesh && (o.material === M.trim || o.material === M.gunSkin) && o.visible !== vis) o.visible = vis; }
+function WTP_resetPose() {
+  const h = player.human; if (!h) return; WTP_gun(h, true);
+  for (const p of [h.armL, h.armR, h.legL, h.legR, h.kneeL, h.kneeR, h.elbowL, h.elbowR]) p.rotation.set(0, 0, 0);
+  h.g.rotation.set(0, player.yaw, 0); if (WTP.w && WTP.w.raft) WTP.w.raft.visible = false;
+}
+function WTP_raftMesh() {   // shared look for the family raft / river ring (local + remote riders)
+  if (!WTP_raftMesh.g) WTP_raftMesh.g = { raft: merge([colorize(new THREE.TorusGeometry(1.0, 0.32, 6, 14).rotateX(Math.PI / 2), '#ffb020'), colorize(new THREE.CylinderGeometry(0.95, 0.95, 0.1, 14).translate(0, -0.15, 0), '#2a8ad8')]), ring: colorize(new THREE.TorusGeometry(0.62, 0.24, 6, 14).rotateX(Math.PI / 2), '#ff7ae0') };
+  return WTP_raftMesh.g;
+}
+function WTP_pose() {
+  const h = player.human, R = WTP.ride; if (!h || !R) return;
+  const S = R.S, sm = WTP_samp(S), v = WTP.v, t = state.now;
+  if (R.ph === 'ready') { h.g.position.copy(player.pos); h.g.rotation.set(0, player.yaw, 0); animHuman(h, 0, 0.016, false); return; }
+  let mode = S.ty === 'raft' ? 2 : 1;
+  const feet = v[0], head = v[1], chest = v[2];
+  if (R.ph === 'go') {
+    const i = Math.min(sm.n, Math.round(clamp(R.s / sm.ds, 0, sm.n))), P = sm.P[i], T = sm.T[i], N = sm.NR[i], Sd = sm.SD[i], c = Math.cos(R.th), s = Math.sin(R.th);
+    const nb = chest.set(N.x * c - Sd.x * s, N.y * c - Sd.y * s, N.z * c - Sd.z * s);   // surface normal toward the axis
+    const ctr = WTP.c0.copy(P).addScaledVector(nb, -(S.R - (mode === 2 ? 0.45 : 0.2)));
+    if (mode === 2) { head.copy(nb).multiplyScalar(0.85).addScaledVector(T, -0.35).normalize(); chest.copy(T); feet.copy(ctr).addScaledVector(head, -0.95); }
+    else { head.copy(T).multiplyScalar(-1).addScaledVector(nb, 0.28).normalize(); feet.copy(ctr).addScaledVector(head, -0.85); }
+    player.yaw = Math.atan2(T.x, T.z);
+    player.pos.copy(feet); WTP_basis(feet, head, chest, h);
+    if (mode === 2) WTP_raftAt(ctr.x, ctr.y - 0.3, ctr.z, h.g.quaternion);
+  } else if (R.ph === 'bowl') {
+    const Bw = S.bowl, r = R.r, x = Bw.x + r * Math.cos(R.phi), z = Bw.z + r * Math.sin(R.phi), y = WTP_bowlY(Bw, r);
+    const dr = (WTP_bowlY(Bw, r + 0.05) - WTP_bowlY(Bw, r - 0.05)) / 0.1, nrm = chest.set(-dr * Math.cos(R.phi), 1, -dr * Math.sin(R.phi)).normalize();
+    const T = WTP.c0.set(Math.sin(R.phi), 0, -Math.cos(R.phi));
+    head.copy(T).multiplyScalar(-1).addScaledVector(nrm, 0.28).normalize();
+    feet.set(x, y, z).addScaledVector(nrm, 0.2).addScaledVector(head, -0.85); player.yaw = Math.atan2(T.x, T.z);
+    player.pos.copy(feet); WTP_basis(feet, head, chest, h);
+  } else {
+    mode = 1; const vel = R.vel, sp = vel.length() || 1; head.copy(vel).multiplyScalar(-1 / sp); chest.set(0, 1, 0);
+    if (Math.abs(head.y) > 0.95) chest.set(Math.sin(player.yaw), 0, Math.cos(player.yaw));
+    feet.copy(R.pos).addScaledVector(head, -0.9); player.pos.copy(R.pos); WTP_basis(feet, head, chest, h);
+    if (S.ty === 'raft') WTP_raftAt(0, -99, 0, null);
+  }
+  WTP_limbs(h, mode, t);
+}
+function WTP_raftAt(x, y, z, q) {
+  const W = WTP.w; if (!W) return;
+  if (!W.raft) { W.raft = new THREE.Mesh(WTP_raftMesh().raft, WTP.mats.vc); W.root.add(W.raft); }
+  W.raft.visible = y > -50; W.raft.position.set(x, y, z); if (q) W.raft.quaternion.copy(q);
+}
+
+// ---------------- 🛟 lazy river: rings drift on a real-time clock; hop on from the bank, paddle (W), steer (A/D), hop off (E)
+const WTP_RL = (() => { const R = WTP_RIV; return 2 * (2 * (R.hx - R.r)) + 2 * (2 * (R.hz - R.r)) + 2 * Math.PI * R.r; })();
+function WTP_rivAt(s, out) {   // centre line point + direction at arc length s (clockwise on the map, starting top-left)
+  const R = WTP_RIV, a = 2 * (R.hx - R.r), b = 2 * (R.hz - R.r), q = Math.PI * R.r / 2, x0 = R.cx - R.hx + R.r, x1 = R.cx + R.hx - R.r, z0 = R.cz - R.hz + R.r, z1 = R.cz + R.hz - R.r;
+  s = ((s % WTP_RL) + WTP_RL) % WTP_RL;
+  const seg = [[a, 'L', x0, R.cz - R.hz, 1, 0], [q, 'A', x1, z0, -Math.PI / 2], [b, 'L', R.cx + R.hx, z0, 0, 1], [q, 'A', x1, z1, 0], [a, 'L', x1, R.cz + R.hz, -1, 0], [q, 'A', x0, z1, Math.PI / 2], [b, 'L', R.cx - R.hx, z1, 0, -1], [q, 'A', x0, z0, Math.PI]];
+  for (const S of seg) { if (s <= S[0]) { if (S[1] === 'L') { out[0] = S[2] + S[4] * s; out[1] = S[3] + S[5] * s; out[2] = S[4]; out[3] = S[5]; } else { const an = S[4] + s / R.r; out[0] = S[2] + R.r * Math.cos(an); out[1] = S[3] + R.r * Math.sin(an); out[2] = -Math.sin(an); out[3] = Math.cos(an); } return out; } s -= S[0]; }
+  return out;
+}
+const WTP_ringS = (i, n, now = Date.now() / 1000) => i * WTP_RL / n + WTP_RIV.v * now;
+const WTP_rv = [0, 0, 0, 0];
+function WTP_ringNear(x, z) {   // nearest drifting ring to a point
+  const W = WTP.w, n = W ? W.ringN : (QUALITY === 'low' ? 12 : 18); let best = -1, bd = 1e9, bs = 0;
+  for (let i = 0; i < n; i++) { const s = WTP_ringS(i, n); WTP_rivAt(s, WTP_rv); const d = Math.hypot(WTP_rv[0] - x, WTP_rv[1] - z); if (d < bd) { bd = d; best = i; bs = s; } }
+  return { i: best, d: bd, s: bs };
+}
+function WTP_ringStart() {
+  if (!WTP_needTk() || !(WTP_free() || state.swim)) return;
+  const p = player.pos, r = WTP_ringNear(p.x, p.z); if (r.i < 0) return;
+  if (state.swim) endSwim(); state.hover = false;
+  WTP.ring = { i: r.i, s: r.s, lat: 0, dist: 0 }; floatText(isTouch ? '🛟 Simitteysin · joystick: kürek ve yön · eylem: in' : '🛟 Simitteysin · W: kürek · A/D: yön · E: in'); AudioSys.burst && AudioSys.burst(0.4, 600, 0.4, 'lowpass', 0.5);
+}
+function WTP_ringEnd() {
+  const G = WTP.ring; WTP.ring = null; WTP_resetPose(); if (!G) return;
+  WTP_rivAt(G.s, WTP_rv); const nx = WTP_rv[3], nz = -WTP_rv[2];   // left normal of the flow
+  let best = null; for (const sg of [1, -1]) { const x = WTP_rv[0] + nx * sg * (WTP_RIV.w + 1.2), z = WTP_rv[1] + nz * sg * (WTP_RIV.w + 1.2); if (!WTP_onBridge(x, z) && !WTP_in(x, z) && WTP_inB(x, z, -1)) { best = [x, z]; if (sg === 1) break; } }
+  if (!best) best = [WTP_rv[0] + nx * (WTP_RIV.w + 1.2), WTP_rv[1] + nz * (WTP_RIV.w + 1.2)];
+  player.pos.set(best[0], WTP_ground(best[0], best[1]) ?? WTP_DY, best[1]); player.vy = 0; player.onGround = true;
+  const m = Math.round(G.dist); WTP_L().ringM += m; if (m > 30) floatText(`🛟 ${m} m süzüldün`);
+}
+function WTP_ringTick(dt) {
+  const G = WTP.ring, h = player.human, v = WTP.v;
+  const sp = WTP_RIV.v * (1 + 0.9 * Math.max(0, input.my) - 0.6 * Math.max(0, -input.my));
+  G.s += sp * dt; G.dist += sp * dt; G.lat = clamp(G.lat + input.mx * 1.4 * dt, -1.6, 1.6);
+  if (G.dist >= WTP_RL && !G.lap) { G.lap = 1; floatText('🛟 Tembel Nehir\'de tam tur!'); if (!WTP_L().lapDone) { WTP_L().lapDone = 1; earn(60, '🛟 Tembel Nehir turu'); } }
+  WTP_rivAt(G.s, WTP_rv); const tx = WTP_rv[2], tz = WTP_rv[3], x = WTP_rv[0] - tz * G.lat, z = WTP_rv[1] + tx * G.lat, now = state.now, y = WTP_WL + Math.sin(now * 2 + G.s) * 0.05;
+  player.yaw = damp(player.yaw, player.yaw + wrapA(Math.atan2(tx, tz) + Math.sin(now * 0.7) * 0.3 - player.yaw), 3, dt);
+  const head = v[1].set(-Math.sin(player.yaw) * 0.35, 0.94, -Math.cos(player.yaw) * 0.35).normalize(), chest = v[2].set(Math.sin(player.yaw), 0, Math.cos(player.yaw));
+  const feet = v[0].set(x, y + 0.15, z).addScaledVector(head, -0.95);
+  player.pos.copy(feet); if (h) { WTP_basis(feet, head, chest, h); WTP_limbs(h, 3, now); }
+  WTP_ringLocal(x, y - 0.05, z);
+  if (state.now - (state.lastLookInput || 0) > 1.3) camYaw += wrapA(player.yaw + Math.PI - camYaw) * (1 - Math.exp(-1.5 * dt));
+}
+function WTP_ringLocal(x, y, z) {
+  const W = WTP.w; if (!W) return;
+  if (!W.myRing) { W.myRing = new THREE.Mesh(WTP_raftMesh().ring, WTP.mats.vc); W.root.add(W.myRing); }
+  W.myRing.visible = y > -50; W.myRing.position.set(x, y, z);
+}
+
+// ---------------- 🤸 diving tower: platform → jump → tricks in the air → judges
+function WTP_diveStart(h) {
+  if (!WTP_needTk() || !WTP_free()) return;
+  if (state.swim) endSwim(); state.hover = false;
+  WTP.dive = { ph: 'ready', h, y0: WTP_DY + h, c: new THREE.Vector3(WTP_DIVE.x + (WTP_DIVE.H.indexOf(h) - 1.5) * 0.9, WTP_DY + h + 0.9, WTP_DIVE.z + 3.2), vel: new THREE.Vector3(), t: 0, pitch: 0, twist: 0, flips: 0, twists: 0, cur: null, bomb: false, q: [] };
+  player.yaw = 0; camYaw = Math.PI / 2; camPitch = 0.12; floatText(`🤸 ${String(h).replace('.', ',')} m · ${isTouch ? 'eylem düğmesi' : 'E'} ile atla`);
+}
+function WTP_trick(k) {
+  const D = WTP.dive; if (!D || D.ph !== 'air') return false;
+  if (k === 'x') { if (!D.bomb && !D.cur) { D.bomb = true; floatText('💣 BOMBA!'); } return true; }
+  if (D.bomb) return true;
+  if (D.cur) { if (D.q.length < 2) D.q.push(k); return true; }
+  D.cur = { k, t: 0, d: k === 'q' ? 0.55 : 0.42 }; return true;
+}
+function WTP_diveTick(dt) {
+  const D = WTP.dive, h = player.human, v = WTP.v;
+  if (D.ph === 'ready') { const p = player.pos.set(D.c.x, D.y0, D.c.z); if (h) { h.g.position.copy(p); h.g.rotation.set(0, 0, 0); animHuman(h, 0, dt, false); } player.yaw = 0; return; }
+  D.t += dt; D.vel.y -= WTP_G * dt; D.c.addScaledVector(D.vel, dt);
+  if (D.cur) { D.cur.t += dt; if (D.cur.t >= D.cur.d) { if (D.cur.k === 'q') D.flips++; else D.twists++; floatText(D.cur.k === 'q' ? '🤸 Takla!' : '🌀 Burgu!'); D.cur = D.q.length ? { k: D.q[0], t: 0, d: D.q.shift() === 'q' ? 0.55 : 0.42 } : null; } }
+  const natural = D.bomb ? 0.25 : Math.min(Math.PI, 0.25 + D.t * 2.3), fp = D.cur && D.cur.k === 'q' ? D.cur.t / D.cur.d * Math.PI * 2 : 0, tw = D.cur && D.cur.k === 'r' ? D.cur.t / D.cur.d * Math.PI * 2 : 0;
+  D.pitch = natural + fp; D.twist = tw;
+  if (h) {   // rotate about the body centre (c), feet hang below it
+    h.g.rotation.set(D.pitch, player.yaw + D.twist, 0); h.g.updateMatrix();
+    v[0].set(0, 0.9, 0).applyEuler(h.g.rotation); h.g.position.copy(D.c).sub(v[0]); WTP_limbs(h, D.bomb ? 4 : D.cur ? 4 : 5, state.now);
+  }
+  player.pos.copy(D.c);
+  if (D.c.y <= WTP_WL + 0.2) WTP_diveEnter(D);
+}
+function WTP_diveEnter(D) {
+  const L = WTP_L(), unfinished = D.cur ? D.cur.t / D.cur.d : 0, off = Math.abs(wrapA(D.pitch - Math.PI)), q = clamp(1 - off / (Math.PI / 2), 0, 1);
+  let E, msg, belly = false;
+  if (D.bomb) { E = Math.min(9.5, 5.5 + D.h * 0.38); msg = '💣 Dev sıçrama!'; }
+  else if ((unfinished > 0.15 && unfinished < 0.85) || q < 0.3) { E = 1.5; belly = true; msg = '💥 Göbekleme!'; }
+  else { E = 3.6 + 4.4 * q + (D.flips + D.twists > 0 && q > 0.7 ? 1.2 : 0); msg = q > 0.8 ? '✨ Kusursuz giriş' : q > 0.55 ? '👍 Temiz giriş' : '😬 Yamuk giriş'; }
+  const Dd = 1 + 0.08 * D.h + 0.7 * D.flips + 0.5 * D.twists, J = [0, 1, 2].map(() => clamp(Math.round((E + MR(-0.6, 0.6)) * 2) / 2, 0, 10)), sc = Math.round((J[0] + J[1] + J[2]) * Dd * 10) / 10;
+  WTP.dive = null; WTP_resetPose(); WTP_splash(D.c.x, D.c.z, D.bomb ? 60 : belly ? 30 : 14, D.bomb || belly);
+  player.pos.set(D.c.x, WTP_WL - 1.6, D.c.z); startSwim(); if (state.swim) state.swim.under = true;
+  if (belly) { state.health = Math.max(5, state.health - 5); haptic([80]); }
+  L.dives++; const rec = sc > (L.dive || 0); if (rec) L.dive = sc;
+  const tr = [D.flips ? `${D.flips}× takla` : '', D.twists ? `${D.twists}× burgu` : '', D.bomb ? 'bomba' : ''].filter(Boolean).join(' + ');
+  showBig(`🤸 ${sc.toFixed(1)} PUAN`, belly ? '#ff7a5a' : rec ? '#ffd23a' : '#7fe8ff', 3.2, `${msg} · hakemler ${J.map(j => j.toFixed(1)).join(' · ')} · zorluk ${Dd.toFixed(2)}${tr ? ' · ' + tr : ''}${rec ? ' · 🏆 yeni rekor!' : ''}`);
+  if (rec && sc >= 40 && !L.diveBonus) { L.diveBonus = 1; earn(150, '🤸 Atlama ustası'); }
+  if (MP.on) { WTP_roomAdd('dv', MP.name || 'Sen', sc, true); WTP_send({ k: 'dv', sc }); }
+  WTP.boardDirty = true;
+}
+function WTP_diveJump() { const D = WTP.dive; if (!D || D.ph !== 'ready') return; D.ph = 'air'; D.t = 0; D.vel.set(0, 3.1, 1.5); AudioSys.tone && AudioSys.tone(520, 0.08, 0.08, 'sine'); document.body.classList.add('wtpAir'); }
+
+// ---------------- player hooks (wrapped functions: no edits in the shared chains)
+{ const f0 = updatePlayerFoot; updatePlayerFoot = function (dt) { if (WTP.ride) return WTP_rideTick(dt); if (WTP.ring) return WTP_ringTick(dt); if (WTP.dive) return WTP_diveTick(dt); return f0(dt); }; }
+{ const f0 = enterCar; enterCar = function () {
+  if (WTP.ride) { if (WTP.ride.ph === 'ready') { WTP.ride = null; WTP_resetPose(); player.pos.set(WTP_TOWER.x, WTP_DY, WTP_TOWER.z - 5); floatText('🛝 Kuleden indin'); } return; }
+  if (WTP.ring) { WTP_ringEnd(); return; }
+  if (WTP.dive) { if (WTP.dive.ph === 'ready') { WTP.dive = null; WTP_resetPose(); player.pos.set(WTP_DIVE.x - 2.5, WTP_DY, WTP_DIVE.z - 3); floatText('🤸 Kuleden indin'); } return; }
+  return f0(); }; }
+{ const f0 = shouldSwim; shouldSwim = function () { const p = player.pos; if (!state.interior && p.x > WTP_B.x0 && p.x < WTP_B.x1 && WTP_in(p.x, p.z)) { const wy = waterY(p.x, p.z); return wy - groundY(p.x, p.z) > 1.15 && p.y < wy + 0.2; } return f0(); }; }
+{ const f0 = underwaterFx; underwaterFx = function () {
+  const cam = camera.position; if (!WTP_in(cam.x, cam.z)) return f0();
+  const under = cam.y < waterY(cam.x, cam.z) - 0.05 && !state.interior;
+  if (under) { scene.fog.color.setRGB(0.1, 0.45, 0.6); scene.fog.near = 0; scene.fog.far = 30; }
+  if (under !== underwaterFx.on) { underwaterFx.on = under; document.body.classList.toggle('underwater', under); } }; }
+{ const f0 = myState; myState = function () { const o = f0(); if (!state.inCar && (WTP.ride || WTP.ring || (WTP.dive && WTP.dive.ph === 'air'))) o.wp = WTP_pk(); return o; }; }
+if (typeof wphBeach === 'function') { const f0 = wphBeach; wphBeach = (x, z) => !WTP_inB(x, z, 3) && f0(x, z); }
+function WTP_pk() {   // pose in the 'st' packet: [mode 1 lie / 2 raft / 3 ring / 4 tuck / 5 dive, euler x, y, z ×100, ring index]
+  const h = player.human; if (!h) return null; const e = h.g.rotation, R = WTP.ride;
+  const mode = WTP.ring ? 3 : WTP.dive ? (WTP.dive.bomb ? 4 : 5) : R && R.S.ty === 'raft' && R.ph === 'go' ? 2 : 1;
+  return [mode, Math.round(e.x * 100), Math.round(e.y * 100), Math.round(e.z * 100), WTP.ring ? WTP.ring.i : -1];
+}
+function WTP_remotes() {   // other players riding: body pose + their raft / ring; hide the drifting ring they took
+  const used = WTP.used || (WTP.used = new Set()); used.clear();
+  if (MP.on) for (const [id, r] of MP.remotes) {
+    const sn = r.snaps && r.snaps[r.snaps.length - 1], wp = sn && !sn.v && Array.isArray(sn.wp) ? sn.wp : null, h = r.human; let o = WTP.rem.get(id);
+    if (!wp || !h || !h.g.visible) { if (o) { if (o.m) o.m.parent && o.m.parent.remove(o.m); WTP.rem.delete(id); if (h) { h.g.rotation.set(0, r.r || 0, 0); WTP_gun(h, true); } } continue; }
+    if (!o) WTP.rem.set(id, o = { m: null, ty: 0 });
+    h.g.rotation.set(wp[1] / 100, wp[2] / 100, wp[3] / 100); WTP_limbs(h, wp[0] === 5 ? 5 : wp[0], state.now);
+    const ty = wp[0] === 2 ? 2 : wp[0] === 3 ? 3 : 0;
+    if (ty !== o.ty) { if (o.m) o.m.parent && o.m.parent.remove(o.m); o.m = null; o.ty = ty; if (ty) { const G = WTP_raftMesh(); o.m = new THREE.Mesh(ty === 2 ? G.raft : G.ring, WTP.mats ? WTP.mats.vc : new THREE.MeshStandardMaterial({ vertexColors: true })); scene.add(o.m); } }
+    if (o.m) { WTP_v0.set(0, ty === 2 ? 0.55 : 0.95, 0).applyEuler(h.g.rotation); o.m.position.set(r.x + WTP_v0.x, r.y + WTP_v0.y - 0.3, r.z + WTP_v0.z); o.m.rotation.set(0, wp[2] / 100, 0); }
+    if (ty === 3 && wp[4] >= 0) used.add(wp[4]);
+  }
+  for (const [id, o] of WTP.rem) if (!MP.remotes.has(id)) { if (o.m) o.m.parent && o.m.parent.remove(o.m); WTP.rem.delete(id); }
+}
+const WTP_v0 = new THREE.Vector3();
+
+// ---------------- per frame
+function WTP_dom() {
+  if (WTP.hud) return;
+  const st = document.createElement('style');
+  st.textContent = `#wtpHud{position:absolute;left:50%;top:calc(84px + var(--st,0px));transform:translateX(-50%);display:none;min-width:180px;max-width:min(560px,80vw);padding:6px 14px;border-radius:12px;background:#06304acc;color:#fff;font:600 14px 'Barlow Semi Condensed','Noto Emoji',sans-serif;text-align:center;text-shadow:0 1px 2px #000;pointer-events:none;border:1px solid #7fe8ff66}
+#wtpHud b{font:400 22px 'Big Shoulders Display',Impact,sans-serif;letter-spacing:.5px}#wtpHud small{opacity:.85}
+#wtpTq,#wtpTr,#wtpTx{display:none;flex-direction:column;line-height:1;font-size:22px;background:#1a9ad866;border-color:#7fe8ff}#wtpTq small,#wtpTr small,#wtpTx small{font-size:11px;margin-top:2px}
+#wtpTq{right:calc(30px + var(--sr,0px));bottom:236px}#wtpTr{right:calc(118px + var(--sr,0px));bottom:236px}#wtpTx{right:calc(206px + var(--sr,0px));bottom:236px}
+body.wtpAir #wtpTq,body.wtpAir #wtpTr,body.wtpAir #wtpTx{display:flex}
+@media (max-height:500px){#wtpTq,#wtpTr,#wtpTx{bottom:196px}}
+@media (orientation:portrait){#wtpHud{top:calc(200px + var(--st,0px))}}`;
+  document.head.appendChild(st);
+  const hud = document.createElement('div'); hud.id = 'wtpHud'; ($('hud') || document.body).appendChild(hud); WTP.hud = hud;
+  const T = $('touch');
+  if (T) { const o = { passive: false }, mk = (id, html, k) => { const b = document.createElement('div'); b.className = 'btn'; b.id = id; b.innerHTML = html; T.appendChild(b);
+      b.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); b.classList.add('down'); WTP_trick(k); }, o); const up = e => { e.preventDefault(); b.classList.remove('down'); }; b.addEventListener('touchend', up, o); b.addEventListener('touchcancel', up, o); };
+    mk('wtpTq', '🤸<br><small>TAKLA</small>', 'q'); mk('wtpTr', '🌀<br><small>BURGU</small>', 'r'); mk('wtpTx', '💣<br><small>BOMBA</small>', 'x'); }
+}
+try { for (const r of [hudxR('wtpHud', '🌊 Su parkı göstergesi', 'hud', 't'), hudxR('wtpTq', '🤸 Atlama: takla', 'touch', 'bmfx', 'w'), hudxR('wtpTr', '🌀 Atlama: burgu', 'touch', 'bmfx', 'w'), hudxR('wtpTx', '💣 Atlama: bomba', 'touch', 'bmfx', 'w')]) if (!HUDX_BY[r.id]) { HUDX_REG.push(r); HUDX_BY[r.id] = r; } } catch (e) { console.error('wtp hudx', e); }
+PLUG.keys.push(e => {
+  if (WTP.dive && WTP.dive.ph === 'air' && !state.shopOpen && !state.phoneOpen) { if (e.code === 'KeyQ') return WTP_trick('q'); if (e.code === 'KeyR') return WTP_trick('r'); if (e.code === 'KeyX') return WTP_trick('x'); }
+  return false;
+});
+function WTP_hudTick() {
+  const el = WTP.hud; if (!el) return;
+  let h = ''; const R = WTP.ride, G = WTP.ring, D = WTP.dive;
+  if (R) { const S = R.S; h = R.ph === 'ready' ? `${S.ic} <b>${S.n}</b><br><small>${isTouch ? 'Eylem düğmesi: kay · araç düğmesi: in' : 'E: kay · F: in'}</small>` : `${S.ic} <b>${(R.t).toFixed(1)} sn</b> · ${Math.round(R.v * 3.6)} km/s${R.ph === 'bowl' ? ` · 🪐 tur ${R.laps + 1}` : ''}${R.ph === 'go' && WTP_inp.tuck ? ' · 🚀 yatık' : ''}`; }
+  else if (G) h = `🛟 <b>Tembel Nehir</b> · ${Math.round(G.dist)} m<br><small>${isTouch ? 'joystick: kürek / yön · eylem: in' : 'W: kürek · A/D: yön · E: in'}</small>`;
+  else if (D) h = D.ph === 'ready' ? `🤸 <b>${String(D.h).replace('.', ',')} m</b><br><small>${isTouch ? 'Atla, havada 🤸 🌀 💣' : 'E: atla · havada Q takla · R burgu · X bomba'}</small>` : `🤸 <b>${String(D.h).replace('.', ',')} m</b> ${D.flips ? D.flips + '× takla ' : ''}${D.twists ? D.twists + '× burgu ' : ''}${D.bomb ? '💣' : ''}`;
+  else if (WTP.waveOn && WTP_inR(WTP_POOLS[1], player.pos.x, player.pos.z, 4)) h = '🌊 <b>DALGA ZAMANI</b>';
+  if (h !== WTP.hudH) { WTP.hudH = h; el.innerHTML = h; }
+  el.style.display = h ? 'block' : 'none';
+  const air = !!(D && D.ph === 'air'); if (air !== WTP.airC) { WTP.airC = air; document.body.classList.toggle('wtpAir', air); }
+}
+function WTP_anim(dt) {
+  const W = WTP.w; if (!W) return; const now = Date.now() / 1000, v = WTP.v;
+  const P = player.pos, d = Math.hypot(Math.max(0, Math.abs(P.x - 426) - 52), Math.max(0, Math.abs(P.z - 1090) - 124)); if (d > (QUALITY === 'low' ? 160 : 260)) return;
+  // waves
+  { const A = WTP_waveA(now), on = A > 0.3; if (on !== WTP.waveOn) { WTP.waveOn = on; if (on && WTP_inB(P.x, P.z, 40)) floatText('🌊 Dalga zamanı! Dalga havuzuna koş'); }
+    W.waveT += dt; if (W.waveT > (QUALITY === 'low' ? 1 / 20 : 1 / 40)) { W.waveT = 0; const pa = W.wave.geometry.attributes.position; for (let i = 0; i < pa.count; i++) pa.setY(i, WTP_WL + WTP_waveH(pa.getX(i), pa.getZ(i), now, A)); pa.needsUpdate = true; W.wave.geometry.computeVertexNormals(); } }
+  // rings
+  { const im = W.rings, n = W.ringN, m4 = WTP.m4, q = WTP.q, sc = v[1], used = WTP.used;
+    for (let i = 0; i < n; i++) { const s = WTP_ringS(i, n, now), hide = (WTP.ring && WTP.ring.i === i) || (used && used.has(i)); WTP_rivAt(s, WTP_rv);
+      q.setFromAxisAngle(v[2].set(0, 1, 0), s * 0.3); m4.compose(v[0].set(WTP_rv[0] + Math.sin(s * 0.5) * 0.6, WTP_WL + Math.sin(now * 2 + i) * 0.05, WTP_rv[1] + Math.cos(s * 0.4) * 0.6), q, sc.setScalar(hide ? 0 : 1)); im.setMatrixAt(i, m4); }
+    im.instanceMatrix.needsUpdate = true; if (!WTP.ring && W.myRing) W.myRing.visible = false; }
+  // tipping bucket (24 s cycle: fill, dump, return) + splash on whoever stands under it
+  { const Bk = WTP_BUCKET, t = now % Bk.P, n = Math.floor(now / Bk.P), a = t < 20 ? t / 20 * 0.35 : t < 21.2 ? 0.35 + (t - 20) / 1.2 * 1.9 : t < 23 ? 2.25 : 2.25 * (1 - (t - 23)); W.bucket.rotation.z = a;
+    if (t > 20.6 && t < 22.5 && Math.random() < dt * 30) FX.norm.spawn(Bk.x + MR(-0.6, 0.6) + 0.8, WTP_DY + 4.2, Bk.z + MR(-0.6, 0.6), MR(-0.5, 0.5), MR(-4, -2), MR(-0.5, 0.5), 0.7, 0.5, 0.8, 0.85, 0.95, 1, 0.8, 10);
+    if (t > 20.8 && n !== WTP.bucketN && Math.hypot(P.x - Bk.x - 0.8, P.z - Bk.z) < 2.6 && Math.abs(P.y - WTP_DY) < 1.5) { WTP.bucketN = n; state.health = Math.min(100, state.health + 5); floatText('💦 Şıpır! Kova üstüne döküldü'); haptic([30, 20, 30]); } }
+  // mushroom fountains (only close by)
+  if (Math.hypot(P.x - 410, P.z - 1138) < 45) for (const [x, z] of W.mush) if (Math.random() < dt * (QUALITY === 'low' ? 6 : 14)) { const a = Math.random() * 6.28; FX.norm.spawn(x + Math.cos(a) * 1.2, WTP_DY + 1.95, z + Math.sin(a) * 1.2, Math.cos(a) * 1.2, MR(-0.5, 0.3), Math.sin(a) * 1.2, 0.8, 0.25, 0.4, 0.85, 0.95, 1, 0.7, 9); }
+  WTP.boardT += dt; if (WTP.boardT > 2) { WTP.boardT = 0; WTP_boardDraw(); }
+}
+function WTP_interact(P) {
+  if (state.interact || !WTP_free() && !state.swim) return;
+  const dd = (x, z) => Math.hypot(P.x - x, P.z - z), onDeck = Math.abs(P.y - WTP_DY) < 1.2;
+  if (!state.swim) {
+    if (dd(WTP_BOOTH.x - 2.2, WTP_BOOTH.z) < 2.6 && P.y < 1.5) { state.interact = { label: WTP_tk() ? '🎟 SU PARKI GİŞESİ · rekorlar' : `🎟 SU PARKI BİLETİ · $${WTP_PRICE.tk}`, fn: () => openShop('wtpGate') }; return; }
+    if (onDeck && dd(WTP_CHG.x, WTP_CHG.z) < 2.6) { state.interact = { label: '👙 SOYUNMA KABİNİ · dolap · mayo', fn: () => openShop('wtpLock') }; return; }
+    if (onDeck && dd(WTP_TOWER.x, WTP_TOWER.z - 5) < 2.6) { state.interact = { label: '🛝 KAYDIRAK KULESİ · kaydırak seç', fn: () => { if (WTP_needTk()) openShop('wtpSlides'); } }; return; }
+    if (onDeck && dd(WTP_DIVE.x - 2.4, WTP_DIVE.z - 2.6) < 2.6) { state.interact = { label: '🤸 ATLAMA KULESİ · platform seç', fn: () => { if (WTP_needTk()) openShop('wtpDive'); } }; return; }
+    if (onDeck && dd(WTP_BOARD.x - 1.5, WTP_BOARD.z) < 3) { state.interact = { label: '🏆 REKOR TABLOSU', fn: () => openShop('wtpGate') }; return; }
+  }
+  const sd = Math.abs(WTP_rsd(P.x, P.z));
+  if (sd < WTP_RIV.w + 2.2 && !WTP_onBridge(P.x, P.z) && (state.swim || (onDeck && sd > WTP_RIV.w - 0.2))) { const r = WTP_ringNear(P.x, P.z); if (r.d < 14) state.interact = { label: `🛟 SİMİDE BİN · ${Math.round(r.d)} m`, fn: WTP_ringStart }; }
+}
+function WTP_update(dt) {
+  WTP_dom(); WTP.t += dt;
+  const P = player.pos, L = WTP_L(), near = WTP_inB(P.x, P.z, 300);
+  if (state.dead || state.inCar) { if (WTP.ride || WTP.ring || WTP.dive) { WTP.ride = WTP.ring = WTP.dive = null; WTP_resetPose(); } }
+  WTP_remotes(); WTP_anim(dt);
+  if (WTP.ride) { const R = WTP.ride; if (R.ph === 'ready') state.interact = { label: `${R.S.ic} KAY! · ${R.S.n}`, fn: () => { if (WTP.ride && WTP.ride.ph === 'ready') { WTP.ride.ph = 'go'; WTP.ride.t = 0; AudioSys.burst && AudioSys.burst(0.3, 900, 0.3, 'lowpass', 0.5); } } }; else state.interact = null; }
+  else if (WTP.ring) state.interact = { label: '🛟 SİMİTTEN İN', fn: WTP_ringEnd };
+  else if (WTP.dive) state.interact = WTP.dive.ph === 'ready' ? { label: '🤸 ATLA!', fn: WTP_diveJump } : null;
+  else if (near) WTP_interact(P);
+  // ticket: walking around inside without one → friendly reminder, then the lifeguard walks you out
+  const inside = WTP_inB(P.x, P.z, -1) && P.y > WTP_DY - 2.5 && !state.inCar && !state.fly;
+  if (inside && !WTP_tk() && !WTP.ride && !WTP.ring && !WTP.dive) {
+    if (WTP.noTk === 0) floatText(`🎟 Su parkı biletli · gişe girişte ($${WTP_PRICE.tk})`);
+    WTP.noTk += dt; if (WTP.noTk > 12) { WTP.noTk = 0; if (state.swim) endSwim(); player.pos.set(WTP_BOOTH.x - 3, 0, WTP_BOOTH.z + 3); showBig('🦺 CANKURTARAN', '#ff7a5a', 3, 'Biletsiz giriş yok · gişeden bilet al'); }
+  } else WTP.noTk = 0;
+  if (L.suit >= 0 && !WTP_inB(P.x, P.z, 450)) WTP_unwear('🔐 Dolap görevlisi kıyafetlerini teslim etti');
+  if (near && MP.on && WTP.t - WTP.qT > 120) { WTP.qT = WTP.t; WTP_send({ k: 'q' }); WTP_shareBests(); }
+  if (!MP.on && Object.keys(WTP.room).length) { WTP.room = {}; WTP.boardDirty = true; }
+  WTP_hudTick();
+}
+PLUG.update.push(dt => { try { WTP_update(dt); } catch (e) { console.error('wtp', e); } });
+PLUG.dots.push(dot => { dot(WTP_BOOTH.x, WTP_BOOTH.z, '#3fc4e0', 5, false); if (WTP.ring || WTP.ride) dot(player.pos.x, player.pos.z, '#ffffff', 3, true); });
+
+// ---------------- 📱 phone app
+PLUG.apps.wtpApp = { html: head => {
+  const L = WTP_L(); let h = head('🌊 Su Parkı', '#1a9ad8') + '<div class="phBody">';
+  h += `<div class="phRow"><div><b>${WTP_tk() ? `🎟 Bilet · ${Math.ceil((L.tk - Date.now()) / 60000)} dk` : '🎟 Bilet yok'}</b><small>${L.suit >= 0 ? '👙 ' + WTP_SUITS[L.suit].n : 'Mayo dolapta'} · ${L.visits || 0} ziyaret · 🛟 ${L.ringM || 0} m nehir</small></div><button class="phBtn" data-wtpgps="1">📍 GPS</button></div>`;
+  h += '<div class="phSec">🛝 Kaydıraklar</div>';
+  for (const S of WTP_SL) { const b = L.best[S.id], m = L.med[S.id] || 0, md = WTP_medT(S), top = WTP_top(S.id);
+    h += `<div class="phRow"><div><b>${S.ic} ${S.n}</b><small>${S.d} · 🥇 ${WTP_fmtH(md[2])} · ${L.runs[S.id] || 0} kayış${MP.on && top.length ? ' · oda: ' + top.slice(0, 3).map(q => `${esc(q.n)} ${WTP_fmtH(q.v)}`).join(', ') : ''}</small></div><span>${b ? WTP_fmtH(b) : '—'} ${m ? WTP_MEDN[m].split(' ')[0] : ''}</span></div>`; }
+  h += '<div class="phSec">🤸 Atlama kulesi</div>';
+  const dt = WTP_top('dv');
+  h += `<div class="phRow"><div><b>En iyi: ${L.dive ? L.dive.toFixed(1) + ' puan' : '—'}</b><small>${L.dives || 0} atlayış${MP.on && dt.length ? ' · oda: ' + dt.slice(0, 3).map(q => `${esc(q.n)} ${q.v.toFixed(1)}`).join(', ') : ''}</small></div></div>`;
+  h += `<p class="phNote">Sahil Yolu'nun güney ucunda, kumsalda. Gişeden bilet al, soyunma kabininde dolap kiralayıp mayonu giy. Kaydırak kulesinde 4 kaydırak, dalga havuzunda her 80 saniyede dalga, Tembel Nehir'de simitle süzülme, atlama kulesinde hakem puanı. ${isTouch ? 'Kaydırakta joystick ileri: yat ve hızlan.' : 'Kaydırakta W: yat ve hızlan, A/D: yaslan.'}</p>`;
+  return h + '</div>';
+}, click: d => { if (d.wtpgps === undefined) return false; state.waypoint = { x: WTP_BOOTH.x, z: WTP_BOOTH.z, label: '🌊 Vista Su Parkı' }; floatText('📍 Vista Su Parkı işaretlendi'); closePhone(); return true; } };
+{ const i = APPS.findIndex(a => a[0] === 'settings'); APPS.splice(i < 0 ? APPS.length : i, 0, ['wtpApp', '🌊', 'Su Parkı', '#1a9ad8']); }
 
 function polMapDots(dot) { const E = PCR.call; if (!E || state.interior) return; const w = state.waypoint; if (w && w.pol) dot(w.x, w.z, Math.sin(state.now * 8) > 0 ? '#3a7aff' : '#ff3040', 10, true); }
 // ---------------- station: rank, vehicles by rank, dispatch toggle
