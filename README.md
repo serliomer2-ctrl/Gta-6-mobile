@@ -1209,6 +1209,67 @@ Mevcut havacılığın üstüne kurulan pilot kariyeri: uçak fiziği (`planePhy
   - Yeni araç türü `airlTP`. `createPlane`, `exitPassenger` (havada inmeyi engeller) ve `groundY` (yüzer iskele) sarmalandı. `patch.py` yok.
   - Test: `airlForce('yk' | 'gs' | 'kt' | 'palm' | 'mercan' | 'mk', kargo, 'vb' | 'mr' …)`.
 
+## 🏗 Kendi evini inşa et (arsa + inşa modu)
+- **6 satılık boş arsa** (20×20 m, haritada sarı nokta, sahibiysen yeşil, inşaat sürerken yanıp söner; Vista Haritalar'da 🏗 Hizmetler):
+  - Güney Kırsalı: **Yeşilköy Doğu Arsası** ve **Yeşilköy Batı Arsası** ($22.000)
+  - Kuzey Ormanları: **Ayna Göl Kıyısı Arsası** ($38.000)
+  - Doğu Adaları: **Lagün Plajı Arsası** ($55.000)
+  - Batı Çölü: **Kum Tepesi Arsası** ($15.000)
+  - Şehir kenarı: **Park Sırtı Arsası** ($45.000)
+  - Arsanın önündeki **SATILIK ARSA** tabelasında E ile satın alınır. Arsa, düzleştirilmiş bir toprak zemin (kenarları şevli) ve köşe kazıklarıyla görünür. Arsaların üstündeki ağaç, palmiye ve çalılar (bütün bölgelerin instanced bitki örtüsü) ve orman ağacı çarpışmaları, demiryolu ve havayolu temizliğindeki yöntemle kaldırılır. MEM2 her bölge kurduğunda bu temizlik yeniden yapılır.
+- **İnşa modu:** Tabeladaki ev menüsünden açılır. Arsandayken **I** tuşu, 🏗 yan düğmesi ya da telefondaki 🏗 Arsa uygulaması da açar.
+  - Kamera arsanın üstünde, yukarıdan bakan bir yörünge kamerasıdır.
+  - Dokunmatik: dokun = yerleştir, sürükle = döndür, iki parmak = yakınlaştır ve kaydır.
+  - PC: tık = yerleştir, sürükle = döndür, sağ tık = kaydır, tekerlek = yakınlaştır. Tuşlar: WASD kaydır, Q/E kamerayı döndür, R parçayı döndür, X sil, Ctrl+Z / U geri al, PgUp/PgDn kat değiştir, 1–6 kategori, Enter inşa et, Esc çık.
+  - Izgara 10×10 hücreden oluşur, her hücre 2 m'dir. 3 kat vardır: Zemin, 1. kat, 2. kat.
+  - Yeşil hayalet parça uygun yeri, kırmızı uygun olmayan yeri gösterir. Duvarlar hücre kenarına oturur ve parmağa en yakın kenar seçilir. Aynı yerdeki parça değiştirilir, örneğin duvarın yerine kapı konur.
+  - Seçtiğin kattan üstteki katlar gizlenir. Çatılar yalnızca Çatı kategorisindeyken görünür.
+  - Her parça için 8 malzeme rengi vardır. Mobilyalar kendi renk seçeneklerini kullanır.
+- **Parçalar:**
+  - 🟫 Zemin: döşeme.
+  - 🧱 Duvar: düz, kapılı, pencereli, cam.
+  - 🏠 Çatı: düz çatı/teras (üstünde yürünür), eğimli çatı, üst sıra eğimli çatı, mahya.
+  - 🪜 Merdiven: 2 hücre boyunca bir üst kata çıkar. Üstü boş kalmalıdır.
+  - 🌳 Bahçe: çit, bahçe kapısı, bahçe yolu, havuz (2×2), ağaç, bahçe lambası.
+  - 🛋 Mobilya: Gerçek Hayat evlerindeki `FURN` mobilyalarının aynısı (`furnMesh` ile çizilir). Koltuk, berjer, yatak, TV, yemek masası, sehpa, lambader, bitki, halı, kitaplık, gardırop, mutfak, çalışma masası, parti hoparlörü, piyano, akvaryum.
+  - Ekranda yeni (ödenmemiş) parçalar mavi parlar.
+  - Üst çubuk değişikliğin tutarını gösterir. Silinen parçanın yarı fiyatı iade edilir.
+  - **✓ İnşa et** farkı öder. Kaydedilmemiş değişiklikle çıkarken ✕ iki kez basılmalıdır.
+- **İnşaat:** Oyun saatiyle sürer. Süre 0,3 saat artı parça başına 0,035 saat (mobilya 0,01), en çok 8 saattir.
+  - Uyumak ve saat atlamaları da sayılır.
+  - Yeni parçalar sarı yarı saydam görünür ve etraflarında iskele kurulur. Yakındayken çekiç sesleri duyulur.
+  - Durum kapıdaki tabelada, ekranın üstündeki baloncukta ve telefonda yazar.
+  - Ev menüsündeki **⚡ Ustaları hızlandır** ile inşaat hemen biter. Ücret, kalan saat başına yaklaşık $350'dır.
+- **Bitmiş ev:**
+  - Duvarlar, kapı kenarları, pencereler, çit, ağaç ve mobilyalar çarpışır (`collide` sarmalanır). Kapıdan girilir.
+  - Döşemeler, üst katlar, teraslar, merdiven rampaları, havuz kenarı ve şevli arsa zemini üstünde yürünür (`surfaceY` sarmalanır).
+  - Duvarlar, tavanlar ve çatılar kamerayı ve görüş hattını keser (`insideBuilding` sarmalanır). Böylece içerideyken kamera duvarın önüne yaklaşır.
+  - Geceleri pencereler ve lambalar yanar. İçerideyken (üstünde tavan varken) gece mevcut `interiorLight` sıcak bir oda ışığı olarak ödünç alınır. Yeni ışık eklenmez.
+  - Yatakta **UYU & KAYDET**: 8 saat geçer, can dolar ve ev doğuş noktası olur. Online'da saat oda sahibindedir.
+  - Ev menüsünden doğuş noktası seçilip kaldırılabilir. Çadır ya da karavan doğuş noktası seçilince o öncelik alır. Emlak mülkü sonradan doğuş noktası yapılırsa o da öncelik alır.
+  - Koltukta dinlenilir. Havuzda serinlenir: can +15, kamp sıcaklığı +30.
+- **🎉 Bahçe partisi:** Ev menüsünden ya da evdeki 🔊 parti hoparlöründen başlar. Gerçek Hayat ev partisindeki fikir kullanılır:
+  - Odadakilere telefonla davet gider ve haritada pembe nokta çıkar.
+  - Ortak saatle ritim çalar, konfeti yağar, lamba renkleri döner.
+  - Misafirler tabelada **🎉 PARTİYE KATIL** seçer, sonra E ile dans eder. Dans mevcut `emote` paketiyle görünür. Her misafir ev sahibine +3 itibar verir.
+- **Online:** Herkes diğer oyuncuların yaptığı evleri aynı arsada görür ve evlerin duvarları onlar için de çarpışır.
+  - Sahip 5 sn'de bir `{ t:'hb', k:'b', h:[[arsa, sürüm]], pt }` işareti yollar.
+  - Yeni sürümü gören oyuncu `{ k:'q' }` ile sorar. Sahip ona özel olarak `{ k:'L', b, n }` gönderir: en çok 400 tamsayı, 255 parçalık ev ~1,7 KB. Gelen veri doğrulanır.
+  - Aynı arsaya iki oyuncu sahipse herkes kendi evini görür.
+- **Kayıt:** Kayıt anahtarı `life54`. Biçimi: `{ own:{arsa:1}, h:{ arsa:{ b:[...], n:[...], t, st, v } }, sp, done, pg, maxG }`.
+  - Her parça tek bir tamsayıdır: `(((tür·128 + hücre)·4 + kat)·4 + dönüş)·8 + renk`. Kenar parçalarında dönüş, kenarın yönünü (K/B) tutar.
+- **Bellek:**
+  - Her ev malzeme başına tek mesh olarak birleştirilir: köşe renkli opak, cam, su ve parlayan. Doku ve uv yoktur.
+  - Ev ve arsa yalnızca 330 m içinde kurulur, 430 m dışında tamamen boşaltılır.
+  - 255 parçalık iki katlı ev ve bahçe: GPU geometrisi 0,31–0,90 MB (iki ölçüm, 8.400 üçgen), JS heap +0,8–1,6 MB. 114 parçalık ev: 0,40 MB.
+  - Telefon, düşük kalite, GC sonrası: doğuşta 75,2 → 77,6 MB, Yeşilköy arsasının yanında 78,2 → 80,0 MB.
+- **Başarımlar:** Kendi Evim, Mimar (150 parça), İki Katlı, Bahçe Partisi (3 misafir).
+- **Teknik:**
+  - Önek `hb` / `HB`, MP paketi `hb`.
+  - Sarmalananlar: `collide`, `surfaceY`, `insideBuilding`, `updateCamera` (inşa kamerası), `updatePlayerFoot` (inşa modunda oyuncu durur), `spawnPoint`.
+  - `patch.py` yoktur.
+  - Test kancaları: `hbOpenBuild(i)`, `hbEnc`, `hbCanPlace`, `hbCommit()`, `hbClear()`.
+
 ## 🎨 Görsel iyileştirmeler (3D modeller)
 - 🔫 Silahlar artık sınıfına göre farklı görünüyor: tabanca, UZI tipi hafif makineli, dürbünlü taramalı tüfek, ahşap kundaklı pompalı, omuz roketatarı ve parlayan bobinli lazer — elindeki silah seçtiğin silaha göre anında değişiyor (kaplamalar/altın skin aynen çalışıyor).
 - 🧍 Silah artık eldeki avuca oturuyor ve nişan alırken namlu ileri bakıyor (eskiden hazır karakterlerde kolun içinde kayboluyordu); NPC'ler, polisler ve çeteciler de tabanca/UZI/pompalı taşıyor.

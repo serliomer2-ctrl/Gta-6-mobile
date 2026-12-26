@@ -38899,6 +38899,922 @@ PLUG.update.push(dt => {
 // test helper
 function airlForce(to, cargo, from) { airlStart(to || 'yk', cargo, from || 'vb'); }
 
+// ============================================================ 🏗 HB · KENDİ EVİNİ İNŞA ET — build your own house (prefix hb / HB · save key life54 · MP packet 'hb')
+//   Six empty plots for sale outside the city (2 × Güney Kırsalı near Yeşilköy, Ayna Göl shore in Kuzey Ormanları, a Lagün beach plot in
+//   Doğu Adaları, Batı Çölü, the park ridge at the city edge). Buy one at its sign (or from the 🏗 Arsa phone app), then open the build
+//   mode (sign menu, I key, 🏗 side button): an orbit / top-down camera over a 10 × 10 grid of 2 m cells, 3 levels. Modular pieces:
+//   floor tiles, walls (plain / door / window / glass), flat · sloped · ridge roofs, stairs to the next level, fence + gate, garden path,
+//   pool, trees, garden lamps and the existing Life RP furniture (FURN + furnMesh, incl. the party speaker). Rotate, delete, undo,
+//   8 material colours per piece. Committing pays the difference (removed pieces refund 50 %) and starts the construction: it takes
+//   in-game time (sleeping skips it) with a scaffold look; finished pieces become solid (collide / surfaceY wrappers: walls, floors,
+//   stairs, terraces, furniture), windows and lamps glow at night, the bed sleeps & saves and the house can be the spawn point.
+//   Memory: every house is merged into one mesh per material (vertex colours, no textures), built only within ~330 m and dropped
+//   beyond ~430 m. Save: life54.h[plot] = { b: [piece ints], n: [pending ints], t: hours left, v: version } — one int per piece:
+//   (((type·128 + cell)·4 + level)·4 + rot)·8 + colour. MP: a 5 s beacon { k:'b', h:[[plot, v]] }; others ask ('q') for a new version
+//   and get the layout ('L', ≤ 400 ints) privately. The open-air house party (speaker / house menu) invites the room like the
+//   Life RP house party (phone call, pink map dot), guests join at the sign and dance.
+const HB_C = 2, HB_N = 10, HB_S = 11, HB_FH = 3, HB_MAXP = 400, HB_NEAR = 330, HB_FAR = 430;
+const HB_PLOTS = [
+  { id: 'yk1', n: 'Yeşilköy Doğu Arsası', r: 'Güney Kırsalı', x: -390, z: 1280, p: 22000 },
+  { id: 'yk2', n: 'Yeşilköy Batı Arsası', r: 'Güney Kırsalı', x: -707, z: 1365, p: 22000 },
+  { id: 'gol', n: 'Ayna Göl Kıyısı Arsası', r: 'Kuzey Ormanları', x: -300, z: -1330, p: 38000 },
+  { id: 'ada', n: 'Lagün Plajı Arsası', r: 'Doğu Adaları', x: 2090, z: 212, p: 55000 },
+  { id: 'col', n: 'Kum Tepesi Arsası', r: 'Batı Çölü', x: -1390, z: 640, p: 15000 },
+  { id: 'park', n: 'Park Sırtı Arsası', r: 'Vista Bay · şehir kenarı', x: 300, z: -450, p: 45000 },
+];
+const HB_PAL = {
+  wl: ['#f2efe8', '#e8d8b8', '#c8643a', '#8a8e94', '#6a8ab8', '#7a9a6a', '#9a6a40', '#a04a32'],
+  fl: ['#a87a4a', '#d8b888', '#e8e4dc', '#7a7e84', '#b8583a', '#3a3a40', '#5a7a4a', '#c8c0b0'],
+  rf: ['#a8402a', '#3a3d44', '#4a6a4a', '#6a4a30', '#b8b8b8', '#2a4a7a', '#d8a050', '#f2efe8'],
+  wd: ['#8a6440', '#5a3a22', '#c8a070', '#f2efe8', '#3a3d42', '#6a8a5a', '#a04a32', '#d8d0c0'],
+  st: ['#9a958c', '#c8c0b0', '#6a6660', '#b8583a', '#d8c8a0', '#7a8a6a', '#4a4a50', '#e8e4dc'],
+  pl: ['#f2efe8', '#d8d0c0', '#8a8e94', '#3a3d44', '#c8a070', '#6a8ab8', '#a87a4a', '#b8583a'],
+  gr: ['#3a7a3a', '#5a9a3a', '#2a5a3a', '#7a9a2a', '#a86a2a', '#c84a3a', '#d8b030', '#6a8a7a'],
+  mt: ['#2a2c30', '#6a6e74', '#e8e4dc', '#8a6440', '#2a4a7a', '#5a3a22', '#a8a090', '#3a5a3a'],
+};
+const HB_CATS = [['zemin', '🟫', 'Zemin'], ['duvar', '🧱', 'Duvar'], ['cati', '🏠', 'Çatı'], ['kat', '🪜', 'Merdiven'], ['bahce', '🌳', 'Bahçe'], ['mobilya', '🛋', 'Mobilya']];
+// slot: f floor-ish (per cell) · e edge · r roof (top of level) · s stairs · o object (per cell)
+const HB_P = [null,
+  { k: 'floor', n: 'Döşeme', i: '🟫', c: 'zemin', p: 120, s: 'f', pal: 'fl' },
+  { k: 'wall', n: 'Duvar', i: '🧱', c: 'duvar', p: 250, s: 'e', pal: 'wl' },
+  { k: 'door', n: 'Kapılı duvar', i: '🚪', c: 'duvar', p: 400, s: 'e', pal: 'wl' },
+  { k: 'win', n: 'Pencereli duvar', i: '🪟', c: 'duvar', p: 350, s: 'e', pal: 'wl' },
+  { k: 'glass', n: 'Cam duvar', i: '🔲', c: 'duvar', p: 500, s: 'e', pal: 'wl' },
+  { k: 'roofF', n: 'Düz çatı · teras', i: '⬛', c: 'cati', p: 180, s: 'r', pal: 'rf' },
+  { k: 'roofS', n: 'Eğimli çatı', i: '📐', c: 'cati', p: 220, s: 'r', pal: 'rf', rot: 1 },
+  { k: 'roofS2', n: 'Eğimli çatı · üst sıra', i: '⛰', c: 'cati', p: 260, s: 'r', pal: 'rf', rot: 1 },
+  { k: 'roofR', n: 'Çatı mahyası', i: '🔺', c: 'cati', p: 240, s: 'r', pal: 'rf', rot: 1 },
+  { k: 'stairs', n: 'Merdiven', i: '🪜', c: 'kat', p: 900, s: 's', pal: 'wd', rot: 1, lmax: 1 },
+  { k: 'fence', n: 'Çit', i: '🚧', c: 'bahce', p: 60, s: 'e', pal: 'wd', lmax: 0 },
+  { k: 'gate', n: 'Bahçe kapısı', i: '⛩', c: 'bahce', p: 120, s: 'e', pal: 'wd', lmax: 0 },
+  { k: 'path', n: 'Bahçe yolu', i: '🪨', c: 'bahce', p: 40, s: 'f', pal: 'st', lmax: 0 },
+  { k: 'pool', n: 'Havuz', i: '🏊', c: 'bahce', p: 4500, s: 'f', pal: 'pl', lmax: 0, sz: 2 },
+  { k: 'tree', n: 'Ağaç', i: '🌳', c: 'bahce', p: 150, s: 'o', pal: 'gr', lmax: 0 },
+  { k: 'lamp', n: 'Bahçe lambası', i: '🏮', c: 'bahce', p: 120, s: 'o', pal: 'mt' },
+];
+const HB_FK = ['sofa', 'armchair', 'bed', 'tv', 'table', 'coffee', 'lamp', 'plant', 'rug', 'shelf', 'wardrobe', 'kitchen', 'desk', 'speaker', 'piano', 'aquarium'];
+const HB_F0 = 20;   // furniture types start here: HB_F0 + index in HB_FK
+const HB = { built: false, M: null, pv: [], rem: new Map(), coll: [], tickT: 0, netT: 0, uiT: 0, lastClock: -1, bm: null, btn: null, hud: null, lit: false,
+  party: null, rparty: new Map(), danceT: 0, beatT: 0, confT: 0, inv: new Set(), asked: new Map(), ray: null, kd: new Set(), hamT: 0, poolT: 0 };
+PLUG.save.push('life54');
+const HB_L = () => {
+  const L = state.life54 && typeof state.life54 === 'object' ? state.life54 : (state.life54 = { v: 1 });
+  if (!L.own || typeof L.own !== 'object') L.own = {};
+  if (!L.h || typeof L.h !== 'object') L.h = {};
+  for (const id in L.h) { const H = L.h[id]; if (!H || typeof H !== 'object' || !L.own[id]) { delete L.h[id]; continue; } H.b = hbClean(H.b); H.n = hbClean(H.n); if (typeof H.t !== 'number' || !isFinite(H.t) || H.t < 0) H.t = 0; if (!H.n.length) H.t = 0; if (typeof H.v !== 'number') H.v = 1; }
+  for (const k of ['done', 'pg', 'maxG']) if (typeof L[k] !== 'number') L[k] = 0;
+  if (L.sp && !L.own[L.sp]) L.sp = null;
+  return L;
+};
+const hbFmt = n => '$' + Math.round(n).toLocaleString('tr-TR');
+const hbPlot = id => HB_PLOTS.find(P => P.id === id);
+const hbHouse = id => { const L = HB_L(); if (!L.own[id]) return null; return L.h[id] || (L.h[id] = { b: [], n: [], t: 0, v: 1 }); };
+// ---------------- piece codes: one small int per piece
+const hbEnc = (t, c, l, r, k) => (((t * 128 + c) * 4 + l) * 4 + r) * 8 + k;
+const hbDec = v => ({ t: v >> 14, c: (v >> 7) & 127, l: (v >> 5) & 3, r: (v >> 3) & 3, k: v & 7, v });
+const hbDef = t => t >= HB_F0 ? hbFDef(t) : HB_P[t];
+function hbFDef(t) {
+  const k = HB_FK[t - HB_F0], F = k && FURN[k]; if (!F) return null;
+  return { k, fk: k, n: F.n, i: F.i, c: 'mobilya', p: F.p, s: 'o', pal: null, cols: F.cols, rot: 1 };
+}
+function hbCol(D, k) { if (D.fk) { const cs = FURN[D.fk].cols; return cs[k % cs.length]; } return HB_PAL[D.pal][k & 7]; }
+function hbValid(v) {
+  if (!Number.isInteger(v) || v < 0 || v >= 1 << 20) return false;
+  const d = hbDec(v), D = hbDef(d.t); if (!D) return false;
+  const i = Math.floor(d.c / HB_S), j = d.c % HB_S;
+  if (d.l > 2 || (D.lmax != null && d.l > D.lmax)) return false;
+  if (D.s === 'e') return d.r === 0 ? i < HB_N && j <= HB_N : d.r === 3 ? i <= HB_N && j < HB_N : false;
+  if (i >= HB_N || j >= HB_N) return false;
+  if (D.sz === 2 && (i > HB_N - 2 || j > HB_N - 2)) return false;
+  if (D.s === 's') { const [dx, dz] = HB_DIR[d.r]; if (i + dx < 0 || i + dx >= HB_N || j + dz < 0 || j + dz >= HB_N) return false; }
+  return true;
+}
+function hbClean(a) { if (!Array.isArray(a)) return []; const out = []; for (const v of a) { if (out.length >= HB_MAXP) break; if (hbValid(v)) out.push(v); } return out; }
+const HB_DIR = [[0, -1], [1, 0], [0, 1], [-1, 0]];      // rot → grid direction (north, east, south, west)
+const hbCell = (i, j) => i * HB_S + j;
+// occupied slot keys + keys that must stay free
+function hbKeys(d) {
+  const D = hbDef(d.t), i = Math.floor(d.c / HB_S), j = d.c % HB_S, L = d.l, own = [], cf = [];
+  if (D.s === 'e') own.push(`e${L}:${d.c}:${d.r}`);
+  else if (D.s === 'f') {
+    const cells = D.sz === 2 ? [hbCell(i, j), hbCell(i + 1, j), hbCell(i, j + 1), hbCell(i + 1, j + 1)] : [d.c];
+    for (const c of cells) { own.push(`f${L}:${c}`); if (L > 0) cf.push(`r${L - 1}:${c}`, `s${L - 1}:${c}`); if (D.sz === 2) cf.push(`o${L}:${c}`, `s${L}:${c}`); }
+  } else if (D.s === 's') {
+    const [dx, dz] = HB_DIR[d.r];
+    for (const c of [d.c, hbCell(i + dx, j + dz)]) { own.push(`s${L}:${c}`); cf.push(`f${L + 1}:${c}`, `r${L}:${c}`, `o${L}:${c}`); }
+  } else if (D.s === 'r') { own.push(`r${L}:${d.c}`); cf.push(`f${L + 1}:${d.c}`, `s${L}:${d.c}`); }
+  else { own.push(`o${L}:${d.c}`); cf.push(`s${L}:${d.c}`); }
+  return { own, cf };
+}
+function hbOcc(list) { const m = new Map(); list.forEach((v, idx) => { for (const k of hbKeys(hbDec(v)).own) m.set(k, idx); }); return m; }
+// can v go into list? → { ok, rep: [indices to replace], why }
+function hbCanPlace(list, occ, v) {
+  if (!hbValid(v)) return { ok: false, why: 'Izgaranın dışında' };
+  const d = hbDec(v), D = hbDef(d.t), { own, cf } = hbKeys(d), rep = new Set();
+  for (const k of cf) if (occ.has(k)) return { ok: false, why: D.s === 's' ? 'Merdivenin üstü ve önü boş olmalı' : 'Burası dolu' };
+  for (const k of own) if (occ.has(k)) {
+    const idx = occ.get(k), o = hbDec(list[idx]), OD = hbDef(o.t);
+    if (list[idx] === v) return { ok: false, same: true, why: 'Aynı parça zaten burada' };
+    if (OD.sz === 2 || OD.s === 's' || D.sz === 2 || D.s === 's') return { ok: false, why: 'Burası dolu' };
+    rep.add(idx);
+  }
+  if (list.length - rep.size >= HB_MAXP) return { ok: false, why: `Parça sınırı ${HB_MAXP}` };
+  return { ok: true, rep: [...rep] };
+}
+const hbCost = list => list.reduce((a, v) => a + (hbDef(hbDec(v).t) || { p: 0 }).p, 0);
+function hbDiff(a, b) {   // multiset a − b
+  const m = new Map(); for (const v of b) m.set(v, (m.get(v) || 0) + 1);
+  const out = []; for (const v of a) { const n = m.get(v) || 0; if (n) m.set(v, n - 1); else out.push(v); } return out;
+}
+// ---------------- plot geometry (pad on the natural ground, berm all around)
+function hbPlotGeom(P) {
+  if (P.g) return P.g;
+  const H = HB_N * HB_C / 2; let lo = 1e9, hi = -1e9;
+  for (let a = -H - 2; a <= H + 2; a += 2) for (let b = -H - 2; b <= H + 2; b += 2) { const y = groundY(P.x + a, P.z + b); lo = Math.min(lo, y); hi = Math.max(hi, y); }
+  const top = hi + 0.15, bot = lo - 0.4, bw = Math.max(1.6, (top - bot) * 2.2);
+  let best = 1e9, side = 2;
+  for (let s = 0; s < 4; s++) { const [dx, dz] = HB_DIR[s], d = cmpRoadD(P.x + dx * (H + 6), P.z + dz * (H + 6)); if (d < best) { best = d; side = s; } }
+  return (P.g = { x0: P.x - H, z0: P.z - H, x1: P.x + H, z1: P.z + H, y: top, bot, bw, H, side });
+}
+// ---------------- geometry of pieces (plot-local frame: origin = plot corner x0/z0, y 0 = pad top)
+const hbBox = (L, x, y, z, w, h, d, col) => L.push(colorize(new THREE.BoxGeometry(w, h, d).translate(x, y + h / 2, z), col));
+function hbPrism(poly, w) {   // convex polygon in the (z, y) plane, extruded along x (−w/2 … w/2); flat normals (material is double sided)
+  const p = [], n = poly.length, V = (x, q) => p.push(x, q[1], q[0]);
+  for (const x of [-w / 2, w / 2]) for (let k = 1; k < n - 1; k++) { V(x, poly[0]); V(x, x > 0 ? poly[k] : poly[k + 1]); V(x, x > 0 ? poly[k + 1] : poly[k]); }
+  for (let k = 0; k < n; k++) { const a = poly[k], b = poly[(k + 1) % n]; V(-w / 2, a); V(w / 2, a); V(w / 2, b); V(-w / 2, a); V(w / 2, b); V(-w / 2, b); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.computeVertexNormals(); return g;
+}
+const hbRotY = r => [Math.PI, Math.PI / 2, 0, -Math.PI / 2][r];     // canonical +z → HB_DIR[r]
+const hbShade = (hex, f) => { const c = new THREE.Color(hex); c.multiplyScalar(f); return '#' + c.getHexString(); };
+// edge segment helper: along the edge from u0 to u1 (0 … 2 m), height y0 … y1, thickness t
+function hbSeg(L, d, u0, u1, y0, y1, t, col) {
+  const i = Math.floor(d.c / HB_S), j = d.c % HB_S, x = i * HB_C, z = j * HB_C, yb = d.l * HB_FH, m = (u0 + u1) / 2;
+  if (d.r === 0) hbBox(L, x + m, yb + y0, z, u1 - u0, y1 - y0, t, col); else hbBox(L, x, yb + y0, z + m, t, y1 - y0, u1 - u0, col);
+}
+function hbPieceGeo(v, O, occ) {
+  const d = hbDec(v), D = hbDef(d.t); if (!D) return;
+  const col = hbCol(D, d.k), i = Math.floor(d.c / HB_S), j = d.c % HB_S, cx = i * HB_C + 1, cz = j * HB_C + 1, yb = d.l * HB_FH, FH = HB_FH, V = O.vc;
+  switch (D.k) {
+    case 'floor': if (d.l === 0) hbBox(V, cx, 0, cz, 2, 0.1, 2, col); else hbBox(V, cx, yb - 0.1, cz, 2, 0.2, 2, col); break;
+    case 'path': for (const [a, b] of [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]]) hbBox(V, cx + a, 0, cz + b, 0.86, 0.06, 0.86, hbShade(col, 0.9 + ((a + b + 1) * 0.07))); break;
+    case 'wall': hbSeg(V, d, -0.1, 2.1, 0, FH, 0.2, col); break;
+    case 'door': hbSeg(V, d, -0.1, 0.5, 0, FH, 0.2, col); hbSeg(V, d, 1.5, 2.1, 0, FH, 0.2, col); hbSeg(V, d, 0.5, 1.5, 2.2, FH, 0.2, col);
+      hbSeg(V, d, 0.42, 0.52, 0, 2.28, 0.26, '#5a3a22'); hbSeg(V, d, 1.48, 1.58, 0, 2.28, 0.26, '#5a3a22'); hbSeg(V, d, 0.42, 1.58, 2.18, 2.28, 0.26, '#5a3a22'); break;
+    case 'win': hbSeg(V, d, -0.1, 2.1, 0, 0.9, 0.2, col); hbSeg(V, d, -0.1, 2.1, 2.1, FH, 0.2, col); hbSeg(V, d, -0.1, 0.4, 0.9, 2.1, 0.2, col); hbSeg(V, d, 1.6, 2.1, 0.9, 2.1, 0.2, col);
+      hbSeg(V, d, 0.35, 1.65, 0.84, 0.92, 0.32, '#f4f2ec'); hbSeg(V, d, 0.97, 1.03, 0.9, 2.1, 0.08, '#f4f2ec'); hbSeg(O.glass, d, 0.4, 1.6, 0.9, 2.1, 0.04, '#ffffff'); break;
+    case 'glass': hbSeg(V, d, -0.1, 2.1, 0, 0.25, 0.2, col); hbSeg(V, d, -0.1, 2.1, FH - 0.25, FH, 0.2, col); hbSeg(V, d, -0.1, 0.06, 0.25, FH - 0.25, 0.2, '#2a2c30'); hbSeg(V, d, 1.94, 2.1, 0.25, FH - 0.25, 0.2, '#2a2c30');
+      hbSeg(O.glass, d, 0.06, 1.94, 0.25, FH - 0.25, 0.04, '#ffffff'); break;
+    case 'fence': for (const u of [0.06, 1.94]) hbSeg(V, d, u - 0.06, u + 0.06, 0, 1.05, 0.12, hbShade(col, 0.85)); for (const y of [0.35, 0.8]) hbSeg(V, d, 0, 2, y, y + 0.09, 0.06, col); break;
+    case 'gate': for (const u of [0.07, 1.93]) hbSeg(V, d, u - 0.07, u + 0.07, 0, 1.4, 0.14, hbShade(col, 0.85)); hbSeg(V, d, 0, 2, 1.3, 1.42, 0.1, col); break;
+    case 'roofF': {
+      const y = yb + FH - 0.1; hbBox(V, cx, y, cz, 2, 0.22, 2, col);
+      for (let s = 0; s < 4; s++) { const [dx, dz] = HB_DIR[s], ni = i + dx, nj = j + dz; if (occ && occ.has(`r${d.l}:${hbCell(ni, nj)}`) && ni >= 0 && nj >= 0 && ni < HB_N && nj < HB_N) continue; hbBox(V, cx + dx * 1.15, y - 0.02, cz + dz * 1.15, dx ? 0.3 : 2.6, 0.22, dz ? 0.3 : 2.6, hbShade(col, 0.82)); }
+      break; }
+    case 'roofS': case 'roofS2': case 'roofR': {
+      const poly = D.k === 'roofS' ? [[-1.1, -0.05], [1.1, -0.05], [1.1, 1.05], [-1.1, 0]] : D.k === 'roofS2' ? [[-1.1, -0.05], [1.1, -0.05], [1.1, 2.05], [-1.1, 1]] : [[-1.15, -0.05], [1.15, -0.05], [0, 1.1]];
+      const g = hbPrism(poly, 2.02).rotateY(hbRotY(d.r)).translate(cx, yb + FH, cz); V.push(colorize(g, col)); break; }
+    case 'stairs': {
+      const [dx, dz] = HB_DIR[d.r], sx = cx - dx * 1, sz = cz - dz * 1, n = 12, L = [];
+      for (let k = 0; k < n; k++) hbBox(L, 0, 0, (k + 0.5) * 4 / n, 1.8, (k + 1) * FH / n, 4 / n + 0.01, k % 2 ? col : hbShade(col, 0.9));
+      for (const g of L) V.push(g.rotateY(hbRotY(d.r)).translate(sx, yb, sz)); break; }
+    case 'pool': {
+      const px = i * HB_C + 2, pz = j * HB_C + 2;
+      for (const [x, z, w, dd] of [[px, pz - 1.85, 4, 0.3], [px, pz + 1.85, 4, 0.3], [px - 1.85, pz, 0.3, 3.4], [px + 1.85, pz, 0.3, 3.4]]) hbBox(V, x, 0, z, w, 0.55, dd, col);
+      hbBox(V, px, 0, pz, 3.4, 0.04, 3.4, '#7ac8e8'); hbBox(O.water, px, 0.38, pz, 3.4, 0.04, 3.4, '#ffffff'); break; }
+    case 'tree': hbBox(V, cx, 0, cz, 0.22, 1.7, 0.22, '#6a4a2c'); V.push(colorize(new THREE.IcosahedronGeometry(1.0, 0).scale(1, 1.1, 1).translate(cx, 2.4, cz), col), colorize(new THREE.IcosahedronGeometry(0.7, 0).translate(cx + 0.45, 1.9, cz - 0.3), hbShade(col, 0.85))); break;
+    case 'lamp': hbBox(V, cx, yb + (d.l ? 0.1 : 0), cz, 0.18, 0.08, 0.18, '#2a2c30'); hbBox(V, cx, yb + (d.l ? 0.1 : 0), cz, 0.07, 1.65, 0.07, col); hbBox(V, cx, yb + (d.l ? 0.1 : 0) + 1.65, cz, 0.3, 0.06, 0.3, col); hbBox(O.glow, cx, yb + (d.l ? 0.1 : 0) + 1.42, cz, 0.22, 0.24, 0.22, '#ffd890'); break;
+    default: if (D.fk) hbFurnGeo(D.fk, col, d, cx, yb + 0.1, cz, O);
+  }
+}
+function hbFurnGeo(k, col, d, x, y, z, O) {
+  const g = furnMesh({ k, c: col, r: 0, x: 0, z: 0, f: 0 }), rot = hbRotY(d.r);
+  g.traverse(o => {
+    if (!o.isMesh || o.isInstancedMesh || !o.geometry || !o.geometry.attributes.position) return;
+    if (o.material && o.material.map) return;                // painted canvases etc. stay out (no textures)
+    o.updateMatrix(); let geo = o.geometry.clone().applyMatrix4(o.matrix);
+    if (!geo.attributes.color) geo = colorize(geo, o.material && o.material.color ? '#' + o.material.color.getHexString() : col); else if (geo.index) geo = geo.toNonIndexed();
+    if (!geo.attributes.normal) geo.computeVertexNormals(); if (!geo.attributes.uv) geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 2), 2));
+    for (const nm of Object.keys(geo.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(nm)) geo.deleteAttribute(nm);
+    geo.rotateY(rot).translate(x, y, z);
+    (o.material && o.material.isMeshBasicMaterial ? O.glow : O.vc).push(geo);
+  });
+  g.traverse(o => { if (o.geometry) o.geometry.dispose(); });
+}
+const hbLists = () => ({ vc: [], glass: [], water: [], glow: [] });
+function hbMats() {
+  if (HB.M) return HB.M;
+  const DS = THREE.DoubleSide;
+  return (HB.M = { vc: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, side: DS, envMapIntensity: 0.25 }),
+    glass: new THREE.MeshStandardMaterial({ color: 0xa8d0e8, transparent: true, opacity: 0.42, roughness: 0.08, metalness: 0.1, emissive: 0xffc870, emissiveIntensity: 0, depthWrite: false, side: DS }),
+    water: new THREE.MeshStandardMaterial({ color: 0x3ab8e8, emissive: 0x0a5a8a, emissiveIntensity: 0.5, transparent: true, opacity: 0.82, roughness: 0.05 }),
+    glow: new THREE.MeshBasicMaterial({ vertexColors: true, color: 0x8a8a80 }),
+    scaf: new THREE.MeshStandardMaterial({ color: 0xe8c070, transparent: true, opacity: 0.38, depthWrite: false, roughness: 1, side: DS }),
+    blue: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, emissive: 0x2a6ad8, emissiveIntensity: 0.45, transparent: true, opacity: 0.8, side: DS }),
+    ok: new THREE.MeshBasicMaterial({ color: 0x40ff90, transparent: true, opacity: 0.55, depthWrite: false, side: DS }),
+    bad: new THREE.MeshBasicMaterial({ color: 0xff4040, transparent: true, opacity: 0.55, depthWrite: false, side: DS }),
+    del: new THREE.MeshBasicMaterial({ color: 0xff3030, transparent: true, opacity: 0.6, depthWrite: false, side: DS, wireframe: false }) });
+}
+function hbMergeMesh(list, mat, shadow) {
+  if (!list.length) return null;
+  const g = merge(list); for (const q of list) q.dispose();
+  if (g.attributes.uv) g.deleteAttribute('uv');
+  if (mat !== HB.M.vc && mat !== HB.M.glow && mat !== HB.M.blue && g.attributes.color) g.deleteAttribute('color');
+  g.computeBoundingSphere();
+  const m = new THREE.Mesh(g, mat); m.matrixAutoUpdate = false; if (shadow) { m.castShadow = QUALITY !== 'low'; m.receiveShadow = true; } return m;
+}
+// build all meshes for a list of piece ints → group (plot-local); mode: null = normal, 'scaf' / 'blue' / 'ok' / 'bad' / 'del' = one tinted overlay mesh
+function hbBuildGroup(list, occ, mode, g) {
+  const Mt = hbMats(), O = hbLists();
+  for (const v of list) hbPieceGeo(v, O, occ);
+  g = g || new THREE.Group();
+  if (mode) { const all = [...O.vc, ...O.glass, ...O.water, ...O.glow]; const m = hbMergeMesh(all, Mt[mode], false); if (m) { m.renderOrder = 4; g.add(m); } return g; }
+  for (const [k, sh] of [['vc', true], ['glass', false], ['water', false], ['glow', false]]) { const m = hbMergeMesh(O[k], Mt[k], sh); if (m) { if (k !== 'vc') m.renderOrder = 2; g.add(m); } }
+  return g;
+}
+// scaffold poles around the bounding box of the pending pieces
+function hbScaffold(list, g) {
+  if (!list.length) return;
+  let i0 = 99, i1 = -1, j0 = 99, j1 = -1, l1 = 0;
+  for (const v of list) { const d = hbDec(v), i = Math.floor(d.c / HB_S), j = d.c % HB_S; i0 = Math.min(i0, i); j0 = Math.min(j0, j); i1 = Math.max(i1, Math.min(HB_N - 1, i)); j1 = Math.max(j1, Math.min(HB_N - 1, j)); l1 = Math.max(l1, d.l + (hbDef(d.t).s === 'r' ? 1 : 0)); }
+  const x0 = i0 * HB_C - 0.5, x1 = (i1 + 1) * HB_C + 0.5, z0 = j0 * HB_C - 0.5, z1 = (j1 + 1) * HB_C + 0.5, h = (l1 + 1) * HB_FH + 0.6, L = [], M = '#c8ccd2', W = '#a87a3a';
+  for (let x = x0; x <= x1 + 0.01; x += Math.max(2, (x1 - x0) / Math.ceil((x1 - x0) / 3))) for (const z of [z0, z1]) hbBox(L, x, 0, z, 0.08, h, 0.08, M);
+  for (let z = z0; z <= z1 + 0.01; z += Math.max(2, (z1 - z0) / Math.ceil((z1 - z0) / 3))) for (const x of [x0, x1]) hbBox(L, x, 0, z, 0.08, h, 0.08, M);
+  for (let y = 1.5; y < h; y += 1.5) {
+    for (const z of [z0, z1]) hbBox(L, (x0 + x1) / 2, y, z, x1 - x0, 0.06, 0.06, M);
+    for (const x of [x0, x1]) hbBox(L, x, y, (z0 + z1) / 2, 0.06, 0.06, z1 - z0, M);
+    if (Math.round(y / 1.5) % 2 === 0) { for (const z of [z0, z1]) hbBox(L, (x0 + x1) / 2, y, z + (z === z0 ? -0.3 : 0.3), x1 - x0, 0.05, 0.55, W); }
+  }
+  const m = hbMergeMesh(L, HB.M.vc, false); if (m) g.add(m);
+}
+// ---------------- colliders + walkable surfaces of finished pieces (world space)
+function hbColl(P, list) {
+  const G = hbPlotGeom(P), ox = G.x0, oz = G.z0, oy = G.y, boxes = [], surf = [], cb = [];
+  const CB = (x0, x1, z0, z1, y0, y1) => cb.push({ x0: ox + x0, x1: ox + x1, z0: oz + z0, z1: oz + z1, y0: oy + y0, y1: oy + y1 });
+  const B = (x0, x1, z0, z1, y0, y1) => boxes.push({ x0: ox + x0, x1: ox + x1, z0: oz + z0, z1: oz + z1, y0: oy + y0, y1: oy + y1 });
+  const Sf = (x0, x1, z0, z1, y, ramp) => surf.push({ x0: ox + x0, x1: ox + x1, z0: oz + z0, z1: oz + z1, y: oy + y, ramp });
+  const seg = (d, u0, u1, y0, y1, t) => { const i = Math.floor(d.c / HB_S), j = d.c % HB_S, x = i * HB_C, z = j * HB_C, yb = d.l * HB_FH; if (d.r === 0) B(x + u0, x + u1, z - t / 2, z + t / 2, yb + y0, yb + y1); else B(x - t / 2, x + t / 2, z + u0, z + u1, yb + y0, yb + y1); };
+  for (const v of list) {
+    const d = hbDec(v), D = hbDef(d.t); if (!D) continue;
+    const i = Math.floor(d.c / HB_S), j = d.c % HB_S, x = i * HB_C, z = j * HB_C, yb = d.l * HB_FH;
+    switch (D.k) {
+      case 'wall': case 'win': case 'glass': seg(d, -0.1, 2.1, 0, HB_FH, 0.2); break;
+      case 'door': seg(d, -0.1, 0.5, 0, HB_FH, 0.2); seg(d, 1.5, 2.1, 0, HB_FH, 0.2); break;
+      case 'fence': seg(d, 0, 2, 0, 1.05, 0.12); break;
+      case 'gate': seg(d, 0, 0.14, 0, 1.4, 0.14); seg(d, 1.86, 2, 0, 1.4, 0.14); break;
+      case 'floor': Sf(x, x + 2, z, z + 2, d.l ? yb + 0.1 : 0.1); if (d.l) CB(x, x + 2, z, z + 2, yb - 0.15, yb + 0.1); break;
+      case 'roofF': Sf(x, x + 2, z, z + 2, yb + HB_FH + 0.12); CB(x, x + 2, z, z + 2, yb + HB_FH - 0.15, yb + HB_FH + 0.12); break;
+      case 'roofS': case 'roofR': CB(x, x + 2, z, z + 2, yb + HB_FH - 0.1, yb + HB_FH + 0.6); break;
+      case 'roofS2': CB(x, x + 2, z, z + 2, yb + HB_FH - 0.1, yb + HB_FH + 1.5); break;
+      case 'stairs': { const [dx, dz] = HB_DIR[d.r], cx = x + 1, cz = z + 1, sx = cx - dx, sz = cz - dz, ex = cx + dx * 3, ez = cz + dz * 3;
+        Sf(Math.min(sx, ex) - (dx ? 0 : 0.9), Math.max(sx, ex) + (dx ? 0 : 0.9), Math.min(sz, ez) - (dz ? 0 : 0.9), Math.max(sz, ez) + (dz ? 0 : 0.9), yb, { sx: ox + sx, sz: oz + sz, dx, dz }); break; }
+      case 'pool': { const px = x + 2, pz = z + 2; for (const [a, b, w, dd] of [[px, pz - 1.85, 4, 0.3], [px, pz + 1.85, 4, 0.3], [px - 1.85, pz, 0.3, 3.4], [px + 1.85, pz, 0.3, 3.4]]) Sf(a - w / 2, a + w / 2, b - dd / 2, b + dd / 2, 0.55); break; }
+      case 'tree': B(x + 0.85, x + 1.15, z + 0.85, z + 1.15, 0, 3); break;
+      case 'lamp': B(x + 0.93, x + 1.07, z + 0.93, z + 1.07, yb, yb + 1.8); break;
+      default: if (D.fk) { const F = FURN[D.fk]; if (F.flat || F.wall) break; const rq = d.r % 2, ex = (rq ? F.d : F.w) / 2, ez = (rq ? F.w : F.d) / 2; B(x + 1 - ex, x + 1 + ex, z + 1 - ez, z + 1 + ez, yb + 0.1, yb + 0.1 + F.h); }
+    }
+  }
+  return { P, G, boxes, surf, cb, bx0: G.x0 - G.bw - 1, bx1: G.x1 + G.bw + 1, bz0: G.z0 - G.bw - 1, bz1: G.z1 + G.bw + 1 };
+}
+function hbSurfAt(C, x, z, yRef, s) {
+  const G = C.G, lim = yRef + 0.6;
+  const dO = Math.max(Math.abs(x - C.P.x) - G.H, Math.abs(z - C.P.z) - G.H);
+  if (dO < G.bw) { const t = dO <= 0 ? G.y : G.y - (G.y - G.bot) * (dO / G.bw); if (t <= lim && t > s) s = t; }
+  for (const q of C.surf) {
+    if (x < q.x0 || x > q.x1 || z < q.z0 || z > q.z1) continue;
+    let t = q.y; if (q.ramp) { const R = q.ramp; t = q.y + clamp(((x - R.sx) * R.dx + (z - R.sz) * R.dz) / 4, 0, 1) * HB_FH; }
+    if (t <= lim && t > s) s = t;
+  }
+  return s;
+}
+// ---------------- what stands on a plot: my house, or another player's (online), or nothing
+function hbShown(P) {
+  const H = hbHouse(P.id);
+  if (H) return { me: true, b: H.b, n: H.n, t: H.t, name: '', key: 'me:' + H.v + ':' + H.n.length };
+  for (const R of HB.rem.values()) if (R.p === P.id && R.b) return { me: false, b: R.b, n: R.n, t: R.t, name: R.name, id: R.id, key: R.id + ':' + R.v };
+  return null;
+}
+const HB_PADC = { yk1: '#9a8658', yk2: '#9a8658', gol: '#8a7a54', ada: '#e0d0a0', col: '#d0aa78', park: '#9a8a64' };
+function hbBuildBase(i) {
+  const P = HB_PLOTS[i], G = hbPlotGeom(P), Mt = hbMats(), g = new THREE.Group(), L = [];
+  g.position.set(G.x0, G.y, G.z0);
+  const h = G.y - G.bot, top = G.H * Math.SQRT2, bot = (G.H + G.bw) * Math.SQRT2;
+  let pad = new THREE.CylinderGeometry(top, bot, h, 4, 1).rotateY(Math.PI / 4).toNonIndexed(); pad.computeVertexNormals(); pad.translate(G.H, -h / 2, G.H);
+  L.push(colorize(pad, HB_PADC[P.id] || '#7a6a44'));
+  for (const [x, z] of [[0, 0], [2 * G.H, 0], [0, 2 * G.H], [2 * G.H, 2 * G.H]]) { hbBox(L, x, 0, z, 0.1, 0.9, 0.1, '#e8e4dc'); hbBox(L, x, 0.75, z, 0.12, 0.15, 0.12, '#d83a2a'); }
+  const [dx, dz] = HB_DIR[G.side], sx = G.H + dx * (G.H + 0.8), sz = G.H + dz * (G.H + 0.8);
+  hbBox(L, sx - (dz ? 0.9 : 0), -1, sz - (dx ? 0.9 : 0), 0.1, 3.0, 0.1, '#5a3a22'); hbBox(L, sx + (dz ? 0.9 : 0), -1, sz + (dx ? 0.9 : 0), 0.1, 3.0, 0.1, '#5a3a22');
+  const m = hbMergeMesh(L, Mt.vc, false); m.receiveShadow = true; g.add(m);
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 96;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), depthWrite: false })); sp.scale.set(2.9, 1.09, 1); sp.position.set(sx, 2.15, sz); g.add(sp);
+  scene.add(g);
+  HB.pv[i] = { g, sp, sk: '', house: null, hk: null, C: null, sign: [G.x0 + sx, G.z0 + sz] };
+}
+function hbDrawSign(i) {
+  const V = HB.pv[i], P = HB_PLOTS[i], sh = hbShown(P), H = hbHouse(P.id);
+  let a, b, col;
+  if (H) { a = '🏠 ARSAN'; b = H.n.length ? `🏗 İnşaat %${hbProg(H)}` : H.b.length ? 'Ev hazır' : 'Boş arsa · inşa et'; col = 'rgba(20,110,60,0.92)'; }
+  else if (sh) { a = '🏠 ' + sh.name.slice(0, 14); b = sh.n.length ? '🏗 İnşaat sürüyor' : 'Oyuncu evi'; col = 'rgba(120,80,30,0.92)'; }
+  else { a = '🏷 SATILIK ARSA'; b = hbFmt(P.p); col = 'rgba(160,110,10,0.94)'; }
+  const k = a + '|' + b; if (V.sk === k) return; V.sk = k;
+  const cv = V.sp.material.map.image, g = cv.getContext('2d'); g.clearRect(0, 0, 256, 96);
+  g.fillStyle = col; g.beginPath(); g.roundRect(4, 4, 248, 88, 14); g.fill(); g.strokeStyle = '#fff8'; g.lineWidth = 3; g.stroke();
+  g.fillStyle = '#fff'; g.textAlign = 'center'; g.font = "bold 26px 'Barlow Semi Condensed', Arial"; g.fillText(a, 128, 40); g.font = "bold 21px 'Barlow Semi Condensed', Arial"; g.fillText(b, 128, 72);
+  V.sp.material.map.needsUpdate = true;
+}
+const hbProg = H => { const tot = H.st || H.t || 1; return clamp(Math.round((1 - H.t / tot) * 100), 0, 99); };
+function hbDropHouse(V) { if (V.house) { V.house.traverse(o => { if (o.geometry) o.geometry.dispose(); }); V.house.removeFromParent(); V.house = null; } V.hk = null; V.C = null; }
+function hbDropBase(i) {
+  const V = HB.pv[i]; if (!V) return; hbDropHouse(V);
+  V.g.traverse(o => { if (o.geometry) o.geometry.dispose(); }); V.sp.material.map.dispose(); V.sp.material.dispose(); V.g.removeFromParent(); HB.pv[i] = null; hbCollList();
+}
+function hbBuildHouse(i, sh) {
+  const V = HB.pv[i], P = HB_PLOTS[i]; hbDropHouse(V);
+  const G = hbPlotGeom(P), done = sh ? hbDiff(sh.b, sh.n) : [];
+  if (sh && sh.b.length) {
+    const g = new THREE.Group(); g.position.set(G.x0, G.y, G.z0); const occ = hbOcc(sh.b);
+    hbBuildGroup(done, occ, null, g);
+    if (sh.n.length) { hbBuildGroup(sh.n, occ, 'scaf', g); hbScaffold(sh.n, g); }
+    g.updateMatrixWorld(true); scene.add(g); V.house = g;
+  }
+  V.C = hbColl(P, done); V.hk = sh ? sh.key : ''; V.done = done; V.sh = sh;
+  hbCollList();
+}
+function hbCollList() { HB.coll = HB.pv.filter(V => V && V.C).map(V => V.C); }
+// lazy: bases and houses only near the player / camera (and the plot being edited)
+function hbLazy() {
+  const P0 = state.inCar && state.inCar.group ? state.inCar.group.position : player.pos, cp = camera.position;
+  for (let i = 0; i < HB_PLOTS.length; i++) {
+    const P = HB_PLOTS[i], d = Math.min(Math.hypot(P0.x - P.x, P0.z - P.z), Math.hypot(cp.x - P.x, cp.z - P.z)), edit = HB.bm && HB.bm.i === i;
+    if (!HB.pv[i]) { if ((d < HB_NEAR || edit) && P0.z > -8000) hbBuildBase(i); else continue; }
+    if (d > HB_FAR && !edit) { hbDropBase(i); continue; }
+    const V = HB.pv[i], sh = hbShown(P), key = sh ? sh.key : '';
+    if (V.hk !== key) hbBuildHouse(i, sh);
+    hbDrawSign(i);
+    if (V.house) V.house.visible = !edit && !state.interior;
+    V.g.visible = !state.interior;
+  }
+}
+// ---------------- construction: counts down in-game hours (sleep and time skips count too)
+function hbClock() {
+  const t = state.time; if (HB.lastClock < 0) { HB.lastClock = t; return; }
+  let dh = (t - HB.lastClock + 24) % 24; HB.lastClock = t;
+  if (dh > 12 || dh <= 0) return;
+  const L = HB_L();
+  for (const id in L.h) {
+    const H = L.h[id]; if (!H.n.length) continue;
+    H.t = Math.max(0, H.t - dh);
+    if (H.t <= 0) {
+      H.n = []; H.t = 0; H.st = 0; H.v++; L.done++; HB.netT = Math.min(HB.netT, 0.3);
+      const P = hbPlot(id), near = Math.hypot(player.pos.x - P.x, player.pos.z - P.z) < 120;
+      if (near) { showBig('🏠 EVİN HAZIR!', '#7dff9a', 3.5, `${P.n} · içeri gir, mobilyaları yerleştir`); AudioSys.success(); }
+      else floatText(`🏠 ${P.n} · inşaat bitti`);
+      saveGame();
+    }
+  }
+}
+// ---------------- plots are kept clear of vegetation (instanced trees, palms, bushes, flowers of any region) and of forest tree colliders,
+//   like the railway / airstrip clearing (RAIL / airlClear): re-run whenever MEM2 builds a zone
+function hbClear() {
+  const R = HB_PLOTS.map(P => { const G = hbPlotGeom(P), m = G.H + Math.min(4, G.bw); return [P.x - m, P.x + m, P.z - m, P.z + m]; });
+  const on = (x, z) => { for (const b of R) if (x > b[0] && x < b[1] && z > b[2] && z < b[3]) return true; return false; };
+  const veh = new Set(cars.map(c => c.group)); for (const r of MP.remotes.values()) if (r.veh) veh.add(r.veh.group);
+  scene.updateMatrixWorld(true); const v = new THREE.Vector3(); let n = 0;
+  scene.traverse(m => {
+    if (!m.isInstancedMesh || m.userData.hb) return;
+    for (let p = m.parent; p; p = p.parent) if (veh.has(p)) return;
+    const A = m.instanceMatrix.array; let hit = 0;
+    for (let i = 0, c = A.length / 16; i < c; i++) { const o = i * 16; if (A[o] === 0 && A[o + 5] === 0 && A[o + 10] === 0) continue; v.set(A[o + 12], A[o + 13], A[o + 14]).applyMatrix4(m.matrixWorld); if (on(v.x, v.z)) { for (let k = 0; k < 16; k++) A[o + k] = 0; hit++; } }
+    if (hit) { m.instanceMatrix.needsUpdate = true; n += hit; }
+  });
+  if (typeof RGN !== 'undefined' && RGN.tx) for (let i = 0; i < RGN.tx.length; i++) if (on(RGN.tx[i], RGN.tz[i])) RGN.tx[i] = 1e7;
+  HB.cleared = (HB.cleared || 0) + n;
+}
+// ---------------- 🏗 build mode
+const hbTypesOf = cat => { const out = []; if (cat === 'mobilya') { HB_FK.forEach((k, n) => { if (FURN[k]) out.push(HB_F0 + n); }); return out; } HB_P.forEach((D, t) => { if (D && D.c === cat) out.push(t); }); return out; };
+const hbFmtH = h => { const m = Math.max(1, Math.round(h * 60)); return m >= 60 ? `${Math.floor(m / 60)} sa ${m % 60} dk` : `${m} dk`; };
+function hbOpenBuild(i) {
+  const P = HB_PLOTS[i], H = hbHouse(P.id); if (!H) { floatText('🏗 Önce arsayı satın al'); AudioSys.fail(); return; }
+  if (state.inCar || state.interior || state.dead || state.swim) { floatText('🏗 Önce araçtan in / dışarı çık'); AudioSys.fail(); return; }
+  if (Math.hypot(player.pos.x - P.x, player.pos.z - P.z) > 150) { floatText('🏗 İnşa modu için arsana git'); state.waypoint = { x: P.x, z: P.z, label: '🏗 ' + P.n }; return; }
+  if (state.shopOpen) closeShop(); if (state.phoneOpen) closePhone();
+  try { document.exitPointerLock && document.exitPointerLock(); } catch (e) { }
+  for (const k in keys) keys[k] = false;
+  const G = hbPlotGeom(P);
+  HB.bm = { i, P, G, H, L: 0, cat: 'zemin', t: 1, rot: 0, k: {}, del: false, draft: H.b.slice(), undo: [], occ: null, yaw: camYaw + 0.4, pitch: 1.0, dist: 30, tx: P.x, tz: P.z,
+    g: new THREE.Group(), ghost: null, gsig: '', hov: null, ptr: new Map(), dirty: true, ui: true, arm: 0, msgT: 0, fov: camera.fov, ex: 0 };
+  HB.bm.occ = hbOcc(HB.bm.draft); HB.bm.g.position.set(G.x0, G.y, G.z0); scene.add(HB.bm.g);
+  hbUI(); document.body.classList.add('hbBuild'); $('hbUI').style.display = 'block';
+  hbLazy(); hbBmUI(); hbMsg(isTouch ? 'Dokun: yerleştir · sürükle: kamerayı döndür · iki parmak: yakınlaştır ve kaydır' : 'Tık: yerleştir · sürükle: döndür · sağ tık: kaydır · tekerlek: yakınlaştır · R döndür · X sil · Ctrl+Z geri al · PgUp/PgDn kat', 6);
+  if (!HB_L().tip) { HB_L().tip = 1; setTimeout(() => HB.bm && hbMsg('İpucu: önce zemin döşe, sonra duvarları kenarlara diz · kapıyı unutma · ✓ İnşa et ile ustalar başlar', 7), 6500); }
+}
+function hbCloseBuild() {
+  const B = HB.bm; if (!B) return;
+  B.g.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material && o.isLineSegments) o.material.dispose(); }); B.g.removeFromParent();
+  HB.bm = null; HB.kd.clear(); document.body.classList.remove('hbBuild'); $('hbUI').style.display = 'none';
+  camera.fov = B.fov || 60; camera.updateProjectionMatrix(); camYaw = Math.atan2(player.pos.x - B.P.x, player.pos.z - B.P.z); camPitch = 0.25;
+  hbLazy();
+}
+function hbMsg(t, s = 3) { const el = $('hbMsg'); if (!el) return; el.textContent = t; el.style.opacity = 1; if (HB.bm) HB.bm.msgT = s; }
+const hbVisible = (B, d) => d.l < B.L || (d.l === B.L && (hbDef(d.t).s !== 'r' || B.cat === 'cati'));
+function hbInter(a, b) { return hbDiff(a, hbDiff(a, b)); }
+function hbBmRender() {
+  const B = HB.bm; B.dirty = false;
+  for (const o of [...B.g.children]) { if (o === B.ghost) continue; o.traverse(q => { if (q.geometry) q.geometry.dispose(); }); B.g.remove(o); }
+  const H = B.H, vis = B.draft.filter(v => hbVisible(B, hbDec(v))), done = hbDiff(H.b, H.n);
+  const ds = hbInter(vis, done), rest = hbDiff(vis, ds), ps = hbInter(rest, H.n), nu = hbDiff(rest, ps);
+  const g1 = hbBuildGroup(ds, B.occ, null); B.g.add(g1);
+  if (ps.length) B.g.add(hbBuildGroup(ps, B.occ, 'scaf'));
+  if (nu.length) B.g.add(hbBuildGroup(nu, B.occ, 'blue'));
+  const gr = new THREE.GridHelper(HB_N * HB_C, HB_N, 0xffffff, 0xffffff); gr.material.transparent = true; gr.material.opacity = 0.45; gr.material.depthWrite = false;
+  gr.position.set(B.G.H, B.L * HB_FH + 0.14, B.G.H); gr.renderOrder = 5; B.g.add(gr);
+  B.g.updateMatrixWorld(true); B.gsig = '';
+  hbBmUI();
+}
+function hbCand(B, lx, lz) {
+  const D = hbDef(B.t); if (!D) return null;
+  if (lx < -0.6 || lz < -0.6 || lx > HB_N * HB_C + 0.6 || lz > HB_N * HB_C + 0.6) return null;
+  let i = Math.floor(lx / HB_C), j = Math.floor(lz / HB_C); const k = B.k[B.t] || 0;
+  if (D.s === 'e') {
+    i = clamp(i, 0, HB_N - 1); j = clamp(j, 0, HB_N - 1);
+    const fu = lx / HB_C - i, fv = lz / HB_C - j, m = Math.min(fv, 1 - fv, fu, 1 - fu);
+    const [c, r] = m === fv ? [hbCell(i, j), 0] : m === 1 - fv ? [hbCell(i, j + 1), 0] : m === fu ? [hbCell(i, j), 3] : [hbCell(i + 1, j), 3];
+    return hbEnc(B.t, c, B.L, r, k);
+  }
+  if (D.sz === 2) { i = Math.round(lx / HB_C) - 1; j = Math.round(lz / HB_C) - 1; }
+  if (i < 0 || j < 0 || i >= HB_N || j >= HB_N) return null;
+  return hbEnc(B.t, hbCell(i, j), B.L, D.rot ? B.rot : 0, k);
+}
+function hbPick(B, lx, lz) {   // index of the piece to delete under the pointer
+  const i = Math.floor(lx / HB_C), j = Math.floor(lz / HB_C); if (i < 0 || j < 0 || i >= HB_N || j >= HB_N) return -1;
+  const L = B.L, fu = lx / HB_C - i, fv = lz / HB_C - j, m = Math.min(fv, 1 - fv, fu, 1 - fu);
+  const ek = m === fv ? `e${L}:${hbCell(i, j)}:0` : m === 1 - fv ? `e${L}:${hbCell(i, j + 1)}:0` : m === fu ? `e${L}:${hbCell(i, j)}:3` : `e${L}:${hbCell(i + 1, j)}:3`;
+  const c = hbCell(i, j), O = B.occ, ks = m < 0.24 ? [ek] : [];
+  ks.push(`o${L}:${c}`, `s${L}:${c}`); if (B.cat === 'cati') ks.push(`r${L}:${c}`); ks.push(`f${L}:${c}`, ek); if (L > 0) ks.push(`r${L - 1}:${c}`);
+  for (const k of ks) if (O.has(k)) return O.get(k);
+  return -1;
+}
+function hbSnap(B) { B.undo.push(B.draft.slice()); if (B.undo.length > 60) B.undo.shift(); }
+function hbAct(B, lx, lz) {
+  if (B.del) {
+    const idx = hbPick(B, lx, lz); if (idx < 0) { hbMsg('Silinecek parça yok'); return; }
+    hbSnap(B); const d = hbDec(B.draft[idx]); B.draft.splice(idx, 1); B.occ = hbOcc(B.draft); B.dirty = true; AudioSys.tone(300, 0.08, 0.06, 'square'); haptic(10);
+    hbMsg(`🗑 ${hbDef(d.t).n} kaldırıldı`, 1.5); return;
+  }
+  const v = hbCand(B, lx, lz); if (v == null) return;
+  const r = hbCanPlace(B.draft, B.occ, v);
+  if (!r.ok) { if (!r.same) { hbMsg('❌ ' + r.why); AudioSys.fail(); } return; }
+  hbSnap(B); for (const idx of r.rep.sort((a, b) => b - a)) B.draft.splice(idx, 1);
+  B.draft.push(v); B.occ = hbOcc(B.draft); B.dirty = true; AudioSys.tone(660, 0.05, 0.05, 'triangle'); haptic(8);
+}
+function hbUndo() { const B = HB.bm; if (!B || !B.undo.length) { hbMsg('Geri alınacak bir şey yok'); return; } B.draft = B.undo.pop(); B.occ = hbOcc(B.draft); B.dirty = true; AudioSys.tone(440, 0.05, 0.05, 'sine'); }
+function hbChanges(B) {
+  const add = hbDiff(B.draft, B.H.b), rem = hbDiff(B.H.b, B.draft);
+  return { add, rem, net: hbCost(add) - Math.round(hbCost(rem) * 0.5) };
+}
+function hbCommit() {
+  const B = HB.bm; if (!B) return; const { add, rem, net } = hbChanges(B), H = B.H, L = HB_L();
+  if (!add.length && !rem.length) { hbCloseBuild(); return; }
+  if (net > state.money) { hbMsg(`💸 Yeterli paran yok · gereken ${hbFmt(net)}`); AudioSys.fail(); return; }
+  if (net > 0) { state.money -= net; S().spent += net; ledger('🏗 İnşaat', -net); AudioSys.cash(); } else if (net < 0) earn(-net, '🏗 Parça iadesi');
+  const keepN = hbInter(H.n, B.draft);
+  H.n = [...keepN, ...add]; H.b = B.draft.slice();
+  const nf = add.filter(v => hbDec(v).t >= HB_F0).length, hrs = (add.length - nf) * 0.035 + nf * 0.01;
+  if (!H.n.length) { H.t = 0; H.st = 0; } else if (add.length) { H.t = Math.min(8, H.t + 0.3 + hrs); H.st = H.t; }
+  H.v++; L.pg = Math.max(L.pg, H.b.length); HB.netT = Math.min(HB.netT, 0.3);
+  const P = B.P; hbCloseBuild(); saveGame();
+  if (add.length) { showBig('🏗 İNŞAAT BAŞLADI', '#ffd23a', 3.5, `Ustalar çalışıyor · yaklaşık ${hbFmtH(H.t)} (oyun saati) · uyursan daha çabuk biter`); AudioSys.success(); }
+  else floatText(`🏗 ${P.n} · ev güncellendi`);
+}
+function hbTryClose() {
+  const B = HB.bm; if (!B) return; const { add, rem } = hbChanges(B);
+  if ((add.length || rem.length) && state.now - B.arm > 3) { B.arm = state.now; hbMsg('⚠ Değişiklikler kaydedilmedi · çıkmak için tekrar ✕ · kaydetmek için ✓ İnşa et', 3); AudioSys.fail(); return; }
+  hbCloseBuild();
+}
+function hbLevel(l) { const B = HB.bm; if (!B) return; B.L = clamp(l, 0, 2); B.dirty = true; hbMsg(['Zemin kat', '1. kat', '2. kat'][B.L], 1.2); }
+function hbRot() { const B = HB.bm; if (!B) return; B.rot = (B.rot + 1) % 4; B.gsig = ''; AudioSys.tone(520, 0.04, 0.04, 'sine'); hbBmUI(); }
+// pointer → plot-local point on the current level
+function hbLocal(B, cx, cy) {
+  if (!HB.ray) HB.ray = { r: new THREE.Raycaster(), v: new THREE.Vector2(), p: new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), o: new THREE.Vector3() };
+  const R = HB.ray; R.v.set(cx / innerWidth * 2 - 1, -(cy / innerHeight) * 2 + 1); camera.updateMatrixWorld(); R.r.setFromCamera(R.v, camera);
+  R.p.constant = -(B.G.y + B.L * HB_FH + 0.1); if (!R.r.ray.intersectPlane(R.p, R.o)) return null;
+  return [R.o.x - B.G.x0, R.o.z - B.G.z0];
+}
+function hbPan(B, dx, dy) { const k = B.dist * 0.0022, c = Math.cos(B.yaw), s = Math.sin(B.yaw); B.tx = clamp(B.tx - (dx * c + dy * s) * k, B.P.x - 16, B.P.x + 16); B.tz = clamp(B.tz - (-dx * s + dy * c) * k, B.P.z - 16, B.P.z + 16); }
+function hbCam(dt) {
+  const B = HB.bm, G = B.G;
+  let px = 0, pz = 0; for (const k of HB.kd) { if (k === 'KeyW' || k === 'ArrowUp') pz -= 1; if (k === 'KeyS' || k === 'ArrowDown') pz += 1; if (k === 'KeyA' || k === 'ArrowLeft') px -= 1; if (k === 'KeyD' || k === 'ArrowRight') px += 1; if (k === 'KeyQ') B.yaw += dt * 1.6; if (k === 'KeyE') B.yaw -= dt * 1.6; }
+  if (px || pz) hbPan(B, -px * dt * 500, -pz * dt * 500);
+  const ty = G.y + B.L * HB_FH, cp = Math.cos(B.pitch);
+  camera.position.set(B.tx + Math.sin(B.yaw) * cp * B.dist, ty + Math.sin(B.pitch) * B.dist, B.tz + Math.cos(B.yaw) * cp * B.dist);
+  camera.lookAt(B.tx, ty, B.tz);
+  if (Math.abs(camera.fov - 55) > 0.1) { camera.fov = 55; camera.updateProjectionMatrix(); }
+  input.lookDX = input.lookDY = 0;
+}
+function hbBmFrame(dt) {
+  const B = HB.bm;
+  if (state.dead || state.inCar || state.interior) { hbCloseBuild(); return; }
+  if (B.dirty) hbBmRender();
+  if ((B.msgT -= dt) <= 0 && B.msgT > -1) { const el = $('hbMsg'); if (el) el.style.opacity = 0; B.msgT = -2; }
+  // ghost
+  let v = null, ok = false, sig = '';
+  if (B.hov) {
+    if (B.del) { const idx = hbPick(B, B.hov[0], B.hov[1]); if (idx >= 0) { v = B.draft[idx]; sig = 'd' + v; } }
+    else { v = hbCand(B, B.hov[0], B.hov[1]); if (v != null) { const r = hbCanPlace(B.draft, B.occ, v); ok = r.ok || !!r.same; sig = v + ':' + ok; } }
+  }
+  if (sig !== B.gsig) {
+    B.gsig = sig;
+    if (B.ghost) { B.ghost.traverse(o => { if (o.geometry) o.geometry.dispose(); }); B.g.remove(B.ghost); B.ghost = null; }
+    if (v != null) { B.ghost = hbBuildGroup([v], B.occ, B.del ? 'del' : ok ? 'ok' : 'bad'); B.ghost.position.y = 0.02; B.g.add(B.ghost); B.ghost.updateMatrixWorld(true); }
+  }
+  if (B.ghost) B.ghost.visible = Math.sin(state.now * 10) > -0.6;
+  if ((B.ex -= dt) <= 0) { B.ex = 0.25; hbBmInfo(); }
+}
+// ---------------- build mode UI (DOM overlay, mobile + PC)
+function hbUI() {
+  if ($('hbUI')) return;
+  document.head.insertAdjacentHTML('beforeend', `<style>
+#hbUI{display:none;position:fixed;inset:0;z-index:70;font:600 13px 'Barlow Semi Condensed','Noto Emoji',sans-serif;color:#fff;user-select:none;-webkit-user-select:none}
+#hbHit{position:absolute;inset:0;touch-action:none;cursor:crosshair}
+#hbTop{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;gap:6px;padding:5px calc(8px + env(safe-area-inset-right,0px)) 5px calc(8px + env(safe-area-inset-left,0px));background:#141820e8;border-bottom:1px solid #ffd23a60;flex-wrap:wrap}
+#hbTi{flex:1;min-width:140px;display:flex;flex-direction:column;line-height:1.15}#hbTi b{font-size:15px;color:#ffd23a}#hbInfo{font-size:12px;color:#d8e0ea;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#hbUI button{font:inherit;color:#fff;background:#2a303c;border:1px solid #ffffff30;border-radius:8px;padding:5px 9px;cursor:pointer;touch-action:manipulation}
+#hbUI button.on{background:#ffd23a;color:#1a1408;border-color:#ffd23a}#hbUI button:disabled{opacity:.45}
+#hbLv{display:flex;gap:3px}#hbGo{background:#2a9a50!important;border-color:#7dff9a!important;font-size:14px!important}#hbGo small{display:block;font-size:11px;opacity:.9}
+#hbSide{position:absolute;right:calc(6px + env(safe-area-inset-right,0px));top:58px;display:flex;flex-direction:column;gap:6px}
+#hbSide button{width:46px;height:42px;font-size:19px;padding:0;background:#141820d8}#hbSide button.on{background:#ff5040;border-color:#ff9080;color:#fff}
+#hbBot{position:absolute;left:0;right:0;bottom:0;background:#141820e8;border-top:1px solid #ffd23a60;padding:4px calc(6px + env(safe-area-inset-right,0px)) calc(4px + env(safe-area-inset-bottom,0px)) calc(6px + env(safe-area-inset-left,0px))}
+#hbCatRow{display:flex;gap:6px;align-items:center;justify-content:space-between;flex-wrap:wrap}#hbCats{display:flex;gap:3px;flex-wrap:wrap}#hbCats button{padding:4px 8px}
+#hbSw{display:flex;gap:4px}#hbSw button{width:24px;height:24px;padding:0;border-radius:50%;border:2px solid #fff4}#hbSw button.on{border-color:#ffd23a;box-shadow:0 0 0 2px #ffd23a}
+#hbItems{display:flex;gap:5px;overflow-x:auto;padding-top:4px;scrollbar-width:thin}
+#hbItems button{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;min-width:76px;max-width:110px;padding:3px 6px;line-height:1.1}
+#hbItems i{font-style:normal;font-size:18px}#hbItems b{font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}#hbItems small{font-size:11px;color:#9ae07a}#hbItems button.on small{color:#2a4a10}
+#hbMsg{position:absolute;left:50%;transform:translateX(-50%);bottom:116px;max-width:86vw;background:#000a;border-radius:8px;padding:5px 10px;text-align:center;pointer-events:none;transition:opacity .4s;font-size:13px}
+@media (max-height:420px){#hbTop{padding-top:3px;padding-bottom:3px}#hbTi b{font-size:13px}#hbSide{top:46px;gap:4px}#hbSide button{width:42px;height:36px;font-size:17px}#hbItems button{min-width:68px}#hbMsg{bottom:100px}}
+body.hbBuild>:not(#hbUI):not(#game):not(#fade):not(script):not(style):not(link){visibility:hidden!important}
+#bHb{display:none;position:fixed;z-index:22;left:calc(292px + env(safe-area-inset-left,0px));top:calc(168px + env(safe-area-inset-top,0px));width:34px;height:34px;border-radius:10px;background:#14161bc0;border:1.5px solid #ffd23a90;color:#fff;font-size:17px;padding:0;cursor:pointer}
+@media (max-height:420px){#bHb{left:calc(260px + env(safe-area-inset-left,0px));top:calc(136px + env(safe-area-inset-top,0px))}}
+body.photo #bHb,body.decor #bHb,body.cinemode #bHb{display:none!important}
+</style>`);
+  const u = document.createElement('div'); u.id = 'hbUI';
+  u.innerHTML = `<div id="hbHit"></div><div id="hbTop"><div id="hbTi"><b>🏗 İnşa modu</b><span id="hbInfo"></span></div><div id="hbLv"><button data-lv="0">Zemin</button><button data-lv="1">1. kat</button><button data-lv="2">2. kat</button></div><button id="hbGo"></button><button id="hbX">✕</button></div>
+<div id="hbSide"><button data-tl="rot" title="Döndür (R)">⟳</button><button data-tl="del" title="Sil (X)">🗑</button><button data-tl="undo" title="Geri al (Ctrl+Z)">↶</button><button data-tl="cam" title="Kamerayı ortala">⌖</button></div>
+<div id="hbBot"><div id="hbCatRow"><div id="hbCats">${HB_CATS.map(([k, ic, n]) => `<button data-cat="${k}">${ic} <span>${n}</span></button>`).join('')}</div><div id="hbSw"></div></div><div id="hbItems"></div></div><div id="hbMsg"></div>`;
+  document.body.appendChild(u);
+  const stop = e => e.stopPropagation();
+  for (const ev of ['touchstart', 'touchmove', 'touchend', 'mousedown', 'mouseup', 'wheel', 'click']) u.addEventListener(ev, stop, { passive: ev === 'wheel' || ev.startsWith('touch') });
+  u.addEventListener('contextmenu', e => e.preventDefault());
+  u.addEventListener('click', e => {
+    const b = e.target.closest('button'), B = HB.bm; if (!b || !B) return;
+    if (b.id === 'hbX') return hbTryClose();
+    if (b.id === 'hbGo') return hbCommit();
+    const D = b.dataset;
+    if (D.lv != null) return hbLevel(+D.lv);
+    if (D.cat) { B.cat = D.cat; const ts = hbTypesOf(D.cat); if (!ts.includes(B.t)) B.t = ts[0]; B.del = false; B.dirty = true; return; }
+    if (D.ty) { B.t = +D.ty; B.del = false; B.gsig = ''; hbBmUI(); const Df = hbDef(B.t); hbMsg(`${Df.i} ${Df.n} · ${hbFmt(Df.p)}${Df.s === 'e' ? ' · hücre kenarına dokun' : Df.rot ? ' · ⟳ ile döndür' : ''}`, 2); return; }
+    if (D.k != null) { B.k[B.t] = +D.k; B.gsig = ''; hbBmUI(); return; }
+    if (D.tl === 'rot') return hbRot();
+    if (D.tl === 'del') { B.del = !B.del; B.gsig = ''; hbBmUI(); hbMsg(B.del ? '🗑 Silme modu · parçaya dokun (yarı fiyatı iade edilir)' : 'Yerleştirme modu', 2); return; }
+    if (D.tl === 'undo') return hbUndo();
+    if (D.tl === 'cam') { B.tx = B.P.x; B.tz = B.P.z; B.dist = 30; B.pitch = 1.0; return; }
+  });
+  const hit = $('hbHit');
+  hit.addEventListener('pointerdown', e => {
+    const B = HB.bm; if (!B) return; e.preventDefault(); try { hit.setPointerCapture(e.pointerId); } catch (x) { }
+    B.ptr.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, b: e.button, sh: e.shiftKey, mv: false });
+    if (B.ptr.size === 2) { const [a, c] = [...B.ptr.values()]; B.pinch = { d: Math.hypot(a.x - c.x, a.y - c.y), mx: (a.x + c.x) / 2, my: (a.y + c.y) / 2 }; for (const q of B.ptr.values()) q.mv = true; }
+  });
+  hit.addEventListener('pointermove', e => {
+    const B = HB.bm; if (!B) return;
+    if (e.pointerType === 'mouse') B.hov = hbLocal(B, e.clientX, e.clientY);
+    const q = B.ptr.get(e.pointerId); if (!q) return;
+    const dx = e.clientX - q.x, dy = e.clientY - q.y; q.x = e.clientX; q.y = e.clientY;
+    if (B.ptr.size === 1) {
+      if (!q.mv && Math.hypot(q.x - q.sx, q.y - q.sy) > 8) q.mv = true;
+      if (!q.mv) return;
+      if (q.b === 2 || q.b === 1 || q.sh) hbPan(B, dx, dy); else { B.yaw -= dx * 0.006; B.pitch = clamp(B.pitch + dy * 0.005, 0.32, 1.5); }
+    } else if (B.ptr.size === 2 && B.pinch) {
+      const [a, c] = [...B.ptr.values()], d = Math.hypot(a.x - c.x, a.y - c.y), mx = (a.x + c.x) / 2, my = (a.y + c.y) / 2;
+      if (B.pinch.d > 10) B.dist = clamp(B.dist * B.pinch.d / Math.max(10, d), 8, 60);
+      hbPan(B, mx - B.pinch.mx, my - B.pinch.my); B.pinch = { d, mx, my };
+    }
+  });
+  const up = e => {
+    const B = HB.bm; if (!B) return; const q = B.ptr.get(e.pointerId); B.ptr.delete(e.pointerId); if (B.ptr.size < 2) B.pinch = null;
+    if (!q || q.mv || q.b !== 0 || e.type === 'pointercancel') return;
+    const p = hbLocal(B, e.clientX, e.clientY); if (!p) return; B.hov = p; hbAct(B, p[0], p[1]);
+  };
+  hit.addEventListener('pointerup', up); hit.addEventListener('pointercancel', up);
+  hit.addEventListener('pointerleave', e => { const B = HB.bm; if (B && e.pointerType === 'mouse') B.hov = null; });
+  hit.addEventListener('wheel', e => { const B = HB.bm; if (!B) return; e.preventDefault(); B.dist = clamp(B.dist * Math.exp(e.deltaY * 0.0012), 8, 60); }, { passive: false });
+  addEventListener('keyup', e => HB.kd.delete(e.code));
+  addEventListener('blur', () => HB.kd.clear());
+}
+function hbBmUI() {
+  const B = HB.bm; if (!B || !$('hbUI')) return;
+  for (const b of document.querySelectorAll('#hbLv button')) b.classList.toggle('on', +b.dataset.lv === B.L);
+  for (const b of document.querySelectorAll('#hbCats button')) b.classList.toggle('on', b.dataset.cat === B.cat && !B.del);
+  const it = $('hbItems'), ts = hbTypesOf(B.cat), sig = B.cat + ':' + B.t;
+  if (it.dataset.sig !== sig) { it.dataset.sig = sig; it.innerHTML = ts.map(t => { const D = hbDef(t); return `<button data-ty="${t}" class="${t === B.t ? 'on' : ''}"><i>${D.i}</i><b>${D.n}</b><small>${hbFmt(D.p)}</small></button>`; }).join(''); }
+  const D = hbDef(B.t), cols = D.fk ? FURN[D.fk].cols : HB_PAL[D.pal], k = B.k[B.t] || 0, sw = $('hbSw'), ss = B.t + ':' + k;
+  if (sw.dataset.sig !== ss) { sw.dataset.sig = ss; sw.innerHTML = cols.map((c, n) => `<button data-k="${n}" class="${n === k ? 'on' : ''}" style="background:${/^#/.test(c) ? c : '#888'}"></button>`).join(''); }
+  const side = document.querySelectorAll('#hbSide button'); side[0].disabled = !D.rot || B.del; side[1].classList.toggle('on', B.del); side[2].disabled = !B.undo.length;
+  hbBmInfo();
+}
+function hbBmInfo() {
+  const B = HB.bm; if (!B) return; const { add, rem, net } = hbChanges(B), H = B.H;
+  const t = `${B.P.n} · ${['Zemin kat', '1. kat', '2. kat'][B.L]} · ${B.draft.length}/${HB_MAXP} parça · 💰 ${hbFmt(state.money)}${H.n.length ? ` · 🏗 %${hbProg(H)}` : ''}`;
+  const el = $('hbInfo'); if (el.textContent !== t) el.textContent = t;
+  const go = $('hbGo'), g = !add.length && !rem.length ? '✓ Bitti' : net >= 0 ? `✓ İnşa et<small>${hbFmt(net)}</small>` : `✓ Kaydet<small>+${hbFmt(-net)} iade</small>`;
+  if (go.dataset.sig !== g) { go.dataset.sig = g; go.innerHTML = g; }
+  go.classList.toggle('bad', net > state.money);
+}
+// ---------------- buying, house menu, sleeping, spawn point
+function hbBuy(P) {
+  const L = HB_L(); if (L.own[P.id]) return;
+  L.own[P.id] = 1; L.h[P.id] = { b: [], n: [], t: 0, v: 1 }; saveGame();
+  showBig('🔑 ARSA SENİN!', '#7dff9a', 3.5, `${P.n} · ${isTouch ? '🏗 düğmesi' : 'I tuşu'} ya da tabeladan inşa moduna gir`); AudioSys.success();
+  if (typeof breakingNews === 'function' && Math.random() < 0.3) breakingNews(`${P.r}'nda boş arsa satıldı: yeni sahibi evini kendi inşa edecek.`);
+}
+function hbPlotItems() {
+  const P = HB.cur; if (!P) return [];
+  const own = HB_L().own[P.id], sh = hbShown(P), G = hbPlotGeom(P);
+  if (own) return hbHouseItems();
+  const it = [{ sec: `🏷 ${P.n} · ${P.r}` }];
+  it.push({ name: '🔑 Arsayı satın al', desc: `${HB_N * HB_C}×${HB_N * HB_C} m boş arsa · kendi evini parça parça inşa et: duvar, kapı, pencere, çatı, merdiven, havuz, bahçe`, price: P.p, close: true, buy: () => hbBuy(P) });
+  if (sh && !sh.me) it.push({ sec: `🏠 Bu arsada ${sh.name} oturuyor (online)` });
+  it.push({ sec: `Rakım ${Math.round(G.y)} m · 3 kat · ${HB_MAXP} parça · inşaat oyun saatiyle sürer` });
+  return it;
+}
+function hbHouseItems() {
+  const P = HB.cur, H = hbHouse(P.id), L = HB_L(); if (!H) return [];
+  const done = hbDiff(H.b, H.n), it = [{ sec: `🏠 ${P.n} · ${H.b.length} parça · değer ${hbFmt(hbCost(H.b) + P.p)}` }];
+  it.push({ name: '🏗 İnşa modu', desc: 'Izgarada duvar, zemin, çatı, merdiven, bahçe ve mobilya yerleştir · ✓ İnşa et ile ödersin', price: 0, btn: 'AÇ', close: true, buy: () => setTimeout(() => hbOpenBuild(HB_PLOTS.indexOf(P)), 50) });
+  if (H.n.length) {
+    const fee = Math.max(100, Math.ceil(H.t * 350 / 50) * 50);
+    it.push({ name: `⚡ Ustaları hızlandır · %${hbProg(H)}`, desc: `Kalan ${hbFmtH(H.t)} (oyun saati) · inşaat hemen biter`, price: fee, close: true, buy: () => { H.t = 0.001; HB.lastClock = (state.time - 0.01 + 24) % 24; hbClock(); } });
+  }
+  const sp = L.sp === P.id && hbSpawnOk();
+  it.push({ name: '🛏 Doğuş noktası', desc: sp ? 'Açılışta ve bayılınca evinde başlarsın' : done.length ? 'Evin doğuş noktan olsun' : 'Önce evini inşa et', price: 0, btn: sp ? 'KALDIR' : 'SEÇ', dis: !sp && !done.length ? 'EV YOK' : null, buy: () => hbSetSpawn(sp ? null : P.id) });
+  const party = HB.party && HB.party.p === P.id;
+  it.push({ name: party ? '🔇 Partiyi bitir' : '🎉 Bahçe partisi ver', desc: party ? `${HB.party.g.size} misafir geldi` : MP.on ? 'Odadaki herkese davet gider · haritada pembe nokta · müzik, ışık, konfeti' : 'Müzik, renkli ışıklar ve konfeti · online oynarken odadakiler davet alır', price: 0, btn: party ? 'BİTİR' : 'BAŞLAT', dis: !party && !done.length ? 'EV YOK' : null, close: true, buy: () => party ? hbPartyStop() : hbPartyStart(P) });
+  it.push({ name: '📍 Arsamı işaretle', desc: P.r, price: 0, btn: 'İŞARETLE', close: true, buy: () => { state.waypoint = { x: P.x, z: P.z, label: '🏠 ' + P.n }; floatText('📍 Arsan işaretlendi'); } });
+  return it;
+}
+function hbSpawnOk() { const L = HB_L(); if (!L.sp) return false; if (state.life53 && state.life53.sp) return false; if (state.life42 && state.life42.spawn) return false; if ((state.spawnProp || null) !== (L.spProp ?? null)) return false; return true; }
+function hbSetSpawn(id) {
+  const L = HB_L(); L.sp = id; L.spProp = state.spawnProp || null;
+  if (id) { try { if (state.life53) state.life53.sp = 0; } catch (e) { } try { if (state.life42) state.life42.spawn = 0; } catch (e) { } floatText('🛏 Doğuş noktası: evin'); }
+  else floatText('🛏 Doğuş noktası kaldırıldı');
+  saveGame();
+}
+function hbSpawnSpot(P) {   // a finished ground floor tile near the middle, else the plot's front
+  const H = hbHouse(P.id), G = hbPlotGeom(P); let best = null, bd = 1e9;
+  if (H) for (const v of hbDiff(H.b, H.n)) { const d = hbDec(v); if (d.t !== 1 || d.l) continue; const i = Math.floor(d.c / HB_S), j = d.c % HB_S, x = G.x0 + i * HB_C + 1, z = G.z0 + j * HB_C + 1, dd = Math.hypot(x - P.x, z - P.z); if (hbOccupied(H, d.c)) continue; if (dd < bd) { bd = dd; best = [x, z]; } }
+  if (best) return best;
+  const [dx, dz] = HB_DIR[G.side]; return [P.x + dx * (G.H + 2), P.z + dz * (G.H + 2)];
+}
+function hbOccupied(H, c) { for (const v of H.b) { const d = hbDec(v); if (d.l === 0 && d.c === c && (d.t >= HB_F0 || HB_P[d.t] && (HB_P[d.t].s === 'o' || HB_P[d.t].s === 's'))) return true; } return false; }
+function hbSleep() {
+  const own = !MP.on || MP.host, f = $('fade'); f.style.opacity = 1;
+  setTimeout(() => {
+    if (own) { state.time = (state.time + 8) % 24; state.lastHour = Math.floor(state.time); try { CRV.hourT = state.time; } catch (e) { } }
+    state.health = 100; state.food = Math.max(10, (state.food ?? 100) - 10); state.water = Math.max(10, (state.water ?? 100) - 15);
+    const P = HB.curBed; if (P) hbSetSpawn(P.id);
+    saveGame(); f.style.opacity = 0; showBig('İYİ UYUDUN', '#7dff9a', 3, `8 saat geçti · can doldu · kaydedildi${own ? '' : ' · saat oda sahibinde'} · 🛏 doğuş noktası: evin`); AudioSys.success();
+  }, 450);
+}
+// ---------------- open-air house party at your built house (same idea as the Life RP house party: room invite, pink dot, sync beat)
+function hbPartyStart(P) {
+  if (HB.party) hbPartyStop(true);
+  HB.party = { p: P.id, t0: Date.now(), g: new Set() }; HB.netT = Math.min(HB.netT, 0.2);
+  showBig('🎉 BAHÇE PARTİSİ', '#ff40c0', 3, MP.on ? 'Odadaki herkese davet gitti · hoparlörün yanında E: dans' : 'Müzik ve ışıklar açık · E: dans et'); AudioSys.success();
+  try { const L20v = L20(); L20v.parties = (L20v.parties || 0) + 1; } catch (e) { }
+}
+function hbPartyStop(silent) { if (!HB.party) return; HB.party = null; HB.netT = Math.min(HB.netT, 0.2); if (!silent) floatText('🔇 Parti bitti'); }
+function hbPartyFx(dt) {
+  const P0 = player.pos; let near = null, t0 = 0;
+  const cand = []; if (HB.party) cand.push([hbPlot(HB.party.p), HB.party.t0]); for (const R of HB.rparty.values()) cand.push([hbPlot(R.p), R.t0]);
+  for (const [P, t] of cand) if (P && Math.hypot(P0.x - P.x, P0.z - P.z) < 70) { near = P; t0 = t; break; }
+  const M = HB.M; if (!M) return;
+  if (!near) { HB.partyOn = false; return; }
+  HB.partyOn = true; const T = (Date.now() - t0) / 1000;
+  M.glow.color.setHSL((T * 0.3) % 1, 1, 0.6);
+  if ((HB.beatT -= dt) <= 0 && Math.hypot(P0.x - near.x, P0.z - near.z) < 40) { HB.beatT = 0.47 - (T % 0.47); const b = Math.floor(T / 0.47); AudioSys.tone(55, 0.18, 0.16, 'sine'); if (b % 2) AudioSys.tone(7000, 0.03, 0.02, 'square'); if (b % 4 === 2) AudioSys.tone(180, 0.1, 0.06, 'triangle'); }
+  if ((HB.confT -= dt) <= 0) { HB.confT = 1.4; const G = hbPlotGeom(near); for (let k = 0; k < 16; k++) FX.add.spawn(MR(G.x0 + 2, G.x1 - 2), G.y + 5 + Math.random() * 2, MR(G.z0 + 2, G.z1 - 2), MR(-0.5, 0.5), MR(-1.5, -0.5), MR(-0.5, 0.5), 2.5, 0.07, 0, Math.random(), Math.random(), Math.random(), 1, 1.2); }
+  if (HB.danceT > 0) { HB.danceT -= dt; const h = player.human, t = state.now * 6; h.armL.rotation.x = -2.4 + Math.sin(t) * 0.6; h.armR.rotation.x = -2.4 + Math.cos(t) * 0.6; h.g.rotation.y = player.yaw + Math.sin(t * 0.5) * 0.6; h.g.position.y = player.pos.y + Math.abs(Math.sin(t)) * 0.08; }
+}
+function hbDance() { HB.danceT = 6; if (MP.on) mpSend({ t: 'emote', e: 'dance' }); }
+// ---------------- multiplayer: beacon → request → layout (private)
+function hbNet(dt) {
+  if (!MP.on) { if (HB.rem.size || HB.rparty.size) { HB.rem.clear(); HB.rparty.clear(); } return; }
+  if ((HB.netT -= dt) <= 0) {
+    HB.netT = 5; const L = HB_L(), h = [];
+    for (const id in L.h) if (L.h[id].b.length) h.push([id, L.h[id].v]);
+    if (h.length || HB.party) mpSend({ t: 'hb', k: 'b', h, pt: HB.party ? [HB.party.p, HB.party.t0] : null });
+  }
+  for (const [key, R] of HB.rem) if (Date.now() - R.seen > 20000 || !MP.remotes.has(R.id)) HB.rem.delete(key);
+  for (const [id, R] of HB.rparty) if (Date.now() - R.seen > 20000 || !MP.remotes.has(id)) HB.rparty.delete(id);
+}
+function hbPacket(d) {
+  if (d.t !== 'hb') return false;
+  const id = d.id; if (id == null || id === myNetId()) return true;
+  if (d.k === 'b') {
+    const seen = new Set();
+    if (Array.isArray(d.h)) for (const q of d.h.slice(0, HB_PLOTS.length)) {
+      if (!Array.isArray(q) || !hbPlot(q[0]) || !Number.isFinite(+q[1])) continue;
+      const key = id + ':' + q[0]; seen.add(key); let R = HB.rem.get(key);
+      if (!R) { R = { id, p: q[0], v: -1, b: null, n: [], name: nameOf(id), seen: Date.now() }; HB.rem.set(key, R); }
+      R.seen = Date.now(); R.name = nameOf(id);
+      if (R.v !== +q[1] && Date.now() - (HB.asked.get(key) || 0) > 4000) { HB.asked.set(key, Date.now()); mpSend({ t: 'hb', k: 'q', to: id, p: q[0] }); }
+    }
+    for (const [key, R] of HB.rem) if (R.id === id && !seen.has(key)) HB.rem.delete(key);
+    if (Array.isArray(d.pt) && hbPlot(d.pt[0])) {
+      const first = !HB.rparty.has(id) || HB.rparty.get(id).t0 !== +d.pt[1];
+      HB.rparty.set(id, { p: d.pt[0], t0: +d.pt[1] || Date.now(), seen: Date.now(), name: nameOf(id) });
+      if (first) { const P = hbPlot(d.pt[0]); placeCall({ who: 'party', info: { n: nameOf(id).slice(0, 14), ic: '🎉' }, lines: [['party', `Hey! ${P.n}'nda kendi yaptığım evde bahçe partisi veriyorum, sen de gel!`]], offer: { label: 'Yol tarifi', yes: () => { state.waypoint = { x: P.x, z: P.z, label: `🎉 Parti · ${nameOf(id).slice(0, 14)}` }; floatText('📍 Tabelada E ile partiye katıl'); }, no: 'Sonra' } }); }
+    } else HB.rparty.delete(id);
+    return true;
+  }
+  if (d.k === 'q') { const H = hbHouse(d.p); if (H) mpSend({ t: 'hb', k: 'L', to: id, p: d.p, v: H.v, b: H.b.slice(0, HB_MAXP), n: H.n.slice(0, HB_MAXP), tt: Math.round(H.t * 100) / 100 }); return true; }
+  if (d.k === 'L') {
+    const R = HB.rem.get(id + ':' + d.p); if (!R || !Array.isArray(d.b) || d.b.length > HB_MAXP) return true;
+    const b = hbClean(d.b), n = hbInter(hbClean(Array.isArray(d.n) ? d.n : []), b);
+    R.b = b; R.n = n; R.v = +d.v || 0; R.t = +d.tt || 0; return true;
+  }
+  if (d.k === 'pj') { if (HB.party && (!d.to || d.to === myNetId())) { if (!HB.party.g.has(id)) { HB.party.g.add(id); addRep(3, 'parti'); const L = HB_L(); L.maxG = Math.max(L.maxG, HB.party.g.size); } floatText(`🎉 ${nameOf(id)} partine geldi · ${HB.party.g.size} misafir`); AudioSys.tone(1046, 0.1, 0.1, 'triangle'); } return true; }
+  return true;
+}
+// ---------------- per frame
+function hbUpdate(dt) {
+  if (!HB.built) return;
+  if ((HB.tickT -= dt) <= 0) { HB.tickT = 0.5; hbLazy(); hbClock(); const k = MEM2.built + ':' + HB.pv.filter(Boolean).length; if (k !== HB.clrK && (HB.clrT = (HB.clrT || 0) + 1) >= 3) { HB.clrK = k; HB.clrT = 0; try { hbClear(); } catch (e) { console.warn('hb clear', e); } } }
+  if (HB.bm) { hbBmFrame(dt); return; }
+  const L = HB_L(), M = HB.M, pp = player.pos, car = state.inCar;
+  // night: glowing windows and lamps, warm light inside a finished house
+  if (M) {
+    const n = clamp((nightF - 0.15) * 1.6, 0, 1); M.glass.emissiveIntensity = n * 0.9;
+    if (!HB.partyOn) M.glow.color.setRGB(0.55 + 0.45 * n, 0.55 + 0.45 * n, 0.5 + 0.5 * n);
+  }
+  hbPartyFx(dt);
+  let inside = null;
+  for (let i = 0; i < HB_PLOTS.length; i++) {
+    const V = HB.pv[i]; if (!V || !V.C || !V.done || !V.done.length) continue; const G = V.C.G;
+    if (pp.x < G.x0 || pp.x > G.x1 || pp.z < G.z0 || pp.z > G.z1) continue;
+    const ci = Math.floor((pp.x - G.x0) / HB_C), cj = Math.floor((pp.z - G.z0) / HB_C), lv = clamp(Math.round((pp.y - G.y) / HB_FH), 0, 2), c = hbCell(ci, cj);
+    if (V.done.some(v => { const d = hbDec(v), D = hbDef(d.t); return d.c === c && ((D.s === 'r' && d.l === lv) || (d.t === 1 && d.l === lv + 1)); })) inside = [G.x0 + ci * HB_C + 1, G.y + lv * HB_FH + HB_FH - 0.4, G.z0 + cj * HB_C + 1];
+    break;
+  }
+  if (inside && nightF > 0.3 && !state.interior) { interiorLight.position.set(...inside); interiorLight.color.set(0xffe0b0); interiorLight.intensity = 7; HB.lit = true; }
+  else if (HB.lit) { HB.lit = false; if (!state.interior) interiorLight.intensity = 0; }
+  // interactions
+  if (!car && !state.interior && !state.dead && !state.shopOpen && !state.interact && !state.swim) {
+    for (let i = 0; i < HB_PLOTS.length; i++) {
+      const V = HB.pv[i], P = HB_PLOTS[i]; if (!V) continue;
+      const own = L.own[P.id], sh = V.sh;
+      if (Math.hypot(pp.x - V.sign[0], pp.z - V.sign[1]) < 2.4) {
+        HB.cur = P;
+        const rp = sh && !sh.me ? HB.rparty.get(sh.id) : null;
+        if (rp && rp.p === P.id) { state.interact = HB.joined === sh.id + rp.t0 ? { label: '💃 DANS ET', fn: hbDance } : { label: `🎉 PARTİYE KATIL · ${sh.name}`, fn: () => { HB.joined = sh.id + rp.t0; mpSend({ t: 'hb', k: 'pj', to: sh.id }); showBig(`🎉 PARTİ · ${sh.name.toUpperCase()}`, '#ff40c0', 3, 'Müzik başladı · E: dans et'); try { L20().visited = true; } catch (e) { } } }; }
+        else if (own) state.interact = { label: `🏠 ${P.n} · ev menüsü`, fn: () => openShop('hbHouse') };
+        else if (sh) state.interact = { label: `🏠 ${sh.name} · oyuncu evi`, fn: null };
+        else state.interact = { label: `🏷 SATILIK ARSA · ${hbFmt(P.p)}`, fn: () => openShop('hbPlot') };
+        break;
+      }
+      if (!V.done || !V.C) continue; const G = V.C.G;
+      if (pp.x < G.x0 - 1 || pp.x > G.x1 + 1 || pp.z < G.z0 - 1 || pp.z > G.z1 + 1) continue;
+      for (const v of V.done) {
+        const d = hbDec(v), D = hbDef(d.t); if (!D) continue;
+        const ci = Math.floor(d.c / HB_S), cj = d.c % HB_S, x = G.x0 + ci * HB_C + 1, z = G.z0 + cj * HB_C + 1, y = G.y + d.l * HB_FH;
+        if (Math.abs(pp.y - y) > 1.4) continue;
+        const dd = Math.hypot(pp.x - x, pp.z - z);
+        if (D.fk === 'bed' && dd < 1.7 && own) { HB.curBed = P; state.interact = { label: '🛏 UYU & KAYDET · doğuş noktası', fn: hbSleep }; break; }
+        if (D.fk === 'speaker' && dd < 1.5) { if (own) { const on = HB.party && HB.party.p === P.id; state.interact = on ? { label: HB.danceT > 0 ? '💃 Dans ediyorsun' : '🔊 PARTİ · E: dans et', fn: hbDance } : { label: '🔊 BAHÇE PARTİSİ BAŞLAT', fn: () => hbPartyStart(P) }; } else if (HB.partyOn) state.interact = { label: '💃 DANS ET', fn: hbDance }; break; }
+        if (D.fk && ['sofa', 'armchair'].includes(D.fk) && dd < 1.4 && own) { state.interact = { label: '🛋 Dinlen · can dolar', fn: () => { state.health = Math.min(100, state.health + 25); floatText('🛋 Biraz dinlendin · ❤ +25'); } }; break; }
+        if (D.k === 'pool' && Math.hypot(pp.x - (x + 1), pp.z - (z + 1)) < 1.7) { state.interact = { label: '🏊 Havuzda serinle', fn: () => { state.health = Math.min(100, state.health + 15); try { const C = CMP_L(); C.w = Math.min(100, C.w + 30); } catch (e) { } for (let k = 0; k < 20; k++) FX.norm.spawn(pp.x + MR(-0.6, 0.6), y + 0.45, pp.z + MR(-0.6, 0.6), MR(-0.8, 0.8), MR(1.5, 3), MR(-0.8, 0.8), 0.6, 0.08, 0, 0.7, 0.85, 1, 0.8, 3); AudioSys.burst && AudioSys.burst(0.3, 1200, 0.25, 'lowpass'); floatText('🏊 Serinledin · ❤ +15'); } }; break; }
+      }
+      if (state.interact) break;
+    }
+  }
+  // construction sounds near your scaffold
+  if ((HB.hamT -= dt) <= 0) { HB.hamT = 0.6 + Math.random() * 1.4; for (const id in L.h) { const H = L.h[id], P = hbPlot(id); if (H.n.length && Math.hypot(pp.x - P.x, pp.z - P.z) < 45) { AudioSys.tone(900 + Math.random() * 500, 0.04, 0.035, 'square'); break; } } }
+  // HUD (4 Hz)
+  if ((HB.uiT -= dt) <= 0) {
+    HB.uiT = 0.25;
+    let onOwn = null; for (const P of HB_PLOTS) if (L.own[P.id] && Math.hypot(pp.x - P.x, pp.z - P.z) < 22) { onOwn = P; break; }
+    HB.onOwn = onOwn;
+    if (HB.btn) HB.btn.style.display = onOwn && !car && !state.dead && !state.interior ? 'block' : 'none';
+    let t = '';
+    for (const P of HB_PLOTS) { const H = L.own[P.id] && L.h[P.id]; if (H && H.n.length && Math.hypot(pp.x - P.x, pp.z - P.z) < 80) { t = `🏗 İnşaat %${hbProg(H)} · kalan ${hbFmtH(H.t)}`; break; } }
+    if (!t && HB.party) t = `🎉 Bahçe partisi · ${HB.party.g.size} misafir`;
+    if (HB.hud) { if (HB.hud.textContent !== t) HB.hud.textContent = t; HB.hud.style.display = t && !state.dead && !state.interior ? 'block' : 'none'; }
+  }
+  if (HB.party) { const P = hbPlot(HB.party.p); if (Math.hypot(pp.x - P.x, pp.z - P.z) > 160) hbPartyStop(); }
+  hbNet(dt);
+}
+function hbDots(dot) {
+  if (state.interior) return;
+  const L = HB_L();
+  for (const P of HB_PLOTS) {
+    const own = L.own[P.id], H = own && L.h[P.id], sh = !own && [...HB.rem.values()].find(R => R.p === P.id && R.b);
+    dot(P.x, P.z, own ? '#40e080' : sh ? '#c08040' : '#ffd23a', own ? 7 : 5, !!(H && H.n.length && Math.sin(state.now * 4) > 0.6));
+  }
+  if (HB.party) { const P = hbPlot(HB.party.p); dot(P.x, P.z, Math.sin(state.now * 6) > 0 ? '#ff40c0' : '#ffffff', 9, true); }
+  for (const R of HB.rparty.values()) { const P = hbPlot(R.p); if (P) dot(P.x, P.z, Math.sin(state.now * 6) > 0 ? '#ff40c0' : '#ffffff', 10, true); }
+}
+function hbKey(e) {
+  const B = HB.bm;
+  if (B) {
+    if (e.repeat && !['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyQ', 'KeyE'].includes(e.code)) return true;
+    const c = e.code;
+    if (c === 'Escape') hbTryClose();
+    else if (c === 'Enter' || c === 'NumpadEnter') hbCommit();
+    else if (c === 'KeyR') hbRot();
+    else if (c === 'KeyX' || c === 'Delete' || c === 'Backspace') { B.del = !B.del; B.gsig = ''; hbBmUI(); }
+    else if ((c === 'KeyZ' && (e.ctrlKey || e.metaKey)) || c === 'KeyU') hbUndo();
+    else if (c === 'PageUp' || c === 'KeyT') hbLevel(B.L + 1);
+    else if (c === 'PageDown' || c === 'KeyG') hbLevel(B.L - 1);
+    else if (/^Digit[1-6]$/.test(c)) { B.cat = HB_CATS[+c.slice(5) - 1][0]; const ts = hbTypesOf(B.cat); if (!ts.includes(B.t)) B.t = ts[0]; B.del = false; B.dirty = true; }
+    else HB.kd.add(c);
+    e.preventDefault && e.preventDefault(); return true;
+  }
+  if (e.code === 'KeyI' && !e.repeat && HB.onOwn && !state.inCar && !state.interior && !state.shopOpen && !state.phoneOpen && !state.dialog) { hbOpenBuild(HB_PLOTS.indexOf(HB.onOwn)); return true; }
+  return false;
+}
+// ---------------- phone app
+function hbAppHtml(head) {
+  const L = HB_L(), P0 = player.pos;
+  let h = head('🏗 Arsa', '#b8841a') + '<div class="phBody">';
+  h += `<p class="phNote">Boş bir arsa al, evini parça parça kendin inşa et · ${isTouch ? '🏗 düğmesi' : 'I tuşu'}: inşa modu (arsandayken)</p>`;
+  for (const P of HB_PLOTS) {
+    const own = L.own[P.id], H = own && L.h[P.id], d = Math.round(Math.hypot(P0.x - P.x, P0.z - P.z));
+    const st = !own ? `Satılık · ${hbFmt(P.p)}` : H.n.length ? `🏗 İnşaat %${hbProg(H)} · kalan ${hbFmtH(H.t)}` : H.b.length ? `🏠 ${H.b.length} parça · ev hazır` : 'Boş arsa · inşa et';
+    h += `<div class="phRow"><i class="phIc">${own ? '🏠' : '🏷'}</i><div><b>${P.n}</b><small>${P.r} · <span>${st}</span> · ${d} m</small></div><button class="phBtn" data-hbgps="${P.id}">📍</button>${own && d < 150 ? `<button class="phBtn" data-hbbuild="${P.id}">🏗</button>` : ''}</div>`;
+  }
+  const n = Object.keys(L.own).length;
+  h += `<div class="phSec">🏆 ${L.done} inşaat tamamlandı · en büyük ev ${L.pg} parça · ${n}/${HB_PLOTS.length} arsa</div>`;
+  h += `<p class="phNote">Parçalar: döşeme, duvar, kapı, pencere, cam duvar, düz · eğimli çatı, merdiven, çit, bahçe yolu, havuz, ağaç, lamba ve mobilyalar · silinen parçanın yarı fiyatı iade edilir</p>`;
+  return h + '</div>';
+}
+function hbAppClick(d) {
+  if (d.hbgps) { const P = hbPlot(d.hbgps); if (P) { state.waypoint = { x: P.x, z: P.z, label: (HB_L().own[P.id] ? '🏠 ' : '🏷 ') + P.n }; floatText('📍 Arsa işaretlendi'); } closePhone(); return true; }
+  if (d.hbbuild) { const i = HB_PLOTS.findIndex(P => P.id === d.hbbuild); closePhone(); if (i >= 0) setTimeout(() => hbOpenBuild(i), 80); return true; }
+  return false;
+}
+// ---------------- hooks into the world: walls / furniture collide, floors · stairs · terraces · the pad are walkable, build-mode camera
+collide = (f => function (x, z, r, y = 0, bounds = true) {
+  const R = f(x, z, r, y, bounds); const CL = HB.coll; if (!CL.length) return R;
+  const px = R.x, pz = R.z; let C0 = null;
+  for (const C of CL) if (px > C.bx0 - r && px < C.bx1 + r && pz > C.bz0 - r && pz < C.bz1 + r && C.boxes.length) { C0 = C; break; }
+  if (!C0) return R;
+  const hit0 = R.hit, nx0 = R.nx, nz0 = R.nz; hitRes.hit = false; hitRes.nx = hitRes.nz = 0; _cx = px; _cz = pz;
+  for (const b of C0.boxes) { if (y > b.y1 || y + 1.7 < b.y0 || _cx < b.x0 - r || _cx > b.x1 + r || _cz < b.z0 - r || _cz > b.z1 + r) continue; pushOut(b, r); }
+  if (hitRes.hit) { const nx = nx0 + hitRes.nx, nz = nz0 + hitRes.nz, nl = Math.hypot(nx, nz) || 1; hitRes.nx = nx / nl; hitRes.nz = nz / nl; }
+  else { hitRes.nx = nx0; hitRes.nz = nz0; hitRes.hit = hit0; }
+  hitRes.hit = hitRes.hit || hit0; hitRes.x = _cx; hitRes.z = _cz; return hitRes;
+})(collide);
+surfaceY = (f => function (x, z, yRef) {
+  let s = f(x, z, yRef); if (state.interior || !HB.coll.length) return s;
+  for (const C of HB.coll) if (x > C.bx0 && x < C.bx1 && z > C.bz0 && z < C.bz1) s = hbSurfAt(C, x, z, yRef, s);
+  return s;
+})(surfaceY);
+insideBuilding = (f => function (x, y, z) {   // camera rays, line of sight, tent spots: walls, ceilings and roofs of finished houses
+  if (f(x, y, z)) return true; if (state.interior || !HB.coll.length) return false;
+  for (const C of HB.coll) { if (x < C.bx0 || x > C.bx1 || z < C.bz0 || z > C.bz1) continue; for (const L of [C.boxes, C.cb]) for (const b of L) if (y > b.y0 && y < b.y1 && x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1) return true; }
+  return false;
+})(insideBuilding);
+updateCamera = (f => function (dt) { if (HB.bm) { hbCam(dt); return; } return f(dt); })(updateCamera);
+updatePlayerFoot = (f => function (dt) { if (HB.bm) { player.speed = 0; return; } return f(dt); })(updatePlayerFoot);
+spawnPoint = (f => function () { const L = state.life54; if (L && L.sp && hbSpawnOk()) { const P = hbPlot(L.sp); if (P && L.own && L.own[P.id]) return hbSpawnSpot(P); } return f(); })(spawnPoint);
+// ---------------- registration
+try { HUDX_REG.push(hudxR('hbHud', '💬 İnşaat', 'pill', 'dt')); HUDX_BY.hbHud = HUDX_REG[HUDX_REG.length - 1]; HUDX_REG.push(hudxR('bHb', 'İnşa modu', 'side', 'bfx')); HUDX_BY.bHb = HUDX_REG[HUDX_REG.length - 1]; } catch (e) { }
+PLUG.shops.hbPlot = { title: '🏷 SATILIK ARSA', items: hbPlotItems };
+PLUG.shops.hbHouse = { title: '🏠 EVİM', items: hbHouseItems };
+REGIONS.push({ id: 'hb', b: { x0: HB_PLOTS[5].x, x1: HB_PLOTS[5].x, z0: HB_PLOTS[5].z, z1: HB_PLOTS[5].z }, pois: HB_PLOTS.map(P => ({ n: P.n, sub: `${P.r} · satılık arsa · ${hbFmt(P.p)}`, cat: 'hizmet', ic: '🏗', x: P.x, z: P.z })) });
+PLUG.build.push(() => {
+  const L = HB_L();
+  APPS.splice(APPS.findIndex(a => a[0] === 'settings'), 0, ['hbapp', '🏗', 'Arsa', '#b8841a']);
+  PLUG.apps.hbapp = { html: hbAppHtml, click: hbAppClick };
+  hbUI();
+  const b = HB.btn = document.createElement('button'); b.id = 'bHb'; b.title = 'İnşa modu (I)'; b.textContent = '🏗';
+  b.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); if (HB.onOwn) hbOpenBuild(HB_PLOTS.indexOf(HB.onOwn)); }); document.body.appendChild(b);
+  const h = HB.hud = document.createElement('div'); h.id = 'hbHud';
+  h.style.cssText = "position:absolute;left:50%;transform:translateX(-50%);top:calc(156px + env(safe-area-inset-top,0px));z-index:12;background:#2a200ae6;border:1px solid #ffd23a;color:#fff6dc;font:700 13px 'Barlow Semi Condensed','Noto Emoji',sans-serif;padding:4px 10px;border-radius:9px;pointer-events:none;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis;display:none";
+  (($('disHud') && $('disHud').parentNode) || document.body).appendChild(h);
+  document.head.insertAdjacentHTML('beforeend', '<style>@media (orientation:portrait){#hbHud{top:calc(284px + env(safe-area-inset-top,0px))!important}}</style>');
+  try { ACHIEVEMENTS.push(
+    { id: 'hbHome', name: 'Kendi Evim', desc: 'Arsanda bir evin inşaatını tamamla', reward: 1000, test: () => HB_L().done >= 1 },
+    { id: 'hbArch', name: 'Mimar', desc: '150 parçalık bir ev inşa et', reward: 2500, test: () => HB_L().pg >= 150 },
+    { id: 'hbFloors', name: 'İki Katlı', desc: 'Merdivenli, iki katlı bir ev bitir', reward: 1500, test: () => Object.values(HB_L().h).some(H => { const d = hbDiff(H.b, H.n).map(hbDec); return d.some(q => q.t === 10) && d.some(q => q.t === 1 && q.l === 1); }) },
+    { id: 'hbParty', name: 'Bahçe Partisi', desc: 'Kendi yaptığın evde verdiğin partiye 3 misafir gelsin', reward: 2000, test: () => HB_L().maxG >= 3 }); } catch (e) { }
+  // spawn at home
+  if (L.sp && hbSpawnOk() && L.own[L.sp]) { const P = hbPlot(L.sp); if (P) { const [x, z] = hbSpawnSpot(P), G = hbPlotGeom(P); player.pos.set(x, G.y + 0.4, z); setTimeout(() => floatText('🏠 Evinde uyandın'), 1600); } }
+  HB.built = true;
+});
+PLUG.update.push(hbUpdate);
+PLUG.dots.push(hbDots);
+PLUG.packets.push(hbPacket);
+PLUG.keys.unshift(hbKey);
+
 function polMapDots(dot) { const E = PCR.call; if (!E || state.interior) return; const w = state.waypoint; if (w && w.pol) dot(w.x, w.z, Math.sin(state.now * 8) > 0 ? '#3a7aff' : '#ff3040', 10, true); }
 // ---------------- station: rank, vehicles by rank, dispatch toggle
 { const _si = stationItems;
