@@ -48,17 +48,19 @@ const MR = (a, b) => a + Math.random() * (b - a);
 
 // ============================================================ QUALITY / START
 let QUALITY = isTouch ? ((navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4 ? 'low' : 'medium') : 'high';   // PERF: weak phones start on low
+const ULQ = { on: false, auto: '', crash: null, prev: null, far: 400, m: 100, ambD: 3.4, ambN: 1.3 };   // 🪶 ULQ: Çok Düşük = Düşük + extra cuts (QUALITY stays 'low')
 try { const sq = JSON.parse(localStorage.getItem('vistabay_settings') || '{}').quality; if (sq) QUALITY = sq; } catch (e) { }
+QUALITY = ULQ_pre(QUALITY);
 const BOOT = { on: 0, busy: 0, q: [] };   // 🚀 BOOT: chunked init (see BOOT_begin)
 const qBtns = document.querySelectorAll('.quality button');
-const setQ = q => { if (BOOT.on) return; QUALITY = q; qBtns.forEach(b => b.classList.toggle('on', b.dataset.q === q)); };
+const setQ = q => { if (BOOT.on) return; ULQ.on = q === 'ulow'; QUALITY = ULQ.on ? 'low' : q; qBtns.forEach(b => b.classList.toggle('on', b.dataset.q === q)); };
 qBtns.forEach(b => b.addEventListener('click', () => { setQ(b.dataset.q); settings.qUser = 1; }));
-setQ(QUALITY);
+setQ(ULQ.on ? 'ulow' : QUALITY);
 
 $('playBtn').addEventListener('click', () => startGame(false));
 async function startGame(online) {
   if (BOOT.on) return; BOOT.on = 1;
-  settings.quality = QUALITY; saveSettings();
+  settings.quality = ULQ.on ? 'ulow' : QUALITY; saveSettings(); ULQ_start();
   $('loading').style.display = 'block';
   try { if (isTouch && document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen(); } catch (e) { }
   try { screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => { }); } catch (e) { }
@@ -1263,7 +1265,7 @@ const merge = list => BOOT_merge(list);
 async function init() {
   BOOT_begin();
   renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', stencil: false, depth: true });
-  const dpr = Math.min(devicePixelRatio, QUALITY === 'high' ? (isTouch ? 1.5 : 2) : QUALITY === 'medium' ? (isTouch ? 1 : 1.25) : 0.8);
+  const dpr = Math.min(devicePixelRatio, QUALITY === 'high' ? (isTouch ? 1.5 : 2) : QUALITY === 'medium' ? (isTouch ? 1 : 1.25) : ULQ.on ? 0.6 : 0.8);
   renderer.setPixelRatio(dpr);
   renderer.setSize(innerWidth, innerHeight);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -1275,7 +1277,7 @@ async function init() {
   maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
 
   scene = new THREE.Scene();
-  scene.fog = new THREE.Fog(0xe0a080, 150, QUALITY === 'low' ? 600 : 900);
+  scene.fog = new THREE.Fog(0xe0a080, 150, QUALITY === 'low' ? (ULQ.on ? ULQ.far : 600) : 900);
   camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.3, 7000);
 
   if (QUALITY !== 'low') {
@@ -4101,14 +4103,14 @@ function addHeat(v) { if (state.cop) return; state.heat = clamp(Math.max(state.h
 
 // ============================================================ TRAFFIC
 function spawnTraffic() {
-  const n = QUALITY === 'low' ? 16 : QUALITY === 'medium' ? 22 : 30;
+  const n = QUALITY === 'low' ? (ULQ.on ? 10 : 16) : QUALITY === 'medium' ? 22 : 30;
   for (let k = 0; k < n; k++) {
     const kind = pick(['sedan', 'sedan', 'sedan', 'suv', 'suv', 'sport', 'taxi', 'taxi', 'pickup', 'pickup', 'van', 'super']);
     const c = createCar(kind, pick(CAR_COLORS), 0, 0, 0, 'ai');
     placeOnRoad(c, true);
   }
   // parked cars along curbs
-  const np = QUALITY === 'low' ? 10 : 18;
+  const np = QUALITY === 'low' ? (ULQ.on ? 6 : 10) : 18;
   for (let k = 0; k < np; k++) {
     const i = RI(0, N - 1), j = RI(0, N), alongX = rnd() < 0.5;
     const t = R(20, CELL - 20), side = rnd() < 0.5 ? 1 : -1, off = side * (ROAD / 2 - 1.3);
@@ -4117,7 +4119,7 @@ function spawnTraffic() {
     const c = createCar(pick(['sedan', 'suv', 'sport', 'sedan', 'pickup', 'van']), pick(CAR_COLORS), x, z, h + (rnd() < 0.5 ? Math.PI : 0), 'free');
     c.driver = false;
   }
-  for (let k = 0; k < (QUALITY === 'low' ? 5 : 9); k++) {
+  for (let k = 0; k < (QUALITY === 'low' ? (ULQ.on ? 3 : 5) : 9); k++) {
     const i = RI(0, N - 1), j = RI(0, N), t = R(20, CELL - 20), side = rnd() < 0.5 ? 1 : -1;
     createCar('bike', pick(['#ff2a6a', '#00c8e0', '#ffd23a', '#101014', '#f06a20', '#8a5cff', '#e8e8ea']), nodeP(i) + t, nodeP(j) + side * (ROAD / 2 - 1.2), rnd() * 6, 'free');
   }
@@ -4385,7 +4387,7 @@ function applyDamage(a) { if (state.armor > 0) { const t = Math.min(state.armor,
 
 // ============================================================ PEDESTRIANS
 function spawnPeds() {
-  const n = QUALITY === 'low' ? 22 : QUALITY === 'medium' ? 30 : 42;
+  const n = QUALITY === 'low' ? (ULQ.on ? 14 : 22) : QUALITY === 'medium' ? 30 : 42;
   for (let k = 0; k < n; k++) {
     const look = randLook(); const h = makeHuman(look);
     const p = { h, look, bi: 0, bj: 0, s: 0, dir: 1, speed: R(1.1, 1.7), dead: false, deadT: 0, panic: 0, free: false, x: 0, z: 0, fleeX: 0, fleeZ: 0, yaw: 0 };
@@ -4721,7 +4723,7 @@ class Particles {
   }
 }
 function initFX() {
-  FX.add = new Particles(700, true); FX.norm = new Particles(900, false);
+  FX.add = new Particles(ULQ.on ? 400 : 700, true); FX.norm = new Particles(ULQ.on ? 500 : 900, false);
   const tg = new THREE.BufferGeometry(); const TP = new Float32Array(40 * 6), TC = new Float32Array(40 * 6);
   tg.setAttribute('position', new THREE.BufferAttribute(TP, 3).setUsage(THREE.DynamicDrawUsage)); tg.setAttribute('color', new THREE.BufferAttribute(TC, 3).setUsage(THREE.DynamicDrawUsage));
   const lines = new THREE.LineSegments(tg, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
@@ -4872,7 +4874,7 @@ function updateWeather(dt) {
   const rain = state.rain;
   rainLines.visible = rain > 0.02 && !state.interior && !state.metro && !isWinter() && !onMoon();
   if (rainLines.visible) {
-    const cx = camera.position.x, cy = camera.position.y, cz = camera.position.z, n = Math.floor(RAIN_N * rain * (QUALITY === 'low' ? 0.5 : 1));
+    const cx = camera.position.x, cy = camera.position.y, cz = camera.position.z, n = Math.floor(RAIN_N * rain * (QUALITY === 'low' ? (ULQ.on ? 0.3 : 0.5) : 1));
     for (let i = 0; i < n; i++) {
       const o = i * 6; let x = rainPos[o], y = rainPos[o + 1] - 32 * dt, z = rainPos[o + 2];
       if (y < cy - 8) { y += 30; x = cx + MR(-25, 25); z = cz + MR(-25, 25); }
@@ -4921,7 +4923,7 @@ function updateSky(dt) {
   const rain = state.rain;
   if (rain > 0.001) fog.lerp(tmpC2.setRGB(0.3, 0.32, 0.35).multiplyScalar(0.2 + 0.8 * day), rain * 0.8);
   scene.fog.color.copy(fog);
-  scene.fog.near = lerp(150, 25, rain); scene.fog.far = lerp(QUALITY === 'low' ? 600 : 900, 300, rain);
+  scene.fog.near = lerp(150, 25, rain); scene.fog.far = lerp(QUALITY === 'low' ? (ULQ.on ? ULQ.far : 600) : 900, ULQ.on ? 250 : 300, rain);
   const fogA = state.fog;
   if (fogA > 0.001) { scene.fog.near = lerp(scene.fog.near, 6, fogA); scene.fog.far = lerp(scene.fog.far, 150, fogA); fog.lerp(tmpC2.setRGB(0.72, 0.74, 0.77).multiplyScalar(0.15 + 0.85 * day), fogA * 0.85); scene.fog.color.copy(fog); sunLight.intensity *= 1 - 0.55 * fogA; }
   if (state.interior) { scene.fog.near = 300; scene.fog.far = 2000; }
@@ -4971,7 +4973,7 @@ function updateSky(dt) {
   u.uDeep.value.setHex(0x0b4a6e).multiplyScalar(0.15 + 0.85 * day); u.uShallow.value.setHex(0x2ab8b0).multiplyScalar(0.12 + 0.88 * day);
   u.uFogColor.value.copy(fog); u.uFogNear.value = scene.fog.near; u.uFogFar.value = scene.fog.far; u.uDay.value = day;
   envTimer += dt;
-  if (envTimer > (QUALITY === 'low' ? 25 : QUALITY === 'medium' ? 6 : 3)) { envTimer = 0; if (envRT) envRT.dispose(); envRT = pmrem.fromScene(envScene, 0.02); scene.environment = envRT.texture; }
+  if (!ULQ.on && envTimer > (QUALITY === 'low' ? 25 : QUALITY === 'medium' ? 6 : 3)) { envTimer = 0; if (envRT) envRT.dispose(); envRT = pmrem.fromScene(envScene, 0.02); scene.environment = envRT.texture; }
   const hh = Math.floor(state.time), mm = Math.floor((state.time - hh) * 60);
   PERF_txt($('clock'), seasonIcon() + ' ' + (WEATHERS[state.weather] ? (state.weather === 'clear' && (hh < 6 || hh >= 20) ? '🌙' : WEATHERS[state.weather].icon) + ' ' : '') + String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0'));
 }
@@ -8244,7 +8246,7 @@ function renderPhone(app) {
     const tg = (k, label, desc) => `<div class="phRow"><div><b>${label}</b><small>${desc}</small></div><button class="phBtn ${settings[k] ? '' : 'off'}" data-set="${k}">${settings[k] ? 'AÇIK' : 'KAPALI'}</button></div>`;
     h = head('⚙ Ayarlar', '#5a5f6a') + `<div class="phBody">${tg('fps', 'FPS göstergesi', 'Ekranın üstünde kare hızı')}${tg('autoRes', 'Otomatik çözünürlük', `FPS düşünce keskinliği azaltır · şu an ${perf.pr.toFixed(2)}x · ${Math.round(perf.fps)} FPS`)}${tg('autoPerf', 'Otomatik performans', `FPS uzun süre düşük kalırsa gölge, çizim mesafesi ve efektleri kademeli azaltır · seviye ${PERF_.lvl}/4`)}${tg('vibrate', 'Titreşim', 'Ateş, çarpışma ve para kazanınca')}
       <div class="phRow"><div><b>Kamera hassasiyeti</b><small>${settings.sens.toFixed(1)}x</small></div><button class="phBtn" data-sens="-1">−</button><button class="phBtn" data-sens="1">+</button></div>
-      <div class="phSec">Grafik kalitesi · oyun yeniden yüklenir</div><div class="phRow phQ">${['low', 'medium', 'high'].map((q, i) => `<button class="phBtn ${QUALITY === q ? '' : 'off'}" data-q="${q}">${['Düşük', 'Orta', 'Ultra'][i]}</button>`).join('')}</div>
+      <div class="phSec">Grafik kalitesi · oyun yeniden yüklenir</div><div class="phRow phQ">${['ulow', 'low', 'medium', 'high'].map((q, i) => `<button class="phBtn ${(ULQ.on ? 'ulow' : QUALITY) === q ? '' : 'off'}" data-q="${q}">${['Çok Düşük', 'Düşük', 'Orta', 'Ultra'][i]}</button>`).join('')}</div>
       <div class="phSec">Kayıt</div><div class="phRow"><div><b>İlerlemeyi sıfırla</b><small>Para, mülkler, araçlar ve hikaye silinir</small></div><button class="phBtn red" data-reset="1">SIFIRLA</button></div></div>`;
   } else if (app === 'world') {
     const tr = state.truck, truck = tr && tr.active && !tr.looted ? `💰 Zırhlı kamyon yolda · ${Math.round(Math.hypot(tr.group.position.x - player.pos.x, tr.group.position.z - player.pos.z))} m` : '💰 Şu an para kamyonu yok';
@@ -10132,7 +10134,7 @@ function updatePerf(rdt) {
   else if (perf.fps > 57 && perf.pr < perf.prMax - 0.01) { applyPixelRatio(Math.min(perf.prMax, perf.pr + 0.08)); perf.cool = 2; }
 }
 function initPerf() {
-  perf.pr = renderer.getPixelRatio(); perf.prMax = QUALITY === 'low' ? Math.min(devicePixelRatio, 1) : perf.pr; perf.prMin = QUALITY === 'low' ? 0.5 : Math.max(0.55, perf.prMax * 0.55);
+  perf.pr = renderer.getPixelRatio(); perf.prMax = QUALITY === 'low' ? Math.min(devicePixelRatio, ULQ.on ? 0.7 : 1) : perf.pr; perf.prMin = QUALITY === 'low' ? (ULQ.on ? 0.45 : 0.5) : Math.max(0.55, perf.prMax * 0.55);
   if (QUALITY !== 'high' && renderer.shadowMap.enabled) renderer.shadowMap.autoUpdate = false; // shadows at half rate
   document.addEventListener('visibilitychange', () => {
     state.hidden = document.hidden;
@@ -14411,7 +14413,7 @@ function seasonItems() {
 function openSeasonShop(k, title) { SEASON.shop = k; openShop('season'); $('shopTitle').textContent = title; }
 
 function buildM35() {
-  SEASON.snowPts = makeFallPts(QUALITY === 'low' ? 900 : 2200, 0.32, c => c.setRGB(1, 1, 1));
+  SEASON.snowPts = makeFallPts(QUALITY === 'low' ? (ULQ.on ? 500 : 900) : 2200, 0.32, c => c.setRGB(1, 1, 1));
   SEASON.leafPts = makeFallPts(400, 0.38, (c, i) => c.setHSL(0.03 + (i % 9) / 9 * 0.1, 0.85, 0.48));
   SEASON.rainbow = makeRainbow();
   patchSceneForSnow();
@@ -25788,7 +25790,7 @@ function RGN_sign(L, x, z, rot, t1, t2, bg = '#1f4a2a', fg = '#f4f0e0') {
   for (const s of [-1.8, 1.8]) L.push(colorize(new THREE.BoxGeometry(0.12, 3.3, 0.12), '#4a4a44').translate(s, 1.65, -0.1).rotateY(rot).translate(x, y, z));
 }
 function RGN_forest() {
-  const lo = QUALITY === 'low', hi = QUALITY === 'high', G = RGN.G, target = lo ? 2800 : hi ? 9500 : 5500, rr = mulberry32(3535);
+  const lo = QUALITY === 'low', hi = QUALITY === 'high', G = RGN.G, target = lo ? (ULQ.on ? 1500 : 2800) : hi ? 9500 : 5500, rr = mulberry32(3535);
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
   mat.onBeforeCompile = sh => { sh.vertexShader = 'attribute float aLeaf;\n' + sh.vertexShader.replace('#include <color_vertex>', '#include <color_vertex>\n#if defined(USE_INSTANCING_COLOR) && defined(USE_COLOR)\n  vColor.xyz = mix(color.xyz, instanceColor.xyz, aLeaf);\n#endif'); };
   mat.customProgramCacheKey = () => 'rgnTree';
@@ -30567,7 +30569,7 @@ function MEM2_undup(t0, d, copy) {   // give a merged texture its own canvas bac
 }
 function MEM2_texCap(t, cv) {   // Düşük + touch: static canvases larger than 512 px are scaled down in place before upload (restored to full size if drawn on again)
   if (!MEM2.on || !MEM2_LOWT() || cv.__m2W) return;
-  const w = cv.width, h = cv.height, s = 512 / Math.max(w, h); if (s >= 1) return;
+  const w = cv.width, h = cv.height, s = ULQ.on ? (Math.max(w, h) >= 256 ? Math.min(0.5, 256 / Math.max(w, h)) : 1) : 512 / Math.max(w, h); if (s >= 1) return;
   const nw = Math.max(1, Math.round(w * s)), nh = Math.max(1, Math.round(h * s));
   try {
     const tmp = document.createElement('canvas'); tmp.width = nw; tmp.height = nh; const tg = tmp.getContext('2d'); tg.imageSmoothingQuality = 'high'; tg.drawImage(cv, 0, 0, nw, nh);
@@ -30591,7 +30593,7 @@ MEM2.zone = function (id, b, build, o = {}) {
 };
 MEM2.need = id => { const Z = MEM2.Z[id]; if (Z && !Z.built) MEM2_build(Z); return Z; };
 function MEM2_rd(b, x, z) { const dx = x < b.x0 ? b.x0 - x : x > b.x1 ? x - b.x1 : 0, dz = z < b.z0 ? b.z0 - z : z > b.z1 ? z - b.z1 : 0; return Math.hypot(dx, dz); }
-function MEM2_far() { return Math.max(scene && scene.fog ? scene.fog.far : 0, QUALITY === 'low' ? 600 : 900); }
+function MEM2_far() { if (ULQ.on) return ULQ.far; return Math.max(scene && scene.fog ? scene.fog.far : 0, QUALITY === 'low' ? 600 : 900); }
 function MEM2_idNow() { return { g: new THREE.BufferGeometry().id, m: new THREE.Material().id, t: new THREE.Texture().id }; }
 function MEM2_build(Z) {
   if (Z.built || MEM2.busy) return;
@@ -30633,9 +30635,9 @@ function MEM2_check(init, only) {
   const P = state.inCar && state.inCar.group ? state.inCar.group.position : player.pos, C = camera ? camera.position : P, R = MEM2_far();
   let builds = 0;
   for (const Z of only ? [only] : MEM2.list) {
-    const d = Math.min(MEM2_rd(Z.b, P.x, P.z), MEM2_rd(Z.b, C.x, C.z)), r = R + (Z.o.m ?? MEM2.defM);
+    const d = Math.min(MEM2_rd(Z.b, P.x, P.z), MEM2_rd(Z.b, C.x, C.z)), r = R + (ULQ.on ? Math.min(Z.o.m ?? MEM2.defM, ULQ.m) : (Z.o.m ?? MEM2.defM));
     if (!Z.built) { if (d < r && (init || builds < 1 || d < 200)) { MEM2_build(Z); builds++; } }
-    else if (Z.o.free && !init) { if (d > r + 400 && !state.interior && !(Z.o.keep && Z.o.keep())) { if ((Z.farT += MEM2.chkDt) > MEM2.freeAfter) MEM2_free(Z); } else Z.farT = 0; }
+    else if (Z.o.free && !init) { if (d > r + (ULQ.on ? 200 : 400) && !state.interior && !(Z.o.keep && Z.o.keep())) { if ((Z.farT += MEM2.chkDt) > MEM2.freeAfter) MEM2_free(Z); } else Z.farT = 0; }
   }
 }
 PLUG.update.push(dt => {
@@ -31821,7 +31823,7 @@ function ambBuild() {
     AMB.lp = c.createBiquadFilter(); AMB.lp.type = 'lowpass'; AMB.lp.frequency.value = 18000; AMB.lp.Q.value = 0.5;
     AMB.bus.connect(AMB.lp); AMB.lp.connect(A.master);
     if (A.verb) { AMB.send = c.createGain(); AMB.send.gain.value = 0.3; AMB.lp.connect(AMB.send); AMB.send.connect(A.verb); }
-    AMB.m4 = new THREE.Matrix4(); AMB.maxV = QUALITY === 'low' ? 5 : 8; AMB.maxN = QUALITY === 'low' ? 40 : 64;   // quality is final once the game runs
+    AMB.m4 = new THREE.Matrix4(); AMB.maxV = QUALITY === 'low' ? (ULQ.on ? 3 : 5) : 8; AMB.maxN = QUALITY === 'low' ? (ULQ.on ? 24 : 40) : 64;   // quality is final once the game runs
     return true;
   } catch (e) { AMB.bus = null; AMB.st.err++; return false; }
 }
@@ -32623,9 +32625,10 @@ function MEM3_lostUI(show) {
     el.innerHTML = '<div style="max-width:440px"><div style="font-size:40px">⚠</div><b style="display:block;font-size:22px;margin:6px 0 10px">Grafik bağlantısı koptu</b>'
       + '<div style="opacity:.85;margin-bottom:16px">Tarayıcı oyunun ekran kartı belleğini geri aldı. Bu çoğunlukla telefonun belleği dolunca olur. İlerlemen kaydedildi.</div>'
       + '<button id="mem3Reload" style="font:inherit;font-weight:700;padding:10px 18px;margin:4px;border:0;border-radius:10px;background:#ffd23a;color:#111">🔄 Yeniden yükle</button>'
-      + (QUALITY !== 'low' ? '<button id="mem3ReloadLow" style="font:inherit;font-weight:700;padding:10px 18px;margin:4px;border:0;border-radius:10px;background:#3a4050;color:#fff">🐢 Düşük kalitede yeniden yükle</button>' : '') + '</div>';
+      + (QUALITY !== 'low' ? '<button id="mem3ReloadLow" style="font:inherit;font-weight:700;padding:10px 18px;margin:4px;border:0;border-radius:10px;background:#3a4050;color:#fff">🐢 Düşük kalitede yeniden yükle</button>' : '') + (ULQ.on ? '' : '<button id="mem3ReloadUlq" style="font:inherit;font-weight:700;padding:10px 18px;margin:4px;border:0;border-radius:10px;background:#3a4050;color:#fff">🪶 Çok Düşük kalitede yeniden yükle</button>') + '</div>';
     document.body.appendChild(el);
     el.querySelector('#mem3Reload').onclick = () => location.reload();
+    const ul = el.querySelector('#mem3ReloadUlq'); if (ul) ul.onclick = () => { settings.quality = 'ulow'; settings.qUser = 1; saveSettings(); location.reload(); };
     const lo = el.querySelector('#mem3ReloadLow'); if (lo) lo.onclick = () => { settings.quality = 'low'; settings.qUser = 1; saveSettings(); location.reload(); };
   }
   el.style.display = 'flex';
@@ -32663,7 +32666,7 @@ function MEM3_bgFree() {
 }
 function MEM3_bgBack() {
   if (!MEM3.bg) return; MEM3.bg = false;
-  try { if (pmrem && envScene) { envRT = pmrem.fromScene(envScene, 0.02); scene.environment = envRT.texture; envTimer = 0; } } catch (e) { console.warn('MEM3 env', e); }
+  try { if (pmrem && envScene && !ULQ.on) { envRT = pmrem.fromScene(envScene, 0.02); scene.environment = envRT.texture; envTimer = 0; } } catch (e) { console.warn('MEM3 env', e); }
   try { renderer.shadowMap.needsUpdate = true; } catch (e) { }
 }
 document.addEventListener('visibilitychange', () => {
@@ -36221,7 +36224,7 @@ function nyeBuildStage() {
   scene.add(g);
   const solid = addSolidBox(x, z, 7.2, 14.4, y + 1.15, 'nye');
   // crowd: cheap instanced figures (bodies with raised arms + heads), colours per instance, bob / sway in the vertex shader
-  const n = lo ? 48 : QUALITY === 'high' || QUALITY === 'ultra' ? 150 : 110, rng = mulberry32(5011), pos = [];
+  const n = lo ? (ULQ.on ? 24 : 48) : QUALITY === 'high' || QUALITY === 'ultra' ? 150 : 110, rng = mulberry32(5011), pos = [];
   const trees = TREES.concat(PALMS).filter(t => Math.abs(t[0] - P.cx) < 40 && Math.abs(t[2] - P.cz) < 40);
   for (let k = 0, tries = 0; pos.length < n && tries < n * 6; tries++, k++) {
     const px = x + 5.5 + rng() * 17, pz = z - 7 + rng() * 13.5;
@@ -36292,7 +36295,7 @@ function nyeSchedule(seed) {
   return out.sort((a, b) => a.t - b.t);
 }
 function nyeShowMake() {
-  const lo = nyeLo(), cap = lo ? 520 : QUALITY === 'medium' ? 1100 : 1500;
+  const lo = nyeLo(), cap = lo ? (ULQ.on ? 300 : 520) : QUALITY === 'medium' ? 1100 : 1500;
   const pool = new Particles(cap, true); pool.pts.name = 'nyeFw';
   const sched = nyeSchedule(nyeYear() * 31 + 50);
   // three launch barges on the bay (one merged mesh, built with the pool)
@@ -40032,7 +40035,7 @@ function karBuildInterior() {
   // bartender (shared human rig)
   const bt = makeHuman({ skin: '#d8a070', shirt: '#14141a', pants: '#141418', hair: '#2a1a10', shoes: '#222', jacket: '#7a1a4a', glasses: false }); scene.remove(bt.g); bt.g.position.set(x0 + 1.0, 0, bzc); bt.g.rotation.y = Math.PI / 2; root.add(bt.g);
   // crowd: instanced figures facing the stage
-  const n = lo ? 14 : QUALITY === 'high' || QUALITY === 'ultra' ? 34 : 24, rng = mulberry32(5717), pos = [];
+  const n = lo ? (ULQ.on ? 8 : 14) : QUALITY === 'high' || QUALITY === 'ultra' ? 34 : 24, rng = mulberry32(5717), pos = [];
   for (let tries = 0; pos.length < n && tries < n * 10; tries++) {
     const px = ox - 6.4 + rng() * 14.4, pz = z0 + 5.4 + rng() * (D - 9.4);
     if (px < x0 + 3.4 || tables.some(([a, b]) => Math.hypot(a - px, b - pz) < 1.05) || Math.abs(px - ox) < 1.1 && pz > z1 - 4.2 || pos.some(q => Math.hypot(q[0] - px, q[1] - pz) < 0.8)) continue;
@@ -42685,6 +42688,97 @@ PLUG.update.push(dt => {
   const ev = hubEvents(); hubNear(ev);
   hubTickUi();
 });
+
+// ============================================================ 🪶 ULQ · ÇOK DÜŞÜK GRAFİK MODU (2–3 GB Android telefonlar)
+//   "Çok Düşük" is Düşük plus extra cuts: QUALITY stays 'low' (every existing Düşük branch still applies) and ULQ.on adds
+//   (see patch.py): pixel ratio 0.6, fog / view distance 400 m, MEM2 zones built within fog + 100 m (not + 160…420) and freed after
+//   20 s beyond + 200 m, no PMREM reflection environment (an ambient light stands in for its sky light), Standard / Physical materials → Lambert (ULQ_stdClass), canvases capped at 256 px,
+//   fewer traffic cars / parked cars / bikes / pedestrians, smaller north forest + crowds, smaller particle pools. GLB models are
+//   already off on Düşük. Settings value 'ulow' (vistabay_settings.quality); the start screen and Telefon → Ayarlar have the button.
+//   Auto-select: touch device without a saved quality and navigator.deviceMemory <= 2, or a crash: localStorage 'vb_ulq_live' is
+//   written when the game starts and removed on pagehide / when the tab goes to the background. Still there at the next load →
+//   the last session died (tab crash / out of memory) → Düşük → Çok Düşük (Orta / Ultra → Düşük, or Çok Düşük from the 2nd crash),
+//   with a small notice on the start screen and an undo button. No save key: nothing new is saved in the game state.
+//   NOTE: ULQ_pre / ULQ_notice / ULQ_stdClass run before this block is evaluated → only function declarations and literals here.
+
+// called from the QUALITY bootstrap at the top of main.js (before `settings` exists) → returns the effective QUALITY
+function ULQ_pre(q) {
+  let saved = {}, live = null;
+  try { saved = JSON.parse(localStorage.getItem('vistabay_settings') || '{}') || {}; } catch (e) { }
+  try { live = JSON.parse(localStorage.getItem('vb_ulq_live') || 'null'); localStorage.removeItem('vb_ulq_live'); } catch (e) { }
+  if (q === 'ulow') { ULQ.on = true; q = 'low'; }
+  if (!saved.quality && !ULQ.on && isTouch && navigator.deviceMemory && navigator.deviceMemory <= 2) { ULQ.on = true; ULQ.auto = 'mem'; q = 'low'; }
+  if (live && live.t && Date.now() - live.t < 864e5 && isTouch) {   // the last session never reached pagehide: the tab died
+    let n = 1; try { n = (+localStorage.getItem('vb_ulq_crash') || 0) + 1; localStorage.setItem('vb_ulq_crash', String(n)); } catch (e) { }
+    ULQ.crash = { n, q: live.q, boot: live.ph === 'boot' };
+    const was = saved.quality || live.q || q;
+    if (!ULQ.on && (q === 'low' || n >= 2)) { ULQ.prev = was; ULQ.on = true; q = 'low'; ULQ.auto = 'crash'; ULQ_persist('ulow'); }
+    else if (!ULQ.on) { ULQ.prev = was; q = 'low'; ULQ.auto = 'crashLow'; ULQ_persist('low'); }
+  }
+  if (ULQ.auto) ULQ_notice();
+  return q;
+}
+function ULQ_persist(v) { try { const o = JSON.parse(localStorage.getItem('vistabay_settings') || '{}') || {}; o.quality = v; localStorage.setItem('vistabay_settings', JSON.stringify(o)); } catch (e) { } }
+function ULQ_notice() {
+  const st = document.getElementById('start'), qr = st && st.querySelector('.quality'); if (!qr || document.getElementById('ulqNote')) return;
+  const el = document.createElement('div'); el.id = 'ulqNote'; el.className = 'ulqNote';
+  const msg = ULQ.auto === 'mem' ? '🪶 Telefonunun belleği az: Çok Düşük grafik seçildi'
+    : ULQ.auto === 'crash' ? '🪶 Son oturum beklenmedik şekilde kapandı (bellek dolmuş olabilir). Çok Düşük grafik seçildi.'
+      : '🐢 Son oturum beklenmedik şekilde kapandı (bellek dolmuş olabilir). Düşük grafik seçildi.';
+  const t = document.createElement('span'); t.textContent = msg; el.appendChild(t);
+  if (ULQ.prev && ULQ.auto !== 'mem') { const b = document.createElement('button'); b.textContent = 'Geri al'; b.onclick = () => { const p = ULQ.prev; ULQ.prev = null; try { setQ(p); settings.qUser = 1; settings.quality = p; saveSettings(); } catch (e) { } el.remove(); }; el.appendChild(b); }
+  const x = document.createElement('button'); x.textContent = '✕'; x.setAttribute('aria-label', 'Kapat'); x.onclick = () => el.remove(); el.appendChild(x);
+  qr.parentNode.insertBefore(el, qr);
+}
+// MeshStandardMaterial / MeshPhysicalMaterial → Lambert: same diffuse term, no specular / IBL. Unknown Standard props are kept as plain fields so the
+// many `new THREE.MeshStandardMaterial({ roughness, metalness, … })` calls set them without warnings; envMap stays null.
+function ULQ_stdClass() {
+  if (ULQ.cls) return ULQ.cls;
+  class ULQStd extends THREE_.MeshLambertMaterial {
+    constructor(p) {
+      super(); this.ulqStd = true;
+      this.roughness = 1; this.metalness = 0; this.envMapIntensity = 1;
+      if (p) { p = Object.assign({}, p); delete p.envMap; for (const k in p) if (this[k] === undefined) this[k] = null; this.setValues(p); }   // clearcoat, sheen, … : plain fields
+    }
+    copy(s) { super.copy(s); if (s.roughness !== undefined) { this.roughness = s.roughness; this.metalness = s.metalness; this.envMapIntensity = s.envMapIntensity; } this.envMap = null; return this; }
+  }
+  // three's program cache turns these on for ANY material with a value (clearcoat > 0, roughnessMap …) and would compile physical chunks
+  // into the Lambert shader → they always read 0 / null here; writes (e.g. dirt on car paint) are kept aside in _ulqX.
+  for (const [k, v] of [['clearcoat', 0], ['sheen', 0], ['transmission', 0], ['iridescence', 0], ['anisotropy', 0], ['roughnessMap', null], ['metalnessMap', null],
+    ['clearcoatMap', null], ['clearcoatNormalMap', null], ['clearcoatRoughnessMap', null], ['sheenColorMap', null], ['sheenRoughnessMap', null], ['iridescenceMap', null],
+    ['iridescenceThicknessMap', null], ['transmissionMap', null], ['thicknessMap', null], ['anisotropyMap', null], ['specularIntensityMap', null], ['specularColorMap', null]])
+    Object.defineProperty(ULQStd.prototype, k, { configurable: true, get() { return v; }, set(x) { (this._ulqX || (this._ulqX = {}))[k] = x; } });
+  return ULQ.cls = ULQStd;
+}
+// startGame(): crash flag for every quality, and the Çok Düşük switches that must be in place before init() builds anything
+function ULQ_start() {
+  ULQ.t0 = Date.now(); ULQ_mark('boot');
+  addEventListener('pagehide', ULQ_clear);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) ULQ_clear(); else ULQ_mark(ULQ.ph || 'play'); });
+  if (!ULQ.on) return;
+  THREE.MeshStandardMaterial = THREE.MeshPhysicalMaterial = ULQ_stdClass();   // car paint / glass too (clearcoat programs are the costliest)
+  try { MEM2.freeAfter = 20; } catch (e) { }
+  document.body.classList.add('ulq');
+}
+function ULQ_mark(ph) { ULQ.ph = ph; try { localStorage.setItem('vb_ulq_live', JSON.stringify({ t: Date.now(), q: ULQ.on ? 'ulow' : QUALITY, ph })); } catch (e) { } }
+function ULQ_clear() {
+  try { localStorage.removeItem('vb_ulq_live'); if (ULQ.ph === 'play' && Date.now() - (ULQ.t0 || 0) > 180000) localStorage.removeItem('vb_ulq_crash'); } catch (e) { }   // 3+ min of clean play: crash counter starts over
+}
+PLUG.build.push(() => { ULQ_mark('play'); });
+PLUG.update.push(dt => {
+  if (!ULQ.on) {   // Düşük still too slow at the last auto-performance step → next launch on Çok Düşük (unless the player picked a quality)
+    if (QUALITY === 'low' && isTouch && !settings.qUser && settings.quality === 'low' && settings.autoPerf && PERF_.lvl === PERF_STEPS.length - 1 && PERF_.bad >= 4) {
+      settings.quality = 'ulow'; saveSettings(); floatText('🪶 Telefonun için bir sonraki açılışta Çok Düşük grafik kullanılacak');
+    }
+    return;
+  }
+  // Lambert gets no image-based light from the (skipped) reflection environment: an ambient light stands in for it — sky-tinted by day,
+  // warm city glow at night (the env sky's uCity term). `day` is read back from updateSky's hemi.intensity = 0.27 + 0.43 · day.
+  const A = ULQ.amb; if (!A || !hemi) return;
+  const day = clamp((hemi.intensity - 0.27) / 0.43, 0, 1);
+  A.color.copy(ULQ.cN).lerp(hemi.color, day); A.intensity = lerp(ULQ.ambN, ULQ.ambD, day) * (1 - 0.3 * (state.rain || 0)) * (state.interior === 'gen' ? 0.7 : 1);
+});
+PLUG.build.push(() => { if (!ULQ.on) return; ULQ.cN = new THREE.Color(0xa09a9a); ULQ.amb = new THREE.AmbientLight(0xffffff, 0); scene.add(ULQ.amb); });
 
 function polMapDots(dot) { const E = PCR.call; if (!E || state.interior) return; const w = state.waypoint; if (w && w.pol) dot(w.x, w.z, Math.sin(state.now * 8) > 0 ? '#3a7aff' : '#ff3040', 10, true); }
 // ---------------- station: rank, vehicles by rank, dispatch toggle

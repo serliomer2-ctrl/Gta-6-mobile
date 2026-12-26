@@ -1520,6 +1520,56 @@ Oyunda çok fazla etkinlik var; Etkinlik Merkezi "bugün ne yapsam?" sorusunu te
 - **Kayıt:** `state.life58` = { d, dp, dc, db (günlük), w, wp, wc, wb (haftalık), st, la, best (seri), tot, earned }. Paket: `{ t: 'hub', k: 'all' }`.
 - **Çeviri:** tüm yeni metinler `i18n_en/de/es/fr/ru/pt.json` (oyunun sözlüğünde zaten olanlar tekrar edilmedi).
 
+## 🪶 Çok Düşük grafik modu
+
+2–3 GB RAM'li Android telefonlarda Düşük kalitede bile sekme çökmesi yaşayanlar için Düşük'ün altında yeni bir kalite. Önek `ULQ`.
+
+- **Nereden seçilir:** Başlangıç ekranında **Grafik: Çok Düşük · Düşük · Orta · Ultra**, oyunda **Telefon → Ayarlar → Grafik kalitesi** (oyun yeniden yüklenir). Ayar `vistabay_settings.quality = 'ulow'` olarak saklanır.
+- **Nasıl çalışır:** Çok Düşük, Düşük'ün bütün kısıtlamalarını aynen kullanır (gölge yok, efekt geçişi yok, hazır GLB insan ve araba modelleri yok, küçük dokular). Üstüne şunlar gelir:
+  - **Çözünürlük:** Piksel oranı 0,6. Otomatik çözünürlük 0,45 ile 0,7 arasında oynar (Düşük'te 0,5–1).
+  - **Görüş mesafesi:** Sis 600 m yerine 400 m'de kapanıyor. Sisin ötesi zaten çizilmiyor.
+  - **Tembel bölgeler (MEM2):** Bir bölge sis + 100 m yaklaşınca kuruluyor (önceden sis + 160 m, havaalanı pistlerinde + 420 m). Uzaklaşınca 45 sn yerine 20 sn sonra, 400 m yerine 200 m pay bırakılarak boşaltılıyor.
+    - Şehirdeki doğuş noktasında Rüzgâr Ahırı, Off-Road Kulübü ve havaalanı pisti artık hemen kurulmuyor (6 yerine 3 bölge kurulu).
+    - Bölge gezisinden sonra şehre dönünce su parkı, hayvanat bahçesi, Doğu Adaları, kayak merkezi, havaalanı pistleri ve çöl yapıları 20–30 sn içinde boşaltılıyor.
+  - **Yansıma ortamı yok:** Yansıma ortamı (PMREM) hiç hesaplanmıyor ve render hedefi ayrılmıyor. Gökyüzünden gelen ortam ışığını, renk ve gücü gündüz/gece döngüsünü izleyen tek bir ortam ışığı (AmbientLight) karşılıyor. Böylece sahne gündüz de gece de Düşük kadar aydınlık kalıyor.
+  - **Ucuz malzemeler:** `MeshStandardMaterial` ve `MeshPhysicalMaterial` (araç boyası ve camı dahil) Lambert'e dönüyor. Renk, doku, vertex rengi, emissive ve şeffaflık aynı kalıyor. Parlama ve clearcoat kayboluyor. Dünyadaki 3082 Standard/Physical malzeme 0'a, shader programları 60'tan 52'ye iniyor.
+  - **Canvas ve tabela dokuları:** 256 px ve üstündeki statik canvas dokuları yarı boyuta küçültülüyor, en fazla 256 px oluyor (Düşük'te sınır 512 px). Oyun bu canvas'lardan birine yeniden çizerse doku tam boyutuna dönüyor.
+  - **Daha az kalabalık:**
+    - trafik 16 → 10 araba, park hâlindeki araba 10 → 6, motosiklet 5 → 3,
+    - yaya 22 → 14,
+    - Kuzey Ormanları 2800 → 1500 ağaç,
+    - Yılbaşı kalabalığı 48 → 24, karaoke kalabalığı 14 → 8 kişi.
+  - **Parçacıklar:** Efekt havuzları 700/900 → 400/500, yağmur %50 → %30, kar 900 → 500, havai fişek havuzu 520 → 300, ortam sesleri (AMB) aynı anda en fazla 5 → 3 ses ve 40 → 24 ses düğümü.
+- **Otomatik seçim:**
+  - **Az bellek:** Kayıtlı bir kalite ayarı yoksa ve dokunmatik cihazda `navigator.deviceMemory ≤ 2` ise oyun Çok Düşük'le başlıyor. Başlangıç ekranında kısa bir not çıkıyor.
+  - **Çökme algılama:** Oyun başlarken `localStorage` içine `vb_ulq_live` işareti yazılıyor (önce `boot`, dünya kurulunca `play`). Sayfa normal kapanınca (`pagehide`), yeniden yüklenince ya da arka plana geçince işaret siliniyor. Bir sonraki açılışta işaret hâlâ duruyorsa son oturum çökmüş demektir (sekme çökmesi, bellek doldu):
+    - Düşük'te çöktüyse → Çok Düşük
+    - Orta veya Ultra'da ilk çökme → Düşük, ikinci çökme → Çok Düşük
+    - Başlangıç ekranında "Son oturum beklenmedik şekilde kapandı…" notu ve **Geri al** düğmesi çıkıyor.
+    - 24 saatten eski işaretler yok sayılıyor. 3 dakikadan uzun temiz bir oturum çökme sayacını sıfırlıyor.
+  - **Otomatik performans:** Düşük kalitede son adımda bile FPS düşük kalırsa ve oyuncu kaliteyi kendisi seçmediyse, bir sonraki açılış Çok Düşük'le yapılıyor.
+  - **"Grafik bağlantısı koptu" ekranı:** Bu ekranda artık **🪶 Çok Düşük kalitede yeniden yükle** düğmesi de var.
+- **Değişmeyenler:**
+  - Kayıt dosyası, online oyun (Çok Düşük ↔ Düşük oyuncular birbirini görüyor), bölgeler, mekânlar ve diller etkilenmiyor.
+  - Şehir yerleşimi (kapılar, dükkânlar) her kalitede aynı.
+  - `QUALITY` değişkeni Çok Düşük'te de `'low'` kalıyor. Fark `ULQ.on` ile anlaşılıyor.
+- **Ölçüm** (844×390 yatay telefon, dokunmatik, Chromium + SwiftShader, doğuşta, GC sonrası, 3 çalıştırma ortalaması; Düşük → Çok Düşük):
+
+  | Ölçü | Düşük | Çok Düşük | Fark |
+  |---|---|---|---|
+  | JS heap | 73,9 MB | 67,3 MB | −9% |
+  | GPU geometri | 56,1 MB | 53,9 MB | −4% |
+  | GPU doku | 67,0 MB | 18,8 MB | −72% |
+  | Render hedefleri | 3,8 MB | 0 MB | −100% |
+  | **Toplam** | **200,8 MB** | **140,0 MB** | **−30%** |
+  | Çizim çağrısı | 553 | 456 | −18% |
+  | Üçgen | ~595 bin | ~548 bin | −8% |
+  | Shader programı | 60 | 52 | −13% |
+  | Oynanabilir olma süresi | 8,9–10,6 sn | 5,8–6,7 sn | yaklaşık −35% |
+  | Açılış heap tepesi (100 ms örnekleme, 6 çalıştırma) | ort. 248 MB (220–277) | ort. 237 MB (206–254) | −4% |
+
+  - Açılış tepesi çoğunlukla toplanmamış çöpten oluşuyor ve GC zamanlamasına göre çok oynuyor. Gerçek kazanç kalıcı bellekte.
+
 ## 🎨 Görsel iyileştirmeler (3D modeller)
 - 🔫 Silahlar artık sınıfına göre farklı görünüyor: tabanca, UZI tipi hafif makineli, dürbünlü taramalı tüfek, ahşap kundaklı pompalı, omuz roketatarı ve parlayan bobinli lazer — elindeki silah seçtiğin silaha göre anında değişiyor (kaplamalar/altın skin aynen çalışıyor).
 - 🧍 Silah artık eldeki avuca oturuyor ve nişan alırken namlu ileri bakıyor (eskiden hazır karakterlerde kolun içinde kayboluyordu); NPC'ler, polisler ve çeteciler de tabanca/UZI/pompalı taşıyor.
