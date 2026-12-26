@@ -43527,6 +43527,705 @@ PLUG.update.push(dt => {
   MED.hudT = (MED.hudT || 0) - dt; if (MED.hudT <= 0) { MED.hudT = 0.3; medHudTick(); }
 });
 
+// ============================================================ 📰 NEWSR · VİSTA HABER — reporter career (prefix newsr / NEWSR · save key life61 · MP packet 'newsr')
+//   Grows the existing 💼 Meslekler system (JOBS / JOBX / jobPay) and the existing news chain (breakingNews → SON DAKİKA bandı, 📰 Haberler app,
+//   haber.vb site, VISTA HABER 105.5 radio) instead of duplicating them:
+//   • JOBS.reporter = new job, 5 ranks (Stajyer Muhabir → Genel Yayın Yönetmeni), the press van is the normal job car (startJob → createCar 'van')
+//     with a merged satellite-dish deco. JOBX.reporter runs the shift as one long task (T.ext = newsrTick).
+//   • Story sources (polled at 1 Hz, nothing is spawned for them): FFX fires, DIS disasters, RWX region events, SEV street race / police chase,
+//     GW gang attacks, ANOM UFO, BH online heists, zoo feeding shows, NYE fireworks, wanted online players (5★ chases); breakingNews is wrapped
+//     for heists / mayor / festival aftermath and for news shared by other players (handleAnom wrap marks the sender). With nothing live the
+//     newsroom hands out a small local story (crash with two broken cars, neighbourhood protest) built from the tow job helpers.
+//   • At the scene: 📸 press camera (reuses the WPH camera UI / zoom / shutter; own subject scoring: frame, size/distance, action, live moment,
+//     crowd) and/or 🔴 canlı yayın in a marked ring (3 quick choices: headline, source, place). Publish from the press van (uplink) or the
+//     newsroom studio (+15 %). Deadline timer, NPC rival channel (Kanal Körfez) → exclusives, itibar (credibility 0–100) changes the pay.
+//   • Newsroom: a city door (flag d.newsr), lazy interior at x≈-8480 (built on entry, dropped ~6 s after leaving): open desks, studio with anchor
+//     desk and backdrop, editor's glass office (assignment desk), wall screen. One merged vertex-colour mesh + one glow mesh + one small sign atlas.
+//   • Online: the causer of a story (remote shared news, heist crew, wanted player) gets a 📣 mention when it is published; reporters on the same
+//     story see each other ('take') and the first to publish gets the scoop ('pub'); published stories appear in everyone's 📰 Vista Haber feed.
+//   Save: state.life61 = { n, ex, scoop, late, live, liveOk, best, earned, rep, men, tek, arc[] }.  Thumbnails: localStorage (never in the save).
+//   Test hooks: NEWSR, newsrAssign(c), newsrFallback(ty), newsrLiveStart(), newsrPublish(where), newsrEnter(), newsrCands().
+const NEWSR = { st: null, cands: new Map(), aft: new Map(), pollT: 0.5, idleT: 0, done: new Map(), door: null, ext: null, I: null, IG: null, dropT: 0, staff: [], rings: {},
+  cam: false, q: null, box: null, btn: null, btnK: '', pub: false, rn: null, feed: [], uiT: 0, spotG: null, deco: null, cap: null, aimT: 0, actT: 0, A: null };
+const NEWSR_IO = { ox: -8480, z1: -3160, W: 24, D: 18, H: 4.2 };
+const NEWSR_TH = 'vistabay_newsr_th';
+PLUG.save.push('life61');
+const NEWSR_L = () => { const L = state.life61 || (state.life61 = { n: 0, ex: 0, scoop: 0, late: 0, live: 0, liveOk: 0, best: 0, earned: 0, rep: 50, men: 0, tek: 0, arc: [] });
+  for (const k of ['n', 'ex', 'scoop', 'late', 'live', 'liveOk', 'best', 'earned', 'men', 'tek']) if (typeof L[k] !== 'number') L[k] = 0;
+  if (typeof L.rep !== 'number') L.rep = 50; if (!Array.isArray(L.arc)) L.arc = []; return L; };
+const newsrLo = () => QUALITY === 'low';
+const newsrDuty = () => JOB.cur === 'reporter';
+const newsrLvl = () => jobLvl('reporter');
+const newsrIn = () => state.interior === 'newsr';
+const newsrP = (u, v) => [NEWSR_IO.ox + u, NEWSR_IO.z1 - v];
+const newsrD = (u, v) => { const [x, z] = newsrP(u, v); return Math.hypot(player.pos.x - x, player.pos.z - z); };
+const newsrRef = () => newsrIn() && NEWSR.door ? NEWSR.door : player.pos;   // inside the newsroom, distances count from its door
+const newsrDist = (x, z) => { const p = newsrRef(); return Math.round(Math.hypot(p.x - x, p.z - z)); };
+const NEWSR_ST = { ed: [-7.5, 14.4], st: [7, 11.2] };
+const NEWSR_RIVAL = '📺 Kanal Körfez';
+const NEWSR_EDITOR = '🗞 Editör Nermin Kaya';
+const NEWSR_RANK_UNLOCK = ['Basın kamerası, mahalle haberleri ve canlı olaylar', 'Canlı yayın primi +%20', 'Rakip kanal 20 sn geç kalır', 'Haberlerde son tarih +%20', 'Özel haber primi %75 · altın basın kartı'];
+
+// ---------------- 🗞 story types (headline: [doğru, abartılı, yanlış] · söz: [doğru kaynak, alakasız, alakasız])
+const NEWSR_TY = {
+  fire: { ic: '🔥', n: 'Yangın', h: ['Yangın kontrol altına alınmaya çalışılıyor, itfaiye olay yerinde', 'Şehir alevler içinde! Kaçabilen kaçsın!', 'Yangın tatbikatı yapıldı, gerçek bir tehlike yok'], w: ['İtfaiye amiri', 'Bir turist', 'Hava durumu sunucusu'] },
+  dis: { ic: '🌪', n: 'Afet', big: 1, h: ['Kurtarma çalışmaları sürüyor, gönüllüler sahada', 'Kıyamet koptu! Vista Bay haritadan siliniyor!', 'Belediye: Şehirde olağan dışı bir durum yok'], w: ['Kurtarma ekibi sorumlusu', 'Bir dondurmacı', 'Bir futbol yorumcusu'] },
+  rwx: { ic: '🌦', n: 'Doğa olayı', h: ['Bölgede doğa olayı: ekipler ve gönüllüler müdahale ediyor', 'Doğa çıldırdı! Bölgede her şey yerle bir oldu!', 'Bölgede bugün her şey sakin, kayda değer bir olay yok'], w: ['Köy muhtarı', 'Bir moda tasarımcısı', 'Lunapark görevlisi'] },
+  race: { ic: '🏁', n: 'Sokak yarışı', h: ['Yasa dışı sokak yarışı trafiği tehlikeye attı', 'Şehir yarış pistine döndü, kimse güvende değil!', 'Belediye resmî bir bisiklet turu düzenledi'], w: ['Trafik polisi', 'Bir pastacı', 'Hayvanat bahçesi bakıcısı'] },
+  chase: { ic: '🚓', n: 'Polis kovalamacası', h: ['Polis kaçan şüpheliyi caddelerde kovalıyor', 'Film gibi kovalamaca: şehir savaş alanına döndü!', 'Polis ekipleri rutin trafik denetimi yaptı'], w: ['Emniyet sözcüsü', 'Bir çiçekçi', 'Okul müdürü'] },
+  gang: { ic: '⚔', n: 'Çete çatışması', big: 1, h: ['Çeteler arasında bölge çatışması, vatandaşlar uyarıldı', 'Sokaklarda savaş var! Kimse evinden çıkmasın!', 'Mahallede dostluk maçı düzenlendi'], w: ['Mahalle sakini', 'Bir yoga hocası', 'Turist rehberi'] },
+  ufo: { ic: '👽', n: 'UFO alarmı', big: 1, h: ['Şehrin üzerinde tanımlanamayan bir cisim görüldü', 'Uzaylılar Vista Bay\'i işgal etti, son saatlerimiz!', 'Gökyüzündeki ışıklar bir reklam balonuymuş'], w: ['Bir astronom', 'Bir kuaför', 'Otopark görevlisi'] },
+  heist: { ic: '💰', n: 'Soygun', big: 1, h: ['Soygun: polis faillerin peşinde', 'Asrın soygunu! Şehirde kasa kalmadı!', 'Yeni bir banka şubesi açıldı'], w: ['Emniyet sözcüsü', 'Bir balıkçı', 'Bir DJ'] },
+  zoo: { ic: '🦁', n: 'Hayvanat bahçesi gösterisi', h: ['Hayvanat bahçesinde besleme gösterisi büyük ilgi gördü', 'Vahşi hayvanlar kafeslerinden kaçtı!', 'Hayvanat bahçesi bugün kapalı kaldı'], w: ['Baş bakıcı', 'Bir taksici', 'Bir bilgisayar korsanı'] },
+  nye: { ic: '🎆', n: 'Yılbaşı gösterisi', big: 1, h: ['Yılbaşı coşkusu: koyda dev havai fişek gösterisi', 'Gökyüzü yanıyor! Havai fişekler şehri sarstı!', 'Yılbaşı kutlamaları iptal edildi'], w: ['Festival yönetmeni', 'Bir dişçi', 'Bir kargo şoförü'] },
+  wanted: { ic: '🚨', n: 'Aranan sürücü', big: 1, h: ['Aranan sürücü polisten kaçıyor, ekipler peşinde', 'Şehirde kanun kalmadı! Polis çaresiz!', 'Polis yeni devriye araçlarını tanıttı'], w: ['Emniyet sözcüsü', 'Bir manav', 'Bir sörfçü'] },
+  pl: { ic: '👤', n: 'Vatandaş haberi', h: ['Vatandaşımızın başarısı şehrin gündeminde', 'İnanılmaz! Herkes bu kişiyi konuşuyor!', 'Yetkililer: Böyle bir olay hiç yaşanmadı'], w: ['Olayın kahramanı', 'Bir hava durumu uzmanı', 'Bir otopark görevlisi'] },
+  mayor: { ic: '🏛', n: 'Belediye seçimi', h: ['Yeni belediye başkanı belli oldu, görev devri yapıldı', 'Belediyede deprem! Şehir yönetimi alt üst oldu!', 'Seçim ertelendi, sandıklar açılmadı'], w: ['Belediye sözcüsü', 'Bir sörfçü', 'Bir dondurmacı'] },
+  fest: { ic: '🎉', n: 'Şehir festivali', h: ['Şehir merkezinde festival coşkusu, esnaf memnun', 'Festival çılgınlığı! Şehir uyumuyor!', 'Festival yağmur yüzünden iptal edildi'], w: ['Festival yönetmeni', 'Bir pilot', 'Bir dişçi'] },
+  kaza: { ic: '🚗', n: 'Trafik kazası', loc: 1, h: ['Trafik kazası: yaralı yok, yol kısmen kapalı', 'Zincirleme felaket! Şehir trafiği çöktü!', 'Yeni trafik ışıkları hizmete girdi'], w: ['Trafik polisi', 'Bir manav', 'Bir tiyatro oyuncusu'] },
+  mahalle: { ic: '🏘', n: 'Mahalle haberi', loc: 1, h: ['Mahalleli yol çukurlarının onarılmasını istiyor', 'Mahalle ayaklandı! Belediyeye büyük tepki!', 'Mahallede yeni bir lunapark açıldı'], w: ['Mahalle muhtarı', 'Bir pilot', 'Bir sihirbaz'] },
+};
+const NEWSR_AREAS = ['Merkez', 'Midtown', 'Eski Şehir', 'Sahil', 'Banliyö', 'Sanayi', 'Park', 'Batı Çölü', 'Kuzey Ormanları', 'Güney Kırsalı', 'Hayvanat Bahçesi'];
+function newsrArea(x, z) {
+  try { if (typeof ZOO_RB !== 'undefined' && x > ZOO_RB.x0 && x < ZOO_RB.x1 && z > ZOO_RB.z0 && z < ZOO_RB.z1) return 'Hayvanat Bahçesi'; } catch (e) { }
+  try { const I = islandAt(x, z, 10); if (I) return I.name; } catch (e) { }
+  const b = blockAt(x, z); if (b && b.dist && AREA_NAMES[b.dist]) return AREA_NAMES[b.dist];
+  if (x < -440 && z > -700 && z < 850) return 'Batı Çölü';
+  if (z < -770) return 'Kuzey Ormanları';
+  if (z > 860) return 'Güney Kırsalı';
+  return x > 380 ? 'Sahil' : 'Merkez';
+}
+const newsrEid = (ty, x, z) => `${ty}:${Math.round(x / 60)}:${Math.round(z / 60)}:${Math.floor(Date.now() / 6e5)}`;
+
+// ---------------- 💼 job integration
+JOBS.reporter = { name: 'Muhabir', icon: '📰', car: ['van', '#f4f4f2'], ranks: ['Stajyer Muhabir', 'Muhabir', 'Kıdemli Muhabir', 'Haber Müdürü', 'Genel Yayın Yönetmeni'], desc: 'Vista Haber için şehirdeki canlı olayları izle: basın kamerasıyla fotoğraf çek, canlı yayın yap, haberi son tarihten önce yayınla' };
+JOBX.reporter = T => {
+  T.label = '📰 Vista Haber · haber masası'; T.ext = newsrTick; T.cleanup = () => newsrDrop(true);
+  if (!NEWSR.st) NEWSR.idleT = Math.min(NEWSR.idleT, 3);
+};
+decorateJobCar = (f => function (c, k) { f(c, k); if (k === 'reporter') try { newsrVanDeco(c); } catch (e) { console.warn('newsr van', e); } })(decorateJobCar);
+endJob = (f => function (msg) {
+  const was = JOB.cur === 'reporter'; f(msg);
+  if (was) { newsrDrop(true); newsrQClose(); if (NEWSR.deco) { for (const g of NEWSR.deco.g) g.dispose(); if (NEWSR.deco.m.parent) NEWSR.deco.m.parent.remove(NEWSR.deco.m); NEWSR.deco = null; } }
+})(endJob);
+jobDoorInteract = (f => function (d) {
+  if (d.newsr) { state.interact = { label: '📰 VİSTA HABER · haber merkezine gir', fn: newsrEnter }; return true; }
+  return f(d);
+})(jobDoorInteract);
+function newsrStartDuty() {
+  if (state.inCar) exitCar(false);
+  if (newsrIn() && NEWSR.door) {   // van at the newsroom door, not at the interior's coordinates
+    const d = NEWSR.door, P = player.pos.clone(); player.pos.set(d.x + d.nx * 2, 0, d.z + d.nz * 2); try { startJob('reporter', true); } finally { player.pos.copy(P); }
+  } else startJob('reporter', true);
+}
+// 🛰 press van: dish, mast, blue band (one merged mesh on the job car)
+function newsrVanDeco(c) {
+  const C = colorize, g = [
+    C(new THREE.BoxGeometry(2.06, 0.32, 3.6).translate(0, 1.05, -0.3), '#1f4ab0'),
+    C(new THREE.BoxGeometry(1.2, 0.12, 1.4).translate(0, 2.05, -0.9), '#5a5f66'),
+    C(new THREE.CylinderGeometry(0.06, 0.06, 0.9, 6).translate(0, 2.5, -0.9), '#b8bcc0'),
+    C(new THREE.CylinderGeometry(0.62, 0.2, 0.18, 14).rotateX(-0.9).translate(0, 3.0, -0.75), '#eef0f2'),
+    C(new THREE.CylinderGeometry(0.04, 0.04, 0.5, 5).rotateX(-0.9).translate(0, 3.15, -0.55), '#8a8e92'),
+    C(new THREE.BoxGeometry(0.5, 0.14, 0.24).translate(0, 2.08, 0.9), '#d81e2a'),
+  ];
+  const m = new THREE.Mesh(merge(g), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.15 }));
+  for (const q of g) q.dispose(); c.group.add(m); NEWSR.deco = { m, g: [m.geometry, m.material] };
+}
+
+// ---------------- 📡 story sources (1 Hz) → candidates { eid, ty, ic, n, x, z, a, by[], ids[], big, live(), subj(), spot }
+const newsrGy = (x, z) => { try { return groundY(x, z); } catch (e) { return 0; } };
+const newsrPt = (x, z, h, sz, act, n) => ({ x, y: newsrGy(x, z) + h, z, sz, act, n });
+function newsrCands() {
+  const out = [], add = c => { if (!c || !isFinite(c.x) || !isFinite(c.z)) return; const T = NEWSR_TY[c.ty]; c.ic = c.ic || T.ic; c.n = c.n || T.n; c.big = c.big || !!T.big; c.by = c.by || []; c.ids = c.ids || []; c.a = c.a || newsrArea(c.x, c.z); c.eid = c.eid || newsrEid(c.ty, c.x, c.z); out.push(c); };
+  const tr = f => { try { f(); } catch (e) { } };
+  // 🔥 fires (FFX, own or synced)
+  tr(() => { for (const F of FFX.fires.values()) { const id = F.id; add({ ty: 'fire', n: F.ty === 'wild' ? 'Orman yangını' : F.ty === 'car' ? 'Araç yangını' : 'Bina yangını', x: F.x, z: F.z, live: () => FFX.fires.has(id), subj: () => [newsrPt(F.x, F.z, F.ty === 'bld' ? 6 : F.ty === 'car' ? 1.2 : 2.5, F.ty === 'wild' ? 16 : 9, 1, '🔥 Alevler')] }); } });
+  // 🌪 city disasters
+  tr(() => { const A = DIS.cur; if (A) { const I = DIS_INFO[A.k], left = A.spots.filter(s => !s.done); if (left.length) { const s0 = left.reduce((a, s) => Math.hypot(s.x - player.pos.x, s.z - player.pos.z) < Math.hypot(a.x - player.pos.x, a.z - player.pos.z) ? s : a); add({ ty: 'dis', ic: I.icon, n: I.name.charAt(0) + I.name.slice(1).toLocaleLowerCase('tr'), eid: 'dis:' + A.k + ':' + Math.round(A.t0), x: s0.x, z: s0.z, live: () => DIS.cur === A, subj: () => A.spots.filter(s => !s.done).slice(0, 6).map(s => newsrPt(s.x, s.z, 1, s.ty === 'tree' ? 6 : 1.8, 0.8, '🆘 Mahsur kalan')) }); } } });
+  // 🌦 region events
+  tr(() => { const E = RWX.ev; if (E && !E.done && isFinite(E.x)) { const I = RWX_EVN[E.k]; add({ ty: 'rwx', ic: I.ic, n: I.n, x: E.x, z: E.z, a: I.reg, live: () => RWX.ev === E && !E.done, subj: () => [newsrPt(E.x, E.z, 3, E.k === 'tornado' ? 30 : 12, 1, I.ic + ' ' + I.n)] }); } });
+  // 🏁 / 🚓 street events
+  tr(() => { const E = SEV.cur; if (!E) return;
+    if (E.k === 'race' && E.racers) { const p0 = E.racers[0] && E.racers[0].group.position; add({ ty: 'race', x: p0 ? p0.x : E.pts[0][0], z: p0 ? p0.z : E.pts[0][1], eid: 'race:' + Math.round(E.pts[0][0]) + ':' + Math.round(E.pts[0][1]), follow: () => { const c = E.racers[0]; return c && c.group.position; }, live: () => SEV.cur === E, subj: () => E.racers.filter(c => cars.includes(c)).map(c => ({ x: c.group.position.x, y: c.group.position.y + 0.8, z: c.group.position.z, sz: 4.6, act: carSpeed(c) > 4 ? 1 : 0.3, n: '🏎 Yarış arabası' })) }); }
+    else if (E.k === 'chase' && E.crim) { const p = E.crim.group.position; add({ ty: 'chase', x: p.x, z: p.z, eid: 'chase:' + Math.round(E.pts[0][0]) + ':' + Math.round(E.pts[0][1]), follow: () => cars.includes(E.crim) && E.crim.group.position, live: () => SEV.cur === E, subj: () => [E.crim, ...(E.cops || [])].filter(c => c && cars.includes(c)).map((c, i) => ({ x: c.group.position.x, y: c.group.position.y + 0.8, z: c.group.position.z, sz: 4.6, act: carSpeed(c) > 4 ? 1 : 0.3, n: i ? '🚓 Polis aracı' : '🚗 Kaçak araç' })) }); }
+  });
+  // ⚔ gang attack on a turf
+  tr(() => { const A = GW.attack; if (A && A.T && isFinite(A.T.x)) add({ ty: 'gang', x: A.T.x, z: A.T.z, eid: 'gang:' + A.T.id + ':' + Math.floor(Date.now() / 6e5), live: () => GW.attack === A, subj: () => [newsrPt(A.T.x, A.T.z, 2, 6, 1, '🚩 ' + A.T.name)] }); });
+  // 👽 03:00 UFO
+  tr(() => { const A = ANOM.cur; if (A && A.k === 'ufo' && ANOM.ufo && ANOM.ufo.g) { const p = ANOM.ufo.g.position; add({ ty: 'ufo', x: p.x, z: p.z, eid: 'ufo:' + Math.floor(Date.now() / 36e5), follow: () => ANOM.ufo && ANOM.ufo.g.position, live: () => ANOM.cur === A, subj: () => ANOM.ufo ? [{ x: ANOM.ufo.g.position.x, y: ANOM.ufo.g.position.y, z: ANOM.ufo.g.position.z, sz: 26, act: 1, n: '🛸 UFO' }] : [] }); } });
+  // 🏦 online big heist (crew gets the mention)
+  tr(() => { const C = BH.cur, S2 = C && BH.sites[C.k]; if (S2) { const H = BIG_HEISTS[C.k], ids = (C.parts || []).map(p => p === 'h' && !MP.host ? 'h' : p).filter(p => p !== myNetId()); add({ ty: 'heist', ic: H.icon, n: H.name + ' soygunu', x: S2.x, z: S2.z, eid: 'bh:' + C.k + ':' + Math.floor(Date.now() / 6e5), ids, by: ids.map(nameOf), live: () => BH.cur === C, subj: () => [newsrPt(S2.x, S2.z, 2, 8, 1, H.icon + ' ' + H.name)] }); } });
+  // 🦁 zoo feeding show (time based → same for everyone)
+  tr(() => { const S = zooShowNow(); if (S) { const E = S.e >= 0 ? ZOO_EN[S.e] : null, x = E ? E.cx : (ZOO_AQ.x0 + ZOO_AQ.x1) / 2, z = E ? E.cz : ZOO_AQ.zc; add({ ty: 'zoo', ic: S.ic, n: S.n, x, z, a: 'Hayvanat Bahçesi', eid: 'zoo:' + S.h + ':' + Math.floor(Date.now() / 36e5), spot: E ? [E.board.x, E.board.z] : [ZOO_AQ.x0 - 6, ZOO_AQ.zc], live: () => !!zooShowNow() && zooShowNow().h === S.h, subj: () => [newsrPt(x, z, 1.5, 7, 1, S.ic + ' ' + S.n)] }); } });
+  // 🎆 New Year's fireworks over the bay
+  tr(() => { if (NYE.show) add({ ty: 'nye', x: WATERLINE - 30, z: 0, a: 'Sahil', eid: 'nye:' + Math.floor(Date.now() / 36e5), spot: [WATERLINE - 24, 14], live: () => !!NYE.show, subj: () => [{ x: WATERLINE + 170, y: 70, z: 0, sz: 70, act: 1, n: '🎆 Havai fişekler' }] }); });
+  // 🚨 wanted online players (their chase is news; they get a mention)
+  tr(() => { if (!MP.on) return; for (const r of MP.remotes.values()) if (r.wn >= 3 && !r.sdead && r.x > -2400) { const id = r.id; add({ ty: 'wanted', n: `${r.wn}★ kovalamaca`, x: r.x, z: r.z, eid: 'wn:' + id + ':' + Math.floor(Date.now() / 6e5), ids: [id], by: [r.info.name], follow: () => { const q = MP.remotes.get(id); return q && { x: q.x, z: q.z }; }, live: () => { const q = MP.remotes.get(id); return !!q && q.wn >= 2; }, subj: () => { const q = MP.remotes.get(id); return q ? [{ x: q.x, y: q.y + 1, z: q.z, sz: q.veh ? 4.6 : 1.8, act: q.sp > 3 ? 1 : 0.4, n: '🚨 ' + q.info.name }] : []; } }); } });
+  // 📰 aftermath stories (heists, mayor, festival, news shared by other players) with a time to live
+  for (const [k, c] of NEWSR.aft) { if (state.now > c.until) { NEWSR.aft.delete(k); continue; } if (c.follow) { const p = c.follow(); if (p) { c.x = p.x; c.z = p.z; } } out.push(c); }
+  return out;
+}
+function newsrAddAft(o, ttl = 300) {
+  const T = NEWSR_TY[o.ty]; if (!T || !isFinite(o.x) || !isFinite(o.z)) return null;
+  const c = Object.assign({ ic: T.ic, n: T.n, big: !!T.big, by: [], ids: [], live: () => false, until: state.now + ttl }, o);
+  c.a = c.a || newsrArea(c.x, c.z); c.eid = c.eid || newsrEid(c.ty, c.x, c.z);
+  if (!c.subj) { const x = c.x, z = c.z; c.subj = () => [newsrPt(x, z, 1.5, 7, 0.2, '📍 Olay yeri')]; }
+  NEWSR.aft.set(c.eid, c); return c;
+}
+// remote player follows (shared news / heist crews): subject is the player himself
+function newsrRemoteSubj(id, n) { return () => { const r = MP.remotes.get(id); return r ? [{ x: r.x, y: r.y + 1, z: r.z, sz: r.veh ? 4.6 : 1.8, act: r.sp > 3 ? 1 : 0.4, n: '👤 ' + (n || r.info.name) }] : []; }; }
+// breakingNews hook: aftermath stories + mark news shared by other players
+breakingNews = (f => function (text, share) {
+  const r = f(text, share);
+  try { newsrNewsHook(String(text || ''), share, NEWSR.rn); } catch (e) { console.warn('newsr hook', e); }
+  return r;
+})(breakingNews);
+handleAnom = (f => function (d) { const was = NEWSR.rn; if (d && d.t === 'news') NEWSR.rn = d.id || null; try { return f(d); } finally { NEWSR.rn = was; } })(handleAnom);
+const NEWSR_HEIST_AT = () => { const o = []; try { if (CAS.door) o.push([/Casino/i, CAS.door.x, CAS.door.z]); } catch (e) { } try { if (H2.store) o.push([/Mücevher/i, H2.store.x, H2.store.z]); } catch (e) { } try { o.push([/Müze/i, MUS.x, MUS.z]); } catch (e) { } try { o.push([/Kargo|Havalimanı/i, AP.x, AP.z]); } catch (e) { } try { for (const k in BH.sites) o.push([new RegExp(BIG_HEISTS[k].name), BH.sites[k].x, BH.sites[k].z]); } catch (e) { } return o; };
+function newsrNewsHook(text, share, rid) {
+  if (NEWSR.pub || !text) return;
+  if (rid && rid !== myNetId()) {   // a player shared this (record fish, jackpot, wedding, 5★ …) → human-interest story around that player
+    const r = MP.remotes.get(rid); if (!r || r.x < -2400) return;
+    newsrAddAft({ ty: 'pl', x: r.x, z: r.z, ids: [rid], by: [r.info.name], m: text.slice(0, 140), eid: 'pl:' + rid + ':' + Math.floor(Date.now() / 3e5), follow: () => { const q = MP.remotes.get(rid); return q && { x: q.x, z: q.z }; }, subj: newsrRemoteSubj(rid) }, 240);
+    return;
+  }
+  if (/soyuldu|soyuluyor|soygununun/.test(text)) {
+    const hit = NEWSR_HEIST_AT().find(([re]) => re.test(text)), x = hit ? hit[1] : player.pos.x, z = hit ? hit[2] : player.pos.z;
+    newsrAddAft({ ty: 'heist', x, z }, 300);
+    if (MP.on && /soyuldu/.test(text) && !(BH.cur)) mpSend({ t: 'newsr', k: 'ev', ty: 'heist', x: Math.round(x), z: Math.round(z) });   // my own heist → reporters mention me
+  } else if (/yeni belediye başkanı/.test(text) && CITYC.hall) newsrAddAft({ ty: 'mayor', x: CITYC.hall.x, z: CITYC.hall.z }, 420);
+  else if (/festival başlattı/.test(text) && CITYC.hall) newsrAddAft({ ty: 'fest', x: CITYC.hall.x, z: CITYC.hall.z }, 420);
+}
+
+// ---------------- 🗞 assignment
+function newsrAllCands() { const m = new Map(); for (const c of newsrCands()) if (!m.has(c.eid)) m.set(c.eid, c); NEWSR.cands = m; return m; }
+const newsrLive = c => { try { return !!c.live(); } catch (e) { return false; } };
+function newsrRank(c) { return (c.big ? 500 : 0) + (c.ids.length ? 300 : 0) + (newsrLive(c) ? 200 : 0) - newsrDist(c.x, c.z) * 0.6; }
+function newsrPick() {
+  const now = Date.now(); for (const [k, t] of NEWSR.done) if (now - t > 6e5) NEWSR.done.delete(k);
+  let best = null, bs = -1e9;
+  for (const c of NEWSR.cands.values()) { if (NEWSR.done.has(c.eid) || newsrDist(c.x, c.z) > 1500) continue; const s = newsrRank(c); if (s > bs) { bs = s; best = c; } }
+  return best;
+}
+function newsrLimit(c) { const d = newsrDist(c.x, c.z); return Math.round(clamp(75 + d / 8, 90, 320) * (newsrLvl() >= 3 ? 1.2 : 1)); }
+function newsrAssign(c, quiet) {
+  if (!c || !newsrDuty()) return;
+  newsrDrop(true);
+  const lim = newsrLimit(c), st = NEWSR.st = { c, eid: c.eid, ty: c.ty, ic: c.ic, n: c.n, a: c.a, x: c.x, z: c.z, by: c.by.slice(), ids: c.ids.slice(), big: c.big, t0: state.now, lim, end: state.now + lim,
+    rivalT: state.now + lim * MR(0.5, 0.8) + (newsrLvl() >= 2 ? 20 : 0), scoop: null, photo: null, live: null, rivals: new Set(), at: false, props: null };
+  NEWSR.done.set(c.eid, Date.now());
+  // live-broadcast ring: given spot, a sidewalk next to the scene (city) or an offset point (regions)
+  let sp = c.spot;
+  if (!sp) { if (blockAt(c.x, c.z)) { for (let k = 0; k < 30 && !sp; k++) { const s = randomSidewalk(), d = Math.hypot(s[0] - c.x, s[1] - c.z); if (d > 8 && d < 34) sp = s; } } if (!sp) { const a = Math.atan2(player.pos.x - c.x, player.pos.z - c.z); sp = [c.x + Math.sin(a) * 16, c.z + Math.cos(a) * 16]; } }
+  st.spot = sp; newsrSpotBuild(sp);
+  JOB.wp = { x: c.x, z: c.z, label: `${c.ic} ${c.n}` };
+  if (MP.on) mpSend({ t: 'newsr', k: 'take', eid: c.eid });
+  if (!quiet) { showBig('📰 YENİ HABER', '#ff5a5a', 3, `${c.ic} ${c.n} · ${c.a} · ${newsrDist(c.x, c.z)} m · ⏱ ${lim} sn`); floatText(`${NEWSR_EDITOR}: "Olay yerine git, fotoğraf ve canlı yayın istiyorum!"`); AudioSys.tone(880, 0.1, 0.08, 'sine'); AudioSys.tone(1320, 0.12, 0.08, 'sine', 0, 0.12); }
+  return st;
+}
+// with nothing live: a small local story the newsroom sends you to (props from the tow-job helpers, dropped with the story)
+function newsrFallback(ty) {
+  ty = ty || (Math.random() < 0.55 ? 'kaza' : 'mahalle');
+  const [x, z] = spotNear(player.pos.x, player.pos.z, 140, 420), lo = newsrLo(), props = { cars: [], npcs: [] };
+  if (ty === 'kaza') { props.cars.push(brokenCarAt(x, z)); if (!ULQ.on) { const p = props.cars[0].group.position; props.cars.push(brokenCarAt(p.x + 6, p.z + 6)); } const p = props.cars[0].group.position; props.npcs = npcCrowd(p.x + 2.5, p.z + 2.5, ULQ.on ? 1 : 2); }
+  else props.npcs = npcCrowd(x, z, ULQ.on ? 2 : lo ? 3 : 4);
+  const ref = props.cars[0] ? props.cars[0].group.position : { x, z };
+  const c = { ty, x: ref.x, z: ref.z, eid: newsrEid(ty, ref.x, ref.z) + ':' + RI(0, 999), live: () => true, subj: () => [...props.cars.filter(q => cars.includes(q)).map(q => ({ x: q.group.position.x, y: q.group.position.y + 0.8, z: q.group.position.z, sz: 4.6, act: 0.6, n: '🚗 Kaza yapan araç' })), ...props.npcs.map(h => ({ x: h.g.position.x, y: h.g.position.y + 1, z: h.g.position.z, sz: 1.8, act: 0.5, n: '🧍 Görgü tanığı' }))] };
+  const T = NEWSR_TY[ty]; Object.assign(c, { ic: T.ic, n: T.n, big: false, by: [], ids: [], a: newsrArea(c.x, c.z) });
+  const st = newsrAssign(c); if (st) st.props = props; else newsrPropsDrop(props);
+  if (ty === 'mahalle') for (const h of props.npcs) { h.g.rotation.y = Math.atan2(player.pos.x - h.g.position.x, player.pos.z - h.g.position.z); }
+  return st;
+}
+function newsrPropsDrop(P) { if (!P) return; for (const c of P.cars) if (c !== state.inCar) removeCar(c); try { dropNpcs(P.npcs); } catch (e) { } P.cars = []; }
+function newsrDrop(silent) {
+  const st = NEWSR.st; if (!st) return; NEWSR.st = null;
+  newsrPropsDrop(st.props); newsrSpotDrop(); if (NEWSR.cam) wphClose(); newsrQClose();
+  if (JOB.cur === 'reporter') JOB.wp = null;
+}
+function newsrFail(why) {
+  const L = NEWSR_L(); L.late++; L.rep = clamp(L.rep - 4, 0, 100);
+  showBig('⏰ SON TARİH KAÇTI', '#ff5050', 3, why || 'Haber bayatladı · itibar −4'); AudioSys.fail(); newsrDrop(true); NEWSR.idleT = 6; saveGame();
+}
+
+// ---------------- 🎙 live-broadcast ring (outdoors, built with the story)
+function newsrSpotBuild(sp) {
+  newsrSpotDrop(); const [x, z] = sp, y = newsrGy(x, z), g = new THREE.Group();
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.95, 1.3, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff3a4a, transparent: true, opacity: 0.85, depthWrite: false }));
+  ring.position.y = 0.05; g.add(ring);
+  if (!newsrLo()) { const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 7, 16, 1, true).translate(0, 3.5, 0), new THREE.MeshBasicMaterial({ color: 0xff3a4a, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })); g.add(beam); g.userData.beam = beam; }
+  const sp2 = new THREE.Sprite(new THREE.SpriteMaterial({ map: newsrIcon('🎙'), transparent: true, depthWrite: false })); sp2.scale.set(1.1, 1.1, 1); sp2.position.y = 2.6; g.add(sp2);
+  g.position.set(x, y, z); scene.add(g); NEWSR.spotG = g;
+}
+function newsrSpotDrop() { const g = NEWSR.spotG; if (!g) return; NEWSR.spotG = null; scene.remove(g); g.traverse(n => { if (n.geometry) n.geometry.dispose(); if (n.material) n.material.dispose(); }); }
+function newsrIcon(ic) {
+  NEWSR.ic = NEWSR.ic || {}; if (NEWSR.ic[ic]) return NEWSR.ic[ic];
+  return NEWSR.ic[ic] = canvasTex(64, 64, g => { g.fillStyle = 'rgba(30,8,12,0.8)'; g.beginPath(); g.arc(32, 32, 30, 0, 7); g.fill(); g.strokeStyle = '#ff3a4a'; g.lineWidth = 3; g.stroke(); g.font = '34px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(ic, 32, 35); });
+}
+
+// ---------------- 📸 press camera (WPH camera UI, own subjects + scoring)
+const _nrP = new THREE.Vector3();
+function newsrSubjects() {
+  const st = NEWSR.st; if (!st) return [];
+  let s = []; try { s = st.c.subj() || []; } catch (e) { }
+  s.push(newsrPt(st.x, st.z, 1.6, 6, 0, '📍 Olay yeri'));
+  return s;
+}
+function newsrRate(o, cam, fovR, live) {
+  _nrP.set(o.x, o.y, o.z); const dist = cam.position.distanceTo(_nrP); if (dist > 260 || dist < 0.8) return null;
+  _nrP.project(cam); if (_nrP.z > 1 || Math.abs(_nrP.x) > 0.98 || Math.abs(_nrP.y) > 0.98) return null;
+  const cx = cam.position.x, cy = cam.position.y, cz = cam.position.z;
+  for (let k = 1; k < 10; k++) { const f = k / 10, x = cx + (o.x - cx) * f, y = cy + (o.y - cy) * f, z = cz + (o.z - cz) * f; if (newsrGy(x, z) > y + 0.4) return null; }
+  const frac = o.sz / dist / (2 * Math.tan(fovR / 2));
+  if (frac < 0.015) return { o, dist, far: true };
+  const r = Math.hypot(_nrP.x, _nrP.y), pc = Math.round(25 * Math.pow(1 - Math.min(1, r / 0.95), 1.3));
+  const pd = Math.round(frac < 0.2 ? 30 * Math.min(1, (frac - 0.015) / 0.185) : frac <= 0.65 ? 30 : frac < 1.2 ? 30 - 20 * (frac - 0.65) / 0.55 : 6);
+  const pa = Math.round(15 * (o.act || 0)), pl = live && o.act > 0 ? 10 : 0;
+  return { o, dist, frac, r, pc, pd, pa, pl, s: pc + pd + pa + pl };
+}
+function newsrBest(cam) {
+  const st = NEWSR.st; if (!st) return null;
+  const fovR = cam.fov * Math.PI / 180; let live = false; try { live = !!st.c.live(); } catch (e) { }
+  let best = null, far = null, n = 0;
+  for (const o of newsrSubjects()) { const R = newsrRate(o, cam, fovR, live); if (!R) continue; if (R.far) { if (!far || R.dist < far.dist) far = R; continue; } if (o.act > 0) n++; if (!best || R.s > best.s) best = R; }
+  if (best) { best.crowd = Math.min(8, Math.max(0, n - 1) * 3); best.big = st.big ? 6 : 0; best.s = Math.min(100, best.s + best.crowd + best.big); }
+  return best || (far ? { far: true, o: far.o, dist: far.dist } : null);
+}
+const newsrCamOk = () => { const st = NEWSR.st; return !!(st && newsrDuty() && !state.inCar && !state.interior && newsrDist(st.x, st.z) < 280); };
+wphOpen = (f => function () {
+  if (!WPH.cam && newsrCamOk()) { NEWSR.cam = true; NEWSR.aimT = 0; f(); if (!WPH.cam) { NEWSR.cam = false; return; } const b = document.querySelector('#wphInfo b'); if (b) b.textContent = '📰 Basın Kamerası'; const t = $('wphTop'); if (t) t.textContent = 'Olayı kadraja al…'; document.body.classList.add('newsrCam'); const L = NEWSR_L(); if (!L.camTip) { L.camTip = 1; showBig('📸 BASIN KAMERASI', '#ff7a6a', 3.5, 'Olayı ortala, yakınlaştır, hareketli anı yakala · en iyi kare habere girer'); } return; }
+  return f();
+})(wphOpen);
+wphClose = (f => function () { const was = NEWSR.cam; NEWSR.cam = false; f(); if (was) { const b = document.querySelector('#wphInfo b'); if (b) b.textContent = '📸 Doğa Kamerası'; document.body.classList.remove('newsrCam'); } })(wphClose);
+wphShutter = (f => function () { if (NEWSR.cam) return newsrShutter(); return f(); })(wphShutter);
+wphCamUpdate = (f => function (dt) {
+  if (!NEWSR.cam) return f(dt);
+  if (!WPH.cam) return;
+  if (state.inCar || state.dead || state.interior || state.swim || !NEWSR.st) { wphClose(); return; }
+  player.pos.copy(WPH.pos0); player.vy = 0; if (player.human) player.human.g.visible = false;
+  const kx = (keys.KeyA || keys.ArrowLeft ? 1 : 0) - (keys.KeyD || keys.ArrowRight ? 1 : 0), ky = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0), ks = (keys.ShiftLeft || keys.ShiftRight ? 2.2 : 1) / WPH.zoom;
+  WPH.a += kx * dt * 0.9 * ks; WPH.p = clamp(WPH.p + ky * dt * 0.6 * ks, -0.6, 1.3);
+  if (input.lookDX || input.lookDY) { WPH.a -= input.lookDX * settings.sens / WPH.zoom; WPH.p = clamp(WPH.p + input.lookDY * settings.sens / WPH.zoom, -0.6, 1.3); input.lookDX = input.lookDY = 0; }
+  if (WPH.cd > 0) WPH.cd -= dt;
+  if (WPH.cardT > 0) { WPH.cardT -= dt; if (WPH.cardT <= 0) $('wphCard').style.opacity = 0; }
+  NEWSR.aimT -= dt;
+  if (NEWSR.aimT <= 0) {
+    NEWSR.aimT = 0.2; const R = newsrBest(camera), st = NEWSR.st, b = st.photo ? st.photo.s : 0;
+    const top = $('wphTop'), txt = !R ? 'Olayı kadraja al…' : R.far ? `${R.o.n} · ${Math.round(R.dist)} m · çok uzak, zoom yap` : `${R.o.n} · ${Math.round(R.dist)} m · ~${Math.round(R.s)} puan${b ? ' · en iyi ' + b : ''}`;
+    if (top && !PERF_same(top, txt)) top.textContent = txt;
+    const fc = $('wphFocus'); if (fc) fc.classList.toggle('on', !!(R && !R.far && R.r < 0.25));
+    const zl = $('wphZl'), zt = `${WPH.zoom.toFixed(1)}x · ⏱ ${Math.max(0, Math.ceil(st.end - state.now))} sn`; if (zl && !PERF_same(zl, zt)) zl.textContent = zt;
+    const al = $('wphAl'), at = `${st.ic} ${st.n}`; if (al && !PERF_same(al, at)) al.textContent = at;
+    const zv = $('wphZv'); if (zv && document.activeElement !== zv) zv.value = Math.round(Math.log(WPH.zoom) / Math.log(WPH_ZMAX) * 100);
+  }
+})(wphCamUpdate);
+function newsrShutter() {
+  if (!WPH.cam || WPH.cd > 0) return; WPH.cd = 0.7; const st = NEWSR.st; if (!st) return;
+  AudioSys.burst(0.08, 4000, 0.4, 'highpass'); AudioSys.tone(2400, 0.03, 0.05, 'square'); haptic(20);
+  const f = $('wphFlash'); if (f) { f.style.transition = 'none'; f.style.opacity = 0.75; requestAnimationFrame(() => { f.style.transition = 'opacity .45s'; f.style.opacity = 0; }); }
+  const R = newsrBest(camera);
+  if (!R) return wphCard('📷 Kadrajda haber yok', 'Olay yerini ya da olaya karışanları ortala', '#a0a0a8');
+  if (R.far) return wphCard(`📷 ${R.o.n} çok uzakta · ${Math.round(R.dist)} m`, 'Yakınlaştır (zoom) ya da olay yerine yaklaş', '#ffd040');
+  const s = Math.max(1, Math.min(100, Math.round(R.s))), prev = st.photo ? st.photo.s : 0;
+  const lines = [`Kadraj +${R.pc}`, `Boyut/mesafe +${R.pd}`]; if (R.pa) lines.push(`Hareket +${R.pa}`); if (R.pl) lines.push(`Olay anı +${R.pl}`); if (R.crowd) lines.push(`Kalabalık kare +${R.crowd}`); if (R.big) lines.push(`Büyük olay +${R.big}`);
+  if (s > prev) { st.photo = { s, d: Math.round(R.dist), n: R.o.n }; NEWSR.cap = st.eid; }
+  NEWSR_L().photos = (NEWSR_L().photos || 0) + 1;
+  wphCard(`${R.o.n} · ${s} puan ${wphStarStr(s)}`, `${wphGrade(s)} · ${Math.round(R.dist)} m · ${lines.join(' · ')}${s > prev ? (prev ? ` · 🏅 daha iyi kare (önceki ${prev})` : ' · 📰 habere eklendi') : ` · habere giren kare ${prev} puan`}`, s >= 75 ? '#7dff9a' : s >= 50 ? '#ffd040' : '#ffffff');
+}
+// thumbnail of the frame just rendered (160x90 JPEG, localStorage only, max 10)
+{ const _ar = cineAfterRender; cineAfterRender = function () { _ar(); if (NEWSR.cap) { const id = NEWSR.cap; NEWSR.cap = null; newsrThumb(id); } }; }
+function newsrThumbs() { try { return JSON.parse(localStorage.getItem(NEWSR_TH) || '{}') || {}; } catch (e) { return {}; } }
+function newsrThumb(id) {
+  try {
+    const src = renderer.domElement, c = document.createElement('canvas'); c.width = 160; c.height = 90;
+    const sw = src.width, sh = src.height, a = 16 / 9; let w = sw, h = sw / a; if (h > sh) { h = sh; w = sh * a; }
+    c.getContext('2d').drawImage(src, (sw - w) / 2, (sh - h) / 2, w, h, 0, 0, 160, 90);
+    const T = newsrThumbs(); T[id] = c.toDataURL('image/jpeg', 0.6);
+    const keep = new Set(NEWSR_L().arc.slice(0, 10).map(e => e.id)); if (NEWSR.st) keep.add(NEWSR.st.eid); for (const k of Object.keys(T)) if (!keep.has(k)) delete T[k];
+    localStorage.setItem(NEWSR_TH, JSON.stringify(T));
+  } catch (e) { }
+}
+
+// ---------------- 🔴 live broadcast + headline choice (one small overlay)
+function newsrDom() {
+  if (NEWSR.box) return NEWSR.box;
+  const el = document.createElement('div'); el.id = 'newsrBox';
+  el.innerHTML = '<div class="nrCard"><div class="nrTop"><b id="nrT"></b><span id="nrTm"></span><button id="nrX" type="button">✖</button></div><div id="nrQ"></div><div id="nrBar"><i></i></div><div id="nrBt"></div><div id="nrMs"></div></div>';
+  const stop = e => e.stopPropagation();
+  for (const ev of ['pointerdown', 'touchstart', 'touchmove', 'touchend', 'mousedown', 'click', 'wheel']) el.addEventListener(ev, stop, { passive: true });
+  el.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.id === 'nrX') { newsrQClose(true); return; } if (b.dataset.i !== undefined) newsrAnswer(+b.dataset.i); });
+  document.body.appendChild(el); NEWSR.box = el; return el;
+}
+function newsrShuffle(a) { const o = a.slice(); for (let i = o.length - 1; i > 0; i--) { const j = RI(0, i); [o[i], o[j]] = [o[j], o[i]]; } return o; }
+function newsrQs(st, onlyHead) {
+  const T = NEWSR_TY[st.ty], qs = [{ k: 'h', q: '📰 Manşeti seç', o: newsrShuffle([0, 1, 2]).map(i => ({ i, t: T.h[i] })) }];
+  if (!onlyHead) {
+    qs.push({ k: 'w', q: '🎤 Kime söz vereceksin?', o: newsrShuffle([0, 1, 2]).map(i => ({ i, t: T.w[i] })) });
+    const others = newsrShuffle(NEWSR_AREAS.filter(a => a !== st.a)).slice(0, 2);
+    qs.push({ k: 'a', q: '📍 Olay nerede?', o: newsrShuffle([{ i: 0, t: st.a }, { i: 1, t: others[0] }, { i: 2, t: others[1] }]) });
+  }
+  return qs;
+}
+function newsrLiveStart() {
+  const st = NEWSR.st; if (!st || st.live || NEWSR.q) return;
+  if (state.inCar) { floatText('Canlı yayın için araçtan in'); return; }
+  NEWSR.q = { kind: 'live', st, qs: newsrQs(st), i: 0, ok: 0, h: -1, t: 0, T: newsrLvl() >= 3 ? 9 : 7 };
+  try { if (document.pointerLockElement) document.exitPointerLock(); } catch (e) { }
+  document.body.classList.add('newsrOn'); newsrQShow(); AudioSys.tone(660, 0.12, 0.1, 'sine'); AudioSys.tone(990, 0.16, 0.1, 'sine', 0, 0.14);
+}
+function newsrQShow() {
+  const Q = NEWSR.q, el = newsrDom(); if (!Q) return; const q = Q.qs[Q.i];
+  el.classList.add('on'); el.classList.toggle('live', Q.kind === 'live');
+  $('nrT').textContent = Q.kind === 'live' ? `🔴 CANLI · VİSTA HABER · ${Q.st.ic} ${Q.st.a}` : `📤 HABERİ YAYINLA · ${Q.st.ic} ${Q.st.n}`;
+  $('nrQ').textContent = `${Q.qs.length > 1 ? `${Q.i + 1}/${Q.qs.length} · ` : ''}${q.q}`;
+  $('nrBt').innerHTML = q.o.map((o, n) => `<button type="button" data-i="${n}"><small>${n + 1}</small> ${esc(o.t)}</button>`).join('');
+  $('nrMs').textContent = ''; Q.t = 0; Q.lock = 0;
+}
+function newsrAnswer(n) {
+  const Q = NEWSR.q; if (!Q || Q.lock > 0) return; const q = Q.qs[Q.i], o = q.o[n];
+  const i = o ? o.i : -1, good = i === 0;
+  if (q.k === 'h') { Q.h = i < 0 ? 2 : i; if (i === 0) Q.ok++; }
+  else if (good) Q.ok++;
+  const msg = q.k === 'h' ? (i === 0 ? '✅ Doğru ve dengeli manşet' : i === 1 ? '⚠ Abartılı manşet · tık getirir, itibar kaybettirir' : i < 0 ? '⌛ Süre doldu · manşet yanlış çıktı' : '❌ Yanlış bilgi · tekzip gelebilir')
+    : i < 0 ? '⌛ Süre doldu' : good ? '✅ Doğru seçim' : '❌ Yanlış seçim';
+  $('nrMs').textContent = msg; Q.lock = 0.9;
+  const bs = $('nrBt').children; for (let k = 0; k < bs.length; k++) { bs[k].disabled = true; if (q.o[k].i === 0) bs[k].classList.add('ok'); else if (k === n) bs[k].classList.add('no'); }
+  if (good) AudioSys.tone(1200, 0.08, 0.08, 'sine'); else AudioSys.tone(300, 0.15, 0.08, 'square');
+  Q.next = () => { Q.i++; if (Q.i < Q.qs.length) newsrQShow(); else newsrQDone(); };
+}
+function newsrQDone() {
+  const Q = NEWSR.q; if (!Q) return; const st = Q.st;
+  if (Q.kind === 'live') {
+    const L = NEWSR_L(); L.live++; if (Q.ok === 3) L.liveOk++;
+    st.live = { ok: Q.ok, h: Q.h }; st.head = Q.h;
+    showBig('🔴 YAYIN BİTTİ', Q.ok === 3 ? '#7dff9a' : Q.ok ? '#ffd23a' : '#ff6a6a', 3, `${Q.ok}/3 doğru · ${Q.ok === 3 ? 'kusursuz canlı yayın' : 'izleyiciler takipte'} · haberi minibüsten ya da stüdyodan yayınla`);
+    newsrSpotDrop(); newsrQClose(); saveGame();
+  } else { st.head = Q.h; const w = Q.where; newsrQClose(); newsrPublish(w, true); }
+}
+function newsrQClose(user) {
+  const Q = NEWSR.q; NEWSR.q = null; document.body.classList.remove('newsrOn');
+  if (NEWSR.box) NEWSR.box.classList.remove('on');
+  if (user && Q && Q.kind === 'live') floatText('🔴 Canlı yayın yarıda kesildi · halkaya dönüp yeniden başlayabilirsin');
+}
+function newsrQTick(dt) {
+  const Q = NEWSR.q; if (!Q) return;
+  if (Q.kind === 'live' && (!NEWSR.st || state.inCar || state.dead || (Q.st.spot && Math.hypot(player.pos.x - Q.st.spot[0], player.pos.z - Q.st.spot[1]) > 3.5))) { newsrQClose(true); return; }
+  if (Q.lock > 0) { Q.lock -= dt; if (Q.lock <= 0 && Q.next) { const n = Q.next; Q.next = null; n(); } return; }
+  Q.t += dt; const left = Math.max(0, Q.T - Q.t), bar = NEWSR.box && NEWSR.box.querySelector('#nrBar i');
+  if (bar) bar.style.width = (left / Q.T * 100).toFixed(1) + '%';
+  const tm = $('nrTm'), tt = Math.ceil(left) + ' sn'; if (tm && !PERF_same(tm, tt)) tm.textContent = tt;
+  if (left <= 0) newsrAnswer(-1);
+}
+
+// ---------------- 📤 publish
+const newsrCanSend = () => { const st = NEWSR.st; if (!st || !(st.photo || st.live)) return ''; if (newsrIn()) return 'studio'; if (state.inCar && JOB.car && state.inCar === JOB.car) return 'van'; return ''; };
+function newsrPublish(where, chosen) {
+  const st = NEWSR.st; if (!st || !newsrDuty()) return;
+  if (!(st.photo || st.live)) { floatText('📰 Önce fotoğraf çek ya da canlı yayın yap'); return; }
+  where = where || newsrCanSend(); if (!where) { floatText('📤 Haberi basın minibüsünden ya da haber merkezinden yayınlayabilirsin'); return; }
+  if (st.head === undefined || st.head < 0) { if (!chosen) { NEWSR.q = { kind: 'pub', st, where, qs: newsrQs(st, true), i: 0, ok: 0, h: -1, t: 0, T: 10 }; document.body.classList.add('newsrOn'); newsrQShow(); return; } st.head = 2; }
+  const L = NEWSR_L(), T = NEWSR_TY[st.ty], lvl = newsrLvl(), ph = st.photo ? st.photo.s : 0, lv = st.live ? st.live.ok : 0, h = st.head;
+  const left = Math.max(0, st.end - state.now) / st.lim, ex = !st.scoop;
+  let base = 150 + ph * 2.2 + lv * 45 * (lvl >= 1 ? 1.2 : 1) + left * 60;
+  base *= (0.8 + L.rep / 250) * (st.big ? 1.3 : 1) * (where === 'studio' ? 1.15 : 1);
+  base *= h === 1 ? 1.15 : h === 2 ? 0.5 : 1;
+  base *= ex ? (lvl >= 4 ? 1.75 : 1.5) : 0.75;
+  const xp = 12 + Math.round(ph / 20) + lv * 2 + (ex ? 8 : 0);
+  L.rep = clamp(L.rep + (h === 0 ? 2 : h === 1 ? -3 : -6) + (lv === 3 ? 1 : 0), 0, 100); if (h === 2) L.tek++;
+  const head = T.h[h], name = MP.on ? MP.name : 'Vista Haber muhabiri', by = st.by.filter(Boolean).join(', ');
+  const text = `📰 ${st.a}: ${head} · Muhabir: ${name}${by ? ` · Haberin kahramanı: ${by}` : ''}${ex ? ' · ÖZEL HABER' : ''}${ph ? ` · 📸 ${ph}/100` : ''}`;
+  NEWSR.pub = true; try { breakingNews(text, true); } finally { NEWSR.pub = false; }
+  const amt = Math.round(base * jobMult('reporter') / 5) * 5;
+  L.n++; if (ex) L.ex++; else L.scoop++; L.best = Math.max(L.best, ph); L.earned += amt;
+  L.arc.unshift({ id: st.eid, ic: st.ic, n: st.n, a: st.a, hd: head, s: ph, lv: st.live ? lv : -1, ex: ex ? 1 : 0, by, t: Date.now(), pay: amt, w: where, k: h });
+  L.arc.length = Math.min(L.arc.length, 12);
+  if (MP.on) {
+    mpSend({ t: 'newsr', k: 'pub', eid: st.eid, ic: st.ic, a: st.a, ty: st.ty, h, s: ph, ex: ex ? 1 : 0, by });
+    for (const id of st.ids) mpSend({ t: 'newsr', k: 'men', to: id, ty: st.ty, h });
+  }
+  addRep(ex ? 6 : 3, 'haber');
+  try { if (typeof hubEv === 'function') hubEv('newsr'); } catch (e) { }
+  const extra = `${ex ? ' · 🏆 özel haber' : ` · ${st.scoop} önce verdi`}${where === 'studio' ? ' · 🎙 stüdyo' : ''}${h === 1 ? ' · ⚠ abartılı manşet' : h === 2 ? ' · 📛 tekzip' : ''}`;
+  const T0 = st; newsrDrop(true); NEWSR.idleT = 5;
+  jobPay(base, ex ? 'Özel haber yayınlandı' : 'Haber yayınlandı', xp, extra);
+  if (h === 2) setTimeout(() => floatText(`${NEWSR_EDITOR}: "Yanlış bilgi verdik, tekzip yayınlamak zorunda kaldık! İtibarımız zedelendi."`), 2600);
+  else if (ex) setTimeout(() => floatText(`${NEWSR_EDITOR}: "Harika! ${T0.n} haberini ilk biz verdik."`), 2600);
+}
+
+// ---------------- 🌐 multiplayer
+PLUG.packets.push(d => {
+  if (d.t !== 'newsr') return false;
+  if (d.to && d.to !== myNetId()) return true;
+  const nm = nameOf(d.id);
+  if (d.k === 'ev') { if (NEWSR_TY[d.ty] && isFinite(d.x) && isFinite(d.z) && d.id) { const id = d.id; newsrAddAft({ ty: d.ty, x: +d.x, z: +d.z, ids: [id], by: [nm], eid: d.ty + ':' + id + ':' + Math.floor(Date.now() / 3e5) }, 300); } return true; }
+  if (d.k === 'take') { const st = NEWSR.st; if (st && st.eid === d.eid && !st.rivals.has(nm)) { st.rivals.add(nm); floatText(`⚔ Rakip muhabir ${nm} de bu haberin peşinde · önce yayınlayan özel haberi kapar!`); } return true; }
+  if (d.k === 'pub') {
+    const T = NEWSR_TY[d.ty]; if (!T) return true; const h = clamp(+d.h || 0, 0, 2);
+    NEWSR.feed.unshift({ ic: String(d.ic || T.ic).slice(0, 4), a: String(d.a || '').slice(0, 40), hd: T.h[h], s: clamp(+d.s || 0, 0, 100), ex: d.ex ? 1 : 0, nm, by: String(d.by || '').slice(0, 60), t: Date.now() }); NEWSR.feed.length = Math.min(NEWSR.feed.length, 10);
+    const st = NEWSR.st; if (st && st.eid === d.eid && !st.scoop) { st.scoop = nm; showBig('😖 HABER KAÇTI', '#ff7a3a', 3, `${nm} haberi önce yayınladı · özel haber primi gitti, yine de yayınlayabilirsin`); AudioSys.fail(); }
+    return true;
+  }
+  if (d.k === 'men') { const T = NEWSR_TY[d.ty]; if (!T) return true; const L = NEWSR_L(); L.men++; addRep(3, 'haber'); showBig('📣 HABERDE ADIN GEÇTİ', '#ffd23a', 3.5, `Vista Haber · ${nm}: ${T.h[clamp(+d.h || 0, 0, 2)]}`); AudioSys.success(); saveGame(); return true; }
+  return false;
+});
+
+// ---------------- ⏱ the shift task (JOBX.reporter → T.ext)
+function newsrTick(T, dt, txt, C) {
+  const st = NEWSR.st, L = NEWSR_L();
+  if (!st) {
+    NEWSR.idleT -= dt;
+    if (NEWSR.idleT <= 0 && !NEWSR.q) { NEWSR.idleT = 4; const c = newsrPick(); if (c) newsrAssign(c); else if ((NEWSR.waitT = (NEWSR.waitT || 0) + 4) >= 8 && !state.interior) { NEWSR.waitT = 0; newsrFallback(); } }
+    if (newsrIn()) return txt + ' · 🗞 editörün masasından haber seç';
+    return txt + ` · 📡 haber bekleniyor · itibar ${Math.round(L.rep)}`;
+  }
+  NEWSR.waitT = 0;
+  if (st.c.follow) { try { const p = st.c.follow(); if (p) { st.x = p.x; st.z = p.z; } } catch (e) { } }
+  const left = st.end - state.now;
+  if (left <= 0) { newsrFail(); return txt; }
+  if (!st.scoop && state.now >= st.rivalT) { st.scoop = NEWSR_RIVAL; floatText(`${NEWSR_RIVAL} haberi önce verdi · özel haber kaçtı ama haberin hâlâ değerli`); }
+  const d = newsrDist(st.x, st.z), at = d < 60;
+  if (at && !st.at) { st.at = true; floatText(st.live ? '📸 Olay yerindesin · Z ile basın kamerası' : `📸 Olay yerindesin · Z / 📸 basın kamerası · 🔴 kırmızı halkada canlı yayın`); }
+  // waypoint: scene → live ring → van/studio
+  const can = st.photo || st.live;
+  if (can && d > 80) JOB.wp = JOB.car && !state.inCar ? { x: JOB.car.group.position.x, z: JOB.car.group.position.z, label: '🚐 Basın minibüsü · haberi yayınla' } : null;
+  else if (st.spot && !st.live && at) JOB.wp = { x: st.spot[0], z: st.spot[1], label: '🔴 Canlı yayın noktası' };
+  else JOB.wp = { x: st.x, z: st.z, label: `${st.ic} ${st.n}` };
+  if (st.spot && !st.live && !state.inCar && !NEWSR.q && Math.hypot(player.pos.x - st.spot[0], player.pos.z - st.spot[1]) < 1.5) state.interact = { label: '🔴 CANLI YAYINA BAŞLA · 3 hızlı soru', fn: newsrLiveStart };
+  if (NEWSR.spotG) { const r = NEWSR.spotG.children[0], bm = NEWSR.spotG.userData.beam; if (bm) bm.visible = Math.hypot(player.pos.x - st.spot[0], player.pos.z - st.spot[1]) > 3; r.material.opacity = 0.55 + Math.sin(state.now * 5) * 0.3; NEWSR.spotG.children[NEWSR.spotG.children.length - 1].position.y = 2.6 + Math.sin(state.now * 2.5) * 0.12; }
+  const send = newsrCanSend();
+  let s = txt + ` · ${st.ic} ${st.n} · ${d} m · ⏱ ${Math.ceil(left)} sn · 📸 ${st.photo ? st.photo.s : '—'} · 🔴 ${st.live ? st.live.ok + '/3' : '—'}`;
+  if (st.scoop) s += ' · 😖'; else if (st.rivals.size) s += ' · ⚔'; else s += ' · 🏆';
+  if (send) s += isTouch ? ' · 📤 yayınla' : ' · 📤 I: yayınla';
+  return s;
+}
+
+// ---------------- 🏢 newsroom (door + lazy interior)
+function newsrDispose(o) { if (!o) return; if (o.parent) o.parent.remove(o); o.traverse(n => { if (n.geometry) n.geometry.dispose(); if (n.material) for (const m of (Array.isArray(n.material) ? n.material : [n.material])) { if (m.map) m.map.dispose(); m.dispose(); } }); }
+function newsrBuildExt() {
+  const d = NEWSR.door, g = new THREE.Group(), C = colorize, y0 = d.y0 || 0, lo = newsrLo();
+  const V = [C(new THREE.BoxGeometry(5, 0.14, 2.2).translate(0, y0 + 2.9, 1.1), '#1f3a8a'), C(new THREE.BoxGeometry(5.1, 0.26, 0.1).translate(0, y0 + 2.86, 2.2), '#d81e2a')];
+  for (const s of [-1, 1]) V.push(C(new THREE.CylinderGeometry(0.06, 0.06, 2.85, 8).translate(s * 2.3, y0 + 1.42, 2.05), '#b8c0c8'));
+  V.push(C(new THREE.CylinderGeometry(0.75, 0.22, 0.2, 14).rotateX(-1.0).translate(1.6, y0 + 3.55, 0.6), '#eef0f2'), C(new THREE.CylinderGeometry(0.05, 0.05, 0.7, 6).translate(1.6, y0 + 3.2, 0.5), '#8a8e92'));
+  const m = new THREE.Mesh(merge(V), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 })); for (const q of V) q.dispose();
+  const sg = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 0.9), new THREE.MeshBasicMaterial({ map: signTexM(lo ? 128 : 256, lo ? 32 : 64, '#b01822', '#ffffff', '📰 VİSTA HABER', 'Haber merkezi · muhabir alımı'), toneMapped: false }));
+  sg.position.set(0, y0 + 2.45, 2.27); g.add(m); g.add(sg);
+  g.position.set(d.fx !== undefined ? d.fx : d.x, 0, d.fz !== undefined ? d.fz : d.z); g.rotation.y = Math.atan2(d.nx, d.nz); scene.add(g); NEWSR.ext = g;
+}
+function newsrBuildInterior() {
+  const { ox, z1, W, D, H } = NEWSR_IO, z0 = z1 - D, x0 = ox - W / 2, x1 = ox + W / 2, lo = newsrLo(), d = NEWSR.door, C = colorize;
+  const I = { name: 'Vista Haber', x0, x1, z0, z1, h: H, boxes: [], spawn: [ox, z1 - 2.4, Math.PI], exitAt: [ox, z1 - 0.6], ext: [d.x, d.z], extOut: [d.x + d.nx * 1.2, d.z + d.nz * 1.2, Math.atan2(d.nx, d.nz)], newsr: true };
+  const root = new THREE.Group(); root.name = 'newsrInterior'; const V = [], GL = [];
+  const box = (u, y, v, w, h, dd, c) => { const [x, z] = newsrP(u, v); V.push(C(new THREE.BoxGeometry(w, h, dd).translate(x, y + h / 2, z), c)); };
+  const glow = (u, y, v, w, h, dd, c) => { const [x, z] = newsrP(u, v); GL.push(C(new THREE.BoxGeometry(w, h, dd).translate(x, y + h / 2, z), c)); };
+  const solid = (u0, u1, v0, v1, o = {}) => { const [a, b] = newsrP(u0, v1), [c2, e] = newsrP(u1, v0); I.boxes.push({ x0: a, x1: c2, z0: b, z1: e, ...o }); };
+  // shell
+  box(0, -0.1, D / 2, W, 0.1, D, '#2a3240'); box(0, H, D / 2, W + 0.6, 0.2, D + 0.6, '#e8eaee');
+  for (const [u, v, w, dd] of [[0, D + 0.15, W + 0.6, 0.3], [0, -0.15, W + 0.6, 0.3], [-W / 2 - 0.15, D / 2, 0.3, D], [W / 2 + 0.15, D / 2, 0.3, D]]) box(u, 0, v, w, H, dd, '#dfe3ea');
+  box(0, 0, 0.05, 1.8, 2.5, 0.08, '#8ab8c8'); box(0, 0, D - 0.04, W, 0.14, 0.06, '#1f3a8a');
+  for (const [u, v] of [[-7, 4], [0, 4], [7, 4], [-7, 10], [0, 10], [-7, 16]]) glow(u, H - 0.04, v, 2.4, 0.03, 0.8, '#f4f8ff');
+  glow(0, 0.005, 4.5, 0.14, 0.01, 8, '#d81e2a');                                   // red guide line from the door
+  // reception
+  box(-5, 0, 2.8, 3.4, 1.05, 0.8, '#1f3a8a'); box(-5, 1.05, 2.75, 3.6, 0.06, 0.95, '#eef0f2'); glow(-5, 0.88, 2.39, 3.4, 0.06, 0.02, '#ff3a4a'); solid(-6.8, -3.2, 2.4, 3.2);
+  // open newsroom: 6 desks with monitors and chairs
+  const DESK = [[-9, 7], [-5.5, 7], [-2, 7], [-9, 10.2], [-5.5, 10.2], [-2, 10.2]];
+  for (const [u, v] of DESK) {
+    box(u, 0, v, 2.4, 0.74, 1.1, '#c8ccd2'); box(u, 0.74, v + 0.25, 0.9, 0.5, 0.06, '#1a1e24'); glow(u, 0.78, v + 0.21, 0.82, 0.42, 0.01, '#3a7ad8');
+    box(u, 0.74, v - 0.15, 0.55, 0.03, 0.2, '#2a2e34'); box(u, 0.42, v - 0.85, 0.55, 0.08, 0.55, '#2a3a6a'); box(u, 0.5, v - 1.12, 0.55, 0.6, 0.08, '#2a3a6a');
+    solid(u - 1.2, u + 1.2, v - 0.55, v + 0.55, { y0: 0, y1: 0.8 });
+  }
+  // wall screen (live network) on the left wall
+  box(-W / 2 + 0.06, 1.2, 8.6, 0.1, 2.0, 5.2, '#14161c'); glow(-W / 2 + 0.13, 1.3, 8.6, 0.02, 1.8, 5.0, '#16305a');
+  // studio (right): raised floor, anchor desk, backdrop, camera on tripod, lights
+  box(7, 0, 12.5, 9.6, 0.16, 10, '#1a1e2a'); glow(7, 0.16, 7.52, 9.6, 0.02, 0.06, '#ff3a4a');
+  box(7, 0.16, 14.4, 4.2, 0.9, 1.0, '#b01822'); box(7, 1.06, 14.4, 4.4, 0.06, 1.2, '#eef0f2'); glow(7, 0.6, 13.88, 4.0, 0.08, 0.02, '#ffffff'); solid(4.8, 9.2, 13.8, 15.0, { y0: 0, y1: 1.2 });
+  box(7, 0, D - 0.12, 9.4, H, 0.08, '#10182a'); glow(7, 2.6, D - 0.17, 9.0, 0.06, 0.02, '#3a7aff');
+  box(7, 0.16, 8.6, 0.1, 1.3, 0.1, '#3a3e44'); box(7, 1.46, 8.6, 0.5, 0.36, 0.7, '#22262c'); glow(7, 1.58, 8.94, 0.18, 0.12, 0.02, '#ff2a2a'); solid(6.7, 7.3, 8.3, 8.9);
+  for (const u of [3.2, 10.8]) { box(u, 0.16, 9.2, 0.08, 2.6, 0.08, '#3a3e44'); glow(u, 2.76, 9.4, 0.5, 0.4, 0.3, '#fff4d8'); }
+  // editor's glass office (back left)
+  box(-7.5, 0, 12.4, 7, 2.6, 0.06, '#9ac8e0'); box(-4.05, 0, 15.2, 0.06, 2.6, 5.6, '#9ac8e0'); box(-7.5, 2.6, 12.4, 7, 0.08, 0.1, '#4a5a6a');
+  solid(-11, -6.2, 12.3, 12.5, { wall: true, y0: 0, y1: 2.6 }); solid(-4.1, -4.0, 12.4, 18, { wall: true, y0: 0, y1: 2.6 });
+  box(-7.5, 0, 15.6, 2.6, 0.76, 1.1, '#5a3a24'); box(-7.5, 0.76, 15.8, 0.8, 0.46, 0.05, '#1a1e24'); glow(-7.5, 0.8, 15.76, 0.72, 0.38, 0.01, '#6aa8ff'); solid(-8.8, -6.2, 15.05, 16.15, { y0: 0, y1: 0.8 });
+  box(-10.6, 0, 17.4, 1.2, 2.0, 0.5, '#8a6a4a');                                    // shelf
+  { const [x, z] = newsrP(10.9, 1.2); V.push(C(new THREE.CylinderGeometry(0.24, 0.2, 0.5, 8).translate(x, 0.25, z), '#6a4a2a'), C(new THREE.SphereGeometry(0.45, 8, 6).translate(x, 0.9, z), '#3a8a4a')); }
+  const mk = (L0, mat) => { const me = new THREE.Mesh(merge(L0), mat); root.add(me); for (const g of L0) g.dispose(); return me; };
+  mk(V, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, metalness: 0.03 })); mk(GL, new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }));
+  // signs: one canvas atlas (4 rows)
+  const SW = lo ? 256 : 512, SH = SW / 2, rh = SH / 4;
+  const atlas = canvasTex(SW, SH, g => {
+    [['VİSTA HABER', '#b01822'], ['📡 CANLI HABER AĞI', '#16305a'], ['🔴 YAYINDA', '#d81e2a'], ['YAYIN YÖNETMENİ', '#2a3a4a']].forEach(([t, c], r) => { g.fillStyle = c; g.fillRect(0, r * rh, SW, rh); g.fillStyle = '#fff'; g.font = `bold ${Math.round(rh * 0.56)}px Arial`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, SW / 2, r * rh + rh / 2 + 1); });
+  });
+  const signMat = new THREE.MeshBasicMaterial({ map: atlas, toneMapped: false });
+  const sign = (u, y, v, w, h, ry, r) => { const g = new THREE.PlaneGeometry(w, h), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i), 1 - (r + 1) / 4 + uv.getY(i) / 4); const m = new THREE.Mesh(g, signMat); const [x, z] = newsrP(u, v); m.position.set(x, y, z); m.rotation.y = ry; root.add(m); };
+  sign(7, 3.2, D - 0.2, 6.4, 0.8, 0, 0); sign(-W / 2 + 0.16, 3.0, 8.6, 4.4, 0.55, Math.PI / 2, 1); sign(7, 3.65, 7.6, 2.2, 0.32, Math.PI, 2); sign(-7.5, 2.95, 12.33, 2.6, 0.32, Math.PI, 3);
+  // interaction rings
+  const rg = new THREE.RingGeometry(0.42, 0.58, 28).rotateX(-Math.PI / 2); NEWSR.rings = {};
+  for (const [k, [u, v]] of Object.entries(NEWSR_ST)) { const m = new THREE.Mesh(rg, new THREE.MeshBasicMaterial({ color: 0xff5a6a, transparent: true, opacity: 0.4, depthWrite: false })); const [x, z] = newsrP(u, v); m.position.set(x, k === 'st' ? 0.19 : 0.03, z); root.add(m); NEWSR.rings[k] = m; }
+  // staff: editor (always), anchor + two reporters at desks (not on low)
+  NEWSR.staff = [];
+  const staff = (look, u, v, ry) => { const h = makeHuman(look); scene.remove(h.g); const [x, z] = newsrP(u, v); h.g.position.set(x, u > 2 && v > 12 ? 0.16 : 0, z); h.g.rotation.y = ry; root.add(h.g); NEWSR.staff.push(h); return h; };
+  staff({ skin: '#e8b890', shirt: '#2a2a3a', jacket: '#7a1a2a', pants: '#2a2a32', hair: '#2a1a10', shoes: '#1a1a1a', longHair: true, glasses: true }, -7.5, 16.6, Math.PI);
+  if (!lo) {
+    staff({ skin: '#c58c60', shirt: '#f4f4f4', jacket: '#1f3a8a', pants: '#2a3448', hair: '#1a1410', shoes: '#2a2a2a', glasses: false }, 7, 15.3, Math.PI);
+    if (!ULQ.on) { staff(randLook(), -5.5, 6.1, 0); staff(randLook(), -9, 9.3, 0); }
+  }
+  scene.add(root); NEWSR.IG = root; NEWSR.I = I; INTERIORS.newsr = I;
+  return I;
+}
+function newsrDropInterior() {
+  if (!NEWSR.IG) return;
+  for (const h of NEWSR.staff) try { disposeHuman(h); } catch (e) { }
+  NEWSR.staff = []; newsrDispose(NEWSR.IG); NEWSR.IG = null; NEWSR.I = null; NEWSR.dropT = 0; NEWSR.rings = {};
+  if (state.interior !== 'newsr') delete INTERIORS.newsr;
+}
+function newsrEnter() {
+  if (state.inCar) { floatText('İçeri girmek için araçtan in'); return; }
+  if (!NEWSR.door) return;
+  const f = $('fade'); f.style.opacity = 1; if (state.costume) try { setCostume(null); } catch (e) { }
+  setTimeout(() => {
+    if (state.interior === 'gen') try { disposeGen(); } catch (e) { }
+    if (state.interior === 'home') try { disposeHome(); } catch (e) { }
+    const I = NEWSR.I || newsrBuildInterior(); NEWSR.dropT = 0; state.interior = 'newsr';
+    player.pos.set(I.spawn[0], 0, I.spawn[1]); player.vy = 0; player.yaw = I.spawn[2]; camYaw = player.yaw + Math.PI; camDist = 3.2;
+    interiorLight.position.set(NEWSR_IO.ox, NEWSR_IO.H - 0.4, NEWSR_IO.z1 - NEWSR_IO.D / 2); interiorLight.color.set(0xf4f6ff); interiorLight.intensity = 70;
+    f.style.opacity = 0; AudioSys.door();
+    floatText(newsrDuty() ? (newsrCanSend() ? '🎙 Stüdyodan yayınla · +%15 stüdyo primi' : '🗞 Editörün masasından yeni haber al') : '📰 Vista Haber · editörün masasından muhabir mesaisine başla');
+  }, 350);
+}
+function newsrActs() {
+  const A = {}, st = NEWSR.st;
+  A.ed = { lab: '🗞 HABER MASASI · editör Nermin Kaya', fn: () => openShop('newsrDesk'), hot: newsrDuty() && !st };
+  if (newsrDuty() && st && (st.photo || st.live)) A.st = { lab: '🎙 STÜDYODAN YAYINLA · +%15', fn: () => newsrPublish('studio'), hot: true };
+  else A.st = { lab: newsrDuty() ? '🎙 Stüdyo · önce olay yerinden haber getir' : '🎙 Vista Haber stüdyosu', fn: null };
+  return A;
+}
+PLUG.shops.newsrDesk = { title: '📰 VİSTA HABER · HABER MASASI', items: () => {
+  const L = NEWSR_L(), l = newsrLvl(), st = NEWSR.st, it = [{ sec: `${JOBS.reporter.ranks[l]} · itibar ${Math.round(L.rep)}/100 · ${L.n} haber · 🏆 ${L.ex} özel haber` }];
+  if (!newsrDuty()) { it.push({ name: '📰 Muhabir mesaisine başla', desc: 'Basın minibüsü kapının önüne gelir · 2 dakikada bir maaş', price: 0, btn: 'BAŞLA', close: true, buy: newsrStartDuty }); return it; }
+  if (st) {
+    it.push({ name: `${st.ic} ${st.n} · ${st.a}`, desc: `Şu anki haberin · ⏱ ${Math.max(0, Math.ceil(st.end - state.now))} sn · 📸 ${st.photo ? st.photo.s : '—'} · 🔴 ${st.live ? st.live.ok + '/3' : '—'}`, price: 0, btn: (st.photo || st.live) ? 'YAYINLA' : 'SÜRÜYOR', dis: (st.photo || st.live) ? null : 'SÜRÜYOR', close: true, buy: () => newsrPublish('studio') });
+    it.push({ name: '🔁 Haberi bırak', desc: 'Başka bir habere geç · itibar −1', price: 0, btn: 'BIRAK', close: true, buy: () => { NEWSR_L().rep = clamp(NEWSR_L().rep - 1, 0, 100); newsrDrop(true); NEWSR.idleT = 1; floatText('🔁 Haber bırakıldı'); } });
+  }
+  it.push({ sec: '📡 Şu an şehirde olanlar' });
+  const C = [...newsrAllCands().values()].filter(c => !st || c.eid !== st.eid).sort((a, b) => newsrRank(b) - newsrRank(a)).slice(0, 6);
+  if (!C.length) it.push({ name: '☕ Şu an canlı bir olay yok', desc: 'Editör sana küçük bir mahalle haberi verebilir', price: 0, btn: 'AL', close: true, buy: () => { if (newsrIn()) floatText('🚐 Önce dışarı çık, haber masası seni yönlendirecek'); newsrDrop(true); NEWSR.idleT = 0; NEWSR.waitT = 8; } });
+  for (const c of C) it.push({ name: `${c.ic} ${c.n} · ${c.a}`, desc: `${newsrDist(c.x, c.z)} m${newsrLive(c) ? ' · 🔴 şu an sürüyor' : ' · olay sonrası'}${c.by.length ? ' · 👤 ' + c.by.join(', ') : ''}${NEWSR.done.has(c.eid) ? ' · haberi yapıldı' : ''}`, price: 0, btn: 'AL', dis: NEWSR.done.has(c.eid) ? 'YAPILDI' : null, close: true, buy: () => newsrAssign(c) });
+  it.push({ name: '🏁 Mesaiyi bitir', desc: 'Basın minibüsü geri alınır', price: 0, btn: 'BİTİR', close: true, buy: () => endJob(true) });
+  return it;
+} };
+
+// ---------------- 🔘 one context button (📸 camera at the scene / 📤 publish in the van) + keys
+function newsrBtnInit() {
+  if (NEWSR.btn) return;
+  const b = NEWSR.btn = document.createElement('button'); b.id = 'bNewsr'; b.type = 'button'; b.style.display = 'none';
+  b.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); if (NEWSR.btnK === 'pub') newsrPublish(); else if (NEWSR.btnK === 'cam') wphOpen(); });
+  b.addEventListener('touchstart', e => e.stopPropagation(), { passive: true }); document.body.appendChild(b);
+}
+function newsrBtnTick() {
+  const b = NEWSR.btn; if (!b) return;
+  const k = !newsrDuty() || !NEWSR.st || NEWSR.q || WPH.cam || state.dead || state.phoneOpen || state.shopOpen ? '' : newsrCanSend() === 'van' ? 'pub' : newsrCamOk() ? 'cam' : '';
+  if (k === NEWSR.btnK) return; NEWSR.btnK = k;
+  if (!k) { b.style.display = 'none'; return; }
+  b.textContent = k === 'pub' ? '📤' : '📸'; b.title = k === 'pub' ? 'Haberi yayınla (I)' : 'Basın kamerası (Z)'; b.classList.toggle('pub', k === 'pub'); b.style.display = 'block';
+}
+PLUG.keys.push(e => {
+  if (NEWSR.q) {
+    if (e.repeat) return true;
+    if (e.code === 'Escape') { newsrQClose(true); return true; }
+    const m = /^(?:Digit|Numpad)([1-3])$/.exec(e.code); if (m) { newsrAnswer(+m[1] - 1); return true; }
+    if (/^(Key[WASD]|Arrow(Up|Down|Left|Right)|Shift(Left|Right))$/.test(e.code)) return false;
+    return true;
+  }
+  if (e.code === 'KeyI' && !e.repeat && newsrDuty() && NEWSR.st && newsrCanSend() && !state.shopOpen && !state.phoneOpen && !state.dialog) { newsrPublish(); return true; }
+  return false;
+});
+
+// ---------------- 📱 phone app + 🌐 haber.vb section
+function newsrThumbHtml(id, ic) { const T = NEWSR.thC || (NEWSR.thC = newsrThumbs()), src = id && T[id]; return src ? `<img class="nrTh" src="${src}" alt="">` : `<i class="nrTh nrNo">${ic || '📰'}</i>`; }
+function newsrAppHtml(head) {
+  NEWSR.thC = newsrThumbs();
+  const L = NEWSR_L(), l = newsrLvl(), x = (state.jobs && state.jobs.reporter && state.jobs.reporter.xp) || 0, nx = JOB_LVL[l + 1], st = NEWSR.st, d = NEWSR.door;
+  let s = head('📰 Vista Haber', '#b01822') + `<div class="phBody"><div class="phRow"><i class="phIc">🎙</i><div><b>${JOBS.reporter.ranks[l]}</b><small>${x} XP${nx ? ' / ' + nx : ' · en üst rütbe'} · itibar ${Math.round(L.rep)}/100 · ${newsrDuty() ? '🟢 mesaide' : 'mesai dışı'}</small></div>${newsrDuty() ? '<button class="phBtn" data-nrend="1">BİTİR</button>' : '<button class="phBtn" data-nrstart="1">BAŞLA</button>'}</div>`;
+  if (d) s += `<div class="phRow"><i class="phIc">🏢</i><div><b>Haber merkezi</b><small>${newsrIn() ? 'buradasın' : newsrDist(d.x, d.z) + ' m'} · editör masası ve stüdyo</small></div><button class="phBtn" data-nrgps="1">📍</button></div>`;
+  if (st) {
+    s += `<div class="phSec">🗞 Şu anki haberin</div><div class="phRow"><i class="phIc">${st.ic}</i><div><b>${st.n} · ${st.a}</b><small>${newsrDist(st.x, st.z)} m · ⏱ ${Math.max(0, Math.ceil(st.end - state.now))} sn · 📸 ${st.photo ? st.photo.s + ' puan' : 'fotoğraf yok'} · 🔴 ${st.live ? st.live.ok + '/3' : 'canlı yayın yok'} · ${st.scoop ? '😖 ' + esc(st.scoop) + ' önce verdi' : st.rivals.size ? '⚔ rakip muhabir peşinde' : '🏆 özel haber şansı'}${st.by.length ? ` · 👤 <span data-noi18n>${esc(st.by.join(', '))}</span>` : ''}</small></div><button class="phBtn" data-nrsgps="1">📍</button></div>`;
+    s += `<div class="phRow"><div><small>${newsrCanSend() ? '📤 Haber yayına hazır' : (st.photo || st.live) ? '📤 Yayınlamak için basın minibüsüne bin ya da haber merkezine git' : '📸 Olay yerinde Z / 📸 ile fotoğraf çek ya da 🔴 halkada canlı yayın yap'}</small></div>${newsrCanSend() ? '<button class="phBtn" data-nrpub="1">YAYINLA</button>' : ''}<button class="phBtn" data-nrskip="1">BIRAK</button></div>`;
+  }
+  if (newsrDuty()) {
+    const C = [...newsrAllCands().values()].filter(c => !st || c.eid !== st.eid).sort((a, b) => newsrRank(b) - newsrRank(a)).slice(0, 5);
+    s += `<div class="phSec">📡 Şu an şehirde</div>` + (C.length ? C.map(c => `<div class="phRow"><i class="phIc">${c.ic}</i><div><b>${c.n} · ${c.a}</b><small>${newsrDist(c.x, c.z)} m${newsrLive(c) ? ' · 🔴 sürüyor' : ''}${c.by.length ? ` · 👤 <span data-noi18n>${esc(c.by.join(', '))}</span>` : ''}</small></div>${NEWSR.done.has(c.eid) ? '<small>✓</small>' : `<button class="phBtn" data-nrtake="${esc(c.eid)}">AL</button>`}</div>`).join('') : '<div class="phRow"><div><small>Şu an canlı bir olay yok · haber masası birazdan sana bir mahalle haberi verir</small></div></div>');
+  }
+  s += `<div class="phSec">🗂 Yayınlanan haberlerin</div>` + (L.arc.length ? L.arc.slice(0, 8).map(e => `<div class="nrArc">${newsrThumbHtml(e.id, e.ic)}<div><b>${e.ic} ${esc(e.a)}: ${e.hd}</b><small>${e.s ? '📸 ' + e.s + ' ' + wphStarStr(e.s) + ' · ' : ''}${e.lv >= 0 ? '🔴 ' + e.lv + '/3 · ' : ''}${e.ex ? '🏆 özel haber · ' : ''}+$${e.pay}${e.by ? ` · 👤 <span data-noi18n>${esc(e.by)}</span>` : ''}</small></div></div>`).join('') : '<div class="phRow"><div><small>Henüz haber yayınlamadın</small></div></div>');
+  if (NEWSR.feed.length) s += `<div class="phSec">🎙 Diğer muhabirler</div>` + NEWSR.feed.slice(0, 5).map(e => `<div class="phRow"><i class="phIc">${e.ic}</i><div><b>${esc(e.a)}: ${e.hd}</b><small><span data-noi18n>${esc(e.nm)}</span>${e.s ? ' · 📸 ' + e.s : ''}${e.ex ? ' · 🏆 özel haber' : ''}</small></div></div>`).join('');
+  s += `<div class="phSec">🎖 Rütbeler</div>` + JOBS.reporter.ranks.map((r, i) => `<div class="phRow"><i class="phIc">${i <= l ? '✅' : '🔒'}</i><div><b>${r}</b><small>${JOB_LVL[i]} XP · ${NEWSR_RANK_UNLOCK[i]}</small></div></div>`).join('');
+  s += `<div class="phSec">📊 İstatistik</div><div class="phRow"><div><small>${L.n} haber · 🏆 ${L.ex} özel haber · 😖 ${L.scoop} kaçan haber · ⏰ ${L.late} son tarih · 🔴 ${L.live} canlı yayın (${L.liveOk} kusursuz) · 📸 en iyi ${L.best} · 📛 ${L.tek} tekzip · 📣 ${L.men} kez haberde adın geçti</small></div></div>`;
+  s += `<div class="phSec">🎮 Nasıl?</div><div class="phRow"><div><small>Haber masası sana şehirde şu an olan bir olayı verir. Basın minibüsüyle olay yerine git. Basın kamerasıyla olayı ortala ve yakınlaştır; hareketli anlar daha çok puan getirir. Kırmızı halkada canlı yayın yap ve 3 soruyu cevapla: manşet, kaynak, yer. Sonra haberi minibüsten ya da stüdyodan son tarihten önce yayınla. Rakip kanaldan önce yayınlarsan özel haber primi alırsın. Abartılı manşet daha çok tık getirir ama itibarını düşürür. ${isTouch ? '' : 'Klavye: Z kamera · I yayınla · 1/2/3 seçim · Esc kapat.'}</small></div></div></div>`;
+  return s;
+}
+PLUG.apps.newsr = {
+  html: newsrAppHtml,
+  click: d => {
+    if (d.nrgps) { const q = NEWSR.door; if (q) { state.waypoint = { x: q.x, z: q.z, label: '📰 Vista Haber' }; floatText('📍 Vista Haber işaretlendi'); } closePhone(); return true; }
+    if (d.nrsgps) { const st = NEWSR.st; if (st) { state.waypoint = { x: st.x, z: st.z, label: `${st.ic} ${st.n}` }; floatText('📍 Olay yeri işaretlendi'); } closePhone(); return true; }
+    if (d.nrstart) { closePhone(); newsrStartDuty(); return true; }
+    if (d.nrend) { endJob(true); renderPhone('newsr'); return true; }
+    if (d.nrpub) { closePhone(); newsrPublish(); return true; }
+    if (d.nrskip) { NEWSR_L().rep = clamp(NEWSR_L().rep - 1, 0, 100); newsrDrop(true); NEWSR.idleT = 1; renderPhone('newsr'); return true; }
+    if (d.nrtake) { const c = NEWSR.cands.get(d.nrtake); if (c) { closePhone(); newsrAssign(c); } else renderPhone('newsr'); return true; }
+    return false;
+  },
+};
+try { const S0 = SITES['haber.vb']; if (S0 && S0.render) { const r0 = S0.render; S0.render = () => { const h = r0(), i = h.indexOf('</p>'), m = newsrWebHtml(); return i > 0 ? h.slice(0, i + 4) + m + h.slice(i + 4) : m + h; }; } } catch (e) { }
+function newsrWebHtml() {
+  const L = NEWSR_L(); NEWSR.thC = newsrThumbs();
+  const mine = L.arc.slice(0, 4).map(e => ({ ...e, nm: MP.on ? MP.name : 'Vista Haber muhabiri' })), all = [...mine, ...NEWSR.feed.slice(0, 4)].sort((a, b) => b.t - a.t).slice(0, 6);
+  if (!all.length) return '';
+  return `<div class="nrWeb"><h3>🎙 Muhabirlerimizden</h3>${all.map(e => `<div class="nrArc">${newsrThumbHtml(e.id, e.ic)}<div><b>${e.ic} ${esc(e.a)}: ${e.hd}</b><small><span data-noi18n>${esc(e.nm)}</span>${e.s ? ' · 📸 ' + e.s + '/100' : ''}${e.ex ? ' · 🏆 ÖZEL HABER' : ''}${e.by ? ` · 👤 <span data-noi18n>${esc(e.by)}</span>` : ''}</small></div></div>`).join('')}</div>`;
+}
+
+PLUG.dots.push(dot => {
+  if (state.interior || !newsrDuty()) return;
+  if (NEWSR.door) dot(NEWSR.door.x, NEWSR.door.z, '#b01822', 7, false);
+  const st = NEWSR.st; if (st) { dot(st.x, st.z, '#ff3a4a', 9, true); if (st.spot && !st.live) dot(st.spot[0], st.spot[1], '#ffffff', 5, false); }
+});
+try { HUB_has.newsr = () => typeof NEWSR_L === 'function'; HUB_CH.push({ id: 'newsrP', g: 'newsr', h: 'newsr', ic: '📰', t1: 'Vista Haber için bir haber yayınla', tn: 'Vista Haber için {n} haber yayınla', s: 'Muhabir mesleği · Vista Haber', ev: 'newsr', nd: 2, nw: 8, m: 180 }); } catch (e) { }
+PLUG.build.push(() => {
+  newsrBtnInit();
+  if (!APPS.some(a => a[0] === 'newsr')) APPS.splice(Math.max(0, APPS.findIndex(a => a[0] === 'settings')), 0, ['newsr', '🎙', 'Vista Haber', '#b01822']);
+  // the newsroom door: a free downtown / midtown entrance away from the other job buildings
+  try {
+    const used = q => q.market || q.home || q.jail || q.jobs || q.hospital || q.casino || q.shelter || q.biz || q.gym || q.bank || q.academy || q.cityhall || q.tech || q.cinehall || q.carhall;
+    const far = (q, o) => !o || Math.hypot(o.x - q.x, o.z - q.z) > 90;
+    const cand = DOORS.filter(q => q.y0 < 1 && q.blk && ['downtown', 'midtown', 'mixed'].includes(q.blk.dist) && !q.blk.park && !used(q) && lifeDoorFree(q) && far(q, JOB.center) && far(q, JOB.hospital) && far(q, CITYC.hall) && far(q, CAS.door)).sort((a, b) => a.id - b.id);
+    const d = cand[Math.min(5, cand.length - 1)]; if (d) { d.newsr = true; NEWSR.door = d; }
+  } catch (e) { console.warn('newsr door', e); }
+  ACHIEVEMENTS.push(
+    { id: 'newsr_1', name: 'İlk Manşet', desc: 'Vista Haber için ilk haberini yayınla', reward: 400, test: () => NEWSR_L().n >= 1 },
+    { id: 'newsr_ex', name: 'Atlatma Haber', desc: '10 özel haber yayınla', reward: 3000, test: () => NEWSR_L().ex >= 10 },
+    { id: 'newsr_live', name: 'Canlı Bağlantı', desc: '5 kusursuz canlı yayın yap (3/3)', reward: 2500, test: () => NEWSR_L().liveOk >= 5 },
+    { id: 'newsr_90', name: 'Basın Fotoğrafı', desc: 'Bir haberde 90 puan ya da üstü fotoğraf çek', reward: 2000, test: () => NEWSR_L().best >= 90 },
+    { id: 'newsr_top', name: 'Genel Yayın Yönetmeni', desc: 'Muhabirlikte en üst rütbeye yüksel', reward: 8000, test: () => newsrLvl() >= 4 });
+  try {
+    if (typeof OBD_F !== 'undefined' && !OBD_F.some(o => o.k === 'newsr')) { const o = { k: 'newsr', c: 'hayat', ic: '📰', n: 'Muhabir kariyeri', d: 'Vista Haber için şehirdeki canlı olayları izle: basın kamerasıyla fotoğraf çek, canlı yayın yap, haberi rakip kanaldan önce yayınla; Genel Yayın Yönetmeni ol.', q: 'İş Kurumu\'ndan Muhabir mesleği, telefonda 🎙 Vista Haber ya da haber merkezindeki editör masası', p: () => NEWSR.door ? [[NEWSR.door.x, NEWSR.door.z]] : [], r: 16, app: 'newsr', u: () => NEWSR_L().n > 0 }; OBD_F.push(o); OBD_BY.newsr = o; }
+  } catch (e) { }
+});
+
+// ---------------- per-frame
+PLUG.update.push(dt => {
+  const d = NEWSR.door; if (!d) return;
+  const dc = Math.hypot(camera.position.x - d.x, camera.position.z - d.z);
+  if (!NEWSR.ext && dc < 200 && !state.interior) newsrBuildExt(); else if (NEWSR.ext && (dc > 300 || state.interior)) { newsrDispose(NEWSR.ext); NEWSR.ext = null; }
+  if (NEWSR.I && !newsrIn()) { const n = performance.now(); if (!NEWSR.dropT) NEWSR.dropT = n; else if (n - NEWSR.dropT > 6000) newsrDropInterior(); }
+  if (newsrIn() && NEWSR.I) {
+    NEWSR.actT -= dt; if (NEWSR.actT <= 0) { NEWSR.actT = 0.25; NEWSR.A = newsrActs(); }
+    const A = NEWSR.A || {}, t = state.now;
+    for (const k in NEWSR.rings) { const r = NEWSR.rings[k], a = A[k]; r.material.opacity = a && a.hot ? 0.55 + Math.sin(t * 5) * 0.3 : a && a.fn ? 0.4 : 0.15; }
+    for (let i = 1; i < NEWSR.staff.length; i++) { const h = NEWSR.staff[i]; try { animHuman(h, 0, dt, false); } catch (e) { } }
+    if (!state.dead && !NEWSR.q && !state.shopOpen && player.pos.y < 1.5) for (const [k, [u, v]] of Object.entries(NEWSR_ST)) { const a = A[k]; if (a && newsrD(u, v) < 1.3) { state.interact = { label: a.lab, fn: a.fn ? () => { NEWSR.actT = 0; a.fn(); } : null }; break; } }
+  }
+  NEWSR.pollT -= dt; if (NEWSR.pollT <= 0) { NEWSR.pollT = 1; if (newsrDuty()) newsrAllCands(); else if (NEWSR.st) newsrDrop(true); }
+  newsrQTick(dt);
+  NEWSR.uiT -= dt; if (NEWSR.uiT <= 0) { NEWSR.uiT = 0.25; newsrBtnTick(); }
+});
+
 function polMapDots(dot) { const E = PCR.call; if (!E || state.interior) return; const w = state.waypoint; if (w && w.pol) dot(w.x, w.z, Math.sin(state.now * 8) > 0 ? '#3a7aff' : '#ff3040', 10, true); }
 // ---------------- station: rank, vehicles by rank, dispatch toggle
 { const _si = stationItems;
@@ -47446,7 +48145,7 @@ function updateDoors() {
   const px = player.pos.x, pz = player.pos.z, py = player.pos.y;
   const b = blockAt(px, pz) || (inAirport(px, pz) ? AIRPORT.blk : null); if (!b || !b.doors) return;
   for (const d of b.doors) {
-    if ((d.market || d.home || d.jobs || d.hospital || d.casino || d.shelter || d.biz || d.gym || d.bank || d.academy || d.cityhall || d.tech || d.cinehall || d.carhall) && py < d.y0 + 2 && Math.hypot(px - d.x, pz - d.z) < 1.5 && (academyDoorInteract(d) || cityHallDoorInteract(d) || techDoorInteract(d) || cineHallDoorInteract(d) || carHallDoorInteract(d) || lifeDoorInteract(d) || jobDoorInteract(d) || casinoDoorInteract(d) || shelterDoorInteract(d) || m27DoorInteract(d) || m28DoorInteract(d) || bizDoorInteract(d))) return;
+    if ((d.market || d.home || d.jobs || d.hospital || d.casino || d.shelter || d.biz || d.gym || d.bank || d.academy || d.cityhall || d.tech || d.cinehall || d.carhall || d.newsr) && py < d.y0 + 2 && Math.hypot(px - d.x, pz - d.z) < 1.5 && (academyDoorInteract(d) || cityHallDoorInteract(d) || techDoorInteract(d) || cineHallDoorInteract(d) || carHallDoorInteract(d) || lifeDoorInteract(d) || jobDoorInteract(d) || casinoDoorInteract(d) || shelterDoorInteract(d) || m27DoorInteract(d) || m28DoorInteract(d) || bizDoorInteract(d))) return;
     if (py < d.y0 + 2 && Math.hypot(px - d.x, pz - d.z) < 1.5) { state.interact = { label: `🚪 GİR · ${doorTitle(d)}`, fn: () => enterGeneric(d) }; return; }
     if (d.roof && Math.abs(py - d.roof.y) < 1.2 && Math.hypot(px - d.roof.ix, pz - d.roof.iz) < 1.4) { state.interact = { label: `🚪 MERDİVENDEN İN · ${doorTitle(d)}`, fn: () => enterGeneric(d, true) }; return; }
   }

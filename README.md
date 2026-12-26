@@ -1747,6 +1747,99 @@ Tüm koşularda sayfa hatası 0. Yamalı main.js'de `node --check` geçti. Oyun 
 - İkinci sekme denetimi yalnızca iki sekme aynı anda görünürken anlam taşıyor (telefonda arka plandaki sekme işaretini zaten siliyor). İlk sekme 15 sn içinde cevap vermezse uyarı kalıyor. Geri al düğmesi çalışıyor.
 - Bir cihazın saati birkaç günü aşan bir farkla ileri geri oynarsa, yalnızca son bir gün ve hafta hatırlanıyor.
 
+## 📰 Vista Haber · Muhabir kariyeri
+
+**💼 Meslekler**'e yeni bir meslek eklendi: **📰 Muhabir**. Diğer meslekler gibi 5 rütbesi var: **Stajyer Muhabir → Muhabir → Kıdemli Muhabir → Haber Müdürü → Genel Yayın Yönetmeni**. XP eşikleri aynı (0 / 60 / 180 / 380 / 700). Maaş 2 dakikada bir yatar ve her rütbe kazancı %15 artırır. Görev aracın beyaz **basın minibüsü**: mavi bant, çatıda uydu çanağı.
+
+- **Nereden başlanır:**
+  - İş Kurumu'ndan,
+  - telefonda 💼 Meslek ya da yeni **🎙 Vista Haber** uygulamasından,
+  - Midtown'daki **📰 VİSTA HABER** haber merkezinde editörün masasından.
+- **🏢 Haber merkezi:** Kapısının üstünde kırmızı tabela, saçak ve çanak var. İçeri **E** ile girilir. İçeride şunlar var:
+  - 6 masalı açık ofis,
+  - duvarda 📡 canlı haber ağı ekranı,
+  - spiker masalı **stüdyo**,
+  - camlı **yayın yönetmeni odası**. Editör Nermin Kaya'nın masası burada.
+- **🗞 Haber masası:** Mesaiye başlarsın, şehirde şu an olan olaylardan birini seçersin, haberi bırakırsın ya da mesaiyi bitirirsin.
+
+### 📡 Haberler nereden gelir?
+Haber masası şehirde **şu an** olan olayları izler:
+
+- 🔥 yangınlar (itfaiye mesleği),
+- 🌪 şehir afetleri,
+- 🌦 bölge doğa olayları,
+- 🏁 sokak yarışı ve 🚓 polis kovalamacası,
+- ⚔ çete saldırısı,
+- 👽 03:00 UFO'su,
+- 🏦 online büyük soygun,
+- 🦁 hayvanat bahçesi besleme gösterileri,
+- 🎆 yılbaşı havai fişekleri,
+- online'da aranan (3★ ve üstü) oyuncular.
+
+Soygun, belediye seçimi ve festival haberleri **olay sonrası** haber olarak birkaç dakika açık kalır. Canlı bir olay yoksa editör yakınlarda küçük bir haber verir: iki kaza aracı ve görgü tanıklarıyla bir **🚗 trafik kazası**, ya da **🏘 mahalle haberi**.
+
+### 🎙 Haber nasıl yapılır?
+1. **Olay yerine git.** Haritada kırmızı nokta ve sarı hedef var. Haberin bir **son tarihi** var; HUD'da ⏱ olarak görünür.
+2. **📸 Basın kamerası:** **Z**'ye bas ya da ekrandaki 📸 düğmesine dokun. Kamera, doğa kamerasının arayüzünü kullanır (zoom, deklanşör). Puan şunlardan gelir:
+   - kadraj (olayı ortalamak),
+   - boyut ve mesafe,
+   - hareket (hareket eden araç, alev, kalabalık),
+   - olay anı (olay hâlâ sürüyorsa),
+   - kalabalık kare,
+   - büyük olay primi.
+
+   Habere en iyi kare girer. Küçük bir kopyası uygulamada ve haber.vb'de görünür.
+3. **🔴 Canlı yayın:** Kırmızı halkada **E**'ye bas. 3 hızlı soruyu cevapla (1/2/3 ya da dokun, her soru için 7 sn):
+   - **manşet**: doğru, abartılı ya da yanlış,
+   - **kime söz verilecek**,
+   - **olay nerede**.
+4. **📤 Yayınla:** Haberi **basın minibüsünden** yayınlayabilirsin (**I** ya da 📤 düğmesi). **Stüdyodan** yayınlarsan +%15 alırsın.
+   - Canlı yayın yapmadıysan manşeti yayınlarken seçersin.
+   - Haber **SON DAKİKA** bandında çıkar: senin manşetin, adın, fotoğraf puanın ve varsa "Haberin kahramanı".
+   - Haber ayrıca 📰 Haberler'de, VISTA HABER 105.5 radyosunda ve **haber.vb**'nin yeni "🎙 Muhabirlerimizden" bölümünde de yer alır.
+- **Kazanç** şunlara bağlıdır:
+  - fotoğraf puanı,
+  - canlı yayında doğru cevap sayısı,
+  - kalan süre,
+  - büyük olay ve stüdyo primi,
+  - **itibar** (0–100 arası güvenilirlik; kazancı ×0,8 ile ×1,2 arasında değiştirir).
+
+  Toplam rütbe çarpanıyla çarpılır.
+- **Manşetin etkisi:**
+  - Doğru manşet itibarı artırır.
+  - Abartılı manşet %15 fazla kazandırır ama itibar düşürür.
+  - Yanlış bilgi yarı kazanç ve **📛 tekzip** demektir.
+- **🏆 Özel haber:** Rakip kanal **📺 Kanal Körfez** haberi birkaç dakika içinde verir. Ondan önce yayınlarsan %50 prim alırsın; Genel Yayın Yönetmeni'nde bu prim %75 olur.
+- **Son tarihi kaçırırsan** haber yanar ve itibar −4 olur.
+
+### 🌐 Online
+- Olaya bir oyuncu sebep olduysa, haberi yayınladığında o oyuncuya **📣 "Haberde adın geçti"** bildirimi gider ve itibarı artar. Bunlar şöyle haberler olabilir:
+  - paylaşılan başarı (loto, rekor balık, jackpot, düğün…),
+  - online soygun ekibi,
+  - polisten kaçan oyuncu.
+- **İki muhabir aynı habere giderse** birbirini görür (⚔). Önce yayınlayan özel haberi kapar. Geç kalan "😖 HABER KAÇTI" uyarısı alır; haberi yine de daha düşük ücretle yayınlayabilir.
+- Diğer muhabirlerin haberleri uygulamada ve haber.vb'de listelenir.
+
+### 📱 🎙 Vista Haber uygulaması
+Uygulamada şunlar var:
+
+- rütbe, XP ve itibar,
+- mesaiyi başlatma ve bitirme,
+- haber merkezi GPS'i,
+- şu anki haber: mesafe, süre, 📸, 🔴, rakip durumu, yayınla ve bırak düğmeleri,
+- 📡 şu an şehirde olanlar listesi (AL),
+- yayınladığın haberler (fotoğraflı),
+- diğer muhabirlerin haberleri,
+- rütbeler, istatistikler ve nasıl oynanır.
+
+Ayrıca 5 yeni başarım, Rehber satırı ve Etkinlik Merkezi'nde günlük/haftalık "haber yayınla" görevi eklendi.
+
+**Bellek:**
+- Haber merkezinin içi yalnızca girince kuruluyor (~140 KB geometri, tek doku atlası) ve çıktıktan 6 sn sonra siliniyor.
+- Dış cephe yalnızca 200 m içindeyken kuruluyor (~18 KB).
+- Haber kaynakları ayrıca bir şey oluşturmuyor; mevcut sistemlerin durumu saniyede bir okunuyor.
+- Çok Düşük grafikte şunlar kısılıyor: yalnızca editör, kaza haberinde tek araç, mahalle haberinde 2 kişi, ışık sütunu yok.
+
 ## 🎨 Görsel iyileştirmeler (3D modeller)
 - 🔫 Silahlar artık sınıfına göre farklı görünüyor: tabanca, UZI tipi hafif makineli, dürbünlü taramalı tüfek, ahşap kundaklı pompalı, omuz roketatarı ve parlayan bobinli lazer — elindeki silah seçtiğin silaha göre anında değişiyor (kaplamalar/altın skin aynen çalışıyor).
 - 🧍 Silah artık eldeki avuca oturuyor ve nişan alırken namlu ileri bakıyor (eskiden hazır karakterlerde kolun içinde kayboluyordu); NPC'ler, polisler ve çeteciler de tabanca/UZI/pompalı taşıyor.
