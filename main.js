@@ -7895,7 +7895,7 @@ function buildProperties() {
 function refreshPropSign(p) { const [l1, l2] = propSignText(p); p.zone.redraw(p.name.toUpperCase(), l1 + '  ·  ' + l2); }
 function buyProperty(p) {
   state.props[p.id] = true; refreshPropSign(p);
-  if (!state.spawnProp) state.spawnProp = p.id;
+  if (!state.spawnProp && !(state.life54 && state.life54.sp) && !(state.life53 && state.life53.sp) && !(state.life42 && state.life42.spawn)) state.spawnProp = p.id;
   showBig('MÜLK SATIN ALINDI', '#7dff9a', 3, `${p.name} · her saat +$${p.income}`);
 }
 function spawnPoint() {
@@ -7908,7 +7908,7 @@ function propItems() {
     { name: `${p.icon} ${p.name}`, desc: `${p.desc} · Saatlik gelir +$${p.income}`, price: p.price, dis: own ? 'SENİN' : null, buy: () => buyProperty(p) }];
   if (own) it.push({ sec: 'Güvenli Ev' },
     { name: '💾 KAYDET & DİNLEN', desc: 'Oyunu kaydeder, canını %100 yapar', price: 0, btn: 'KAYDET', buy: () => { state.health = 100; floatText('💾 Oyun kaydedildi'); } },
-    { name: '🛏 DOĞUŞ NOKTASI YAP', desc: 'Oyun açılınca ve bayılınca burada başlarsın', price: 0, btn: 'SEÇ', dis: state.spawnProp === p.id ? 'AKTİF' : null, buy: () => { state.spawnProp = p.id; try { if (state.life53) state.life53.sp = 0; if (state.life42) state.life42.spawn = 0; } catch (e) { } floatText('Doğuş noktası: ' + p.name); } });
+    { name: '🛏 DOĞUŞ NOKTASI YAP', desc: 'Oyun açılınca ve bayılınca burada başlarsın', price: 0, btn: 'SEÇ', dis: state.spawnProp === p.id && !(state.life53 && state.life53.sp) && !(state.life42 && state.life42.spawn) && !hbSpawnOk() ? 'AKTİF' : null, buy: () => { state.spawnProp = p.id; try { if (state.life53) state.life53.sp = 0; if (state.life42) state.life42.spawn = 0; if (state.life54) state.life54.sp = null; } catch (e) { } floatText('Doğuş noktası: ' + p.name); } });
   if (own) it.push(...heistPlanItems(p));
   it.push({ sec: 'Toplam' }, { name: `🏦 Mülklerin: ${ownedProps()}/${PROPERTIES.length}`, desc: `Saatlik toplam gelir +$${propIncome()}`, price: 0, dis: '—' });
   return it;
@@ -17670,7 +17670,7 @@ function updateCalls(dt) {
   if (typeof AG !== 'undefined' && AG.ev && AG.ev.id !== CALL.agSeen) { CALL.agSeen = AG.ev.id; if (state.pet && !state.mission) { placeCall({ who: 'pati', lines: [['pati', 'Merhaba! Pati Kulübü\'nden arıyorum.'], ['pati', 'Doğa Parkı\'nda Pati Şampiyonası başladı, 3 dakikan var!'], ['pati', `${state.pet.name} ile katılmak ister misin?`]], offer: { label: 'Yol tarifi', yes: () => { state.waypoint = { x: AG.handler[0], z: AG.handler[1], label: '🐾 Çeviklik parkuru' }; floatText('📍 Parkur işaretlendi'); } } }); return; } }
   if (state.wanted >= 3 && state.now - CALL.lastWantedCall > 300 && !state.mission) { CALL.lastWantedCall = state.now; placeCall({ who: 'rico', lines: [['rico', 'Kardeşim, telsizlerde senin adın geçiyor!'], ['rico', 'Nina\'nın garajına gir, plakayı değiştirsin. Ya da bir sokakta gözden kaybol.']] }); return; }
   // random calls when you're free
-  if (state.mission || state.dead || state.shopOpen || state.dialog || state.phoneOpen || state.photo || (typeof CINE !== 'undefined' && CINE.rec)) return;
+  if (state.mission || state.dead || state.shopOpen || state.dialog || state.phoneOpen || state.photo || (typeof CINE !== 'undefined' && CINE.rec) || KAR.ui || HB.bm) return;
   CALL.nextT -= dt; if (CALL.nextT > 0) return;
   CALL.nextT = MR(150, 260);
   incomingRandom();
@@ -18056,7 +18056,7 @@ function drawGpsMinimap(g, toMap) {
   for (const [w, c] of [[9, '#3a1060'], [5, '#c060ff']]) { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.moveTo(...toMap(p.x, p.z)); for (let i = 1; i < R.length; i++) g.lineTo(...toMap(R[i][0], R[i][1])); g.stroke(); }
   g.restore();
 }
-function gmapKey(e) { if (e.code === 'KeyM' && !state.phoneOpen && !state.shopOpen && !(document.activeElement && document.activeElement.tagName === 'INPUT')) { e.preventDefault(); if (GMAP.open) closeGMap(); else openGMap(); return true; } if (GMAP.open && e.code === 'Escape') { closeGMap(); return true; } return GMAP.open; }
+function gmapKey(e) { if (e.code === 'KeyM' && !KAR.ui && !state.phoneOpen && !state.shopOpen && !(document.activeElement && document.activeElement.tagName === 'INPUT')) { e.preventDefault(); if (GMAP.open) closeGMap(); else openGMap(); return true; } if (GMAP.open && e.code === 'Escape') { closeGMap(); return true; } return GMAP.open; }
 function buildM49() { const mm = $('minimap'); if (mm) { mm.style.cursor = 'pointer'; mm.addEventListener('click', e => { e.stopPropagation(); openGMap(); }); } }
 
 // ============================================================ 🖥 PC & 🌐 VISTA NET: an in-game internet (phone app + a computer you can put in your home)
@@ -32954,7 +32954,7 @@ const wphStarStr = s => '★'.repeat(wphStars(s)) + '☆'.repeat(5 - wphStars(s)
 function wphCanOpen() {
   if (state.inCar) return 'Doğa kamerası için araçtan in';
   if (state.interior) return 'Doğa kamerası dışarıda kullanılır';
-  if (state.dead || state.swim || state.photo || (typeof CINE !== 'undefined' && CINE.on) || (typeof HRS !== 'undefined' && HRS.ride) || state.sky || state.drone || state.towerView || (typeof RST !== 'undefined' && RST.bino) || ISL.ride || FERRY.ride || CABLE.ride || state.metro || state.passenger || state.ferris || state.coaster || state.cabin || SPACE.flight || RAIL.ride || RAIL.drive || SKI.ride || SKI.on) return 'Şu an doğa kamerası açılamaz';
+  if (state.dead || state.swim || state.photo || (typeof CINE !== 'undefined' && CINE.on) || (typeof HRS !== 'undefined' && HRS.ride) || state.sky || state.drone || state.towerView || (typeof RST !== 'undefined' && RST.bino) || ISL.ride || FERRY.ride || CABLE.ride || state.metro || state.passenger || state.ferris || state.coaster || state.cabin || SPACE.flight || RAIL.ride || RAIL.drive || SKI.ride || SKI.on || WTP.ride || WTP.ring || WTP.dive || HB.bm || KAR.ui) return 'Şu an doğa kamerası açılamaz';
   return null;
 }
 function wphOpen() {
@@ -37895,7 +37895,7 @@ function cmpSeat(dt) {
   state.health = Math.min(100, state.health + dt * 0.6);
 }
 // ---------------- warmth
-const cmpIn = () => !!(state.inCar || state.interior || state.passenger || state.cabin || (RAIL.ride && RAIL.ride.phase === 'ride') || RAIL.drive);
+const cmpIn = () => !!(state.inCar || state.interior || state.passenger || state.cabin || (RAIL.ride && RAIL.ride.phase === 'ride') || RAIL.drive || (player.pos.x > ZOO_AQ.x0 && player.pos.x < ZOO_AQ.x1 && player.pos.z > ZOO_AQ.z0 && player.pos.z < ZOO_AQ.z1 && player.pos.y < 8));
 function cmpCold(x, z, reg) {
   if (cmpIn()) return 0;
   const nf = nightF, snow = Math.max(SEASON.snow || 0, WFX.on ? (WFX.snowU.value || 0) : 0);
@@ -39650,7 +39650,7 @@ function hbPacket(d) {
 function hbUpdate(dt) {
   if (!HB.built) return;
   if ((HB.tickT -= dt) <= 0) { HB.tickT = 0.5; hbLazy(); hbClock(); const k = MEM2.built + ':' + HB.pv.filter(Boolean).length; if (k !== HB.clrK && (HB.clrT = (HB.clrT || 0) + 1) >= 3) { HB.clrK = k; HB.clrT = 0; try { hbClear(); } catch (e) { console.warn('hb clear', e); } } }
-  if (HB.bm) { hbBmFrame(dt); return; }
+  if (HB.bm) { hbBmFrame(dt); hbNet(dt); return; }
   const L = HB_L(), M = HB.M, pp = player.pos, car = state.inCar;
   // night: glowing windows and lamps, warm light inside a finished house
   if (M) {
@@ -40574,7 +40574,7 @@ PLUG.update.push(dt => {
   if (MP.on) { KAR.sendT -= dt; if (KAR.sendT <= 0) { KAR.sendT = 120; const s = karWeekTotal(); if (s > 0) mpSend({ t: 'kar', k: 'wk', w: karWeekId(), s, n: MP.name }); } }
   KAR.awardChk -= dt; if (KAR.awardChk <= 0) { KAR.awardChk = 60; karAwardCheck(); }
 });
-PLUG.keys.push(e => {
+PLUG.keys.unshift(e => {
   if (!KAR.ui) return false;
   if (e.repeat) return true;
   const c = e.code;
@@ -40931,7 +40931,7 @@ PLUG.packets.push(d => {
   else if (d.k === 'b' && d.b) { for (const S of WTP_SL) if (d.b[S.id] > 1000) WTP_roomAdd(S.id, n, d.b[S.id]); if (d.b.dv > 0) WTP_roomAdd('dv', n, d.b.dv); }
   return true;
 });
-function WTP_shareBests() { const L = WTP_L(), b = { dv: L.dive || 0 }; for (const S of WTP_SL) if (L.best[S.id]) b[S.id] = L.best[S.id]; if (Object.keys(b).length > 1 || b.dv) WTP_send({ k: 'b', b }); }
+function WTP_shareBests() { const L = WTP_L(), b = { dv: L.dive || 0 }; if (MP.on) { const me = MP.name || 'Sen'; for (const S of WTP_SL) if (L.best[S.id]) WTP_roomAdd(S.id, me, L.best[S.id], true); if (L.dive) WTP_roomAdd('dv', me, L.dive, true); } for (const S of WTP_SL) if (L.best[S.id]) b[S.id] = L.best[S.id]; if (Object.keys(b).length > 1 || b.dv) WTP_send({ k: 'b', b }); }
 
 // ---------------- swimwear (state.look swap; original clothing kept in the save)
 function WTP_wear(i) {
@@ -40944,6 +40944,8 @@ function WTP_suitLook(S) { const sk = (state.look && state.look.skin) || '#c58c6
 function WTP_unwear(msg) {
   const L = WTP_L(); if (L.suit < 0) return; const S = WTP_SUITS[L.suit], lk = state.look, cur = S ? WTP_suitLook(S) : {};
   if (lk && L.prev) for (const k of WTP_LKEYS) { if (k in cur && lk[k] !== cur[k]) continue; const v = L.prev[k]; if (v === null || v === undefined) delete lk[k]; else lk[k] = v; }
+  if (L.prev) { const fix = Q => { if (Q) for (const k of WTP_LKEYS) if (k in cur && k in Q && Q[k] === cur[k]) Q[k] = L.prev[k] === undefined ? null : L.prev[k]; };
+    try { const F = FFX_L(); if (F.out) fix(F.prev); } catch (e) { } try { const T = ST4_L(); if (T.wear) fix(T.prev); } catch (e) { } try { if (state.cop && COP.look) fix(COP.look); } catch (e) { } }
   L.suit = -1; L.prev = null; applyLook(); floatText(msg || '👕 Kıyafetlerini giydin');
 }
 

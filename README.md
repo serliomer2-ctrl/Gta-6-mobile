@@ -1435,6 +1435,39 @@ Mevcut havacılığın üstüne kurulan pilot kariyeri: uçak fiziği (`planePhy
   - `patch.py` gerekmedi. `wphSubjects`, `wphShutter` ve `wphZoneNow` sarmalanır, Doğa Albümü'nün HTML'ine bir bölüm eklenir.
   - Test için: `zooTp(x, z)`, `zooShiftStart()`, `zooStamp(id)`, `zooShowNow()`.
 
+## 🧪 Kalite kontrol 6 (Kendi evini inşa et, Karaoke Gecesi, Vista Su Parkı, Vista Hayvanat Bahçesi & Akvaryum)
+Yeni dört sistem ve birbirleriyle / eski sistemlerle etkileşimleri masaüstü (1000×600), telefon yatay (844×390 ve 658×320), telefon dikey (390×844) ve iki sayfalı online (yerel PeerServer) testlerle tarandı. Bulunan hatalar düzeltildi:
+- **👙🧥 Mayo + kıyafet:** Su parkında mayo giyiliyken telefondan 🧥 itfaiyeci kıyafeti, ⚓ Fener Kaptanı kıyafeti ya da 👮 polis rozeti takınca bu kıyafetler mayoyu "kendi kıyafetin" sanıyordu. Dolap görevlisi kıyafetlerini geri verince (ya da parktan çıkınca) kıyafeti çıkardığında yine mayoyla kalıyordun (ten rengi gömlek, şort, çıplak ayak). Mayo iade edilince bu kıyafetlerin hatırladığı giysiler de düzeltiliyor. Artık her iki sırada da kendi kıyafetine dönersin.
+- **🏠 Doğuş noktası:**
+  - Evini (ya da çadırını, karavanını) doğuş noktası seçtikten sonra **ilk güvenli evini satın almak** doğuş noktasını sessizce güvenli eve taşıyordu. Artık seçimin korunur.
+  - Doğuş noktası evinken eski güvenli evin menüsünde "AKTİF" (pasif düğme) yazıyordu, o eve geri dönemiyordun. Artık seçilebilir ve seçince ev doğuşu kalkar (son seçim geçerli).
+- **📸 Doğa kamerası:** Kaydırakta, simitte ya da atlama tahtasındayken Z / 📸 kamerayı açıyordu. Oyuncu başlangıçta donuyor, kayış görünmeden sürüyordu. Artık bu durumlarda, inşa modunda ve karaoke ekranında kamera açılmaz ("Şu an doğa kamerası açılamaz").
+- **📞 Telefon aramaları:** Rastgele aramalar karaoke şarkısının ortasında da çalıyordu. Arama kartı karaoke katmanının altında kaldığı için telefonda cevaplanamıyordu. İnşa modunda da çalıyordu (U = geri al tuşu aramayı reddediyordu). Artık bu ekranlar kapanınca gelir.
+- **🎤 Karaoke tuşları:** Şarkı sırasında M büyük haritayı, F8 arayüz düzenleyiciyi açıyordu. Harita açık kalınca şerit tuşları (A/S/D…) da yutuluyordu. Karaoke ekranı açıkken klavye önce karaokeye gider.
+- **🏗🌐 Online ev:** Sahibi inşa modundayken ev bilgisi (beacon) gönderilmiyordu. 20 sn sonra ev odadaki herkes için kayboluyordu. Artık inşa modunda da gönderilir.
+- **🌊🏆 Oda rekor tablosu:** Online olmadan önce kırdığın kaydırak / atlama rekorların oda tablosuna girmiyordu. Başka bir oyuncunun daha yavaş süresi "oda rekoru" görünüyordu. Rekorların artık parka gelince tabloya eklenir.
+- **🐠❄ Akvaryum:** Kışın akvaryum tünelinde yürürken sıcaklık göstergesi dışarıdaymışsın gibi düşüyordu. Akvaryum salonu artık kapalı alan sayılır.
+- **📱 Arayüz çakışmaları:**
+  - 844×390: kaydırakta 🌡 sıcaklık göstergesi su parkı panelinin alt satırını örtüyordu. Su parkı paneli görünürken gösterge aşağı kayar.
+  - 658×320: atlama kulesindeki 🤸 takla / burgu / bomba düğmeleri para, yıldız ve silah yazısının üstüne biniyordu. Düğmeler aşağı alındı.
+  - 658×320: 🏗 inşaat ilerleme yazısı 🏗 inşa düğmesinin ve sıcaklık göstergesinin altında kalıyordu. Yazı yukarı alındı.
+  - 390×844: 🦁 bakıcı paneli silah yazısını ve 📸 kamera düğmesini örtüyordu (düğmeye basılamıyordu). Panel aşağı alındı, sıcaklık göstergesi sola kaydı.
+  - 390×844: su parkı paneli kamera düğmesiyle, inşaat yazısı hayvanat bahçesi paneliyle çakışıyordu. İkisi de boş bir yere taşındı.
+
+Kontrol edilip sorunsuz bulunanlar:
+- I (inşa) ile I (kayak) arasında çakışma yok, arsalar Karlıtepe'den uzakta.
+- Q / R / X atlama hareketleri radyo, ralli kurtarma ve kayak hareketleriyle çakışmıyor. Havadayken radyo değişmez.
+- Hayvanat bahçesinde basılı E ile temizlik, odun toplamayla çakışmıyor (bahçe Kuzey Ormanları'nın dışında).
+- Karaoke ses kapanışı temiz: çıkınca radyo motoru susar, ses düğümleri serbest kalır.
+- Ev duvarları katı, kapıdan girilir, zemin üzerinde yürünür. Kapı, su parkı güvertesi, hayvanat bahçesi zemini ve havaalanı pistleri birbirine karışmıyor.
+- life54–life57 kaydı yeniden yüklemede korunuyor (ev, doğuş, karaoke yıldızları, bahçe bileti, mayo iadesi).
+- Online düet iki tarafta başlıyor ve puanlar iki yönde akıyor. Kaydırak pozu karşı tarafa ulaşıyor. Hayvan gösterileri iki tarafta aynı.
+
+Bilinen sınırlar:
+- Akvaryum tünelinin içine kar parçacıkları düşüyor (hava efekti çatıları tanımıyor).
+- Doğa kamerası akvaryumun içinden duvar arkasındaki uzak hayvanları da hedefleyebiliyor ("çok uzak" diye gösterir).
+- 390×844'te atlama düğmeleri havadayken soluk araç / radyo düğmelerinin üstüne biner. Atlama düğmeleri üstte olduğu için dokunuş doğru düğmeye gider.
+
 ## 🎨 Görsel iyileştirmeler (3D modeller)
 - 🔫 Silahlar artık sınıfına göre farklı görünüyor: tabanca, UZI tipi hafif makineli, dürbünlü taramalı tüfek, ahşap kundaklı pompalı, omuz roketatarı ve parlayan bobinli lazer — elindeki silah seçtiğin silaha göre anında değişiyor (kaplamalar/altın skin aynen çalışıyor).
 - 🧍 Silah artık eldeki avuca oturuyor ve nişan alırken namlu ileri bakıyor (eskiden hazır karakterlerde kolun içinde kayboluyordu); NPC'ler, polisler ve çeteciler de tabanca/UZI/pompalı taşıyor.
