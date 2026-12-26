@@ -892,3 +892,6 @@ body.medOn #hud,body.medOn #bPhone,body.medOn #bTasks,body.medOn #bFw,body.medOn
 @media (max-height:430px){#medBox .medCard{padding:6px 10px;gap:4px;max-height:98vh}#medBox .medTop b{font-size:16px}#medX{width:34px;height:34px}#medCv{height:min(44vh,190px)}#medIn{font-size:12.5px;line-height:1.25}#medBt button{min-height:40px;font-size:14px;min-width:110px}#medBt button small{font-size:11px}#medBt button.big{min-height:50px;font-size:18px}#medMs{min-height:16px;font-size:13px}
 #medHud{top:calc(60px + env(safe-area-inset-top,0px));right:calc(150px + env(safe-area-inset-right,0px));font-size:11px;max-width:250px;padding:4px 7px}}
 @media (orientation:portrait) and (max-width:560px){#medHud{top:calc(150px + env(safe-area-inset-top,0px));right:calc(8px + env(safe-area-inset-right,0px));max-width:210px;font-size:11.5px}}
+
+/* 🗓 qa7: event toast below the minimap / money block on portrait phones */
+@media (orientation:portrait) and (max-width:600px){body #hubToast{top:calc(214px + env(safe-area-inset-top,0px))}}

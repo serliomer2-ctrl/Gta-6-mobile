@@ -14128,7 +14128,7 @@ function seasonLabel() { return `${SEASONS[seasonNow()].i} ${SEASONS[seasonNow()
 // ---------------- snow cover: every static Standard material gets a "snow on upward faces" term (one uniform, no extra draw calls)
 const SNOWU = { amt: { value: 0 }, up: { value: new THREE.Vector3(0, 1, 0) }, leaf: { value: 0 } };
 function snowPatch(mat, k = 1) {
-  if (!mat || mat.userData.snowPatched || !(mat.isMeshStandardMaterial)) return;
+  if (!mat || mat.userData.snowPatched || !(mat.isMeshStandardMaterial || mat.ulqStd)) return;
   if (mat.transparent || mat.opacity < 1 || mat === M.human) return;
   mat.userData.snowPatched = true;
   const prev = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey && mat.customProgramCacheKey !== THREE.Material.prototype.customProgramCacheKey ? mat.customProgramCacheKey.bind(mat) : null;
@@ -32290,7 +32290,7 @@ function wfxTerrain() {
   if (WFX.terr) return; WFX.terr = true;
   const seen = new Set();
   for (const m of CHUNK_MESHES) {
-    const mt = m.material, bs = m.geometry && m.geometry.boundingSphere; if (!mt || seen.has(mt) || !mt.isMeshStandardMaterial || !mt.vertexColors || !mt.map || mt.roughness !== 0.95 || !bs) continue;
+    const mt = m.material, bs = m.geometry && m.geometry.boundingSphere; if (!mt || seen.has(mt) || !(mt.isMeshStandardMaterial || mt.ulqStd) || !mt.vertexColors || !mt.map || mt.roughness !== 0.95 || !bs) continue;
     if (bs.center.x < RGN_B.x0 || bs.center.x > RGN_B.x1 || bs.center.z < RGN_B.z0 || bs.center.z > RGN_B.z1 || bs.radius < 120) continue;
     seen.add(mt); if (!mt.userData.snowPatched) snowPatch(mt, 1); if (!mt.userData.snowPatched) continue;
     const prev = mt.onBeforeCompile, pk = mt.customProgramCacheKey;
@@ -42375,8 +42375,8 @@ const hubPay = (q, wk) => { const n = wk ? q.nw : q.nd; return Math.max(200, Mat
 const HUB_REP = { d: 3, w: 10, all: 5, wall: 20 };
 function hubRoll() {
   const L = HUB_L(), d = hubDay(), w = hubWeek();
-  if (L.d !== d) { L.d = d; L.dp = [0, 0, 0]; L.dc = [0, 0, 0]; L.db = 0; }
-  if (L.w !== w) { L.w = w; L.wp = [0, 0, 0]; L.wc = [0, 0, 0]; L.wb = 0; }
+  if (L.d !== d) { const o = L.pD; L.pD = { d: L.d, p: L.dp, c: L.dc, b: L.db }; L.d = d; if (o && o.d === d) { L.dp = o.p; L.dc = o.c; L.db = o.b; HUB_L(); } else { L.dp = [0, 0, 0]; L.dc = [0, 0, 0]; L.db = 0; } }
+  if (L.w !== w) { const o = L.pW; L.pW = { w: L.w, p: L.wp, c: L.wc, b: L.wb }; L.w = w; if (o && o.w === w) { L.wp = o.p; L.wc = o.c; L.wb = o.b; HUB_L(); } else { L.wp = [0, 0, 0]; L.wc = [0, 0, 0]; L.wb = 0; } }
   return L;
 }
 function hubEv(ev, n = 1) {
@@ -42395,10 +42395,11 @@ function hubDone(q, i, wk) {
   if (!wk && L.dc.every(Boolean) && !L.db) {
     const d = hubDay(); L.st = L.la === d - 1 ? L.st + 1 : 1; L.la = d; L.best = Math.max(L.best, L.st); L.db = 1;
     const bonus = 500 + 250 * Math.min(6, L.st); L.earned += bonus;
-    setTimeout(() => { earn(bonus, '🔥 Günlük seri bonusu'); addRep(HUB_REP.all, 'günlük seri'); showBig('🔥 GÜNLÜK GÖREVLER TAMAM!', '#ffb030', 3.5, `Seri ${L.st} gün · +$${bonus.toLocaleString('tr-TR')}`); }, 1600);
+    earn(bonus, '🔥 Günlük seri bonusu'); addRep(HUB_REP.all, 'günlük seri');
+    setTimeout(() => { hubToastHide(); showBig('🔥 GÜNLÜK GÖREVLER TAMAM!', '#ffb030', 3.5, `Seri ${L.st} gün · +$${bonus.toLocaleString('tr-TR')}`); }, 1600);
     try { if (MP.on) mpSend({ t: 'hub', k: 'all', st: L.st }); } catch (e) { }
   }
-  if (wk && L.wc.every(Boolean) && !L.wb) { L.wb = 1; L.earned += 3000; setTimeout(() => { earn(3000, '🏆 Haftalık görevler'); addRep(HUB_REP.wall, 'haftalık görevler'); showBig('🏆 HAFTALIK GÖREVLER TAMAM!', '#ffd23a', 3.5, '+$3.000'); }, 1600); }
+  if (wk && L.wc.every(Boolean) && !L.wb) { L.wb = 1; L.earned += 3000; earn(3000, '🏆 Haftalık görevler'); addRep(HUB_REP.wall, 'haftalık görevler'); setTimeout(() => { hubToastHide(); showBig('🏆 HAFTALIK GÖREVLER TAMAM!', '#ffd23a', 3.5, '+$3.000'); }, 1600); }
   try { saveGame(); } catch (e) { }
 }
 // counters in the modules' own saves: [event, save key, read()] · delta since the previous poll
@@ -42712,11 +42713,26 @@ function ULQ_pre(q) {
     let n = 1; try { n = (+localStorage.getItem('vb_ulq_crash') || 0) + 1; localStorage.setItem('vb_ulq_crash', String(n)); } catch (e) { }
     ULQ.crash = { n, q: live.q, boot: live.ph === 'boot' };
     const was = saved.quality || live.q || q;
+    ULQ_watch(saved.quality, n - 1, ULQ.on ? 'ulow' : q);
     if (!ULQ.on && (q === 'low' || n >= 2)) { ULQ.prev = was; ULQ.on = true; q = 'low'; ULQ.auto = 'crash'; ULQ_persist('ulow'); }
     else if (!ULQ.on) { ULQ.prev = was; q = 'low'; ULQ.auto = 'crashLow'; ULQ_persist('low'); }
   }
   if (ULQ.auto) ULQ_notice();
   return q;
+}
+function ULQ_watch(sq, n0, q0) {   // start screen: another tab answers (vb_ulq_alive) that it is still running → it was not a crash
+  const t0 = Date.now(); let k = 0;   // ~15 s, polled: a storage listener added now can miss the answer (Chrome subscribes asynchronously)
+  const chk = () => {
+    if (ULQ.t0 || !ULQ.crash) return;
+    let a = 0; try { a = +localStorage.getItem('vb_ulq_alive') || 0; } catch (e) { }
+    if (!(a > t0 - 2000)) { if (++k < 60) setTimeout(chk, 250); return; }
+    ULQ.crash = null;
+    try { if (n0 > 0) localStorage.setItem('vb_ulq_crash', String(n0)); else localStorage.removeItem('vb_ulq_crash'); } catch (e) { }
+    if (ULQ.auto !== 'crash' && ULQ.auto !== 'crashLow') return;
+    ULQ.auto = ''; ULQ.prev = null; ULQ_persist(sq); try { setQ(q0); } catch (e) { }
+    const el = document.getElementById('ulqNote'); if (el) el.remove();
+  };
+  setTimeout(chk, 120);
 }
 function ULQ_persist(v) { try { const o = JSON.parse(localStorage.getItem('vistabay_settings') || '{}') || {}; o.quality = v; localStorage.setItem('vistabay_settings', JSON.stringify(o)); } catch (e) { } }
 function ULQ_notice() {
@@ -42755,6 +42771,7 @@ function ULQ_start() {
   ULQ.t0 = Date.now(); ULQ_mark('boot');
   addEventListener('pagehide', ULQ_clear);
   document.addEventListener('visibilitychange', () => { if (document.hidden) ULQ_clear(); else ULQ_mark(ULQ.ph || 'play'); });
+  addEventListener('storage', e => { if (e.key === 'vb_ulq_live' && e.newValue === null && !document.hidden) { ULQ_mark(ULQ.ph || 'play'); try { localStorage.setItem('vb_ulq_alive', String(Date.now())); } catch (er) { } } });
   if (!ULQ.on) return;
   THREE.MeshStandardMaterial = THREE.MeshPhysicalMaterial = ULQ_stdClass();   // car paint / glass too (clearcoat programs are the costliest)
   try { MEM2.freeAfter = 20; } catch (e) { }

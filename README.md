@@ -1695,6 +1695,58 @@ Mevcut **💼 Meslekler** sistemine yeni bir meslek eklendi: **🩺 Doktor**. Di
 - **CSS:** `patch_css.py` mini oyun penceresini ve paneli `style.css`'e ekliyor.
 - **Test kancaları:** `medEnter()`, `medStartDuty()`, `medNewPatient({ sym, amb })`, `medForce('kaza')`, `medMg('steth' | 'xray' | 'med' | 'stitch', P)`.
 
+## 🧪 Kalite kontrol 7
+
+Bu turda iki şey test edildi: yeni 🪶 Çok Düşük grafik modu (ULQ) ve 🗓 Etkinlik Merkezi (HUB). Testler Chromium + SwiftShader'da yapıldı: 844×390 yatay telefon, 658×320 küçük telefon, 390×844 dikey telefon ve 1000×600 masaüstü. 29 senaryo düzeltmeden önce ve sonra çalıştırıldı. Düzeltmeler `patch.py` (main.js, 8 tam metin değişikliği) ve `patch_css.py` (style.css, 1 kural) içinde. Yeni görünen metin yok, çeviri dosyası gerekmedi.
+
+### Bulunan ve düzeltilen hatalar
+
+- **🪶 Çok Düşük'te kar örtüsü yoktu.** Çok Düşük, Standard malzemeleri Lambert'e çeviriyor. Kar örtüsü ve sonbahar yaprak rengi yalnızca `isMeshStandardMaterial` olan malzemelere ekleniyordu, bu yüzden bu efektler hiç uygulanmıyordu:
+  - kışın şehirde kar,
+  - Kış Festivali'nde kuzey bölgenin karlı zemini,
+  - sonbaharda ağaçların rengi.
+
+  Lambert shader'ında aynı `color_fragment` ve `normal_fragment_maps` parçaları olduğu için ULQ malzemeleri (`ulqStd`) de artık efekti alıyor. Sonuç: kar alan malzeme sayısı 0'dan 1902'ye çıktı. Doğuşta shader programı 52'den 57'ye çıktı (Düşük'te 60).
+- **🪶 Çökme algılama yanlış alarm veriyordu.** Oyun bir sekmede açıkken ikinci bir sekmede açılınca (bölünmüş ekran, tablet, online oyun için ikinci sekme) ikinci sekme canlı işareti görüyor ve bunu çökme sanıyordu. Bunun sonucunda grafik Çok Düşük'e iniyor, "Son oturum beklenmedik şekilde kapandı" notu çıkıyor ve çökme sayacı artıyordu.
+  - Şimdi çalışan sekme işaretin silindiğini bir `storage` olayıyla fark ediyor ve `vb_ulq_alive` yazıyor. Kendi `vb_ulq_live` işaretini de yeniden yazıyor, böylece kendisi çökerse bu yine algılanıyor.
+  - Yeni sekme başlangıç ekranında yaklaşık 15 sn boyunca bu cevabı arıyor. Cevap gelirse kaliteyi ve sayacı eski hâline getiriyor ve notu kaldırıyor.
+  - Cevap olay dinleyicisiyle değil yoklamayla aranıyor, çünkü Chrome'da sonradan eklenen bir `storage` dinleyicisi hemen gelen cevabı kaçırabiliyor.
+- **🗓 Görev ilerlemesi siliniyordu, görev ikinci kez ödenebiliyordu.** Gün ve hafta anahtarı sunucu saatinden geliyor. Sunucu saati açılıştan birkaç saniye sonra geliyor. Telefonun saati başka bir güne ayarlıysa pano önce o güne, sonra bugüne dönüyordu. Bunun sonucunda:
+  - ilerleme her açılışta sıfırlanıyordu,
+  - biten günlük ve haftalık görevler ve seri bonusu yeniden kazanılabiliyordu.
+
+  Artık bir önceki gün ve haftanın durumu (`life58.pD` / `pW`) saklanıyor ve saat o güne geri dönünce geri yükleniyor.
+- **🗓 Seri bonusu kaybolabiliyordu.** "Üç günlük görevi bitir" bonusu ve +$3.000 haftalık bonus, onları ödenmiş sayan kayıttan 1,6 sn sonra ödeniyordu. O arada sayfa yenilenir ya da çökerse bonus kalıcı olarak kayboluyordu. Artık bonus hemen ödeniyor, yalnızca büyük mesaj gecikmeli çıkıyor. Görev kartı da büyük mesajdan önce kapanıyor. 844×390'da navigasyon paneli açıkken kart, "GÜNLÜK GÖREVLER TAMAM!" yazısının üstüne biniyordu (350×46 px).
+- **🗓 Dikey telefonda kart HUD'un üstünü kapatıyordu.** 390×844'te etkinlik kartı 6–9 sn boyunca mini haritanın, paranın ve can çubuklarının üstünde duruyordu. Artık bu bloğun altında açılıyor (`top: 214px`). Navigasyon paneli üstteyse kart yine panelin altına iniyor.
+
+### Önce / sonra
+
+| # | Senaryo | Önce | Sonra |
+|---|---|---|---|
+| 1–19 | 19 yer, Çok Düşük ve Düşük ekran görüntüsüyle karşılaştırıldı. Siyah, kayıp ya da beyaz mesh var mı? Yerler: şehir gündüz ve gece, araba boyası, WFX ağacı, Yılbaşı sahnesi, duvar resmi, hayvanat bahçesi, akvaryum tüneli, su parkı, Doğu Adaları, Karlıtepe, kuzey ormanı, havaalanı pisti, FFX yangını, kamp ateşi, HB evi, WPH, fırtına, kış | Shader hatası 0. Siyah ya da kayıp mesh yok. Kışın ve kuzeyde kar örtüsü yok. | Shader hatası 0, kar örtüsü var |
+| 20 | Havai fişek (00:05), karaoke iç mekânı, gece kulübü | 0 hata | 0 hata. Çok Düşük'te iç mekân biraz daha aydınlık (ortam ışığı). |
+| 21 | Hızlı yaklaşmada tembel bölgeler kuruluyor mu? Hayvanat bahçesi, su parkı, Karlıtepe, adalar, iki pist; araba 90 m/s, tekne 40 m/s, uçak 150 m/s | Bölge 419–502 m kala kuruldu. Sis 400 m'de kapanıyor, oyuncu kurulmamış çarpışmaya hiç girmedi. | Aynı |
+| 22 | Hayvanat bahçesi tam kurulma sınırında (250 m) | Görünürde pop yok, sis örtüyor | Aynı |
+| 23 | Normal yenileme, başka sayfaya gidip dönme | Çökme sayılmadı | Aynı |
+| 24 | Arka planda öldürülen sekme (visibilitychange hidden, sonra crash) | Çökme sayılmadı | Aynı |
+| 25 | Gerçek çökme (Düşük, Orta, 2. çökme, Geri al) | Düşük → Çok Düşük. Orta → Düşük, 2. çökmede → Çok Düşük. Geri al çalışıyor. | Aynı |
+| 26 | İkinci sekme | Yanlış alarm, kalite Çok Düşük'e indi | Uyarı geri alındı, Düşük kaldı. İlk sekme sonradan çökerse yine algılanıyor. |
+| 27 | HUB ilerleme ve ödemeler: sayaç +1; kayıt nesnesi değişince sayım yok; 25'ten büyük sıçrama ve azalma sayılmıyor; tam ödeme; tamamlandıktan sonra ödeme yok; haftalık +$3.000 bir kez | Doğru | Doğru |
+| 28 | Yenileme ve bulut benzeri eski kayıt yükleme | Çift ödeme yok | Çift ödeme yok |
+| 29 | Seri bonusu hemen sonra kayıtta var mı? | Yok (1,6 sn gecikme) | Var |
+| 30 | Saat bir gün ileri gidip geri gelince | İlerleme silindi, tekrar ödendi | Geri yüklendi, tekrar ödeme yok |
+| 31 | Kart ile HUD çakışması | 844×390: büyük mesajla 350×46 px. 390×844: mini harita ve para. | 844×390: kart büyük mesajdan önce kapanıyor. 390×844: çakışma yok. |
+| 32 | Çeviriler (en, de, ru): kart ve Etkinlikler uygulaması | Eksik yok (yalnızca özel adlar Türkçe kalıyor) | Aynı |
+
+Tüm koşularda sayfa hatası 0. Yamalı main.js'de `node --check` geçti. Oyun dört ekran boyutunda Chromium'da açıldı.
+
+### Bilinen sınırlar
+
+- Çok Düşük'te kapalı mekânlar (gece kulübü, karaoke) Düşük'ten biraz daha aydınlık. Bunun nedeni, yansıma ortamının yerini tutan ortam ışığı. Bir şey kaybolmuyor ve kararmıyor.
+- Kar örtüsü Çok Düşük'e doğuşta 5 shader programı ekliyor (52 → 57). Düşük'te 60.
+- İkinci sekme denetimi yalnızca iki sekme aynı anda görünürken anlam taşıyor (telefonda arka plandaki sekme işaretini zaten siliyor). İlk sekme 15 sn içinde cevap vermezse uyarı kalıyor. Geri al düğmesi çalışıyor.
+- Bir cihazın saati birkaç günü aşan bir farkla ileri geri oynarsa, yalnızca son bir gün ve hafta hatırlanıyor.
+
 ## 🎨 Görsel iyileştirmeler (3D modeller)
 - 🔫 Silahlar artık sınıfına göre farklı görünüyor: tabanca, UZI tipi hafif makineli, dürbünlü taramalı tüfek, ahşap kundaklı pompalı, omuz roketatarı ve parlayan bobinli lazer — elindeki silah seçtiğin silaha göre anında değişiyor (kaplamalar/altın skin aynen çalışıyor).
 - 🧍 Silah artık eldeki avuca oturuyor ve nişan alırken namlu ileri bakıyor (eskiden hazır karakterlerde kolun içinde kayboluyordu); NPC'ler, polisler ve çeteciler de tabanca/UZI/pompalı taşıyor.
