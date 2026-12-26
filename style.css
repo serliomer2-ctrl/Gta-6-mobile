@@ -922,3 +922,22 @@ body.photo #bNewsr,body.decor #bNewsr,body.cinemode #bNewsr,body.talking #bNewsr
 .nrWeb .nrArc{border-bottom-color:#00000014}.nrWeb .nrArc small{opacity:.7}
 @media (max-height:430px){#newsrBox .nrCard{padding:5px 8px;gap:4px;width:min(640px,86vw)}#nrQ{font-size:15px}#nrBt{display:grid;grid-template-columns:1fr 1fr 1fr;gap:5px}#nrBt button{min-height:52px;font-size:13px;padding:4px 6px}#nrMs{min-height:14px;font-size:12.5px}
 #bNewsr{left:calc(220px + env(safe-area-inset-left,0px));top:calc(174px + env(safe-area-inset-top,0px));width:36px;height:36px;font-size:18px}}
+/* ⛵ SAIL · Vista Yelken Kulübü */
+#sailHud{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:12;display:none;align-items:center;gap:8px;background:#06182ad9;border:1px solid #3ab0ff88;border-radius:14px;padding:5px 10px 5px 5px;color:#eaf6ff;font:600 13px/1.35 'Barlow Semi Condensed',Barlow,Arial,'Noto Emoji',sans-serif;pointer-events:none;max-width:min(560px,60vw);text-shadow:0 1px 2px #000}
+#sailCv{width:104px;height:104px;flex:none}
+#sailTx{min-width:0}#sailTx>div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#sailTx .s1 b{font-size:17px;color:#fff}#sailTx .s2{color:#ffd23a;font-weight:700;white-space:normal}#sailTx .s3{color:#9ab4c8;font-size:11px}
+#sailTx .shb{display:inline-block;width:70px;height:6px;border-radius:3px;background:#ffffff22;margin:0 6px;vertical-align:middle;overflow:hidden}#sailTx .shb i{display:block;height:100%;border-radius:3px}
+#sailTx .stt{display:inline-flex;gap:3px;vertical-align:middle;margin-right:2px}#sailTx .stt i{display:block;width:16px;height:3px;border-radius:2px;transform-origin:0 50%;transition:transform .1s}
+body.sailOn #speedo,body.sailOn #bGas,body.sailOn #bBrake,body.sailOn #bHand,body.sailOn #bNitro{display:none!important}
+.btn.sailB{display:none;font-size:13px;line-height:1.1;text-align:center}
+body.sailOn .btn.sailB{display:flex}
+#sailIn{right:calc(130px + var(--sr,0px));bottom:26px;background:#2ee66b44;border-color:#7dff9a}
+#sailOut{right:calc(204px + var(--sr,0px));bottom:20px;background:#ffb03044;border-color:#ffd08a}
+#sailTack{right:calc(122px + var(--sr,0px));bottom:108px;background:#3ab0ff44;border-color:#8ad8ff}
+#sailInv{position:fixed;left:50%;transform:translateX(-50%);top:calc(120px + env(safe-area-inset-top,0px));z-index:30;display:none;background:#082440f0;border:1px solid #3ab0ff;border-radius:12px;padding:7px 12px;color:#eaf6ff;font:600 13px/1.35 'Barlow Semi Condensed',Barlow,Arial,'Noto Emoji',sans-serif;text-align:center;max-width:86vw}
+#sailInv button{margin:6px 4px 0;min-width:70px;min-height:34px;border:0;border-radius:9px;background:#1a8a5a;color:#fff;font:700 14px 'Barlow Semi Condensed',Arial,sans-serif;cursor:pointer;touch-action:manipulation}#sailInv button+button{background:#5a5f6a;min-width:40px}
+.sailFc>div span{display:block;font-size:11px;opacity:.8}
+body.sailOn #sailHud{display:flex}
+@media (max-height:500px){#sailHud{bottom:calc(6px + env(safe-area-inset-bottom,0px));padding:3px 8px 3px 3px;font-size:11.5px;line-height:1.25;max-width:min(430px,52vw);gap:5px}#sailCv{width:78px;height:78px}#sailTx .s1 b{font-size:14px}#sailTx .s3{display:none}
+#sailIn{bottom:12px}#sailOut{bottom:10px}#sailTack{bottom:84px}#sailInv{top:calc(64px + env(safe-area-inset-top,0px))}}
+@media (orientation:portrait){#sailHud{bottom:auto;top:calc(150px + env(safe-area-inset-top,0px));max-width:94vw}}

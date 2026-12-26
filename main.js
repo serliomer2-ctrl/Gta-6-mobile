@@ -8479,6 +8479,7 @@ function createBoat(color, x, z, h) {
   cars.push(initCar(c)); return c;
 }
 function boatPhysics(c, dt, thr, steer) {
+  if (c.spec.sail) return SAIL_phys(c, dt, thr, steer);   // ⛵ SAIL
   const up = c.up || { engine: 0 }, sMax = c.spec.max * (1 + 0.2 * up.engine), sin = Math.sin(c.h), cos = Math.cos(c.h);
   let vF = c.vx * sin + c.vz * cos, vL = c.vx * -cos + c.vz * sin;
   if (!c.dead) vF += thr * (thr > 0 ? c.spec.acc * (1 - Math.max(0, vF) / sMax * 0.8) : (vF > 0.5 ? 14 : 6)) * dt;
@@ -13842,7 +13843,7 @@ function updateTrafficStops(dt) {
     AudioSys.tone(700, 0.2, 0.15, 'square'); AudioSys.tone(500, 0.2, 0.15, 'square', 1, 0.22);
   };
   if (c.spec.boat) {
-    if (hasDoc('boat') || c.spec.big) return;
+    if (hasDoc('boat') || c.spec.big || c.spec.sail) return;
     if (M33.guardT <= 0) { M33.guardT = 90; if (c.group.position.x > WATERLINE + 40 && carSpeed(c) > 4 && Math.random() < 0.45) fine('⚓ Sahil Güvenlik: tekne ehliyeti yok', 300); }
     return;
   }
@@ -44226,6 +44227,1085 @@ PLUG.update.push(dt => {
   NEWSR.uiT -= dt; if (NEWSR.uiT <= 0) { NEWSR.uiT = 0.25; newsrBtnTick(); }
 });
 
+// ============================================================ ⛵ SAIL · VİSTA YELKEN KULÜBÜ — sailing club at the marina (prefix sail / SAIL · save key life60)
+//   • Global wind: direction + strength are a pure function of the real (server-corrected) clock cityNow(), so every player — online or not —
+//     sails in the same wind. It veers slowly (periods of minutes), puffs locally, and blows harder in storms (global ⛈ weather, RWX thunder).
+//   • Two club boats built on the existing boat plumbing (baseVehicle / initCar / mdSeaHull, CAR_SPECS[kind].boat): 'sdinghy' (4.2 m single-hander,
+//     can capsize) and 'skeel' (8.4 m keelboat with jib, rounds up instead of capsizing). boatPhysics() hands spec.sail boats to SAIL_phys (patch.py).
+//     Physics: true + apparent wind, sheet (ıskota) sets the boom limit, angle of attack → lift/drag efficiency (luffing / stalled tell-tales),
+//     speed polar per class (no-go zone into the wind), heel from sail power (hiking, gusts, crash gybes), capsize + righting, leeway, rudder needs flow.
+//   • Club (lazy MEM2 zone 'sail.club'): clubhouse + pontoon south of the marina pier, the existing makeZone/openShop desk, moored boats.
+//   • Sailing school (3 lessons), 3 regatta courses (Körfez Kupası is laid out to the current wind, Palmiye Turu, Doğu Adaları Açık Deniz Yarışı),
+//     AI rival boats that really tack/gybe on laylines, medals; online regattas: lobby like MPR, start time on the shared real clock (cityNow),
+//     positions by 4 Hz progress packets. Phone app '⛵ Yelken' (wind + forecast, polar diagram, lessons, regattas, online lobby).
+//   Packets (t): sail_inv / sail_join / sail_quit / sail_x / sail_go / sail_pr — racer key rk (random per tab), never `id`.
+//   Test hooks: SAIL, SAIL_wind(ms), SAIL_create(kind,…), SAIL_lesson(k), SAIL_race(k, cls), SAIL_polar(K, twa, tws).
+const SAIL = { built: false, club: null, boats: [], race: null, les: null, hud: null, hudKey: '', cv: null, cx: null, hudT: 0, btn: {}, inv: null, invKey: '',
+  W: { d: Math.PI / 2, s: 6, bft: 4 }, stf: 0, invs: new Map(), lob: null, me: Math.random().toString(36).slice(2, 10), sendT: 0, lobT: 0, auto: false,
+  flag: null, marks: null, beam: null, tags: [], loan: [], tmpV: new THREE.Vector3(), seen: 0, prT: 0, fr: 0, lastIn: null, lastNear: 0, sailMat: {}, recT: 0 };
+const SAIL_CLUB = { x: 458, z: -31, desk: [458, -22.5] };
+const SAIL_PON = { x0: 477, x1: 509, z: -16, w: 2.6, y: 0.7 };
+const SAIL_ZB = { x0: 440, x1: 540, z0: -60, z1: 20 };
+// class data: ng no-go (deg), polar table [twa°, factor], Vb top speed, Ws wind saturation, tA/tD accel/decel time, dmin/dmax boom limits (rad),
+//   opt best angle of attack, wr power reference wind, hmax/hs heel, cap capsize heel (0 = keel boat, rounds up), turn rudder authority
+const SAIL_K = {
+  sdinghy: { n: 'Yelken Kulübü Dingi', sh: 'Dingi', ng: 40, P: [[40, 0.5], [52, 0.72], [70, 0.87], [90, 0.96], [110, 1], [135, 0.92], [160, 0.78], [180, 0.7]], Vb: 13, Ws: 9, tA: 2.2, tD: 3.2,
+    dmin: 0.08, dmax: 1.45, opt: 0.36, wr: 9, hmax: 1.6, hs: 2.7, cap: 1.02, turn: 1.15, mast: 0.9, mh: 6.2, boom: 2.7, by: 0.95, fy: 0.02, crewX: 0.62, len: 4.2 },
+  skeel: { n: 'Yelken Kulübü Omurgalı', sh: 'Omurgalı', ng: 34, P: [[34, 0.52], [45, 0.74], [60, 0.86], [90, 0.96], [115, 1], [140, 0.9], [165, 0.74], [180, 0.66]], Vb: 12, Ws: 6.5, tA: 5, tD: 7,
+    dmin: 0.06, dmax: 1.4, opt: 0.34, wr: 9, hmax: 1.15, hs: 2.2, cap: 0, turn: 0.8, mast: 0.7, mh: 10.5, boom: 3.7, by: 1.55, fy: 0.08, crewX: 1.05, len: 8.4 },
+};
+CAR_SPECS.sdinghy = { W: 1.5, wr: 0.3, max: 13, acc: 5, boat: true, sail: true, pedal: true, cr: 1.0, co: 1.0, camD: 9 };
+CAR_SPECS.skeel = { W: 2.7, wr: 0.3, max: 12, acc: 4, boat: true, sail: true, pedal: true, cr: 2.2, co: 2, camD: 15 };
+const SAIL_isK = k => k === 'sdinghy' || k === 'skeel';
+PLUG.save.push('life60');
+const SAIL_L = () => {
+  const L = state.life60 || (state.life60 = { v: 1 });
+  for (const k of ['mem', 'races', 'wins', 'tacks', 'gybes', 'caps', 'dist', 'onl', 'onlW', 'earned', 'auto']) if (typeof L[k] !== 'number') L[k] = 0;
+  for (const k of ['les', 'med', 'best']) if (!Array.isArray(L[k]) || L[k].length !== 3) L[k] = [0, 0, 0];
+  return L;
+};
+const SAIL_cert = () => SAIL_L().les.every(x => x > 0);
+const SAIL_kn = v => v * 1.944;
+const SAIL_net = m => { try { if (MP.on) mpSend(m); } catch (e) { } };
+const SAIL_lo = () => QUALITY === 'low';
+const SAIL_now = () => (typeof cityNow === 'function' ? cityNow() : Date.now());
+
+// ---------------- 🌬 global wind (same for everybody: pure function of the shared real clock)
+function SAIL_hash(n) { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }
+function SAIL_wind(ms) {
+  const t = ms / 1000, day = Math.floor(ms / 86400000);
+  // sea breeze: mostly from the open sea (east), the day sets the mean, slow oscillating shifts on top
+  let d = Math.PI / 2 + (SAIL_hash(day) - 0.5) * 1.3 + 0.5 * Math.sin(t / 1450 + SAIL_hash(day + 3) * 6.3) + 0.2 * Math.sin(t / 380 + 1.7) + 0.07 * Math.sin(t / 57 + 4.1);
+  d = clamp(d, Math.PI / 2 - 1.25, Math.PI / 2 + 1.25);
+  const s = Math.max(2.4, 6.4 + 2.6 * Math.sin(t / 1020 + 2 + SAIL_hash(day + 7) * 6.3) + 1.1 * Math.sin(t / 233) + 0.55 * Math.sin(t / 41 + 0.5));
+  return { d, s };
+}
+function SAIL_bft(s) { const B = [0.3, 1.6, 3.4, 5.5, 8, 10.8, 13.9, 17.2, 20.8, 24.5, 28.5, 32.7]; let i = 0; while (i < B.length && s >= B[i]) i++; return i; }
+const SAIL_BFT = ['Sakin', 'Esinti', 'Hafif rüzgâr', 'Tatlı rüzgâr', 'Orta rüzgâr', 'Sert rüzgâr', 'Kuvvetli rüzgâr', 'Fırtınamsı', 'Fırtına', 'Kuvvetli fırtına', 'Tam fırtına', 'Şiddetli fırtına', 'Kasırga'];
+const SAIL_DIRN = [['K', 'Yıldız rüzgârı'], ['KD', 'Poyraz'], ['D', 'Gündoğusu'], ['GD', 'Keşişleme'], ['G', 'Kıble'], ['GB', 'Lodos'], ['B', 'Günbatısı'], ['KB', 'Karayel']];
+// compass bearing (0 = north = −z, 90 = east = +x) of the direction the wind blows FROM
+const SAIL_brg = d => ((Math.atan2(Math.sin(d), -Math.cos(d)) * 180 / Math.PI) + 360) % 360;
+const SAIL_dirName = d => SAIL_DIRN[Math.round(SAIL_brg(d) / 45) % 8];
+function SAIL_windTick(dt) {
+  const w = SAIL_wind(SAIL_now());
+  const tgt = Math.max(state.weather === 'storm' ? 1 : state.weather === 'rain' ? 0.35 : state.weather === 'cloudy' ? 0.1 : 0, typeof RWX !== 'undefined' && RWX.amt ? (RWX.amt.thunder || 0) * 0.8 : 0);
+  SAIL.stf = damp(SAIL.stf, tgt, 0.15, dt);
+  const t = SAIL_now() / 1000;
+  SAIL.W.d = w.d + SAIL.stf * 0.3 * Math.sin(t / 90);
+  SAIL.W.s = w.s * (1 + 0.95 * SAIL.stf);
+  SAIL.W.bft = SAIL_bft(SAIL.W.s);
+}
+// local puffs / lulls (dark patches on the water in real life)
+function SAIL_windAt(x, z) {
+  const t = state.now;
+  return SAIL.W.s * (1 + 0.13 * Math.sin(x / 70 + t / 9) * Math.cos(z / 90 - t / 13) + SAIL.stf * 0.22 * Math.sin(t * 0.7 + x / 50 + z / 80));
+}
+// speed polar (m/s) for a true wind angle (rad, signed ok) and true wind speed
+function SAIL_polar(K, twa, tws) {
+  const a = Math.abs(twa) * 180 / Math.PI, P = K.P;
+  if (a < K.ng) return 0;
+  let f = P[P.length - 1][1];
+  for (let i = 0; i < P.length - 1; i++) if (a <= P[i + 1][0]) { const [a0, f0] = P[i], [a1, f1] = P[i + 1]; f = f0 + (f1 - f0) * (a - a0) / (a1 - a0); break; }
+  return f * K.Vb * (1 - Math.exp(-tws / K.Ws));
+}
+function SAIL_pos(twaAbs, K) {   // point of sail (Turkish names)
+  const a = twaAbs * 180 / Math.PI;
+  if (a < K.ng) return ['⛔', 'Ölü bölge (rüzgârın gözü)'];
+  if (a < 60) return ['⬆', 'Orsa'];
+  if (a < 80) return ['↗', 'Dar apaz'];
+  if (a < 110) return ['➡', 'Apaz'];
+  if (a < 150) return ['↘', 'Geniş apaz'];
+  return ['⬇', 'Pupa'];
+}
+
+// ---------------- ⛵ boats (two classes) on the existing boat plumbing
+function SAIL_crewGeo(col) {   // tiny seated sailor (remote players / AI crews / keelboat trimmer): life jacket, head, cap, legs
+  return merge([colorize(new THREE.BoxGeometry(0.36, 0.5, 0.24).translate(0, 0.42, 0), col), colorize(new THREE.SphereGeometry(0.13, 8, 6).translate(0, 0.82, 0), '#e0b28a'),
+    colorize(new THREE.CylinderGeometry(0.14, 0.14, 0.07, 8).translate(0, 0.93, 0.02), '#f4f4f0'), colorize(new THREE.BoxGeometry(0.3, 0.14, 0.62).translate(0, 0.12, 0.24), '#24324a'),
+    colorize(new THREE.BoxGeometry(0.12, 0.38, 0.12).translate(0.2, 0.5, 0.12).rotateX(-0.5), col), colorize(new THREE.BoxGeometry(0.12, 0.38, 0.12).translate(-0.2, 0.5, 0.12).rotateX(-0.5), col)]);
+}
+// triangular (Bermuda) sail as a small dynamic grid: rows up the luff, columns along the foot; vertices are rewritten each frame (camber / flutter)
+function SAIL_sailGeo(nu, nv) {
+  const g = new THREE.BufferGeometry(), n = (nu + 1) * (nv + 1), pos = new Float32Array(n * 3), uv = new Float32Array(n * 2), idx = [];
+  for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { const k = j * (nu + 1) + i; uv[k * 2] = i / nu; uv[k * 2 + 1] = j / nv; }
+  for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = j * (nu + 1) + i, b = a + 1, c = a + nu + 1, d = c + 1; idx.push(a, b, c, b, d, c); }
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(idx);
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0), 14);
+  return g;
+}
+function SAIL_sailMat(col) {
+  if (SAIL.sailMat[col]) return SAIL.sailMat[col];
+  return SAIL.sailMat[col] = new THREE.MeshStandardMaterial({ color: col, roughness: 0.75, metalness: 0, side: THREE.DoubleSide });
+}
+function SAIL_create(kind, color, x, z, h, o = {}) {
+  const K = SAIL_K[kind], s = CAR_SPECS[kind], group = new THREE.Group(); group.rotation.order = 'YXZ';
+  const inner = new THREE.Group(); group.add(inner);
+  const lo = SAIL_lo(), HQ = !lo, dk = kind === 'sdinghy';
+  const P = dk ? { z0: -2.0, z1: 2.2, B: 0.74, ys: 0.42, yc: 0.06, yk: -0.12, rise: 0.12, tw: 0.78, full: 0.5, rake: 0.5, fine: 0.8, flare: 0.9, gun: 0.05, n: HQ ? 9 : 6 }
+    : { z0: -4.0, z1: 4.4, B: 1.36, ys: 0.86, yc: 0.16, yk: -0.34, rise: 0.24, tw: 0.8, full: 0.45, rake: 0.9, fine: 0.75, flare: 0.92, gun: 0.07, n: HQ ? 12 : 7 };
+  const H = mdSeaHull(P), paintM = paintMat(color);
+  const paint = new THREE.Mesh(merge([H.top, H.transom]), paintM); paint.castShadow = HQ;
+  const parts = [colorize(H.bot, '#f2f0ea'), colorize(H.cap, '#e8e4da')];
+  const mz = K.mast, mh = K.mh;
+  if (dk) {
+    parts.push(colorize(mdSeaDeck(P, 0.55, 0.98, 0.04, 0.0), '#f2f0ea'),                         // foredeck
+      colorize(mdSeaDeck(P, 0.03, 0.56, 0.06, 0, 0.16), '#d8d2c2'),                                // cockpit floor
+      colorize(mdSeaLiner(P, 0.03, 0.55, 0.07, 0.16), '#ece8de'),
+      colorize(new THREE.BoxGeometry(0.06, 0.9, 0.36).translate(0, -0.45, 0.3), '#2a2d33'),         // centreboard
+      colorize(new THREE.BoxGeometry(0.05, 0.62, 0.28).translate(0, -0.2, P.z0 - 0.1), '#f4f4f0'),  // rudder blade
+      colorize(new THREE.BoxGeometry(0.05, 0.05, 1.05).translate(0, P.ys + 0.12, P.z0 + 0.45), '#a8784a'),   // tiller
+      colorize(new THREE.BoxGeometry(1.2, 0.05, 0.3).translate(0, 0.32, -0.2), '#a8784a'));          // thwart
+  } else {
+    parts.push(colorize(mdSeaDeck(P, 0.38, 0.985, 0.06, 0.0), '#f2f0ea'),
+      colorize(mdSeaDeck(P, 0.02, 0.4, 0.1, 0, 0.42), '#a8784a'),                                   // teak cockpit sole
+      colorize(mdSeaLiner(P, 0.02, 0.39, 0.1, 0.42), '#ece8de'),
+      colorize(new RoundedBoxGeometry(1.7, 0.42, 2.4, 2, 0.12).translate(0, P.ys + 0.12, 0.9), '#f4f2ec'),   // cabin top
+      colorize(new THREE.BoxGeometry(1.72, 0.12, 1.6).translate(0, P.ys + 0.18, 0.9), '#22303e'),             // cabin windows band
+      colorize(new THREE.BoxGeometry(0.14, 1.6, 1.0).translate(0, -0.9, 0.1), '#2a2d33'),           // fin keel
+      colorize(new THREE.CapsuleGeometry(0.2, 1.2, 3, 8).rotateX(Math.PI / 2).translate(0, -1.72, 0.05), '#1f2226'),   // bulb
+      colorize(new THREE.BoxGeometry(0.07, 1.0, 0.45).translate(0, -0.45, P.z0 + 0.4), '#f4f4f0'),
+      colorize(new THREE.BoxGeometry(0.06, 0.06, 1.3).translate(0, P.ys - 0.12, P.z0 + 0.95), '#a8784a'));
+    for (const sd of [-1, 1]) {
+      parts.push(colorize(mdSeaTube([sd * 1.18, P.ys + 0.02, 0.6], [0, mh * 0.88, mz], 0.012, 3), '#c8ccd2'));          // shrouds
+      if (HQ) parts.push(colorize(mdSeaRail(mdSeaSheerPts(H, 0.04, 0.97, 6, sd, 0.08, 0.02), 0.55, 0.018, false, 2), '#d6dade'));
+    }
+    parts.push(colorize(mdSeaTube([0, P.ys + 0.3, P.z1 - 0.1], [0, mh * 0.9, mz + 0.05], 0.012, 3), '#c8ccd2'), colorize(mdSeaTube([0, P.ys + 0.2, P.z0 + 0.05], [0, mh, mz - 0.05], 0.012, 3), '#c8ccd2'));
+  }
+  parts.push(colorize(new THREE.CylinderGeometry(dk ? 0.045 : 0.07, dk ? 0.055 : 0.09, mh, 6).translate(0, mh / 2 + (dk ? 0.15 : P.ys), mz), '#c8ccd2'));   // mast
+  parts.push(colorize(new THREE.BoxGeometry(0.2, 0.05, 0.03).translate(0, mh + (dk ? 0.15 : P.ys) - 0.1, mz), '#2a2d33'));
+  // boot stripe
+  for (const sd of [-1, 1]) { const rows = []; for (let i = 0; i <= 8; i++) { const q = H.sec(i / 8 * 0.97); rows.push([[sd * (q.cw + 0.012), q.yc + 0.03, q.zc], [sd * (q.cw + (q.hb - q.cw) * 0.25 + 0.012), q.yc + 0.12, q.zc + (q.zs - q.zc) * 0.25]]); } parts.push(colorize(mdSeaGrid(rows, () => [sd, 0, 0]), '#1a3a7a')); }
+  const trim = new THREE.Mesh(merge(parts), M.trim); trim.castShadow = HQ;
+  inner.add(paint, trim);
+  // boom + main sail pivot at the mast
+  const piv = new THREE.Group(); piv.position.set(0, K.by + (dk ? 0 : P.ys - 0.85), mz); inner.add(piv);
+  const boom = new THREE.Mesh(colorize(new THREE.BoxGeometry(dk ? 0.06 : 0.09, dk ? 0.07 : 0.11, K.boom).translate(0, 0, -K.boom / 2), '#d6dade'), M.trim); piv.add(boom);
+  const nu = lo ? 4 : 6, nv = lo ? 4 : 6, sg = SAIL_sailGeo(nu, nv), sm = SAIL_sailMat(o.sail || '#f6f3ea');
+  const main = new THREE.Mesh(sg, sm); main.castShadow = HQ; main.frustumCulled = false; piv.add(main);
+  const sl = { piv, main, nu, nv, L: K.boom - 0.05, H: (dk ? mh - 0.9 : mh - 1.3), jib: null, jp: null, crew: null, t0: MR(0, 9) };
+  if (!dk) {   // jib on the forestay (pivots at the tack, sheeted with the main)
+    const jp = new THREE.Group(); jp.position.set(0, P.ys + 0.25, P.z1 - 0.35); inner.add(jp);
+    const jg = SAIL_sailGeo(lo ? 3 : 5, lo ? 3 : 5), jib = new THREE.Mesh(jg, sm); jib.frustumCulled = false; jib.castShadow = HQ; jp.add(jib);
+    Object.assign(sl, { jp, jib, jnu: lo ? 3 : 5, jnv: lo ? 3 : 5, jL: P.z1 - 0.35 - mz - 0.35, jH: mh * 0.82 - P.ys });
+  }
+  const crew = new THREE.Mesh(SAIL_crewGeo(o.crew || '#ff6a1a'), M.trim); crew.position.set(0, dk ? 0.2 : 0.44, dk ? -0.45 : -2.2); inner.add(crew); sl.crew = crew;
+  if (!dk) { const c2 = new THREE.Mesh(SAIL_crewGeo('#ffd23a'), M.trim); c2.position.set(0.5, 0.44, -1.1); inner.add(c2); sl.crew2 = c2; }
+  group.position.set(x, -0.1, z); group.rotation.y = h; scene.add(group);
+  const c = baseVehicle(group, inner, paint, paintM, kind, s, h, { home: [x, z, h] });   // home: kept out of the host's traffic manifest, respawns there after sinking
+  c.sail = sl; c.sl = { sheet: 0.9, boom: 0.6, heel: 0, heelV: 0, twa: 0, awa: 0, tws: 0, aws: 0, eff: 0, alpha: 0, cap: 0, rec: 0, tw0: 0, v: 0, gust: 0, aT: 0, luff: 0, auto: null };
+  if (HQ) mdSeaWake(c, paint, P.z0 - 0.2, dk ? 7 : 12, dk ? 2.6 : 4.5, P.z1 - 0.3, dk ? 0.8 : 1.4);
+  initCar(c); c.health = c.maxHealth = dk ? 80 : 160;
+  if (!o.noList) cars.push(c);
+  SAIL_vis(c, 0, true);
+  return c;
+}
+// remote players' boats (vehVisual hook, patch.py)
+function SAIL_netVis(kind, color) { const c = SAIL_create(kind, color, 0, -9999, 0, { noList: true }); c.remote = true; return c; }
+// sail shape: boom angle (signed, + = boom to port/+x), camber to leeward, flutter when luffing
+function SAIL_shape(geo, nu, nv, L, H, side, camber, flut, t, jib) {
+  const p = geo.attributes.position.array;
+  for (let j = 0; j <= nv; j++) {
+    const v = j / nv, chord = L * Math.pow(1 - v, jib ? 1 : 0.92) * (jib ? 1 : 1 - 0.04 * v);
+    for (let i = 0; i <= nu; i++) {
+      const u = i / nu, k = (j * (nu + 1) + i) * 3;
+      let off = side * camber * chord * 0.14 * Math.sin(Math.PI * Math.min(1, u * 1.08)) * (1 - 0.35 * v);
+      if (flut > 0.01) off += flut * (0.08 + 0.22 * u) * Math.sin(u * 9 - t * 26 + v * 4) * (0.4 + chord * 0.15);
+      if (jib) { p[k] = off; p[k + 1] = v * H; p[k + 2] = -v * L * 0.94 - u * chord * 0.62; }   // luff along the forestay back to the mast, foot aft
+      else { p[k] = off; p[k + 1] = 0.06 + v * H; p[k + 2] = -u * chord; }
+    }
+  }
+  geo.attributes.position.needsUpdate = true; geo.computeVertexNormals();
+}
+// visual update (cheap, skipped far away): boom swing, sail fill / flutter, crew hiking on the windward side
+function SAIL_vis(c, dt, force) {
+  const sl = c.sail, S = c.sl; if (!sl) return;
+  const P = c.group.position, far = Math.hypot(P.x - camera.position.x, P.z - camera.position.z);
+  if (!force && (far > 260 || !c.group.visible)) return;
+  const t = state.now + sl.t0;
+  sl.piv.rotation.y = -S.boom;   // boom points −z; +boom swings it to +x (port)
+  const side = S.boom >= 0 ? 1 : -1, cam = S.cap ? 0.2 : clamp(S.eff * 1.15, 0, 1), flut = S.cap ? 0.15 : S.luff;
+  if (force || far < 140 || ((SAIL.fr + c.group.id) & 1)) {
+    SAIL_shape(sl.main.geometry, sl.nu, sl.nv, sl.L, sl.H, side, cam, flut, t, false);
+    if (sl.jib) { sl.jp.rotation.y = -S.boom * 0.62; SAIL_shape(sl.jib.geometry, sl.jnu, sl.jnv, sl.jL, sl.jH, side, cam, flut * 1.2, t + 1, true); }
+  }
+  // crew: windward side (opposite the boom), leaning out with heel
+  const crewOn = c.remote || c.sailAI || state.inCar !== c || c.kind === 'skeel';
+  if (sl.crew) { sl.crew.visible = crewOn && !S.cap; const ww = -side * SAIL_K[c.kind].crewX * (S.tws > 4 ? 1 : 0.6); sl.crew.position.x = damp(sl.crew.position.x, ww, 3, dt || 1); sl.crew.rotation.z = -Math.sign(ww) * clamp(Math.abs(S.heel) * 1.3 + (S.tws > 7 ? 0.25 : 0), 0, 0.8); }
+  if (sl.crew2) { sl.crew2.visible = !S.cap; sl.crew2.position.x = damp(sl.crew2.position.x, -side * 0.95, 3, dt || 1); }
+}
+
+// ---------------- 🌊 sailing physics (boatPhysics → SAIL_phys for spec.sail, patch.py)
+function SAIL_optSheet(K, awaAbs) {   // sheet that gives the best angle of attack (auto-trim, AI, tell-tales)
+  const dw = clamp((awaAbs - 1.75) / 0.9, 0, 1), d = lerp(clamp(awaAbs - K.opt, K.dmin, K.dmax), K.dmax, dw);
+  return clamp((d - K.dmin) / (K.dmax - K.dmin), 0, 1);
+}
+function SAIL_sheetIn() {
+  const k = keys;
+  return ((k.KeyW || k.ArrowUp || k.SailIn || input.gas) ? 1 : 0) - ((k.KeyS || k.ArrowDown || k.SailOut || input.brake) ? 1 : 0);
+}
+function SAIL_phys(c, dt, thr, steer) {
+  const K = SAIL_K[c.kind], S = c.sl; if (!K || !S) return;
+  const p = c.group.position, me = c === state.inCar;
+  // moored club boats stay on their lines until someone takes them
+  if (c.sailMoor && c.mode === 'free' && !c.dead) {
+    const [mx, mz, mh] = c.sailMoor;
+    if (Math.hypot(p.x - mx, p.z - mz) < 1.5) { c.vx = c.vz = 0; c.h = mh; p.x = mx; p.z = mz; S.sheet = 1; S.heel = damp(S.heel, 0, 2, dt); S.cap = 0; S.v = 0; }
+  }
+  if (dt <= 0) return;
+  const sin = Math.sin(c.h), cos = Math.cos(c.h);
+  let vF = c.vx * sin + c.vz * cos, vL = c.vx * -cos + c.vz * sin;
+  // ---- wind: true (signed angle, + = from starboard) and apparent
+  const tws = SAIL_windAt(p.x, p.z), wd = SAIL.W.d, wfx = Math.sin(wd), wfz = Math.cos(wd);
+  const twa = wrapA(c.h - wd);
+  const ax = wfx * tws + c.vx, az = wfz * tws + c.vz, aws = Math.hypot(ax, az) || 0.01;
+  const awa = Math.atan2(ax * -cos + az * sin, ax * sin + az * cos), aA = Math.abs(awa), side = awa >= 0 ? 1 : -1;
+  S.twa = twa; S.awa = awa; S.tws = tws; S.aws = aws;
+  // ---- controls
+  let st = 0, sheetRate = 0;
+  if (me && !c.dead) {
+    st = steer; sheetRate = SAIL_sheetIn();
+    if (S.auto) {   // auto tack / gybe: steer through the wind to the mirrored heading
+      S.auto.t -= dt; const e = wrapA(c.h - S.auto.hd);
+      if (Math.abs(steer) > 0.35 || S.auto.t <= 0 || Math.abs(e) < 0.06) S.auto = null; else st = clamp(e * 2.2, -1, 1);
+    }
+    if (SAIL.auto || SAIL_L().auto) { if (sheetRate) { SAIL_L().auto = 0; SAIL.auto = false; floatText('🪢 Otomatik trim kapandı'); } else S.sheet = damp(S.sheet, SAIL_optSheet(K, aA), 3, dt); }
+  } else if (c.sailAI) { st = c.sailAI.st; S.sheet = damp(S.sheet, c.sailAI.sh, 2.5, dt); }
+  else S.sheet = damp(S.sheet, 1, 1, dt);   // nobody aboard: sheet runs free, sail luffs
+  if (sheetRate) S.sheet = clamp(S.sheet + sheetRate * 0.5 * dt, 0, 1);
+  // ---- sail: the boom settles where the wind pushes it, limited by the sheet; angle of attack → efficiency
+  const dMax = K.dmin + S.sheet * (K.dmax - K.dmin), dAct = Math.min(dMax, aA), alpha = aA - dAct;
+  const dw = clamp((aA - 1.75) / 0.9, 0, 1);
+  const eL = alpha < 0.04 ? 0 : alpha < K.opt ? Math.pow(Math.sin(alpha / K.opt * Math.PI / 2), 0.8) : Math.max(0.15, 1 - (alpha - K.opt) * 1.2);
+  const eD = Math.pow(Math.sin(Math.min(dAct, 1.5)), 1.5) * (alpha > 0.04 ? 1 : 0.25);
+  let eff = eL * (1 - dw) + eD * dw;
+  if (S.cap) eff = 0;
+  S.alpha = alpha; S.dw = dw; S.luff = alpha < 0.05 ? clamp(1 - alpha / 0.05, 0.3, 1) : alpha < 0.14 && dw < 0.5 ? 0.25 : 0;
+  // gybe: the boom slams across (fast) — tack: it swings over gently
+  const bT = side * dAct, sw = Math.sign(bT) !== Math.sign(S.boom) && Math.abs(S.boom) > 0.2;
+  S.boom = damp(S.boom, bT, sw ? (dw > 0.3 ? 9 : 3) : 5, dt);
+  S.eff = damp(S.eff, eff, 4, dt);
+  // ---- heel: sail power vs righting moment (crew hiking is in K.hs); gusts add a little kick
+  const sf = Math.max(0.12, Math.cos(Math.min(aA, Math.PI) * 0.55)), power = S.eff * Math.pow(aws / K.wr, 2) * sf * (1 - 0.65 * dw);
+  const hm = S.cap ? 1.5 : K.hmax * (1 - Math.exp(-power / K.hs));
+  S.heelV += ((-side) * hm - S.heel) * (K.cap ? 6 : 3.5) * dt - S.heelV * (K.cap ? 3.2 : 2.4) * dt;
+  S.heel += S.heelV * dt;
+  const hA = Math.abs(S.heel);
+  // ---- dinghy capsize / keelboat round-up
+  if (!S.cap && K.cap && hA > K.cap) {
+    S.cap = 1; S.rec = 0; S.auto = null; S.heelV = -side * 1.5; SAIL_L().caps += me ? 1 : 0;
+    if (me) { showBig('🌊 ALABORA!', '#ff8a3a', 3, isTouch ? 'Tekneyi doğrultmak için ⛑ DÜZELT düğmesine bas' : 'Tekneyi doğrultmak için BOŞLUK tuşuna bas'); haptic([60, 40, 120]); try { AudioSys.crash(0.35); } catch (e) { } SAIL_ev('cap'); }
+  }
+  if (S.cap) {
+    if (S.rec > 0) {   // righting: crew stands on the centreboard, boat comes up head to wind with the sheet free
+      S.rec += dt; S.heel = damp(S.heel, 0, 2.2, dt); S.heelV = 0; S.sheet = 1;
+      if (S.rec > 2.4) { S.cap = 0; S.rec = 0; S.heel *= 0.3; if (me) { floatText('⛵ Tekne doğruldu · ıskotayı yavaşça çek'); SAIL_ev('rec'); } }
+    } else { S.heel = damp(S.heel, Math.sign(S.heel || -side) * 1.5, 3, dt); S.heelV = 0; }
+  }
+  let broach = 0;
+  if (!K.cap && hA > 0.92) broach = (hA - 0.92) * 6;
+  // ---- speed: towards the polar, scaled by trim efficiency and heel
+  const heelOpt = K.cap ? 0.32 : 0.45, hp = hA > heelOpt ? Math.max(0.25, 1 - (hA - heelOpt) * (K.cap ? 1.25 : 0.9)) : 1;
+  let vt = SAIL_polar(K, twa, tws) * S.eff * hp * (c.sailAI ? c.sailAI.sk : 1) * (broach ? 0.5 : 1);
+  if (S.cap) vt = 0;
+  else if (Math.abs(twa) < K.ng * Math.PI / 180 && vF < 1.2) vt = Math.abs(twa) < 0.35 ? -0.45 : 0;   // in irons: drifting backwards
+  vF += (vt - vF) * (1 - Math.exp(-dt / (vt > vF ? K.tA : S.cap ? 1.2 : K.tD)));
+  vF -= Math.abs(c.steer) * vF * 0.1 * dt;
+  // leeway: a little sideways slip to leeward, more when slow / over-powered
+  vL = damp(vL, -side * clamp(power * 0.18, 0, 0.9) * (1 - dw) * (vF < 2 ? 1.6 : 1), 2.2, dt);
+  // ---- rudder needs water flow; heel gives weather helm; in irons the bow falls off by itself
+  c.steer = damp(c.steer, st, 5, dt);
+  const turnK = (0.28 + Math.min(Math.abs(vF), 9) * 0.12) * K.turn * (S.cap ? 0.1 : 1);
+  c.h += -c.steer * turnK * (vF < -0.2 ? -0.6 : 1) * dt;
+  c.h -= side * (Math.max(0, hA - 0.3) * 0.25 + broach) * dt * (S.cap ? 0 : 1);
+  if (vt <= 0 && !S.cap && Math.abs(twa) < K.ng * Math.PI / 180 && Math.abs(c.steer) < 0.2) c.h += (twa >= 0 ? 1 : -1) * 0.16 * dt;
+  c.h = wrapA(c.h);
+  // ---- tack / gybe detection (sign change of the true wind angle)
+  if (S.tw0 && Math.sign(twa) !== Math.sign(S.tw0) && Math.abs(twa) > 0.02) {
+    if (Math.abs(twa) < Math.PI / 2) { if (me) { SAIL_L().tacks++; SAIL_ev('tack'); } c.tacks = (c.tacks || 0) + 1; }
+    else {
+      c.gybes = (c.gybes || 0) + 1;
+      const crash = S.sheet > 0.55 && tws > 8 && !S.cap;
+      if (me) { SAIL_L().gybes++; SAIL_ev(crash ? 'crash' : 'gybe'); }
+      if (crash) { S.heelV += -side * (tws - 6) * (K.cap ? 0.32 : 0.12); if (me) { floatText('💥 Kontrolsüz kavança! Kavançadan önce ıskotayı çek'); state.shake = Math.max(state.shake || 0, 0.35); } }
+    }
+  }
+  S.tw0 = twa;
+  const s2 = Math.sin(c.h), c2 = Math.cos(c.h); c.vx = s2 * vF - c2 * vL; c.vz = c2 * vF + s2 * vL; S.v = vF;
+  // ---- move + the same shore / island / yacht / pier limits as the motor boats, plus the club pontoon
+  let x = p.x + c.vx * dt, z = p.z + c.vz * dt;
+  const xmin = WATERLINE + 3.5;
+  if (x < xmin) { x = xmin; c.vx = Math.abs(c.vx) * 0.2; if (Math.abs(vF) > 6 && me) { try { AudioSys.crash(0.4); } catch (e) { } damageCar(c, Math.abs(vF)); } }
+  x = Math.min(x, SHORE_X + 2500); z = clamp(z, -2800, 2800);
+  { const q = ISL_boatHit(x, z, c); if (q) { x = q[0]; z = q[1]; } }
+  for (const I of ISLES) { const dx = x - I.x, dz = z - I.z, dd = Math.hypot(dx, dz); if (dd < I.R + 3) { x = I.x + dx / dd * (I.R + 3); z = I.z + dz / dd * (I.R + 3); c.vx *= 0.5; c.vz *= 0.5; } }
+  if (onYacht(x, z, 2.5)) { x = YACHT.x + Math.sign(x - YACHT.x || 1) * (YACHT.hx + 2.5); c.vx *= 0.3; c.vz *= 0.6; }
+  const hw = c.kind === 'skeel' ? 1.5 : 0.9;
+  if (x < DOCK.x1 + hw && Math.abs(z - DOCK.z) < DOCK.w / 2 + hw) { const sd = z >= DOCK.z ? 1 : -1; if (x > DOCK.x1 - 0.5) x = DOCK.x1 + hw; else z = DOCK.z + sd * (DOCK.w / 2 + hw); c.vz *= -0.3; }
+  if (x < SAIL_PON.x1 + hw && Math.abs(z - SAIL_PON.z) < SAIL_PON.w / 2 + hw) { const sd = z >= SAIL_PON.z ? 1 : -1; if (x > SAIL_PON.x1 - 0.5) x = SAIL_PON.x1 + hw; else z = SAIL_PON.z + sd * (SAIL_PON.w / 2 + hw); c.vz *= -0.3; }
+  p.x = x; p.z = z;
+  // ---- float on the waves; heel + pitch
+  const w = waveH(x, z), wf = waveH(x + s2 * 2, z + c2 * 2), wb = waveH(x - s2 * 2, z - c2 * 2);
+  c.y = c.dead ? c.y - dt * 0.3 : w + K.fy - (S.cap ? 0.2 : 0); p.y = c.y;
+  c.group.rotation.y = c.h;
+  c.group.rotation.x = damp(c.group.rotation.x, -Math.atan2(wf - wb, 4) - clamp(vF / 220, -0.03, 0.06), 4, dt);
+  c.group.rotation.z = S.heel + Math.sin(state.now * 1.2 + x) * 0.02;   // heel < 0 = port side down (rotation.z + lifts port)
+  if (me) { SAIL_L().dist += Math.abs(vF) * dt; }
+  SAIL_vis(c, dt, false);
+  if (Math.abs(vF) > 4 && !S.cap && Math.random() < 0.35 && !SAIL_lo()) {
+    const bx = x + s2 * (K.len / 2), bz = z + c2 * (K.len / 2);
+    FX.norm.spawn(bx + MR(-0.5, 0.5), c.y + 0.15, bz + MR(-0.5, 0.5), MR(-1, 1), MR(0.6, 1.6), MR(-1, 1), 0.7, 0.5, 1.4, 0.92, 0.95, 1, 0.45, 5);
+  }
+}
+// player: tack/gybe button — or right the boat after a capsize
+function SAIL_tackBtn() {
+  const c = state.inCar; if (!c || !c.sl) return;
+  const S = c.sl;
+  if (S.cap) { if (S.rec <= 0) { S.rec = 0.01; floatText('⛑ Orta salmaya bas… tekne doğruluyor'); try { AudioSys.tone(320, 0.2, 0.08, 'sine'); } catch (e) { } } return; }
+  if (S.auto) return;
+  const twa = S.twa, up = Math.abs(twa) < Math.PI / 2;
+  // mirror the heading across the wind: same angle on the other tack
+  S.auto = { hd: wrapA(SAIL.W.d - twa), t: up ? 6 : 7 };
+  floatText(up ? '↺ TRAMOLA! Baş rüzgârın içinden döner' : (S.sheet > 0.55 && S.tws > 8 ? '↻ KAVANÇA · dikkat, ıskota boşta!' : '↻ KAVANÇA! Bumba karşıya geçer'));
+}
+
+// ---------------- 🏠 club (lazy MEM2 zone): clubhouse, pontoon, flag + wind sock, boat rack, moored boats, the desk (makeZone/openShop)
+// pontoon deck is walkable through the region registry (ground only, no name → no banner / map label)
+REGIONS.push({ id: 'sail', b: { x0: SAIL_PON.x0, x1: SAIL_PON.x1, z0: SAIL_PON.z - 1.6, z1: SAIL_PON.z + 1.6 }, mode: 'max',
+  ground: (x, z) => (x >= SAIL_PON.x0 && x <= SAIL_PON.x1 && Math.abs(z - SAIL_PON.z) <= SAIL_PON.w / 2) ? SAIL_PON.y * clamp((x - SAIL_PON.x0) / 3, 0.1, 1) : null,
+  pois: [{ n: 'Vista Yelken Kulübü', sub: 'Dingi & omurgalı · yelken okulu · regatalar', cat: 'eglence', ic: '⛵', x: SAIL_CLUB.desk[0], z: SAIL_CLUB.desk[1] }] });
+function SAIL_buildClub() {
+  const lo = SAIL_lo(), P = [], X = SAIL_CLUB.x, Z = SAIL_CLUB.z, y0 = groundY(X, Z);
+  const B = (w, h, d, x, y, z, col) => P.push(colorize(new THREE.BoxGeometry(w, h, d).translate(x, y, z), col));
+  // raised timber deck + clubhouse (white board walls, blue roof, glass front, veranda)
+  B(16, 0.4, 12, X, y0 + 0.2, Z, '#b88a5a');
+  B(12, 3.2, 7.4, X, y0 + 2.0, Z - 1.6, '#f4f2ec');
+  B(12.1, 0.9, 0.06, X, y0 + 2.2, Z + 2.13, '#22303e');                                  // window band (front, facing the pier)
+  B(1.4, 2.3, 0.08, X - 3.6, y0 + 1.55, Z + 2.15, '#3a6a9a');                             // door
+  for (const sx of [-1, 1]) B(0.06, 0.9, 5.4, X + sx * 6.03, y0 + 2.3, Z - 1.6, '#22303e'); // side windows
+  for (const sd of [-1, 1]) P.push(colorize(new THREE.BoxGeometry(12.8, 0.18, 4.6).rotateX(sd * 0.42).translate(X, y0 + 4.05, Z - 1.6 + sd * 1.95), '#1f5fa8'));   // pitched roof
+  B(12.6, 0.12, 3.2, X, y0 + 3.3, Z + 3.7, '#f4f2ec');                                     // veranda roof
+  for (const sx of [-5.8, -1.9, 1.9, 5.8]) B(0.14, 2.9, 0.14, X + sx, y0 + 1.85, Z + 5.2, '#f4f2ec');
+  for (const sx of [-1, 1]) B(0.08, 0.5, 9.6, X + sx * 7.9, y0 + 0.65, Z + 1, '#e8e2d4');  // deck rails
+  // slipway from the deck down the sand, boat rack with upside-down club dinghies, rescue ring, oars
+  P.push(colorize(new THREE.BoxGeometry(4, 0.12, 3).translate(X + 9.5, y0 + 0.06, Z + 4), '#9a8a70'));
+  const rack = [colorize(new THREE.BoxGeometry(0.12, 1.6, 0.12).translate(X - 9.6, y0 + 0.8, Z - 4), '#8a6a46'), colorize(new THREE.BoxGeometry(0.12, 1.6, 0.12).translate(X - 9.6, y0 + 0.8, Z + 2), '#8a6a46'),
+    colorize(new THREE.BoxGeometry(0.12, 0.12, 6.2).translate(X - 9.6, y0 + 0.7, Z - 1), '#8a6a46'), colorize(new THREE.BoxGeometry(0.12, 0.12, 6.2).translate(X - 9.6, y0 + 1.5, Z - 1), '#8a6a46'),
+    colorize(new THREE.BoxGeometry(0.12, 1.6, 0.12).translate(X - 11.4, y0 + 0.8, Z - 4), '#8a6a46'), colorize(new THREE.BoxGeometry(0.12, 1.6, 0.12).translate(X - 11.4, y0 + 0.8, Z + 2), '#8a6a46')];
+  P.push(...rack);
+  const opt = { z0: -1.2, z1: 1.2, B: 0.6, ys: 0.3, yc: 0.05, yk: -0.06, rise: 0.05, tw: 0.9, full: 0.6, rake: 0.2, fine: 0.4, flare: 0.92, gun: 0.04, n: lo ? 5 : 7 };
+  const OH = mdSeaHull(opt);
+  for (const [yy, col] of [[0.95, '#ff5a3a'], [1.75, '#2a8cff']]) { const g = merge([colorize(OH.top.clone(), col), colorize(OH.bot.clone(), '#f2f0ea'), colorize(OH.transom.clone(), col)]); g.rotateZ(Math.PI).rotateY(Math.PI / 2).translate(X - 10.5, y0 + yy + 0.32, Z - 1); P.push(g); }
+  P.push(colorize(new THREE.TorusGeometry(0.32, 0.08, 6, 12).translate(X - 3.6 + 1.6, y0 + 1.8, Z + 2.2), '#ff5a1a'));
+  // pontoon: floats + deck + posts; access ramp from the sand
+  const pw = SAIL_PON, len = pw.x1 - pw.x0, cx = (pw.x0 + pw.x1) / 2;
+  P.push(colorize(new THREE.BoxGeometry(len - 3, 0.16, pw.w).translate(cx + 1.5, pw.y - 0.08, pw.z), '#c8a878'));
+  { const r = new THREE.BoxGeometry(3.2, 0.12, pw.w).rotateZ(Math.atan2(pw.y - 0.07, 3)).translate(pw.x0 + 1.5, pw.y / 2, pw.z); P.push(colorize(r, '#b89868')); }
+  for (let x = pw.x0 + 4; x < pw.x1; x += 4) { P.push(colorize(new THREE.BoxGeometry(1.6, 0.45, pw.w - 0.2).translate(x, pw.y - 0.42, pw.z), '#e8e8e2')); for (const sd of [-1, 1]) P.push(colorize(new THREE.CylinderGeometry(0.11, 0.11, 2.6, 6).translate(x, pw.y - 0.3, pw.z + sd * (pw.w / 2 + 0.1)), '#6a5a42')); }
+  for (let x = pw.x0 + 6; x < pw.x1 - 1; x += 6) for (const sd of [-1, 1]) P.push(colorize(new THREE.BoxGeometry(0.3, 0.06, 0.08).translate(x, pw.y + 0.03, pw.z + sd * (pw.w / 2 - 0.12)), '#3a3d42'));
+  // flagpole on the deck + wind-sock post at the pontoon head (the flag & sock turn with the shared wind)
+  P.push(colorize(new THREE.CylinderGeometry(0.06, 0.08, 9, 6).translate(X + 6.8, y0 + 4.9, Z + 4.8), '#e8e8e8'), colorize(new THREE.SphereGeometry(0.12, 6, 4).translate(X + 6.8, y0 + 9.45, Z + 4.8), '#ffd23a'));
+  P.push(colorize(new THREE.CylinderGeometry(0.05, 0.05, 3.4, 5).translate(pw.x1 - 0.6, pw.y + 1.7, pw.z), '#d0d0d0'));
+  const mesh = new THREE.Mesh(merge(P), M.trim); mesh.castShadow = !lo; mesh.receiveShadow = true; scene.add(mesh);
+  addSolidBox(X, Z - 1.6, 12, 7.4, 4.3, 'sail');
+  addSolidBox(X - 10.5, Z - 1, 2.2, 6.4, 2, 'sail');
+  // club burgee (pivot at the pole top) + wind sock
+  const flag = new THREE.Group(); flag.position.set(X + 6.8, y0 + 8.9, Z + 4.8); scene.add(flag);
+  const ft = canvasTex(128, 64, g => { g.fillStyle = '#1f5fa8'; g.beginPath(); g.moveTo(0, 0); g.lineTo(128, 32); g.lineTo(0, 64); g.closePath(); g.fill(); g.fillStyle = '#fff'; g.font = 'bold 30px Arial'; g.textBaseline = 'middle'; g.fillText('⛵', 8, 33); });
+  const fl = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 1.1, 4, 1).translate(1.1, 0, 0).rotateY(Math.PI / 2), new THREE.MeshStandardMaterial({ map: ft, transparent: true, side: THREE.DoubleSide, roughness: 0.9 }));
+  flag.add(fl);
+  const sock = new THREE.Group(); sock.position.set(pw.x1 - 0.6, pw.y + 3.3, pw.z); scene.add(sock);
+  const sk = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.3, 1.6, 8, 1, true).rotateX(Math.PI / 2).translate(0, 0, 0.85), new THREE.MeshStandardMaterial({ color: 0xff6a1a, side: THREE.DoubleSide, roughness: 0.8 }));
+  sock.add(sk);
+  SAIL.flag = { flag, fl, sock, sk };
+  // desk (same zone / shop system as every shop in town)
+  const z = makeZone('sail', SAIL_CLUB.desk[0] + 2.5, Z + 5.6, 'YELKEN KULÜBÜ', '⛵', '#0d2c54', '#ffffff', 0x3ab0ff, { glow: false, label: '⛵ YELKEN KULÜBÜ', ringOff: 3.2, signY: 3.9 });
+  z.ring.position.y = z.disc.position.y = y0 + 0.43;
+  SAIL.club = z;
+  // moored club boats (lent to members)
+  const mk = (kind, col, x, zz, sail) => { const c = SAIL_create(kind, col, x, zz, Math.PI / 2, { sail }); c.sailMoor = [x, zz, Math.PI / 2]; c.sailClub = true; c.sl.sheet = 1; SAIL.boats.push(c); return c; };
+  mk('sdinghy', '#ff5a3a', pw.x0 + 12, pw.z - pw.w / 2 - 1.05);
+  mk('sdinghy', '#2a8cff', pw.x0 + 21, pw.z - pw.w / 2 - 1.05);
+  mk('skeel', '#f4f4f0', pw.x0 + 18, pw.z + pw.w / 2 + 1.75, '#fbf6e8');
+  SAIL.built = true;
+}
+PLUG.build.push(() => MEM2.zone('sail.club', SAIL_ZB, SAIL_buildClub, { m: 140 }));
+function SAIL_canUse(c) { const L = SAIL_L(); if (!L.mem) return false; return c.kind !== 'skeel' || L.les[1] > 0 || SAIL_cert(); }
+function SAIL_return(c, msg) {   // club boat back on its mooring
+  if (!c.sailMoor) return;
+  const [x, z, h] = c.sailMoor; c.group.position.set(x, 0, z); c.h = h; c.vx = c.vz = 0; c.dead = false; c.mode = 'free'; c.health = c.maxHealth; c.paint.material = c.paintM;
+  Object.assign(c.sl, { sheet: 1, heel: 0, heelV: 0, cap: 0, rec: 0, auto: null }); c.sailAway = 0;
+  if (msg) floatText(msg);
+}
+
+// ---------------- 🟠 marks (one instanced mesh while a lesson / race runs) + a light beam on the next one
+function SAIL_marksShow(list) {
+  SAIL_marksHide();
+  if (!list.length) return;
+  const g = merge([colorize(new THREE.CylinderGeometry(0.75, 1.0, 2.2, 10).translate(0, 0.9, 0), '#ffffff'), colorize(new THREE.ConeGeometry(0.75, 0.8, 10).translate(0, 2.4, 0), '#ffffff'),
+    colorize(new THREE.CylinderGeometry(1.02, 1.02, 0.3, 10).translate(0, -0.15, 0), '#30343a'), colorize(new THREE.CylinderGeometry(0.04, 0.04, 1.6, 4).translate(0, 3.4, 0), '#30343a'), colorize(new THREE.BoxGeometry(0.02, 0.5, 0.8).translate(0, 3.9, 0.4), '#ffffff')]);
+  const m = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), list.length);
+  const arr = list.map(o => [o.x, o.z, o.s || 1, 0.15]);
+  list.forEach((o, i) => m.setColorAt(i, new THREE.Color(o.col || '#ff7a1a')));
+  mdSeaBob(m, arr); m.frustumCulled = false; scene.add(m);
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 60, 10, 1, true).translate(0, 30, 0), new THREE.MeshBasicMaterial({ color: 0xffd23a, transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false }));
+  beam.frustumCulled = false; beam.visible = false; scene.add(beam);
+  SAIL.marks = { m, list, beam };
+}
+function SAIL_marksHide() { const K = SAIL.marks; if (!K) return; scene.remove(K.m, K.beam); K.m.geometry.dispose(); K.m.material.dispose(); K.m.dispose(); K.beam.geometry.dispose(); K.beam.material.dispose(); SAIL.marks = null; }
+function SAIL_beam(x, z, col) { const K = SAIL.marks; if (!K) return; K.beam.visible = x != null; if (x != null) { K.beam.position.set(x, 0, z); K.beam.material.color.set(col || '#ffd23a'); K.beam.material.opacity = 0.16 + Math.sin(state.now * 4) * 0.06; } }
+function SAIL_tag(name, col) {
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: canvasTex(256, 48, g => { g.clearRect(0, 0, 256, 48); g.font = 'bold 30px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 6; g.strokeStyle = 'rgba(0,0,0,0.8)'; g.strokeText(name, 128, 25); g.fillStyle = col; g.fillText(name, 128, 25); }), transparent: true, depthWrite: false }));
+  s.scale.set(5.4, 1.0, 1); s.renderOrder = 5; return s;
+}
+
+// ---------------- helpers shared by lessons & races
+const SAIL_busy = () => state.mission || state.dead || state.interior || state.jail || state.cabin || state.sky || state.drone || state.metro || (typeof MPR !== 'undefined' && (MPR.race || MPR.lob)) || state.lesson;
+function SAIL_loaner(kind, x, z, h, col) {   // a boat for the lesson / race (returned automatically)
+  const c = SAIL_create(kind, col || (kind === 'skeel' ? '#f4f4f0' : '#ff5a3a'), x, z, h, {});
+  c.sailLoan = true; SAIL.loan.push(c); return c;
+}
+function SAIL_dropLoaner(c) {
+  if (!c) return;
+  if (state.inCar === c) exitCar(true);
+  const i = cars.indexOf(c); if (i >= 0) cars.splice(i, 1);
+  scene.remove(c.group); c.group.traverse(o => { if (o === player.human.g) return; if (o.geometry) o.geometry.dispose(); if (o.material && o.material.isMeshBasicMaterial && o.material.transparent) o.material.dispose(); });
+  const j = SAIL.loan.indexOf(c); if (j >= 0) SAIL.loan.splice(j, 1);
+}
+function SAIL_board(c) {   // put the player aboard (exit any vehicle first)
+  if (state.inCar && state.inCar !== c) exitCar(true);
+  if (state.swim) try { endSwim(); } catch (e) { }
+  player.pos.set(c.group.position.x + 1, c.y || 0, c.group.position.z); player.vy = 0;
+  c.mode = 'free'; c.locked = false;
+  enterCar();
+  if (state.inCar !== c) { c.mode = 'player'; c.driver = true; state.inCar = c; player.human.g.visible = false; document.body.classList.add('incar'); }
+  camYaw = c.h + Math.PI;
+}
+function SAIL_upwind() { return [Math.sin(SAIL.W.d), Math.cos(SAIL.W.d)]; }
+function SAIL_headFor(nx, nz, K) {   // a sensible initial heading towards (nx, nz) that is not inside the no-go zone
+  const hN = Math.atan2(nx, nz), tw = wrapA(hN - SAIL.W.d), lim = (K.ng + 22) * Math.PI / 180;
+  return Math.abs(tw) < lim ? wrapA(SAIL.W.d + (tw >= 0 ? 1 : -1) * lim) : hN;
+}
+const SAIL_fmt = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+function SAIL_ev(k) {
+  const L = SAIL.les;
+  if (L) { if (k === 'tack') L.tk++; if (k === 'gybe') L.gb++; if (k === 'crash') L.gbc++; if (k === 'rec' && L.cap === 1) L.cap = 2; }
+  try { if (k === 'tack') AudioSys.tone(520, 0.08, 0.05, 'sine'); if (k === 'gybe' || k === 'crash') AudioSys.tone(220, 0.12, 0.08, 'triangle'); } catch (e) { }
+}
+
+// ---------------- 🎓 sailing school (3 lessons, dinghy, marks laid out to the current wind)
+const SAIL_LES = [
+  { n: 'Ders 1 · Iskota ve trim', d: 'Apaz seyirde 3 şamandırayı dolaş, yelkeni 15 sn iyi trimde tut', price: 60, pay: 150 },
+  { n: 'Ders 2 · Orsa ve tramola', d: 'Rüzgâra karşı şamandıraya ulaş · en az 2 tramola', price: 60, pay: 200 },
+  { n: 'Ders 3 · Pupa, kavança ve alabora', d: 'Pupa seyirde kavança at, alabora tatbikatında tekneyi doğrult, kulübe dön', price: 60, pay: 300 },
+];
+const SAIL_HOME = [SAIL_PON.x1 + 8, SAIL_PON.z];
+function SAIL_lesson(k) {
+  if (SAIL.les || SAIL.race) { floatText('⛵ Zaten bir etkinliktesin'); return false; }
+  if (SAIL_busy()) { floatText('⛵ Şu an derse başlanamaz'); return false; }
+  const [ux, uz] = SAIL_upwind(), px = -uz, pz = ux;   // perpendicular (beam reach direction)
+  const sgn = pz >= 0 ? 1 : -1, P0 = [534, -24];
+  let marks, sx = P0[0], sz = P0[1];
+  if (k === 0) { const a = [P0[0] + ux * 50 + px * sgn * 150, P0[1] + uz * 50 + pz * sgn * 150]; marks = [a, [a[0] + px * sgn * 150, a[1] + pz * sgn * 150], [P0[0] + ux * 60, P0[1] + uz * 60]]; }
+  else if (k === 1) marks = [[P0[0] + ux * 270, P0[1] + uz * 270]];
+  else { sx = P0[0] + ux * 250; sz = P0[1] + uz * 250; marks = [[P0[0] + ux * 30 + px * 35, P0[1] + uz * 30 + pz * 35], SAIL_HOME]; }
+  const tgt = marks[0], K = SAIL_K.sdinghy, h = SAIL_headFor(tgt[0] - sx, tgt[1] - sz, K);
+  const c = SAIL_loaner('sdinghy', sx, sz, h, '#ffd23a');
+  c.sl.sheet = k === 2 ? 0.95 : 0.55; c.sl.tw0 = wrapA(h - SAIL.W.d);
+  SAIL_board(c);
+  SAIL.les = { k, i: 0, marks, t: 0, good: 0, tk: 0, gb: 0, gbc: 0, cap: 0, boat: c, tipT: 0, tip: 0, lim: k === 0 ? 300 : 360 };
+  SAIL_marksShow(marks.map((m, i) => ({ x: m[0], z: m[1], col: k === 2 && i === 1 ? '#3ab0ff' : '#ff7a1a' })).filter((m, i) => !(k === 2 && i === 1)));
+  showBig(`🎓 ${SAIL_LES[k].n.toUpperCase()}`, '#7dd8ff', 4, SAIL_LES[k].d);
+  try { AudioSys.tone(660, 0.15, 0.12, 'sine'); } catch (e) { }
+  return true;
+}
+const SAIL_TIPS = [
+  ['Rüzgâr ekranın solundaki pusulada: ok rüzgârın geldiği yönü, kırmızı dilim gidemeyeceğin ölü bölgeyi gösteriyor', 'Iskotayı çek / boşla: yelkendeki iki şerit (tell-tale) düz akınca trim doğru', 'Yeşil "İyi trim" yazısını koru · şerit sallanıyorsa ıskotayı çek, yelken boğuluyorsa boşla'],
+  ['Rüzgâra doğrudan gidemezsin: 40° açıyla zikzak çiz (orsa)', 'Tramola: baş rüzgârın içinden diğer tarafa döner · TRAMOLA düğmesi ya da BOŞLUK', 'Orsada ıskotayı iyice çek · tekne fazla yatarsa biraz boşla'],
+  ['Pupada (rüzgâr arkadan) ıskotayı boşla, bumba dışarı açılsın', 'Kavança: kıç rüzgârın içinden döner · önce ıskotayı çek, sonra KAVANÇA', 'Alabora olunca DÜZELT ile tekneyi doğrult'],
+];
+function SAIL_lessonEnd(ok, msg) {
+  const L = SAIL.les; if (!L) return;
+  SAIL.les = null; SAIL_marksHide(); state.waypoint = null;
+  const S = SAIL_L();
+  if (ok) {
+    const stars = L.t < L.lim * 0.5 ? 3 : L.t < L.lim * 0.8 ? 2 : 1, first = !S.les[L.k];
+    S.les[L.k] = Math.max(S.les[L.k], stars);
+    if (first) earn(SAIL_LES[L.k].pay, '🎓 Yelken okulu');
+    showBig('🎓 DERS TAMAM!', '#7dff9a', 4, `${'⭐'.repeat(stars)} · ${SAIL_fmt(L.t)}${first ? ` · +$${SAIL_LES[L.k].pay}` : ''}${SAIL_cert() && first ? ' · ⛵ YELKEN SERTİFİKASI!' : ''}`);
+    try { AudioSys.success(); } catch (e) { }
+    if (SAIL_cert() && first) setTimeout(() => floatText('⛵ Omurgalı tekne ve tüm regatalar açıldı'), 2500);
+  } else { showBig('🎓 DERS BİTTİ', '#ff8a5a', 3, msg || 'Tekrar dene'); try { AudioSys.fail(); } catch (e) { } }
+  const c = L.boat;
+  setTimeout(() => { if (c !== state.inCar) SAIL_dropLoaner(c); else c.sailLoanT = 1; }, 4000);
+}
+function SAIL_lessonTick(dt) {
+  const L = SAIL.les; if (!L) return '';
+  const c = L.boat, me = state.inCar === c; L.t += dt;
+  if (!me) { L.off = (L.off || 0) + dt; if (L.off > 20) return SAIL_lessonEnd(false, 'Tekneyi terk ettin'), ''; } else L.off = 0;
+  if (L.t > L.lim) return SAIL_lessonEnd(false, 'Süre doldu'), '';
+  const S = c.sl, p = c.group.position, K = SAIL_K.sdinghy;
+  const trimOk = S.eff > 0.82 && !S.cap && Math.abs(S.twa) > K.ng * Math.PI / 180;
+  if (L.k === 0 && trimOk) L.good += dt;
+  L.tipT -= dt; if (L.tipT <= 0) { L.tipT = 9; const T = SAIL_TIPS[L.k]; floatText('🎓 ' + T[L.tip % T.length]); L.tip++; }
+  let txt = '';
+  const m = L.marks[L.i], d = m ? Math.hypot(m[0] - p.x, m[1] - p.z) : 0;
+  if (L.k === 2 && L.i === 1 && L.cap < 2) {   // capsize drill
+    if (!L.cap) { L.cap = 1; S.cap = 1; S.rec = 0; S.heelV = 0; showBig('🌊 ALABORA TATBİKATI', '#ff8a3a', 3.5, isTouch ? '⛑ DÜZELT düğmesine bas ve tekneyi doğrult' : 'BOŞLUK ile tekneyi doğrult'); }
+    txt = '⛑ Tekneyi doğrult';
+  } else if (m) {
+    if (m) { state.waypoint = { x: m[0], z: m[1], label: '🎓 ' + (L.k === 2 && L.i === 1 ? 'Kulüp iskelesi' : 'Şamandıra') }; SAIL_beam(m[0], m[1], L.k === 2 && L.i === 1 ? '#3ab0ff' : '#ffd23a'); }
+    const r = L.k === 2 && L.i === 1 ? 30 : 22;
+    if (d < r) {
+      if (L.k === 1 && L.tk < 2) txt = `↺ ${2 - L.tk} tramola daha at (şamandıranın yanında da olur)`;
+      else if (L.k === 2 && L.i === 0 && L.gb < 1) txt = '↻ Önce bir kavança at';
+      else { L.i++; try { AudioSys.pickup(); } catch (e) { } if (L.i < L.marks.length) floatText(`🟠 Şamandıra tamam · ${L.marks.length - L.i} kaldı`); }
+    }
+    if (!txt) txt = `🟠 ${L.k === 2 && L.i === 1 ? 'Kulübe dön' : 'Şamandıra ' + (L.i + 1) + '/' + (L.k === 2 ? 1 : L.marks.length)} · ${Math.round(d)} m`;
+  }
+  if (L.i >= L.marks.length) {
+    if (L.k === 0 && L.good < 15) { txt = `🪢 Trimi koru · iyi trim ${Math.floor(L.good)}/15 sn`; }
+    else return SAIL_lessonEnd(true), '';
+  }
+  const extra = L.k === 0 ? ` · ✅ iyi trim ${Math.min(15, Math.floor(L.good))}/15 sn` : L.k === 1 ? ` · ↺ ${L.tk} tramola` : ` · ↻ ${L.gb} kavança`;
+  return `🎓 ${SAIL_LES[L.k].n} · ${txt}${extra} · ⏱ ${SAIL_fmt(Math.max(0, L.lim - L.t))}`;
+}
+
+// ---------------- 🏁 regattas: 3 courses, AI rivals, start line + gun, OCS, mark roundings, finish; online races share the same code (R.mp)
+const SAIL_C = [
+  { n: 'Körfez Kupası', ic: '🌊', d: 'Rüzgâra göre kurulan orsa–pupa parkuru · 1 tur', wl: 1, sc: [640, -190], prize: [600, 350, 200], fee: 40, ai: [0.8, 0.85, 0.9], col: '#3ab0ff' },
+  { n: 'Palmiye Turu', ic: '🏝', d: 'Palmiye Adası\'nın etrafında 3 şamandıra · ~2 km', sc: [590, -90], marks: [[900, -430], [1130, -868], [1385, -520]], fin: [760, -205], prize: [900, 500, 300], fee: 60, ai: [0.86, 0.9, 0.94], col: '#2ee6a0' },
+  { n: 'Doğu Adaları Açık Deniz Yarışı', ic: '🧭', d: 'Marinadan Fener Adası\'nı dönüp Doğu Adaları\'na · ~1,7 km', sc: [600, -45], marks: [[1100, 250], [1500, 582]], fin: [1890, 322], prize: [1300, 700, 400], fee: 80, ai: [0.9, 0.94, 0.97], col: '#ffb030' },
+];
+const SAIL_RIV = [['Poyraz', '#e8443a', '#ffe9e0'], ['Lodos', '#2a6ad8', '#e8f0ff'], ['Karayel', '#2a9a4a', '#f0fff0'], ['Meltem', '#d8a010', '#fffbe8'], ['İmbat', '#8a3ac8', '#f6ecff']];
+function SAIL_courseLock(k) { const L = SAIL_L(); if (!L.mem) return 'ÜYELİK GEREKLİ'; if (k === 1 && !L.les[1]) return 'DERS 2 GEREKLİ'; if (k === 2 && !SAIL_cert()) return 'SERTİFİKA GEREKLİ'; return null; }
+function SAIL_course(k, d) {
+  const C = SAIL_C[k];
+  let marks, fin, sc = C.sc.slice();
+  if (C.wl) { const ux = Math.sin(d), uz = Math.cos(d); marks = [[sc[0] + ux * 340, sc[1] + uz * 340]]; fin = [sc[0] - ux * 28, sc[1] - uz * 28]; }
+  else { marks = C.marks.map(m => m.slice()); fin = C.fin.slice(); }
+  let nx = marks[0][0] - sc[0], nz = marks[0][1] - sc[1]; const nl = Math.hypot(nx, nz); nx /= nl; nz /= nl;
+  return { marks, fin, sc, nx, nz, px: nz, pz: -nx, hl: 42 };
+}
+function SAIL_gridPos(G, i) { const back = 58 + Math.floor(i / 4) * 13, lat = ((i % 4) - 1.5) * 13; return [G.sc[0] - G.nx * back + G.px * lat, G.sc[1] - G.nz * back + G.pz * lat]; }
+// o: { k, cls, mp: { rid, rs: [[rk, nm, col]] } | null, t0 (ms, shared clock), d (wind dir the course was laid out for) }
+function SAIL_race(k, cls, o = {}) {
+  if (SAIL.les || SAIL.race) { floatText('⛵ Zaten bir etkinliktesin'); return false; }
+  if (!o.mp && SAIL_busy()) { floatText('⛵ Şu an regata başlatılamaz'); return false; }
+  const C = SAIL_C[k], d = o.d ?? SAIL.W.d, G = SAIL_course(k, d), K = SAIL_K[cls];
+  const t0 = o.t0 || SAIL_now() + 30000;
+  const R = SAIL.race = { k, cls, C, G, K, t0, mp: null, ai: [], me: { mk: 0, st: 0, ocs: 0, fin: 0, front: 0, dq: '' }, boat: null, end: 0, first: 0, res: null, sendT: 0, gun: 0, warned: 0, n10: 0 };
+  let slot = 0;
+  if (o.mp) {
+    R.mp = { rid: o.mp.rid, rs: o.mp.rs.map(([rk, nm, col], i) => ({ rk: String(rk), nm: String(nm || 'Oyuncu').slice(0, 14), col: /^#[0-9a-f]{6}$/i.test(col) ? col : '#ffffff', slot: i, mk: 0, dd: 0, fin: 0, dq: '', seen: performance.now() })) };
+    const mine = R.mp.rs.find(r => r.rk === SAIL.me); if (!mine) { SAIL.race = null; return false; }
+    slot = mine.slot;
+  }
+  const [gx, gz] = SAIL_gridPos(G, slot), h = SAIL_headFor(G.sc[0] - gx, G.sc[1] - gz, K);
+  const c = R.boat = SAIL_loaner(cls, gx, gz, h, o.mp ? (MP.color || '#ff5a3a') : '#ff5a3a');
+  c.sl.sheet = 0.85; c.sl.tw0 = wrapA(h - SAIL.W.d);
+  SAIL_board(c);
+  if (!o.mp) {   // offline: 3 AI rivals of the same class
+    for (let i = 0; i < 3; i++) {
+      const [ax, az] = SAIL_gridPos(G, i + 1), [nm, col, sc] = SAIL_RIV[(k + i) % SAIL_RIV.length];
+      const b = SAIL_create(cls, col, ax, az, h, { noList: true, sail: sc, crew: '#ffd23a' });
+      b.mode = 'sailai'; b.sl.sheet = 0.85; b.sl.tw0 = wrapA(h - SAIL.W.d);
+      b.sailAI = { nm, col, sk: C.ai[i] * MR(0.98, 1.02), st: 0, sh: 0.8, mk: 0, stt: 0, ocs: 0, fin: 0, front: 0, tack: Math.sign(wrapA(h - SAIL.W.d)) || 1, decT: 0, go: MR(5, 9), capT: 0 };
+      const tg = SAIL_tag(nm, col); tg.position.set(0, cls === 'skeel' ? 12.5 : 7.6, 0); b.group.add(tg); b.sailTag = tg;
+      R.ai.push(b);
+    }
+  }
+  const pts = G.marks.map(m => ({ x: m[0], z: m[1], col: '#ff7a1a' }));
+  pts.push({ x: G.sc[0] + G.px * G.hl, z: G.sc[1] + G.pz * G.hl, col: '#ff7a1a', s: 0.8 }, { x: G.sc[0] - G.px * G.hl, z: G.sc[1] - G.pz * G.hl, col: '#3ab0ff', s: 1.3 });
+  if (!C.wl || Math.hypot(G.fin[0] - G.sc[0], G.fin[1] - G.sc[1]) > 60) pts.push({ x: G.fin[0] + G.px * 24, z: G.fin[1] + G.pz * 24, col: '#3ab0ff', s: 1.2 }, { x: G.fin[0] - G.px * 24, z: G.fin[1] - G.pz * 24, col: '#3ab0ff', s: 1.2 });
+  SAIL_marksShow(pts);
+  showBig(`${C.ic} ${C.n.toUpperCase()}`, C.col, 4, `${o.mp ? R.mp.rs.length + ' oyuncu · online' : '3 rakip'} · ${K.sh} · start ${Math.round((t0 - SAIL_now()) / 1000)} sn sonra · hattı silahtan önce geçme!`);
+  try { AudioSys.tone(440, 0.4, 0.12, 'square'); } catch (e) { }
+  if (!o.mp) { const L = SAIL_L(); L.races++; }
+  return true;
+}
+// progress score for standings: marks passed, then distance to the next one; finishers by time
+function SAIL_score(mk, d, fin, dq) { return dq ? -1e9 : fin ? 1e9 - fin : mk * 1e5 - d; }
+function SAIL_tgt(G, mk) { return mk < G.marks.length ? G.marks[mk] : G.fin; }
+// shared start-line / mark logic for the player and the AI (S: { mk, st, ocs, fin, front })
+function SAIL_progress(R, S, p, rel, isMe) {
+  const G = R.G, dx = p.x - G.sc[0], dz = p.z - G.sc[1], front = dx * G.nx + dz * G.nz > 0, lat = Math.abs(dx * G.px + dz * G.pz);
+  if (!S.st) {
+    if (rel < 0) { S.front = front; return; }
+    if (!S.gun) { S.gun = 1; if (front) { S.ocs = 1; if (isMe) { showBig('⚠ ERKEN ÇIKIŞ!', '#ff5050', 3, 'Hattın gerisine dön ve yeniden geç'); try { AudioSys.tone(300, 0.5, 0.15, 'square'); } catch (e) { } } } }
+    if (S.ocs && !front) { S.ocs = 0; if (isMe) floatText('✅ Hattın gerisindesin · şimdi yeniden çık'); }
+    if (!S.ocs && front && !S.front) { if (lat < G.hl + 6) { S.st = 1; S.t0 = rel; if (isMe) floatText(`🏁 Start! ${rel < 3 ? 'Mükemmel çıkış' : '+' + rel.toFixed(1) + ' sn'}`); } else if (isMe) floatText('⚠ Start hattını iki şamandıranın arasından geç'); }
+    S.front = front; return;
+  }
+  if (S.fin) return;
+  const t = SAIL_tgt(G, S.mk), d = Math.hypot(t[0] - p.x, t[1] - p.z), last = S.mk >= G.marks.length;
+  S.d = d;
+  if (d < (last ? 30 : 24)) {
+    if (last) { S.fin = Math.max(0.1, rel); return; }
+    S.mk++; if (isMe) { try { AudioSys.pickup(); } catch (e) { } floatText(`🟠 ${S.mk}. şamandıra döndü${S.mk < G.marks.length ? ' · sıradaki ' + (S.mk + 1) : ' · bitişe!'}`); }
+  }
+}
+function SAIL_raceEnd(why) {
+  const R = SAIL.race; if (!R) return;
+  SAIL.race = null; SAIL_marksHide(); state.waypoint = null;
+  for (const b of R.ai) { scene.remove(b.group); if (b.sailTag) { b.sailTag.material.map.dispose(); b.sailTag.material.dispose(); } b.group.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material.isMeshBasicMaterial && o.material.transparent) o.material.dispose(); }); }
+  R.ai.length = 0;
+  if (why) { showBig('🏁 REGATA BİTTİ', '#ff8a5a', 3, why); try { AudioSys.fail(); } catch (e) { } }
+  if (R.mp && !R.me.fin && !R.me.dq) SAIL_net({ t: 'sail_pr', rid: R.mp.rid, rk: SAIL.me, m: R.me.mk, dd: 0, f: 0, dq: 1 });
+  const c = R.boat; setTimeout(() => { if (c !== state.inCar) SAIL_dropLoaner(c); else c.sailLoanT = 1; }, 5000);
+}
+function SAIL_finishMe(R) {
+  const L = SAIL_L(), tm = R.me.fin, C = R.C;
+  if (R.mp) { SAIL_net({ t: 'sail_pr', rid: R.mp.rid, rk: SAIL.me, m: R.me.mk, dd: 0, f: Math.round(tm * 100) / 100 }); showBig('🏁 BİTİŞ!', '#7dff9a', 3, `${SAIL_fmt(tm)} · diğerleri bekleniyor`); try { AudioSys.success(); } catch (e) { } R.end = Math.max(R.end, performance.now() + 60000); return; }
+  const place = 1 + R.ai.filter(b => b.sailAI.Q && b.sailAI.Q.fin && b.sailAI.Q.fin < tm).length, medal = place <= 3 ? 4 - place : 0;
+  const prize = C.prize[place - 1] || 0;
+  if (prize) earn(prize, '⛵ Regata ödülü');
+  L.med[R.k] = Math.max(L.med[R.k], medal); if (place === 1) L.wins++;
+  const nb = !L.best[R.k] || tm < L.best[R.k]; if (nb) L.best[R.k] = Math.round(tm * 10) / 10;
+  L.earned += prize;
+  showBig(`${['', '🥉', '🥈', '🥇'][medal] || '🏁'} ${place}. OLDUN!`, medal === 3 ? '#ffd23a' : '#7dff9a', 5, `${C.n} · ${SAIL_fmt(tm)}${nb ? ' · 🏆 rekor' : ''}${prize ? ` · +$${prize}` : ''}`);
+  try { AudioSys.success(); } catch (e) { }
+  try { if (typeof hubEv === 'function') hubEv('sail'); } catch (e) { }
+  if (R.k === 2) setTimeout(() => floatText('🏝 Doğu Adaları\'na hoş geldin · iskeleye yanaşabilir ya da tekneyle dönebilirsin'), 3500);
+  R.res = 1; setTimeout(() => { if (SAIL.race === R) SAIL_raceEnd(''); }, 8000);
+}
+// AI skipper: VMG beats on laylines, gybes downwind, eases in puffs, rights a capsize
+function SAIL_aiTick(R, b, dt, rel) {
+  const A = b.sailAI, S = b.sl, K = SAIL_K[b.kind], p = b.group.position, ng = K.ng * Math.PI / 180, Q = A.Q || (A.Q = { mk: 0, st: 0, ocs: 0, fin: 0, front: 0, gun: 0, d: 0 });
+  A.decT -= dt;
+  if (A.decT <= 0) {
+    A.decT = 0.25;
+    const G = R.G, lane = (R.ai.indexOf(b) - 1) * 14;
+    let tx, tz, hold = false;
+    if (!Q.st) {   // pre-start: hold ~26 m behind the line, go a few seconds before the gun
+      hold = rel < -A.go;
+      tx = G.sc[0] + (hold ? -G.nx * 26 : G.nx * 80) + G.px * lane; tz = G.sc[1] + (hold ? -G.nz * 26 : G.nz * 80) + G.pz * lane;
+      if (Q.ocs) { tx = G.sc[0] - G.nx * 20 + G.px * lane; tz = G.sc[1] - G.nz * 20 + G.pz * lane; }
+    } else { const t = SAIL_tgt(G, Q.mk); tx = t[0]; tz = t[1]; }
+    const hb = Math.atan2(tx - p.x, tz - p.z), twaB = wrapA(hb - SAIL.W.d), beat = ng + 0.12, run = 2.62;
+    let want;
+    if (Math.abs(twaB) < beat) { if (A.tack * twaB < -beat + 0.04) A.tack = -A.tack; want = A.tack * beat; }
+    else if (Math.abs(twaB) > run) { if (A.tack * twaB < -run + 0.04) A.tack = -A.tack; want = A.tack * run; }
+    else { want = twaB; A.tack = Math.sign(twaB) || A.tack; }
+    A.hd = wrapA(SAIL.W.d + want);
+    const near = hold && Math.hypot(tx - p.x, tz - p.z) < 18;
+    A.sh = near ? 1 : clamp(SAIL_optSheet(K, Math.abs(S.awa)) + (Math.abs(S.heel) > (K.cap ? K.cap * 0.72 : 0.8) ? 0.3 : 0) + (1 - A.sk) * 0.5 * Math.sin(state.now * 0.3 + A.go), 0, 1);
+  }
+  A.st = clamp(wrapA(b.h - A.hd) * 2.2, -1, 1);
+  if (S.cap && S.rec <= 0) { A.capT += dt; if (A.capT > 2) { S.rec = 0.01; A.capT = 0; } }
+  SAIL_phys(b, dt, 0, 0);
+  SAIL_progress(R, Q, p, rel, false);
+  A.fin = Q.fin; A.mk = Q.mk; A.d = Q.d || 0;
+}
+// boats bump each other (player + AI + loaners), simple circle push
+function SAIL_bump(list) {
+  for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+    const a = list[i], b = list[j], pa = a.group.position, pb = b.group.position, dx = pb.x - pa.x, dz = pb.z - pa.z, d = Math.hypot(dx, dz), r = (a.kind === 'skeel' ? 2.4 : 1.4) + (b.kind === 'skeel' ? 2.4 : 1.4);
+    if (d > 0.01 && d < r) { const k = (r - d) / 2, ux = dx / d, uz = dz / d; pa.x -= ux * k; pa.z -= uz * k; pb.x += ux * k; pb.z += uz * k; a.vx *= 0.8; a.vz *= 0.8; b.vx *= 0.8; b.vz *= 0.8; }
+  }
+}
+function SAIL_raceTick(dt) {
+  const R = SAIL.race; if (!R) return '';
+  const rel = (SAIL_now() - R.t0) / 1000, c = R.boat, me = state.inCar === c, p = c.group.position;
+  for (const b of R.ai) SAIL_aiTick(R, b, dt, rel);
+  SAIL_bump([c, ...R.ai]);
+  if (R.res) return `🏁 ${R.C.n} · bitti`;
+  // countdown: horn at −10 / −5 / 0
+  if (rel < 0) { const s = Math.ceil(-rel); if (s !== R.lastS) { R.lastS = s; if (s === 10 || s === 5 || s <= 3) try { AudioSys.tone(s <= 3 ? 880 : 520, 0.18, 0.1, 'square'); } catch (e) { } } }
+  else if (!R.gun) { R.gun = 1; try { AudioSys.tone(330, 0.8, 0.18, 'square'); } catch (e) { } showBig('🔫 START!', '#ffd23a', 1.6); }
+  SAIL_progress(R, R.me, p, rel, true);
+  const S = R.me;
+  if (!me) { R.off = (R.off || 0) + dt; if (R.off > 25) return SAIL_dq(R, 'Tekneyi terk ettin'), ''; } else R.off = 0;
+  const G = R.G, t = S.st ? SAIL_tgt(G, S.mk) : G.sc, d = Math.hypot(t[0] - p.x, t[1] - p.z);
+  if (d > 1400 && rel > 0) return SAIL_dq(R, 'Parkurdan çok uzaklaştın'), '';
+  if (rel > 900) return SAIL_dq(R, 'Süre doldu (15 dk)'), '';
+  if (S.fin && !R.finDone) { R.finDone = 1; SAIL_finishMe(R); }
+  state.waypoint = S.fin ? null : { x: t[0], z: t[1], label: S.st ? (S.mk < G.marks.length ? `🟠 ${S.mk + 1}. şamandıra` : '🏁 Bitiş') : '🏁 Start hattı' };
+  SAIL_beam(S.fin ? null : t[0], t[1], S.st && S.mk >= G.marks.length ? '#3ab0ff' : '#ffd23a');
+  // standings
+  const rows = [{ nm: 'Sen', me: 1, sc: SAIL_score(S.st ? S.mk : -1, S.d || d, S.fin, S.dq), fin: S.fin }];
+  for (const b of R.ai) { const Q = b.sailAI.Q || {}; rows.push({ nm: b.sailAI.nm, sc: SAIL_score(Q.st ? Q.mk : -1, Q.d || 0, Q.fin, 0), fin: Q.fin }); }
+  if (R.mp) for (const r of R.mp.rs) if (r.rk !== SAIL.me) rows.push({ nm: r.nm, sc: SAIL_score(r.mk, r.dd, r.fin, r.dq), fin: r.fin, dq: r.dq });
+  rows.sort((a, b) => b.sc - a.sc); R.rows = rows;
+  const pos = rows.findIndex(r => r.me) + 1;
+  // online: progress packets 4 Hz, end when everybody is done
+  if (R.mp) {
+    R.sendT -= dt; if (R.sendT <= 0) { R.sendT = 0.25; SAIL_net({ t: 'sail_pr', rid: R.mp.rid, rk: SAIL.me, m: S.mk + (S.st ? 0 : -1), dd: Math.round(S.d || d), f: S.fin ? Math.round(S.fin * 100) / 100 : 0 }); }
+    const now = performance.now();
+    for (const r of R.mp.rs) if (r.rk !== SAIL.me && !r.fin && !r.dq && now - r.seen > 15000) { r.dq = 'bağlantı'; floatText(`⛵ ${r.nm} yarıştan düştü`); }
+    const others = R.mp.rs.filter(r => r.rk !== SAIL.me), done = (S.fin || S.dq) && others.every(r => r.fin || r.dq);
+    if (!R.first && (S.fin || others.some(r => r.fin))) R.first = now;
+    if (done || (R.first && now - R.first > 120000)) return SAIL_mpResults(R), '';
+  }
+  if (rel < 0) {
+    const dx = p.x - G.sc[0], dz = p.z - G.sc[1], dl = -(dx * G.nx + dz * G.nz), eta = dl / Math.max(0.5, c.sl.v);
+    return `🏁 ${R.C.n} · start ${Math.ceil(-rel)} sn · hatta ${Math.max(0, Math.round(dl))} m${dl < 0 ? ' · ⚠ HATTIN ÖNÜNDESİN' : c.sl.v > 1 && eta < -rel - 1 ? ' · ⚠ erken varacaksın, yavaşla' : ''}`;
+  }
+  if (!S.st) return `🏁 ${S.ocs ? '⚠ Erken çıkış · hattın gerisine dön' : 'Start hattını geç'} · ⏱ ${SAIL_fmt(rel)}`;
+  return `🏁 ${S.mk < G.marks.length ? `Şamandıra ${S.mk + 1}/${G.marks.length}` : 'Bitişe'} · ${Math.round(d)} m · ${pos}./${rows.length} · ⏱ ${SAIL_fmt(rel)}`;
+}
+function SAIL_dq(R, why) {
+  R.me.dq = why;
+  if (R.mp) { SAIL_net({ t: 'sail_pr', rid: R.mp.rid, rk: SAIL.me, m: R.me.mk, dd: 0, f: 0, dq: 1 }); showBig('⛔ DİSKALİFİYE', '#ff5050', 3, why); R.end = 1; return; }
+  SAIL_raceEnd(why);
+}
+function SAIL_mpResults(R) {
+  const rs = R.mp.rs.map(r => r.rk === SAIL.me ? { ...r, fin: R.me.fin, dq: R.me.dq } : r);
+  const fin = rs.filter(r => r.fin && !r.dq).sort((a, b) => a.fin - b.fin), N = rs.length, pool = 400 * N, cut = N === 2 ? [0.7, 0.3] : [0.5, 0.3, 0.2];
+  const my = fin.findIndex(r => r.rk === SAIL.me), L = SAIL_L();
+  let pay = 0; if (my >= 0 && my < cut.length) { pay = Math.round(pool * cut[my]); earn(pay, '⛵ Online regata'); L.earned += pay; }
+  L.onl++; if (my === 0) L.onlW++;
+  const tbl = fin.map((r, i) => `${i + 1}. ${r.nm} ${SAIL_fmt(r.fin)}`).join(' · ') || 'bitiren yok';
+  showBig(my >= 0 ? `${['🥇', '🥈', '🥉'][my] || '🏁'} ${my + 1}. OLDUN!` : '🏁 ONLINE REGATA BİTTİ', my === 0 ? '#ffd23a' : '#7dff9a', 6, `${tbl}${pay ? ` · +$${pay}` : ''}`);
+  try { if (my >= 0) AudioSys.success(); } catch (e) { }
+  SAIL_raceEnd('');
+}
+
+// ---------------- 🌐 online regatta lobby (like the MPR online races): owner broadcasts, others join, start time on the shared clock
+const SAIL_LOBMAX = 8;
+function SAIL_lobMsg(L) { return { t: 'sail_inv', rid: L.rid, c: L.c, cls: L.cls, ld: L.ld, lk: L.lk, d: Math.round(L.d * 1000) / 1000, rs: L.rs.map(r => [r.rk, r.nm, r.col]) }; }
+function SAIL_lobCreate(k, cls) {
+  if (!MP.on) { floatText('🌐 Önce bir odaya katıl'); return; }
+  if (SAIL.lob || SAIL.race || SAIL.les) { floatText('⛵ Zaten bir etkinliktesin'); return; }
+  SAIL.lob = { rid: SAIL.me + '-' + Date.now().toString(36), c: k, cls, own: true, ld: MP.name, lk: SAIL.me, d: SAIL.W.d, rs: [{ rk: SAIL.me, nm: MP.name, col: MP.color }], seen: performance.now() };
+  SAIL.lobT = 0; SAIL_net(SAIL_lobMsg(SAIL.lob));
+  showBig('⛵ ONLINE REGATA KURULDU', '#3ab0ff', 3, `${SAIL_C[k].n} · ${SAIL_K[cls].sh} · odadaki herkese davet gitti`);
+}
+function SAIL_lobJoin(rid) {
+  const I = SAIL.invs.get(rid); if (!I) return;
+  if (SAIL.lob || SAIL.race || SAIL.les) { floatText('⛵ Zaten bir etkinliktesin'); return; }
+  if (I.rs.length >= SAIL_LOBMAX) { floatText('⛵ Regata dolu'); return; }
+  SAIL.lob = { ...I, own: false, seen: performance.now(), rs: I.rs.slice() }; SAIL.invs.delete(rid);
+  SAIL_net({ t: 'sail_join', rid, rk: SAIL.me, nm: MP.name, col: MP.color });
+  floatText(`⛵ Regataya katıldın · ${I.ld} başlatınca start hattına ışınlanacaksın`);
+}
+function SAIL_lobLeave() {
+  const L = SAIL.lob; if (!L) return;
+  SAIL_net(L.own ? { t: 'sail_x', rid: L.rid } : { t: 'sail_quit', rid: L.rid, rk: SAIL.me });
+  SAIL.lob = null; floatText('⛵ Lobiden çıktın');
+}
+function SAIL_lobStart() {
+  const L = SAIL.lob; if (!L || !L.own) return;
+  if (L.rs.length < 2) { floatText('⛵ Başlatmak için en az 2 oyuncu gerekli'); return; }
+  const t0 = SAIL_now() + 25000, rs = L.rs.map(r => [r.rk, r.nm, r.col]);
+  SAIL_net({ t: 'sail_go', rid: L.rid, c: L.c, cls: L.cls, rs, t0, d: L.d });
+  SAIL.lob = null;
+  SAIL_race(L.c, L.cls, { mp: { rid: L.rid, rs }, t0, d: L.d });
+}
+function SAIL_lobTick(dt) {
+  const L = SAIL.lob, now = performance.now();
+  for (const [rid, I] of SAIL.invs) if (now - I.seen > 8000) SAIL.invs.delete(rid);
+  if (!MP.on) { if (L) SAIL.lob = null; SAIL.invs.clear(); return; }
+  if (!L) return;
+  if (L.own) { SAIL.lobT -= dt; if (SAIL.lobT <= 0) { SAIL.lobT = 2; SAIL_net(SAIL_lobMsg(L)); } }
+  else if (now - L.seen > 18000) { SAIL.lob = null; floatText('⛵ Regata lobisi kapandı'); }
+}
+PLUG.packets.push(d => {
+  if (typeof d.t !== 'string' || d.t.slice(0, 5) !== 'sail_') return false;
+  const L = SAIL.lob, now = performance.now();
+  if (d.t === 'sail_inv') {
+    if (!SAIL_C[d.c] || !SAIL_K[d.cls] || !Array.isArray(d.rs)) return true;
+    if (L && L.rid === d.rid && !L.own) { L.rs = d.rs.map(([rk, nm, col]) => ({ rk: String(rk), nm: String(nm).slice(0, 14), col })); L.seen = now; if (!L.rs.some(r => r.rk === SAIL.me)) { SAIL.lob = null; floatText('⛵ Lobiden çıkarıldın'); } return true; }
+    if (SAIL.race && SAIL.race.mp && SAIL.race.mp.rid === d.rid) return true;
+    const had = SAIL.invs.has(d.rid);
+    SAIL.invs.set(d.rid, { rid: d.rid, c: d.c, cls: d.cls, ld: String(d.ld || 'Oyuncu').slice(0, 14), lk: String(d.lk), d: +d.d || SAIL.W.d, rs: d.rs.map(([rk, nm, col]) => ({ rk: String(rk), nm: String(nm).slice(0, 14), col })), seen: now });
+    if (!had && !SAIL.race && !L) { floatText(`⛵ ${String(d.ld || 'Bir oyuncu').slice(0, 14)} online regata kurdu · ${SAIL_C[d.c].n} · ⛵ Yelken uygulamasından katıl`); try { AudioSys.tone(880, 0.1, 0.06, 'sine'); } catch (e) { } }
+    return true;
+  }
+  if (d.t === 'sail_join') { if (L && L.own && L.rid === d.rid && !L.rs.some(r => r.rk === String(d.rk)) && L.rs.length < SAIL_LOBMAX) { L.rs.push({ rk: String(d.rk), nm: String(d.nm || 'Oyuncu').slice(0, 14), col: d.col }); SAIL.lobT = 0; floatText(`⛵ ${String(d.nm || 'Bir oyuncu').slice(0, 14)} regataya katıldı`); } return true; }
+  if (d.t === 'sail_quit') { if (L && L.own && L.rid === d.rid) { L.rs = L.rs.filter(r => r.rk !== String(d.rk)); SAIL.lobT = 0; } return true; }
+  if (d.t === 'sail_x') { SAIL.invs.delete(d.rid); if (L && L.rid === d.rid && !L.own) { SAIL.lob = null; floatText('⛵ Regata iptal edildi'); } return true; }
+  if (d.t === 'sail_go') {
+    SAIL.invs.delete(d.rid);
+    if (!L || L.rid !== d.rid || !Array.isArray(d.rs) || !d.rs.some(r => String(r[0]) === SAIL.me)) return true;
+    SAIL.lob = null;
+    if (SAIL.race || SAIL.les) return true;
+    if (state.inCar && !state.inCar.sl) exitCar(true);
+    SAIL_race(d.c, SAIL_K[d.cls] ? d.cls : 'sdinghy', { mp: { rid: d.rid, rs: d.rs }, t0: +d.t0, d: +d.d });
+    return true;
+  }
+  if (d.t === 'sail_pr') {
+    const R = SAIL.race; if (!R || !R.mp || R.mp.rid !== d.rid) return true;
+    const r = R.mp.rs.find(q => q.rk === String(d.rk)); if (!r || r.rk === SAIL.me) return true;
+    r.mk = +d.m || 0; r.dd = +d.dd || 0; r.seen = now;
+    if (d.f && !r.fin) { r.fin = +d.f; floatText(`🏁 ${r.nm} bitirdi · ${SAIL_fmt(r.fin)}`); }
+    if (d.dq && !r.dq) { r.dq = 'çekildi'; floatText(`⛵ ${r.nm} yarıştan çekildi`); }
+    return true;
+  }
+  return true;
+});
+
+// ---------------- 🧭 HUD: wind compass (boat-up: true wind arrow, apparent wind, no-go sector, boom, next mark), tell-tales, heel, race line
+function SAIL_dom() {
+  if (SAIL.hud) return;
+  const h = document.createElement('div'); h.id = 'sailHud';
+  h.innerHTML = '<canvas id="sailCv" width="112" height="112"></canvas><div id="sailTx"></div>';
+  (($('hud')) || document.body).appendChild(h); SAIL.hud = h; SAIL.cv = h.querySelector('canvas'); SAIL.cx = SAIL.cv.getContext('2d'); SAIL.tx = h.querySelector('#sailTx');
+  const inv = document.createElement('div'); inv.id = 'sailInv'; document.body.appendChild(inv); SAIL.inv = inv;
+  inv.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; e.stopPropagation(); if (b.dataset.sj) SAIL_lobJoin(b.dataset.sj); else if (b.dataset.sn) { const I = SAIL.invs.get(b.dataset.sn); if (I) I.no = 1; } SAIL.invKey = ''; });
+  const T = $('touch'); if (!T) return;
+  const o = { passive: false };
+  for (const [id, html, key, fn] of [['sailIn', '⇤<br><small>ISKOTA ÇEK</small>', 'SailIn'], ['sailOut', '⇥<br><small>ISKOTA BOŞ</small>', 'SailOut'], ['sailTack', '↺<br>TRAMOLA', null, SAIL_tackBtn]]) {
+    const b = document.createElement('div'); b.className = 'btn sailB'; b.id = id; b.innerHTML = html; T.appendChild(b); SAIL.btn[id] = b;
+    b.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); b.classList.add('down'); if (key) keys[key] = true; if (fn) fn(); }, o);
+    const up = e => { e.preventDefault(); b.classList.remove('down'); if (key) keys[key] = false; }; b.addEventListener('touchend', up, o); b.addEventListener('touchcancel', up, o);
+  }
+}
+try { HUDX_REG.push(hudxR('sailHud', '⛵ Yelken göstergesi', 'hud', 't'), hudxR('sailIn', '🪢 Iskotayı çek', 'touch', 'bmfx', 'c'), hudxR('sailOut', '🪢 Iskotayı boşla', 'touch', 'bmfx', 'c'), hudxR('sailTack', '↺ Tramola / kavança', 'touch', 'bmfx', 'c'));
+  for (const r of HUDX_REG.slice(-4)) HUDX_BY[r.id] = r; } catch (e) { console.error('sail hudx', e); }
+function SAIL_draw(c) {
+  const g = SAIL.cx, W = 112, C = 56, R0 = 50, S = c.sl, K = SAIL_K[c.kind]; if (!g) return;
+  g.clearRect(0, 0, W, W);
+  g.fillStyle = 'rgba(6,20,34,0.78)'; g.beginPath(); g.arc(C, C, R0 + 4, 0, 7); g.fill();
+  g.strokeStyle = 'rgba(255,255,255,0.25)'; g.lineWidth = 1; g.beginPath(); g.arc(C, C, R0, 0, 7); g.stroke();
+  const at = (a, r) => [C + Math.sin(a) * r, C - Math.cos(a) * r];
+  // no-go sector around the true wind
+  const ng = K.ng * Math.PI / 180, tw = S.twa;
+  g.fillStyle = Math.abs(tw) < ng ? 'rgba(255,60,60,0.55)' : 'rgba(255,60,60,0.28)';
+  g.beginPath(); g.moveTo(C, C); for (let i = 0; i <= 12; i++) { const [x, y] = at(tw - ng + 2 * ng * i / 12, R0); g.lineTo(x, y); } g.closePath(); g.fill();
+  // compass ticks (N = −z) relative to the bow
+  g.fillStyle = '#cfe6ff'; g.font = 'bold 10px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (const [n, wa] of [['K', Math.PI], ['D', Math.PI / 2], ['G', 0], ['B', -Math.PI / 2]]) { const [x, y] = at(wrapA(c.h - wa), R0 - 7); g.fillText(n, x, y); }
+  // next mark bearing
+  const tg = SAIL.tgt;
+  if (tg) { const a = wrapA(c.h - Math.atan2(tg[0] - c.group.position.x, tg[1] - c.group.position.z)); const [x, y] = at(a, R0 + 1); g.fillStyle = '#ffd23a'; g.beginPath(); g.arc(x, y, 5, 0, 7); g.fill(); }
+  // boat (bow up) + boom
+  g.fillStyle = '#f4f4f0'; g.beginPath(); g.moveTo(C, C - 17); g.quadraticCurveTo(C + 9, C - 2, C + 6, C + 15); g.lineTo(C - 6, C + 15); g.quadraticCurveTo(C - 9, C - 2, C, C - 17); g.fill();
+  g.strokeStyle = S.luff > 0.2 ? '#ff8a5a' : '#2a8cff'; g.lineWidth = 3; g.beginPath(); g.moveTo(C, C - 5); g.lineTo(C - Math.sin(S.boom) * 18, C - 5 + Math.cos(S.boom) * 18); g.stroke();
+  // true wind arrow (from the rim towards the boat), apparent wind (thin cyan)
+  const arrow = (a, r0, r1, col, w) => { const [x0, y0] = at(a, r0), [x1, y1] = at(a, r1); g.strokeStyle = g.fillStyle = col; g.lineWidth = w; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); const hx = x1 - x0, hy = y1 - y0, l = Math.hypot(hx, hy) || 1, ux = hx / l, uy = hy / l; g.beginPath(); g.moveTo(x1 + ux * 4, y1 + uy * 4); g.lineTo(x1 - ux * 5 - uy * 5, y1 - uy * 5 + ux * 5); g.lineTo(x1 - ux * 5 + uy * 5, y1 - uy * 5 - ux * 5); g.closePath(); g.fill(); };
+  arrow(tw, R0 + 2, 24, '#ffffff', 3.5);
+  arrow(S.awa, R0 - 4, 30, '#5ae6ff', 1.6);
+}
+function SAIL_trimTxt(S, K) {
+  if (S.cap) return ['🌊', 'Alabora!', '#ff8a3a'];
+  if (Math.abs(S.twa) < K.ng * Math.PI / 180) return ['⛔', 'Rüzgârın gözündesin · dümeni kır', '#ff6a6a'];
+  if (S.luff > 0.2) return ['⬅', 'Iskotayı çek (yelken boşalıyor)', '#ffd23a'];
+  if (S.dw < 0.5 && S.alpha > K.opt + 0.28) return ['➡', 'Iskotayı boşla (yelken boğuldu)', '#ffb030'];
+  return ['✅', 'İyi trim', '#7dff9a'];
+}
+function SAIL_tells(S, K) {   // two tell-tales: windward flutters when luffing, leeward stalls when over-sheeted
+  const ww = S.luff > 0.2 || Math.abs(S.twa) < K.ng * Math.PI / 180, lw = !ww && S.dw < 0.5 && S.alpha > K.opt + 0.28;
+  const t = state.now * 12, f = on => on ? `transform:rotate(${(Math.sin(t) * 30 - 20).toFixed(0)}deg)` : 'transform:rotate(0deg)';
+  return `<span class="stt"><i style="background:#ff4a4a;${f(ww)}"></i><i style="background:#3aff8a;${f(lw)}"></i></span>`;
+}
+function SAIL_hudTick() {
+  const c = state.inCar, on = !!(c && c.sl);
+  document.body.classList.toggle('sailOn', on);
+  if (!SAIL.hud) return;
+  const ev = SAIL.race ? SAIL.raceTxt : SAIL.les ? SAIL.lesTxt : '';
+  if (!on) { if (SAIL.hud.style.display !== 'none') SAIL.hud.style.display = 'none'; return; }
+  SAIL.hud.style.display = 'flex';
+  const S = c.sl, K = SAIL_K[c.kind], [pi, pn] = SAIL_pos(Math.abs(S.twa), K), [ti, tt, tc] = SAIL_trimTxt(S, K), dn = SAIL_dirName(SAIL.W.d);
+  const pol = SAIL_polar(K, S.twa, S.tws), pc = pol > 0.3 ? Math.round(clamp(S.v / pol, 0, 1.2) * 100) : 0, hd = Math.round(Math.abs(S.heel) * 180 / Math.PI);
+  SAIL.tgt = SAIL.race ? (SAIL.race.me.st ? SAIL_tgt(SAIL.race.G, SAIL.race.me.mk) : SAIL.race.G.sc) : SAIL.les && SAIL.les.marks[SAIL.les.i] ? SAIL.les.marks[SAIL.les.i] : null;
+  SAIL_draw(c);
+  const warn = S.cap ? (S.rec > 0 ? '⛑ Doğruluyor…' : isTouch ? '⛑ DÜZELT düğmesine bas' : '⛑ BOŞLUK: tekneyi doğrult') : (K.cap && Math.abs(S.heel) > K.cap * 0.8) ? '⚠ Alabora olacaksın · ıskotayı boşla!' : (!K.cap && Math.abs(S.heel) > 0.8) ? '⚠ Fazla yatıyor · ıskotayı boşla' : '';
+  const h = `<div class="s1"><b>⛵ ${SAIL_kn(Math.max(0, S.v)).toFixed(1)} kn</b> · ${pi} ${pn}${pc ? ` · polar %${pc}` : ''}</div>`
+    + `<div>🌬 ${Math.round(SAIL_kn(S.tws))} kn ${dn[0]} (${dn[1]}) · Bft ${SAIL.W.bft}${SAIL.stf > 0.4 ? ' · ⛈' : ''}</div>`
+    + `<div style="color:${tc}">${SAIL_tells(S, K)} ${ti} ${tt} · ıskota %${Math.round(S.sheet * 100)}${SAIL.auto || SAIL_L().auto ? ' · OTO' : ''}</div>`
+    + `<div>↔ yatış ${hd}°<span class="shb"><i style="width:${Math.min(100, hd / (K.cap ? K.cap * 57.3 : 60) * 100).toFixed(0)}%;background:${hd > (K.cap ? 45 : 40) ? '#ff5a3a' : '#7dd8ff'}"></i></span>${warn ? ` <b style="color:#ff8a5a">${warn}</b>` : ''}</div>`
+    + (ev ? `<div class="s2">${ev}</div>` : '')
+    + (!isTouch && !SAIL.race && !SAIL.les && SAIL.hintN < 40 ? '<div class="s3">W/S ıskota · A/D dümen · BOŞLUK tramola/kavança · G otomatik trim</div>' : '');
+  if (h !== SAIL.hudKey) { SAIL.hudKey = h; SAIL.tx.innerHTML = h; }
+  const tb = SAIL.btn.sailTack; if (tb) { const lab = S.cap ? '⛑<br>DÜZELT' : Math.abs(S.twa) < Math.PI / 2 ? '↺<br>TRAMOLA' : '↻<br>KAVANÇA'; if (tb._l !== lab) { tb._l = lab; tb.innerHTML = lab; } }
+}
+function SAIL_invTick() {
+  if (!SAIL.inv) return;
+  let I = null; for (const v of SAIL.invs.values()) if (!v.no && !SAIL.lob && !SAIL.race) { I = v; break; }
+  const L = SAIL.lob, key = I ? I.rid + I.rs.length : L ? 'L' + L.rid + L.rs.length + L.own : '';
+  if (key === SAIL.invKey) return; SAIL.invKey = key;
+  if (I) SAIL.inv.innerHTML = `<b>⛵ ${esc(I.ld)}</b> online regata kurdu<br><small>${SAIL_C[I.c].ic} ${SAIL_C[I.c].n} · ${SAIL_K[I.cls].sh} · ${I.rs.length}/${SAIL_LOBMAX}</small><div><button data-sj="${esc(I.rid)}">✅ Katıl</button><button data-sn="${esc(I.rid)}">✕</button></div>`;
+  else if (L) SAIL.inv.innerHTML = `<b>⛵ ${SAIL_C[L.c].n}</b> · ${SAIL_K[L.cls].sh}<br><small data-noi18n>${L.rs.map(r => esc(r.nm)).join(' · ')}</small><br><small>${L.own ? (L.rs.length < 2 ? 'Oyuncular bekleniyor…' : '⛵ Yelken uygulamasından başlat') : 'Kurucu başlatınca start hattına ışınlanacaksın'}</small>`;
+  SAIL.inv.style.display = I || L ? 'block' : 'none';
+}
+
+// ---------------- 🛎 club desk (shop menu)
+function SAIL_deskItems() {
+  const L = SAIL_L(), it = [], W = SAIL.W, dn = SAIL_dirName(W.d), busy = SAIL.race || SAIL.les;
+  it.push({ sec: `⛵ Vista Yelken Kulübü · 🌬 ${Math.round(SAIL_kn(W.s))} kn ${dn[1]} · Bft ${W.bft} ${SAIL_BFT[W.bft]}` });
+  it.push({ name: '🎫 Kulüp üyeliği', desc: 'Dingiler ücretsiz · yelken okulu ve regatalar · iskeledeki tekneye bin', price: L.mem ? 0 : 150, dis: L.mem ? 'ÜYESİN' : null, buy: () => { L.mem = 1; SAIL_lockTick(); showBig('⛵ KULÜBE HOŞ GELDİN', '#3ab0ff', 3.5, 'İskeledeki dingiye bin ya da yelken okuluna başla'); } });
+  it.push({ sec: '🎓 Yelken okulu' });
+  SAIL_LES.forEach((D, k) => it.push({ name: `${L.les[k] ? '✅' : '🎓'} ${D.n}`, desc: `${D.d}${L.les[k] ? ' · ' + '⭐'.repeat(L.les[k]) : ` · ilk geçişte +$${D.pay}`}`, price: D.price,
+    dis: !L.mem ? 'ÜYELİK GEREKLİ' : k > 0 && !L.les[k - 1] ? `DERS ${k} GEREKLİ` : busy ? 'MEŞGULSÜN' : null, close: true, buy: () => { if (!SAIL_lesson(k)) { state.money += D.price; } } }));
+  it.push({ sec: '🏁 Regatalar · 3 rakip tekne' });
+  SAIL_C.forEach((C, k) => {
+    const lock = SAIL_courseLock(k), m = L.med[k], cls = k === 2 || (L.les[1] && k === 1) ? 'skeel' : 'sdinghy';
+    it.push({ name: `${['', '🥉', '🥈', '🥇'][m] || C.ic} ${C.n}`, desc: `${C.d} · ${SAIL_K[cls].sh}${L.best[k] ? ' · rekor ' + SAIL_fmt(L.best[k]) : ''} · 🥇 $${C.prize[0]}`, price: C.fee,
+      dis: lock || (busy ? 'MEŞGULSÜN' : null), close: true, buy: () => { if (!SAIL_race(k, cls)) state.money += C.fee; } });
+  });
+  if (MP.on) {
+    it.push({ sec: '🌐 Online regata · odadaki oyuncularla' });
+    SAIL_C.forEach((C, k) => it.push({ name: `🌐 ${C.n}`, desc: 'Lobi kur · davet odadaki herkese gider · start saati herkes için aynı', price: 0, btn: 'LOBİ KUR', dis: !L.mem ? 'ÜYELİK GEREKLİ' : SAIL.lob || busy ? 'MEŞGULSÜN' : null, close: true, buy: () => SAIL_lobCreate(k, k === 2 ? 'skeel' : 'sdinghy') }));
+  }
+  it.push({ sec: '⚙ Tekne' });
+  it.push({ name: `🪢 Otomatik trim: ${L.auto ? 'AÇIK' : 'KAPALI'}`, desc: 'Yeni başlayanlar için: ıskotayı kulüp ayarlasın (ıskotaya dokununca kapanır)', price: 0, btn: L.auto ? 'KAPAT' : 'AÇ', buy: () => { L.auto = L.auto ? 0 : 1; } });
+  it.push({ name: '⚓ Kulüp teknelerini iskeleye getir', desc: 'Dışarıda kalan kulüp tekneleri bağlama yerine döner', price: 0, btn: 'GETİR', dis: !SAIL.built ? '—' : null, buy: () => { for (const c of SAIL.boats) if (c !== state.inCar) SAIL_return(c); floatText('⚓ Kulüp tekneleri iskelede'); } });
+  return it;
+}
+PLUG.shops.sail = { title: '⛵ VİSTA YELKEN KULÜBÜ', items: SAIL_deskItems };
+function SAIL_lockTick() { for (const c of SAIL.boats) c.locked = !SAIL_canUse(c) && c !== state.inCar; }
+
+// ---------------- 📱 phone app ⛵ Yelken
+function SAIL_appHtml(head) {
+  const L = SAIL_L(), W = SAIL.W, dn = SAIL_dirName(W.d), brg = Math.round(SAIL_brg(W.d));
+  let s = head('⛵ Yelken', '#1f5fa8') + '<div class="phBody">';
+  s += `<div class="phRow"><i class="phIc">🌬</i><div><b>${Math.round(SAIL_kn(W.s))} kn · ${dn[1]} (${dn[0]} ${brg}°)</b><small>Bft ${W.bft} · ${SAIL_BFT[W.bft]}${SAIL.stf > 0.4 ? ' · ⛈ fırtına rüzgârı' : ''} · herkes için aynı rüzgâr</small></div></div>`;
+  // forecast from the shared clock
+  const fc = [10, 20, 30, 45].map(m => { const w = SAIL_wind(SAIL_now() + m * 60000), d = SAIL_dirName(w.d); return `<div><small>+${m} dk</small><b>${Math.round(SAIL_kn(w.s * (1 + 0.95 * SAIL.stf)))} kn</b><span>${d[0]}</span></div>`; }).join('');
+  s += `<div class="phSec">📈 Rüzgâr tahmini</div><div class="phStats sailFc">${fc}</div>`;
+  s += `<div class="phSec">🎯 Hız poları · şu anki rüzgâr</div><div class="phRow" style="justify-content:center"><canvas id="sailPolar" width="240" height="170" style="width:240px;height:170px;max-width:100%"></canvas></div>`;
+  const c = SAIL.club;
+  s += `<div class="phRow"><i class="phIc">⛵</i><div><b>Vista Yelken Kulübü</b><small>${L.mem ? '🎫 üyesin' : '🎫 üyelik $150'} · ${c ? Math.round(Math.hypot(c.x - player.pos.x, c.z - player.pos.z)) + ' m' : 'marina, iskelenin güneyi'}</small></div><button class="phBtn" data-sailgps="1">📍</button></div>`;
+  if (SAIL.race || SAIL.les) s += `<div class="phRow"><i class="phIc">🏳</i><div><b>${SAIL.race ? SAIL.race.C.n : SAIL_LES[SAIL.les.k].n}</b><small>Şu an devam ediyor</small></div><button class="phBtn" data-sailquit="1">ÇEKİL</button></div>`;
+  s += '<div class="phSec">🎓 Yelken okulu</div>' + SAIL_LES.map((D, k) => `<div class="phRow"><i class="phIc">${L.les[k] ? '✅' : '🎓'}</i><div><b>${D.n}</b><small>${D.d}${L.les[k] ? ' · ' + '⭐'.repeat(L.les[k]) : ''}</small></div>${L.mem && (!k || L.les[k - 1]) && !SAIL.race && !SAIL.les ? `<button class="phBtn" data-sailles="${k}">$${D.price}</button>` : ''}</div>`).join('');
+  s += `<div class="phRow"><div><small>${SAIL_cert() ? '⛵ Yelken sertifikan var: omurgalı tekne ve tüm regatalar açık.' : 'Üç dersi bitirince ⛵ yelken sertifikası: omurgalı tekne ve Doğu Adaları yarışı açılır.'}</small></div></div>`;
+  s += '<div class="phSec">🏁 Regatalar</div>' + SAIL_C.map((C, k) => { const lock = SAIL_courseLock(k), m = L.med[k], cls = k === 2 || (L.les[1] && k === 1) ? 'skeel' : 'sdinghy';
+    return `<div class="phRow"><i class="phIc">${['', '🥉', '🥈', '🥇'][m] || C.ic}</i><div><b>${C.n}</b><small>${C.d} · ${SAIL_K[cls].sh}${L.best[k] ? ' · rekor ' + SAIL_fmt(L.best[k]) : ''} · 🥇 $${C.prize[0]}</small></div>${lock ? `<small>🔒</small>` : !SAIL.race && !SAIL.les ? `<button class="phBtn" data-sailrace="${k}">$${C.fee}</button>` : ''}</div>`; }).join('');
+  s += '<div class="phSec">🌐 Online regata</div>';
+  if (!MP.on) s += '<div class="phRow"><div><small>Bir odaya katıl (🌐 Online): kulüp masasından ya da buradan lobi kur, odadakiler katılsın. Start saati herkes için aynı.</small></div></div>';
+  else {
+    const Lb = SAIL.lob;
+    if (Lb) s += `<div class="phRow"><i class="phIc">${SAIL_C[Lb.c].ic}</i><div><b>${SAIL_C[Lb.c].n} · ${SAIL_K[Lb.cls].sh}</b><small data-noi18n>${Lb.rs.map(r => esc(r.nm)).join(' · ')}</small></div>${Lb.own ? `<button class="phBtn" data-sailstart="1" ${Lb.rs.length < 2 ? 'disabled' : ''}>▶</button>` : ''}<button class="phBtn" data-saillv="1">✕</button></div>`;
+    for (const I of SAIL.invs.values()) s += `<div class="phRow"><i class="phIc">${SAIL_C[I.c].ic}</i><div><b>${esc(I.ld)} · ${SAIL_C[I.c].n}</b><small>${SAIL_K[I.cls].sh} · ${I.rs.length}/${SAIL_LOBMAX} oyuncu</small></div><button class="phBtn" data-sailjoin="${esc(I.rid)}">KATIL</button></div>`;
+    if (!Lb && L.mem && !SAIL.race && !SAIL.les) s += SAIL_C.map((C, k) => `<div class="phRow"><i class="phIc">🌐</i><div><b>${C.n}</b><small>Lobi kur · ${k === 2 ? 'omurgalı' : 'dingi'}</small></div><button class="phBtn" data-saillob="${k}">LOBİ KUR</button></div>`).join('');
+  }
+  s += `<div class="phSec">⚙ Ayarlar</div><div class="phRow"><i class="phIc">🪢</i><div><b>Otomatik trim</b><small>Iskotayı kulüp ayarlar · ıskotaya dokununca kapanır</small></div><button class="phBtn" data-sailauto="1">${L.auto ? 'AÇIK' : 'KAPALI'}</button></div>`;
+  s += `<div class="phSec">📊 İstatistik</div><div class="phRow"><div><small>${L.races} regata · 🥇 ${L.wins} galibiyet · 🌐 ${L.onl} online (${L.onlW} birinci) · ↺ ${L.tacks} tramola · ↻ ${L.gybes} kavança · 🌊 ${L.caps} alabora · ${(L.dist / 1852).toFixed(1)} deniz mili · +$${L.earned}</small></div></div>`;
+  s += `<div class="phSec">🎮 Nasıl?</div><div class="phRow"><div><small>Rüzgâra 40°'den dar açıyla gidemezsin (kırmızı dilim): orsada zikzak çiz, TRAMOLA at. Yelkendeki şeritlere bak: kırmızı sallanırsa ıskotayı çek, yeşil sallanırsa boşla. Fazla yatarsan ıskotayı boşla, yoksa dingi alabora olur (DÜZELT). Pupada kavançadan önce ıskotayı çek. ${isTouch ? '' : 'Klavye: A/D dümen · W/S ıskota · BOŞLUK tramola/kavança/düzelt · G otomatik trim.'}</small></div></div></div>`;
+  setTimeout(SAIL_polarDraw, 0);
+  return s;
+}
+function SAIL_polarDraw() {
+  const cv = document.getElementById('sailPolar'); if (!cv) return;
+  const g = cv.getContext('2d'), W = cv.width, H = cv.height, ox = 46, oy = H / 2, sc = (H / 2 - 6) / 18;   // px per knot
+  g.clearRect(0, 0, W, H); g.strokeStyle = '#ffffff30'; g.lineWidth = 1; g.fillStyle = '#9ab'; g.font = '10px Arial';
+  for (const r of [5, 10, 15]) { g.beginPath(); g.arc(ox, oy, r * sc, -Math.PI / 2, Math.PI / 2); g.stroke(); if (r !== 15) g.fillText(r + ' kn', ox + 2, oy - r * sc + 10); }
+  g.beginPath(); g.moveTo(ox, 2); g.lineTo(ox, H - 2); g.stroke();
+  g.fillText('↓ rüzgâr', 2, 12);
+  const ng = SAIL_K.sdinghy.ng * Math.PI / 180; g.fillStyle = 'rgba(255,60,60,0.25)'; g.beginPath(); g.moveTo(ox, oy); g.arc(ox, oy, H / 2 - 6, -Math.PI / 2, -Math.PI / 2 + ng); g.closePath(); g.fill();
+  for (const [k, col] of [['sdinghy', '#ff8a5a'], ['skeel', '#5ad8ff']]) {
+    const K = SAIL_K[k]; g.strokeStyle = col; g.lineWidth = 2; g.beginPath(); let f = 1;
+    for (let a = K.ng; a <= 180; a += 3) { const r = SAIL_kn(SAIL_polar(K, a * Math.PI / 180, SAIL.W.s)) * sc, x = ox + Math.sin(a * Math.PI / 180) * r, y = oy - Math.cos(a * Math.PI / 180) * r; if (f) { g.moveTo(ox, oy); g.lineTo(x, y); f = 0; } else g.lineTo(x, y); }
+    g.stroke();
+  }
+  const c = state.inCar; if (c && c.sl) { const a = Math.abs(c.sl.twa), r = SAIL_kn(Math.max(0, c.sl.v)) * sc; g.fillStyle = '#ffd23a'; g.beginPath(); g.arc(ox + Math.sin(a) * r, oy - Math.cos(a) * r, 4, 0, 7); g.fill(); }
+  g.font = 'bold 11px Arial'; g.fillStyle = '#ff8a5a'; g.fillText('— Dingi', W - 78, 16); g.fillStyle = '#5ad8ff'; g.fillText('— Omurgalı', W - 78, 32); g.fillStyle = '#ffd23a'; if (c && c.sl) g.fillText('● Sen', W - 78, 48);
+  g.fillStyle = '#9ab'; g.font = '10px Arial'; g.fillText(`gerçek rüzgâr ${Math.round(SAIL_kn(SAIL.W.s))} kn`, W - 110, H - 6);
+}
+PLUG.apps.sail = {
+  html: SAIL_appHtml,
+  click: d => {
+    if (d.sailgps) { const z = SAIL.club; const x = z ? z.x : SAIL_CLUB.desk[0], zz = z ? z.z : SAIL_CLUB.desk[1]; state.waypoint = { x, z: zz, label: '⛵ Yelken Kulübü' }; floatText('📍 Vista Yelken Kulübü işaretlendi'); closePhone(); return true; }
+    if (d.sailquit) { if (SAIL.race) { if (SAIL.race.mp) SAIL_dq(SAIL.race, 'Çekildin'); else SAIL_raceEnd('Çekildin'); } else if (SAIL.les) SAIL_lessonEnd(false, 'Dersi bıraktın'); renderPhone('sail'); return true; }
+    if (d.sailles !== undefined) { const k = +d.sailles, D = SAIL_LES[k]; if (state.money < D.price) { floatText('💸 Yetersiz bakiye'); return true; } closePhone(); if (SAIL_lesson(k)) { state.money -= D.price; ledger('🎓 Yelken okulu', -D.price); } return true; }
+    if (d.sailrace !== undefined) { const k = +d.sailrace, C = SAIL_C[k], L = SAIL_L(); if (SAIL_courseLock(k)) return true; if (state.money < C.fee) { floatText('💸 Yetersiz bakiye'); return true; } closePhone(); if (SAIL_race(k, k === 2 || (L.les[1] && k === 1) ? 'skeel' : 'sdinghy')) { state.money -= C.fee; ledger('⛵ Regata kaydı', -C.fee); } return true; }
+    if (d.saillob !== undefined) { const k = +d.saillob; SAIL_lobCreate(k, k === 2 ? 'skeel' : 'sdinghy'); renderPhone('sail'); return true; }
+    if (d.sailjoin) { SAIL_lobJoin(d.sailjoin); renderPhone('sail'); return true; }
+    if (d.saillv) { SAIL_lobLeave(); renderPhone('sail'); return true; }
+    if (d.sailstart) { closePhone(); SAIL_lobStart(); return true; }
+    if (d.sailauto) { const L = SAIL_L(); L.auto = L.auto ? 0 : 1; renderPhone('sail'); return true; }
+    return false;
+  },
+};
+
+// ---------------- ⌨ keys (PC): BOŞLUK tack / gybe / right the boat, G auto-trim
+PLUG.keys.push(e => {
+  const c = state.inCar; if (!c || !c.sl || state.phoneOpen || state.shopOpen) return false;
+  if (e.code === 'Space') { if (!e.repeat) SAIL_tackBtn(); return true; }
+  if (e.code === 'KeyG') { if (!e.repeat) { const L = SAIL_L(); L.auto = L.auto ? 0 : 1; floatText(L.auto ? '🪢 Otomatik trim açık' : '🪢 Otomatik trim kapalı'); } return true; }
+  return false;
+});
+// ---------------- 🗺 map dots: club, marks of the running lesson / race, AI rivals
+PLUG.dots.push(dot => {
+  if (state.interior) return;
+  dot(SAIL_CLUB.desk[0], SAIL_CLUB.desk[1], '#3ab0ff', 5, false);
+  const R = SAIL.race;
+  if (R) { R.G.marks.forEach((m, i) => dot(m[0], m[1], i === R.me.mk && R.me.st ? '#ffd23a' : '#ff7a1a', i === R.me.mk && R.me.st ? 8 : 5, i === R.me.mk && R.me.st)); dot(R.G.fin[0], R.G.fin[1], '#3ab0ff', R.me.mk >= R.G.marks.length ? 8 : 5, R.me.mk >= R.G.marks.length); for (const b of R.ai) dot(b.group.position.x, b.group.position.z, b.sailAI.col, 4, false); }
+  const L = SAIL.les; if (L) L.marks.forEach((m, i) => { if (i >= L.i) dot(m[0], m[1], i === L.i ? '#ffd23a' : '#ff7a1a', i === L.i ? 8 : 5, i === L.i); });
+  for (const I of SAIL.invs.values()) if (!SAIL.race) dot(SAIL_C[I.c].sc[0], SAIL_C[I.c].sc[1], '#ff5ac8', 7, true);
+});
+// ---------------- the player aboard: sit on the windward rail and hike out (dinghy) / at the tiller (keelboat)
+function SAIL_crewPose(c, dt) {
+  const h = player.human; if (!h) return;
+  const sl = c.sail, S = c.sl, dk = c.kind === 'sdinghy';
+  if (!sl.seat) { sl.seat = new THREE.Group(); c.inner.add(sl.seat); }
+  if (h.g.parent !== sl.seat) { sl.seat.add(h.g); h.g.position.set(0, 0, 0); h.g.rotation.set(0, 0, 0); }
+  h.g.visible = !S.cap || S.rec > 0;
+  const ww = S.boom >= 0 ? -1 : 1;   // windward side: opposite the boom (x: + = port)
+  sl.seat.position.set(damp(sl.seat.position.x, ww * (dk ? 0.6 : 1.0), 3, dt), dk ? 0.3 : 0.62, dk ? -0.75 : -3.0);
+  sl.seat.rotation.y = damp(sl.seat.rotation.y, ww > 0 ? -Math.PI / 2 : Math.PI / 2, 4, dt);   // face inboard
+  const lean = clamp(Math.abs(S.heel) * (dk ? 1.6 : 0.6) + (S.tws > 7 && dk ? 0.25 : 0), 0, dk ? 1.0 : 0.35);
+  h.g.rotation.x = damp(h.g.rotation.x, -lean, 4, dt);
+  h.legL.rotation.x = h.legR.rotation.x = -1.35; h.kneeL.rotation.x = h.kneeR.rotation.x = 1.25; h.legL.rotation.z = h.legR.rotation.z = 0;
+  h.armL.rotation.x = -0.9; h.armR.rotation.x = -0.4 - Math.abs(c.steer) * 0.4; h.elbowL.rotation.x = h.elbowR.rotation.x = -0.6; h.armL.rotation.z = h.armR.rotation.z = 0;
+}
+// remote players' boats: boom / sail from the shared wind and their heading (heel comes in the normal state packet)
+function SAIL_remotes(dt) {
+  if (!MP.on) return;
+  for (const r of MP.remotes.values()) {
+    const c = r.veh; if (!c || !c.sl || !c.group.visible) continue;
+    const S = c.sl, K = SAIL_K[c.kind], twa = wrapA(r.r - SAIL.W.d), a = Math.abs(twa), side = twa >= 0 ? 1 : -1, ng = K.ng * Math.PI / 180;
+    S.twa = twa; S.awa = twa * 0.8; S.tws = SAIL.W.s; S.heel = c.group.rotation.z;
+    S.boom = damp(S.boom, side * clamp(a * 0.8 - K.opt, K.dmin, K.dmax), 4, dt);
+    S.eff = a < ng ? 0 : 0.85; S.luff = a < ng ? 1 : 0; S.cap = Math.abs(S.heel) > 1.2 ? 1 : 0;
+    SAIL_vis(c, dt, false);
+  }
+}
+// ---------------- build hooks
+PLUG.build.push(() => {
+  SAIL_dom();
+  if (!APPS.some(a => a[0] === 'sail')) APPS.splice(Math.max(0, APPS.findIndex(a => a[0] === 'settings')), 0, ['sail', '⛵', 'Yelken', '#1f5fa8']);
+  ACHIEVEMENTS.push(
+    { id: 'sail_mem', name: 'Denizci Adayı', desc: 'Vista Yelken Kulübü\'ne üye ol', reward: 200, test: () => SAIL_L().mem > 0 },
+    { id: 'sail_cert', name: 'Yelkenci', desc: 'Yelken okulunun 3 dersini bitir', reward: 1500, test: () => SAIL_cert() },
+    { id: 'sail_gold', name: 'Körfezin Hakimi', desc: 'Üç regatada da altın madalya kazan', reward: 6000, test: () => SAIL_L().med.every(m => m >= 3) },
+    { id: 'sail_tack', name: 'Zikzak Ustası', desc: '100 tramola at', reward: 1500, test: () => SAIL_L().tacks >= 100 },
+    { id: 'sail_onl', name: 'Açık Deniz Şampiyonu', desc: 'Bir online regatayı birinci bitir', reward: 3000, test: () => SAIL_L().onlW >= 1 });
+  try {
+    if (typeof OBD_F !== 'undefined' && !OBD_F.some(o => o.k === 'sail')) { const o = { k: 'sail', c: 'eglence', ic: '⛵', n: 'Vista Yelken Kulübü', d: 'Marinadaki kulüpte dingi ya da omurgalıyla gerçek rüzgârda yelken: yelken okulu, 3 regata, online regata.', q: 'Marina iskelesinin güneyindeki kulüp masası', p: () => [[SAIL_CLUB.desk[0], SAIL_CLUB.desk[1]]], r: 18, app: 'sail', u: () => SAIL_L().mem > 0 }; OBD_F.push(o); OBD_BY.sail = o; }
+  } catch (e) { }
+});
+try { HUB_has.sail = () => typeof SAIL_L === 'function'; HUB_CH.push({ id: 'sailR', g: 'sail', h: 'sail', ic: '⛵', t1: 'Bir yelken regatasını bitir', tn: '{n} yelken regatası bitir', s: 'Vista Yelken Kulübü · Körfez, Palmiye ya da Doğu Adaları', ev: 'sail', nd: 1, nw: 4, m: 400 }); if (typeof HUB_CHBY !== 'undefined') HUB_CHBY.sailR = HUB_CH[HUB_CH.length - 1]; } catch (e) { }
+
+// ---------------- per frame
+PLUG.update.push(dt => {
+  SAIL_windTick(dt); SAIL.fr++;
+  const c = state.inCar, onSail = !!(c && c.sl);
+  // club: flag + wind sock point downwind, lock state, abandoned boats drift home
+  if (SAIL.flag) {
+    const a = SAIL.W.d + Math.PI, f = SAIL.flag;   // blows towards wind-to
+    f.flag.rotation.y = a - Math.PI / 2 + Math.sin(state.now * 3.1) * 0.08; f.sock.rotation.y = a + Math.sin(state.now * 2.3) * 0.12;
+    f.sk.rotation.x = -clamp(1.2 - SAIL.W.s / 9, 0.05, 1.2) * 0.9;
+  }
+  SAIL.lockT = (SAIL.lockT || 0) - dt;
+  if (SAIL.lockT <= 0 && SAIL.built) {
+    SAIL.lockT = 1; SAIL_lockTick();
+    for (const b of SAIL.boats) {
+      if (b === state.inCar) { b.sailAway = 0; continue; }
+      const [mx, mz] = b.sailMoor, p = b.group.position, away = Math.hypot(p.x - mx, p.z - mz) > 2, far = Math.hypot(p.x - player.pos.x, p.z - player.pos.z) > 120;
+      b.sailAway = away && far ? (b.sailAway || 0) + 1 : 0;
+      if (b.sailAway > 90 || b.dead && far) SAIL_return(b);
+    }
+    for (const b of SAIL.loan.slice()) { if (b === state.inCar || b === (SAIL.race && SAIL.race.boat) || b === (SAIL.les && SAIL.les.boat)) continue; if (b.sailLoanT) { b.sailLoanT++; if (b.sailLoanT > 40 || Math.hypot(b.group.position.x - player.pos.x, b.group.position.z - player.pos.z) > 150) SAIL_dropLoaner(b); } }
+  }
+  // locked club boat next to the player: say why
+  if (SAIL.built && !state.inCar && !state.interact && !state.dead) for (const b of SAIL.boats) {
+    if (!b.locked) continue;
+    if (Math.hypot(b.group.position.x - player.pos.x, b.group.position.z - player.pos.z) < 4.5) { const L = SAIL_L(); state.interact = { label: !L.mem ? '⛵ Kulüp teknesi · önce üye ol (kulüp masası)' : '⛵ Omurgalı · önce Ders 2\'yi bitir', fn: () => { if (SAIL.club) { openShop('sail', SAIL.club); } } }; break; }
+  }
+  if (onSail) { SAIL_crewPose(c, dt); SAIL.hintN = (SAIL.hintN || 0) + dt / 4; }
+  else if (SAIL.prevCar && SAIL.prevCar.sl) {   // just stepped off a sailboat next to the club pontoon: onto the deck, not into the water
+    const p = SAIL.prevCar.group.position;
+    if (p.x < SAIL_PON.x1 + 6 && Math.abs(p.z - SAIL_PON.z) < 7) { if (state.swim) try { endSwim(); } catch (e) { } player.pos.set(clamp(p.x, SAIL_PON.x0 + 4, SAIL_PON.x1 - 0.8), SAIL_PON.y + 0.02, SAIL_PON.z); player.vy = 0; player.onGround = true; }
+  }
+  SAIL.prevCar = c;
+  SAIL.raceTxt = SAIL.race ? SAIL_raceTick(dt) : '';
+  SAIL.lesTxt = SAIL.les ? SAIL_lessonTick(dt) : '';
+  SAIL_remotes(dt);
+  SAIL_lobTick(dt);
+  SAIL.hudT -= dt; if (SAIL.hudT <= 0) { SAIL.hudT = 0.1; SAIL_hudTick(); SAIL_invTick(); if (state.phoneOpen && state.phoneApp === 'sail' && (SAIL.polT = (SAIL.polT || 0) + 1) % 10 === 0) SAIL_polarDraw(); }
+});
+
 function polMapDots(dot) { const E = PCR.call; if (!E || state.interior) return; const w = state.waypoint; if (w && w.pol) dot(w.x, w.z, Math.sin(state.now * 8) > 0 ? '#3a7aff' : '#ff3040', 10, true); }
 // ---------------- station: rank, vehicles by rank, dispatch toggle
 { const _si = stationItems;
@@ -45874,6 +46954,7 @@ function removeRemote(id) {
 }
 function vehVisual(kind, color) {
   if (kind === 'airliner') return airlinerVisual(color);
+  if (SAIL_isK(kind)) return SAIL_netVis(kind, color);   // ⛵ SAIL
   if (!CAR_SPECS[kind]) kind = 'sedan';
   const c = kind === 'bike' ? createBike(color, 0, -9999, 0, 'free') : CAR_SPECS[kind] && CAR_SPECS[kind].boat && kind !== 'boat' ? createWatercraft(kind, color, 0, -9999, 0, false) : kind === 'boat' ? createBoat(color, 0, -9999, 0) : kind === 'heli' ? createHeli(color, 0, 0, -9999, 0) : CAR_SPECS[kind].plane ? createPlane(kind, color, 0, -9999, 0, false) : createCar(kind, color, 0, -9999, 0, 'free');
   const i = cars.indexOf(c); if (i >= 0) cars.splice(i, 1);

@@ -1840,6 +1840,65 @@ Ayrıca 5 yeni başarım, Rehber satırı ve Etkinlik Merkezi'nde günlük/hafta
 - Haber kaynakları ayrıca bir şey oluşturmuyor; mevcut sistemlerin durumu saniyede bir okunuyor.
 - Çok Düşük grafikte şunlar kısılıyor: yalnızca editör, kaza haberinde tek araç, mahalle haberinde 2 kişi, ışık sütunu yok.
 
+## ⛵ Vista Yelken Kulübü (yelken, yelken okulu, regatalar, online regata)
+
+Marina iskelesinin hemen güneyinde, kumsalda yeni bir yelken kulübü var: mavi çatılı kulüp binası, kendi yüzer iskelesi, rüzgârla dönen kulüp flaması ve rüzgâr tulumu, tekne rafı. Önek `SAIL` / `sail_`, kayıt anahtarı `state.life60`.
+
+- **Nereden:** Haritada ⛵ noktası, Haritalar'da "Vista Yelken Kulübü", telefonda yeni **⛵ Yelken** uygulaması, Rehber satırı. Kulüp masası mağazaların aynı halka sistemiyle açılır (**E** / eylem düğmesi).
+- **Üyelik ($150):** İskeledeki iki **dingi** (4,2 m, tek kişilik) ücretsiz kullanılır. **Omurgalı** (8,4 m, flok yelkenli, 2 kişilik mürettebat) Ders 2'den sonra açılır. Kulüp tekneleri tekne ehliyeti istemez. Dışarıda bırakılan kulüp tekneleri bir süre sonra bağlama yerine döner (masadan da çağrılabilir).
+
+### 🌬 Ortak rüzgâr
+- Rüzgârın yönü ve şiddeti sunucu saatine (`cityNow`) bağlı bir fonksiyondan hesaplanıyor: **her oyuncu, online ya da çevrimdışı, aynı anda aynı rüzgârı yaşıyor**. Paket gerekmiyor.
+- Çoğunlukla denizden (doğu tarafı) esen bir deniz meltemi. Günün ortalama yönü her gün değişiyor, üstüne dakikalar süren yavaş dönüşler biniyor. Su üzerinde yerel hamleler (puf) ve sakinlikler var.
+- ⛈ Fırtınada (genel hava ya da RWX gök gürültülü fırtına) rüzgâr neredeyse iki katına çıkıyor, daha sert dönüyor.
+- Telefon uygulaması: anlık rüzgâr (knot, Bofor, Türkçe rüzgâr adı: Poyraz, Lodos, Keşişleme…), **+10/20/30/45 dk tahmini** ve iki teknenin **hız poları** (sen de üstünde sarı nokta olarak görünürsün).
+
+### ⛵ Yelken fiziği
+- Gerçek ve görünür rüzgâr ayrı hesaplanıyor (hızlandıkça görünür rüzgâr öne gelir, ıskotayı çekmen gerekir).
+- **Iskota** bumbanın ne kadar açılabileceğini belirliyor. Yelkenin rüzgâra hücum açısı verimi belirliyor: az açı → yelken boşalıyor/sallanıyor, fazla açı → yelken boğuluyor. Pupada yelken dışarı açık sürüklenerek çeker.
+- **Ölü bölge:** dingi 40°, omurgalı 34° rüzgâra daha dar gidemez. Rüzgârın gözünde kalınca tekne durur, geri kayar, baş kendiliğinden düşer.
+- **Seyir şekilleri:** Orsa · Dar apaz · Apaz · Geniş apaz · Pupa; her sınıfın hız poları var. Yatış hızı düşürür, kayma (sürüklenme) var, dümen ancak su akınca dönüyor.
+- **Yatış ve alabora:** Yelken gücü yatırıyor. Mürettebat rüzgâr üstü küpeşteden dışarı sarkıyor. Dingi fazla yatarsa **alabora** olur; **⛑ DÜZELT** (PC: BOŞLUK) ile mürettebat orta salmaya basar ve tekne rüzgâra dönerek doğrulur. Omurgalı alabora olmaz, aşırı yatınca orsa kaçar (broach).
+- **Tramola / kavança:** ↺ düğmesi tekneyi rüzgârın öbür tarafındaki aynı açıya çevirir (dümene dokununca iptal). Iskota açıkken sert rüzgârda kavança atmak **kontrolsüz kavança** olur: bumba savrulur, tekne yatar.
+- **Otomatik trim** (uygulama / masa / PC: G): yeni başlayanlar için ıskotayı kulüp ayarlar, ıskotaya dokununca kapanır.
+
+### 🧭 Gösterge ve kontroller
+- Altta ortada pusula: tekne yukarı bakar, beyaz ok gerçek rüzgârın geldiği yön, mavi ok görünür rüzgâr, kırmızı dilim ölü bölge, sarı nokta sıradaki şamandıra, mavi çizgi bumba. Yanında knot cinsinden hız, seyir şekli, **polar %**, rüzgâr (kn, yön, Bofor), iki **tell-tale** (kırmızı sallanırsa ıskotayı çek, yeşil sallanırsa boşla), ıskota %, yatış çubuğu ve uyarılar.
+- **Telefon:** joystick dümen; **⇤ ISKOTA ÇEK**, **⇥ ISKOTA BOŞ**, **↺ TRAMOLA / ↻ KAVANÇA / ⛑ DÜZELT** düğmeleri (GAZ / FREN / el freni gizlenir). Düğmeler Arayüz Düzenleyici'ye kayıtlı.
+- **PC:** A/D dümen, W/S ıskota, BOŞLUK tramola/kavança/düzelt, G otomatik trim. Kumanda: gaz/fren tuşları ıskota.
+
+### 🎓 Yelken okulu (her ders $60, ilk geçişte ödül)
+1. **Iskota ve trim:** apaz seyirde 3 şamandıra, 15 sn iyi trim (+$150).
+2. **Orsa ve tramola:** rüzgârüstündeki şamandıraya en az 2 tramolayla ulaş (+$200). Omurgalı açılır.
+3. **Pupa, kavança ve alabora:** pupada kavança at, alabora tatbikatında tekneyi doğrult, kulüp iskelesine dön (+$300).
+- Şamandıralar o anki rüzgâra göre yerleşiyor. Süreye göre 1–3 ⭐. Üç ders = **⛵ yelken sertifikası**.
+
+### 🏁 Regatalar (3 yapay zekâ rakip, madalya, rekor)
+- 🌊 **Körfez Kupası** (dingi, $40): **o anki rüzgâra göre kurulan** orsa–pupa parkuru.
+- 🏝 **Palmiye Turu** (Ders 2, omurgalı, $60): Palmiye Adası çevresinde 3 şamandıra, ~2 km.
+- 🧭 **Doğu Adaları Açık Deniz Yarışı** (sertifika, omurgalı, $80): marinadan Fener Adası'nı dönüp Doğu Adaları'na.
+- Gerçek start: 30 sn geri sayım ve korna, iki şamandıra arasında start hattı. Silahtan önce hattı geçersen **erken çıkış**: geri dönüp yeniden geçmen gerekir. Göstergede hatta kalan mesafe ve "erken varacaksın" uyarısı var.
+- Rakipler (Poyraz, Lodos, Karayel, Meltem, İmbat) aynı fizikle yarışıyor: lay-line'da tramola atıyor, pupada kavançayla iniyor, hamlede ıskota boşluyor, alabora olursa doğruluyor. Zorluk parkurla artıyor.
+- 1./2./3. → 🥇🥈🥉 ve para ödülü. En iyi süre saklanıyor. Etkinlik Merkezi'ne "yelken regatası bitir" görevi eklendi.
+
+### 🌐 Online regata
+- Odadayken kulüp masasından ya da ⛵ Yelken uygulamasından lobi kur. Odadaki herkese davet balonu gider (✅ Katıl / ✕). Lobi haritada pembe nokta olarak yanıp söner. En fazla 8 oyuncu.
+- Kurucu ▶ deyince start saati **ortak sunucu saatiyle** belirlenir (25 sn sonra). Herkes kendi teknesiyle start hattının arkasındaki sıraya ışınlanır, geri sayım herkeste aynı anda biter.
+- Sıralama saniyede 4 kez gönderilen ilerleme paketleriyle (geçilen şamandıra + mesafe) canlı hesaplanır. Rakip tekneler normal online görüntüyle görünür; yelkenleri ortak rüzgârdan, yatışları durum paketinden gelir.
+- Ödül havuzu oyuncu başına $400: 2 kişide %70/%30, 3+ kişide %50/%30/%20. 15 sn sessiz kalan oyuncu düşer. İlk bitirenden 2 dk sonra ya da herkes bitirince sonuç çıkar.
+
+### 🏆 Başarımlar
+- Denizci Adayı (üyelik), Yelkenci (3 ders), Körfezin Hakimi (3 altın), Zikzak Ustası (100 tramola), Açık Deniz Şampiyonu (online regata birinciliği).
+
+### 🧠 Bellek
+- Kulüp (bina, iskele, flama, tekneler) tembel bir MEM2 bölgesi (`sail.club`). Bina tek birleştirilmiş vertex-renkli mesh: ~383 KB GPU geometri. Dingi ~65 KB, omurgalı ~157 KB. Yelkenler 7×7 (Düşük'te 5×5) dinamik ızgara.
+- Dersler ve regatalardaki şamandıralar tek bir InstancedMesh. Bitince silinir. Ödünç ve rakip teknelerin geometrileri bırakılır.
+- Çok Düşük (844×390 telefon, GC sonrası): JS heap 70,7 → 72,3 MB, 3 rakip omurgalıyla regatada 73,8 MB. Kulüpte +11 çizim çağrısı. Düşük kalitede dalga izi ve sıçrama efekti yok.
+
+### Teknik
+- `boatPhysics` → `SAIL_phys` (`spec.sail`). `vehVisual` → `SAIL_netVis` (diğer oyuncuların yelkenlileri). Sahil güvenlik kulüp yelkenlilerinden ehliyet sormaz (patch.py).
+- Paketler: `sail_inv`, `sail_join`, `sail_quit`, `sail_x`, `sail_go`, `sail_pr`. Yarışçılar sekme başına rastgele `rk` anahtarıyla tanınır, `id` kullanılmaz.
+
 ## 🎨 Görsel iyileştirmeler (3D modeller)
 - 🔫 Silahlar artık sınıfına göre farklı görünüyor: tabanca, UZI tipi hafif makineli, dürbünlü taramalı tüfek, ahşap kundaklı pompalı, omuz roketatarı ve parlayan bobinli lazer — elindeki silah seçtiğin silaha göre anında değişiyor (kaplamalar/altın skin aynen çalışıyor).
 - 🧍 Silah artık eldeki avuca oturuyor ve nişan alırken namlu ileri bakıyor (eskiden hazır karakterlerde kolun içinde kayboluyordu); NPC'ler, polisler ve çeteciler de tabanca/UZI/pompalı taşıyor.
