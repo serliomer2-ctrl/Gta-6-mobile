@@ -31378,7 +31378,7 @@ PLUG.apps.obd = {
         else if (f.k === 'tut') btn = `<button class="phBtn" data-obdre="1">▶ Oyna</button>`;
         else if (f.k === 'gmap') btn = `<button class="phBtn" data-app="maps">🗺 <span>Aç</span></button>`;
         const where = n ? `<small style="opacity:.7">📍 ${OBD_distS(n.d)}${A ? ` · 📱 ${A[1]} <span>${A[2]}</span>` : ''}</small>` : A ? `<small style="opacity:.7">📱 ${A[1]} <span>${A[2]}</span></small>` : '';
-        h += `<div class="phRow ${ok ? 'obdOk' : 'obdNo'}"><i class="phIc">${f.ic}</i><div><b>${f.n}</b><small>${f.d}</small>${where}</div>${btn}</div>`;
+        h += `<div class="phRow ${ok ? 'obdOk' : 'obdNo'}"><i class="phIc">${f.ic}</i><div><b>${f.n}</b><small>${f.d}</small>${f.q ? `<small class="obdReq">🔓 <span>${f.q}</span></small>` : ''}${where}</div>${btn}</div>`;
       }
     }
     h += `<div class="phSec">⚙ Rehber ayarları</div><div class="phRow"><div><b>💡 İpuçlarını göster</b><small>Bir özelliğe ilk kez yaklaşınca kısa bilgi kartı</small></div><button class="phBtn ${on ? '' : 'off'}" data-obdtip="1">${on ? 'AÇIK' : 'KAPALI'}</button></div>
@@ -42236,6 +42236,454 @@ PLUG.update.push(dt => {
   try {
     if (scene.children.length !== MEM4.kids || MEM2.built !== MEM4.built) { MEM4.kids = scene.children.length; MEM4.built = MEM2.built; MEM4_single(); }
   } catch (e) { console.warn('mem4', e); }
+});
+
+// ============================================================ 🗓 HUB · ETKİNLİK MERKEZİ — one place for "what can I do today?" (prefix hub / HUB · save key life58 · MP packet 'hub')
+//   1) 📖 Rehber (OBD) gets a row for every newer system (weather, online races, ambient sound, winter festival, NYE, wildlife photo, fire
+//      brigade, East Islands, Karlıtepe, bus, camping, airline, house building, karaoke, water park, zoo…) with a short text, an unlock
+//      requirement (f.q, shown by patch.py as "🔓 …") and 📍 Git. A row is only added when its module exists at runtime (HUB_has).
+//   2) 🏅 Challenge board: 3 daily + 3 weekly challenges drawn from those activities, seeded by the UTC day / Monday week of the
+//      server-corrected clock (cityNow), so everyone gets the same ones. Progress comes from cheap observation only:
+//      - a 1 Hz poll of the modules' own save counters (delta since the last poll; a replaced save object = fresh snapshot, no credit)
+//      - a few wrapped functions for quality results (SKI_medalPay → gold medal, WTP_finish → slide gold, wphShutter/wphCard → a real
+//        animal photo) and result objects (BUS.last → 4★ trip, KAR.res → 3★ song).
+//      Rewards: money + reputation, daily streak (+10 % per day, up to +50 %) and a bonus for finishing all three.
+//   3) 📅 "Bugün Vista Bay'de": time-based events with live countdowns (zoo feeding shows, wave pool, car ferry, Ada Hattı boat,
+//      Vista Ray departures, NYE, Kış Festivali, karaoke song of the week, nature magazine week, regional nature events).
+//      A small top toast (#hubToast, HUD editor id 'hubToast') when one starts near you; can be turned off in the app.
+//   DOM only: no 3D, no textures. Logic runs at 1 Hz.
+const HUB = { el: null, tab: 'g', acc: 0, snap: {}, prevEv: {}, toastT: 0, toastTO: 0, toastK: {}, lastBus: 0, lastKar: 0, wsh: 0, ev: [], uiT: 0, toastGo: null, built: false };
+const HUB_L = () => {
+  const L = state.life58 && typeof state.life58 === 'object' ? state.life58 : (state.life58 = { v: 1 });
+  for (const k of ['d', 'w', 'db', 'wb', 'st', 'la', 'best', 'tot', 'earned']) if (typeof L[k] !== 'number' || !isFinite(L[k])) L[k] = k === 'la' ? -9 : 0;
+  for (const k of ['dp', 'dc', 'wp', 'wc']) if (!Array.isArray(L[k]) || L[k].length !== 3) L[k] = [0, 0, 0];
+  return L;
+};
+PLUG.save.push('life58');
+const hubOk = f => { try { return !!f(); } catch (e) { return false; } };
+const hubTry = (f, d) => { try { const v = f(); return v === undefined ? d : v; } catch (e) { return d; } };
+const hubNow = () => hubTry(() => cityNow(), Date.now());
+const hubDay = () => Math.floor(hubNow() / 864e5);                       // UTC day (resets 00:00 UTC for everyone)
+const hubWeek = () => Math.floor((hubNow() / 864e5 + 3) / 7);             // Monday weeks (same as wphWeek / karWeekId)
+const hubBits = v => { let n = 0; v = v >>> 0; while (v) { n += v & 1; v >>>= 1; } return n; };
+const hubSum = o => { let n = 0; for (const k in o || {}) n += +o[k] || 0; return n; };
+const hubD = (x, z) => Math.hypot(player.pos.x - x, player.pos.z - z);
+const hubFestOn = () => { const d = new Date(hubNow()), m = d.getUTCMonth(), dd = d.getUTCDate(); return (m === 11 && dd >= 15) || (m === 0 && dd <= 6); };
+// module present at runtime? (every name is looked up lazily, so a missing module only removes its rows / challenges)
+const HUB_has = {
+  rwx: () => typeof RWX !== 'undefined', mpr: () => typeof MPR !== 'undefined', amb: () => typeof AMB !== 'undefined', wfx: () => typeof WFX !== 'undefined',
+  nye: () => typeof NYE !== 'undefined', wph: () => typeof WPH !== 'undefined', ffx: () => typeof FFX !== 'undefined', isl: () => typeof ISL_L === 'function',
+  ski: () => typeof SKI_L === 'function', bus: () => typeof BUS_L === 'function', cmp: () => typeof CMP_L === 'function', airl: () => typeof AIRL_L === 'function',
+  hb: () => typeof HB_L === 'function', kar: () => typeof KAR_L === 'function', wtp: () => typeof WTP_L === 'function', zoo: () => typeof ZOO_L === 'function',
+  rail: () => typeof RAIL_L === 'function', hrs: () => typeof HRS_L === 'function', orx: () => typeof ORX_L === 'function', crv: () => typeof CRV_L === 'function',
+  story: () => typeof RST_L === 'function',
+};
+const hubHas = k => !HUB_has[k] || hubOk(HUB_has[k]);
+
+// ---------------- 1) Rehber rows for the newer systems
+const HUB_ZOO_P = () => [[ZOO_PLZ.x0 + 4, -682.5]];
+const HUB_GUIDE = [
+  { k: 'hub', c: 'temel', ic: '🗓', n: 'Etkinlik Merkezi', d: 'Günlük ve haftalık görevler, seri bonusu ve yakında başlayacak etkinlikler tek yerde.', q: 'Hep açık', app: 'hub', u: () => HUB_L().tot > 0 },
+  { k: 'amb', h: 'amb', c: 'temel', ic: '🔊', n: 'Ortam sesleri', d: 'Her yerin kendi sesi var: şehir uğultusu, dalgalar, kuş cıvıltısı, çöl rüzgârı. Ses düzeyi Ayarlar\'da.', q: 'Hep açık', app: 'settings' },
+  { k: 'rwx', h: 'rwx', c: 'bolge', ic: '🌦', n: 'Bölge hava olayları', d: 'Çölde kum fırtınası, ormanda sabah sisi ve fırtına, kırsalda yaz sağanağı. Bazen orman yangını, hortum ya da taşkın çıkar.', q: 'Hep açık · yeni bölgelerde', p: () => { const E = RWX.ev; return E && !E.done && isFinite(E.x) ? [[E.x, E.z]] : []; }, u: () => RWX_L().ev > 0 },
+  { k: 'isl', h: 'isl', c: 'bolge', ic: '🏝', n: 'Doğu Adaları', d: 'Mavi Koy plajı, Kayalı Burun Feneri ve Yakamoz batığındaki 10 hazine. Ada Hattı teknesi şehir iskelesinden kalkar.', q: 'Ada Hattı bileti ya da kendi teknen', reg: 'isl', p: () => [[(ISL_PONT.x0 + ISL_PONT.x1) / 2, ISL_PONT.z]], u: () => ISL_L().rides > 0 },
+  { k: 'ski', h: 'ski', c: 'bolge', ic: '⛷', n: 'Karlıtepe Kayak Merkezi', d: 'Telesiyejle zirveye çık, 3 pistte madalya kazan, freestyle parkında numara yap.', q: 'Dağ Evi\'nden kayak ya da snowboard kirala', reg: 'ski', p: () => [[SKI_LODGE.x - SKI_LODGE.w / 2 - 3, SKI_LODGE.z]], app: 'skiApp', u: () => SKI_L().runs > 0 },
+  { k: 'airl', h: 'airl', c: 'ulasim', ic: '✈', n: 'Vista Hava Yolları', d: 'Bölge pistlerine, adalara ve deniz uçağıyla Mavi Koy\'a yolcu ve kargo uçuşları yap, kaptanlığa yüksel.', q: 'Uçuş Okulu pilot lisansı', p: () => [[SCHOOL_POS.x, SCHOOL_POS.z]], app: 'airl', u: () => AIRL_L().flights > 0 },
+  { k: 'mpr', h: 'mpr', c: 'ulasim', ic: '🏁', n: 'Online yarışlar', d: 'Odadaki oyuncularla Toz Kupası etaplarında ya da Toz Pist at yarışında yarış. Pistin başında yarış kur.', q: 'Online bir odaya katıl', p: () => [[ORX.club.x, ORX.club.z]], app: 'online' },
+  { k: 'bus', h: 'bus', c: 'hayat', ic: '🚌', n: 'Otobüs şoförlüğü', d: 'Vista Otogar\'dan şehir hatlarında ve şehirlerarası seferlerde otobüs sür. Dakiklik ve konfor kazancı artırır.', q: 'İş Kurumu\'ndan Otobüs Şoförü mesleği', p: () => [[BUS_DEP.ring[0], BUS_DEP.ring[1]]], r: 24, ring: 1, app: 'bus', u: () => BUS_L().runs > 0 },
+  { k: 'ffx', h: 'ffx', c: 'hayat', ic: '🚒', n: 'İtfaiye kariyeri', d: 'İstasyondan itfaiye aracını al; bina, araç ve orman yangınlarını söndür, mahsur kalanları kurtar.', q: 'İş Kurumu\'ndan İtfaiyeci mesleği', p: () => [[FFX_ST.ring[0], FFX_ST.ring[1]]], r: 24, ring: 1, app: 'ffx', u: () => FFX_L().n > 0 },
+  { k: 'cmp', h: 'cmp', c: 'hayat', ic: '🏕', n: 'Doğada kamp', d: 'Çadır kur, odun topla, kamp ateşinde yemek pişir ve sıcak kal. 3 gece doğada kalırsan bonus.', q: 'Patika Outdoor\'dan çadır', p: () => [cmpShopPos()], r: 18, app: 'cmp', u: () => CMP_L().n > 0 },
+  { k: 'hb', h: 'hb', c: 'hayat', ic: '🏗', n: 'Kendi evini inşa et', d: 'Şehir dışındaki 6 arsadan birini al, inşa modunda duvar, çatı, havuz ve bahçe kur.', q: 'Bir arsa satın al', p: () => HB_PLOTS.map(P => [P.x, P.z]), r: 22, app: 'hbapp', u: () => Object.keys(HB_L().own).length > 0 },
+  { k: 'kar', h: 'kar', c: 'eglence', ic: '🎤', n: 'Karaoke Gecesi', d: 'Mikrofon Karaoke Bar\'da 8 özgün şarkı: notaları tuttur, bahşiş topla, haftanın Karaoke Yıldızı ol.', q: 'Hep açık · gece kulübünün yanında', p: () => { const P = karDoorPos(); return P ? [[P.x, P.z]] : []; }, r: 18, app: 'kar', u: () => KAR_L().plays > 0 },
+  { k: 'wtp', h: 'wtp', c: 'eglence', ic: '🌊', n: 'Vista Su Parkı', d: '4 kaydırak, dalga havuzu, tembel nehir ve atlama kulesi. Kaydıraklarda madalya kazan.', q: 'Gişeden bilet', p: () => [[WTP_BOOTH.x, WTP_BOOTH.z]], r: 22, app: 'wtpApp', u: () => hubSum(WTP_L().runs) > 0 },
+  { k: 'zoo', h: 'zoo', c: 'eglence', ic: '🦁', n: 'Hayvanat Bahçesi & Akvaryum', d: '8 hayvan alanı, akvaryum tüneli, saatli besleme gösterileri, Hayvan Pasaportu ve bakıcı vardiyaları.', q: 'Giriş bileti', p: HUB_ZOO_P, r: 26, app: 'zoo', u: () => ZOO_L().shows > 0 || ZOO_L().tk },
+  { k: 'wph', h: 'wph', c: 'eglence', ic: '📸', n: 'Doğa fotoğrafçılığı', d: 'Vahşi bölgelerde 14 türü fotoğrafla, albümü doldur, haftalık doğa dergisi yarışmasına katıl.', q: 'Hep açık · Z tuşu ya da 📸 düğmesi', app: 'wph', u: () => Object.keys(WPH_L().al).length > 0,
+    p: () => Object.values(WPH.sp || {}).filter(S => S && S.hab).map(S => [S.hab[0], S.hab[1]]) },
+  { k: 'wfx', h: 'wfx', c: 'etk', ic: '❄️', n: 'Kış Festivali', d: 'Şehir ışıklarla süslenir, kar yağar. 24 hediye kutusunu bul, Kar Tanesi Beresi kazan.', q: '15 Aralık – 6 Ocak', p: () => { if (!WFX.on) return []; const b = parkC(); return [[b.cx, b.cz]]; }, app: 'wfx', u: () => WFX_L().tot > 0 || WFX_L().f > 0 },
+  { k: 'nye', h: 'nye', c: 'etk', ic: '🎆', n: 'Yılbaşı Gecesi', d: 'Merkez parkta sahne, geri sayım ve körfezde havai fişek gösterisi. Dileğini fener olarak gökyüzüne bırak.', q: '31 Aralık 18:00 – 1 Ocak 06:00', p: () => { const P = nyeStagePos(); return [[P.x + 8, P.z]]; }, app: 'nye', u: () => NYE_L().shows > 0 },
+];
+// unlock requirements for the older systems the guide already lists
+const HUB_REQ = {
+  rail: 'Bilet makinesinden bilet', horse: 'At satın al ya da kirala', wild: 'Sabır · çöldeki sürüye yaklaş', orx: 'Arazi aracı ya da kiralık araç', crv: 'Bir karavan satın al',
+  rgw: 'Hep açık · yolu takip et', north: 'Hep açık · yolu takip et', rgS: 'Hep açık · yolu takip et', rst: 'Hep açık', st4: 'Hep açık · Ada Hattı iskelesinden başlar', story: 'Hep açık',
+  air: 'Uçuş Okulu dersleri', jobs: 'Hep açık', props: 'Para · mülk fiyatı', family: 'Online bir oyuncu', online: 'İnternet bağlantısı',
+};
+(function hubGuideInit() {
+  try {
+    if (typeof OBD_F === 'undefined' || !Array.isArray(OBD_F)) return;
+    if (!OBD_CATS.some(c => c[0] === 'etk')) OBD_CATS.push(['etk', '🎉 Mevsim etkinlikleri']);
+    for (const f of HUB_GUIDE) { if (!hubHas(f.h) || OBD_F.some(o => o.k === f.k)) continue; const o = { ...f }; delete o.h; OBD_F.push(o); }
+    for (const f of OBD_F) { if (HUB_REQ[f.k] && !f.q) f.q = HUB_REQ[f.k]; OBD_BY[f.k] = f; }   // also fixes rows pushed by later modules (st4) for 📍 Git
+  } catch (e) { console.error('hub guide', e); }
+})();
+
+// ---------------- 2) challenges
+// id · g group (one per group per board) · h module · ic · t1 (n = 1) / tn (n > 1, {n}) · s hint · ev · nd / nw targets (0 = not on that board) · m $ per unit
+const HUB_CH = [
+  { id: 'bus4', g: 'bus', h: 'bus', ic: '🚌', t1: 'Bir otobüs seferini 4★ ile bitir', tn: '{n} otobüs seferini 4★ ile bitir', s: 'Dakiklik ve konfor ortalaması en az %75', ev: 'bus4', nd: 1, nw: 3, m: 550 },
+  { id: 'busR', g: 'bus', h: 'bus', ic: '🚏', t1: 'Bir otobüs seferi tamamla', tn: '{n} otobüs seferi tamamla', s: 'Vista Otogar · Otobüs Şoförü mesleği', ev: 'busRun', nd: 2, nw: 6, m: 250 },
+  { id: 'skiG', g: 'ski', h: 'ski', ic: '🥇', t1: 'Karlıtepe\'de altın madalya kazan', tn: 'Karlıtepe\'de {n} altın madalya kazan', s: 'Herhangi bir pistte ya da freestyle parkında', ev: 'skiGold', nd: 1, nw: 3, m: 650 },
+  { id: 'skiR', g: 'ski', h: 'ski', ic: '⛷', t1: 'Karlıtepe\'de bir pisti bitir', tn: 'Karlıtepe\'de {n} pist inişi yap', s: 'Yeşil, kırmızı ya da siyah pist', ev: 'skiRun', nd: 3, nw: 10, m: 130 },
+  { id: 'wph', g: 'wph', h: 'wph', ic: '📸', t1: 'Bir hayvan fotoğrafı çek', tn: '{n} hayvan fotoğrafı çek', s: 'Doğa kamerası · hayvan kadrajda olmalı', ev: 'wph', nd: 3, nw: 12, m: 140 },
+  { id: 'zooS', g: 'zoo', h: 'zoo', ic: '🎪', t1: 'Bir besleme gösterisi izle', tn: '{n} besleme gösterisi izle', s: 'Hayvanat bahçesi · saatler Bugün sekmesinde', ev: 'zooShow', nd: 1, nw: 3, m: 320 },
+  { id: 'zooF', g: 'zoo', h: 'zoo', ic: '🧑‍🌾', t1: 'Bakıcı vardiyasında bir hayvan besle', tn: 'Bakıcı vardiyasında {n} hayvan besle', s: 'Bakıcı binasından vardiya başlat', ev: 'zooFed', nd: 3, nw: 10, m: 90 },
+  { id: 'wtpR', g: 'wtp', h: 'wtp', ic: '🛝', t1: 'Bir kaydıraktan kay', tn: '{n} kaydırak inişi yap', s: 'Vista Su Parkı', ev: 'wtpRun', nd: 3, nw: 10, m: 100 },
+  { id: 'wtpG', g: 'wtp', h: 'wtp', ic: '🥇', t1: 'Su parkında bir kaydırakta altın madalya al', tn: 'Su parkında {n} altın madalya al', s: 'Kaydırağın altın süresinin altında kal', ev: 'wtpGold', nd: 1, nw: 3, m: 500 },
+  { id: 'wtpD', g: 'wtp', h: 'wtp', ic: '🤸', t1: 'Atlama kulesinden bir kez atla', tn: 'Atlama kulesinden {n} kez atla', s: 'Vista Su Parkı · atlama kulesi', ev: 'wtpDive', nd: 2, nw: 6, m: 120 },
+  { id: 'kar3', g: 'kar', h: 'kar', ic: '🎤', t1: 'Karaokede 3★ ya da üstü al', tn: 'Karaokede {n} kez 3★ ya da üstü al', s: 'Mikrofon Karaoke Bar', ev: 'kar3', nd: 1, nw: 4, m: 380 },
+  { id: 'karP', g: 'kar', h: 'kar', ic: '🎶', t1: 'Bir karaoke şarkısı söyle', tn: '{n} karaoke şarkısı söyle', s: 'Haftanın şarkısı iki kat bahşiş getirir', ev: 'kar', nd: 2, nw: 6, m: 150 },
+  { id: 'airF', g: 'air', h: 'airl', ic: '✈', t1: 'Bir Vista Hava Yolları uçuşu tamamla', tn: '{n} Vista Hava Yolları uçuşu tamamla', s: 'Pilot lisansı gerekir', ev: 'airl', nd: 0, nw: 3, m: 650 },
+  { id: 'airB', g: 'air', h: 'airl', ic: '🦋', t1: 'Uçağı yumuşacık indir', tn: 'Uçağı {n} kez yumuşacık indir', s: 'Vista Hava Yolları · yere değerken dikey hız düşük olmalı', ev: 'butter', nd: 0, nw: 2, m: 600 },
+  { id: 'cmpC', g: 'cmp', h: 'cmp', ic: '🍳', t1: 'Kamp ateşinde bir yemek pişir', tn: 'Kamp ateşinde {n} yemek pişir', s: 'Balık, böğürtlen, mantar ya da sosis', ev: 'cmpCook', nd: 2, nw: 6, m: 150 },
+  { id: 'cmpW', g: 'cmp', h: 'cmp', ic: '🪵', t1: 'Bir odun topla', tn: '{n} odun topla', s: 'Odun yığınlarında ya da ormanda E basılı tut', ev: 'cmpWood', nd: 6, nw: 20, m: 45 },
+  { id: 'cmpT', g: 'cmp', h: 'cmp', ic: '⛺', t1: 'Doğada çadır kur', tn: 'Doğada {n} kez çadır kur', s: 'Şehir dışında düz bir yer bul', ev: 'cmpTent', nd: 1, nw: 3, m: 260 },
+  { id: 'ffx', g: 'ffx', h: 'ffx', ic: '🚒', t1: 'Bir itfaiye çağrısını bitir', tn: '{n} itfaiye çağrısını bitir', s: 'İtfaiyeci mesleği · istasyondan başla', ev: 'ffx', nd: 2, nw: 6, m: 300 },
+  { id: 'rail', g: 'rail', h: 'rail', ic: '🚆', t1: 'Vista Ray ile bir yolculuk yap', tn: 'Vista Ray ile {n} yolculuk yap', s: 'Bilet makinesinden bilet al', ev: 'rail', nd: 1, nw: 4, m: 220 },
+  { id: 'hrsR', g: 'hrs', h: 'hrs', ic: '🏇', t1: 'Bir at yarışına katıl', tn: '{n} at yarışına katıl', s: 'Toz Pist · kendi ya da kiralık atınla', ev: 'hrsRace', nd: 1, nw: 3, m: 260 },
+  { id: 'hrsW', g: 'hrs', h: 'hrs', ic: '🏆', t1: 'Bir at yarışını kazan', tn: '{n} at yarışı kazan', s: 'Toz Pist', ev: 'hrsWin', nd: 0, nw: 2, m: 650 },
+  { id: 'orx', g: 'orx', h: 'orx', ic: '🏁', t1: 'Bir Toz Kupası etabını bitir', tn: '{n} Toz Kupası etabı bitir', s: 'Off-Road Kulübü', ev: 'orx', nd: 1, nw: 4, m: 300 },
+  { id: 'islB', g: 'isl', h: 'isl', ic: '⛴', t1: 'Ada Hattı teknesiyle bir sefer yap', tn: 'Ada Hattı teknesiyle {n} sefer yap', s: 'Şehir iskelesi ↔ Mavi Koy', ev: 'islRide', nd: 1, nw: 3, m: 160 },
+  { id: 'wfx', g: 'wfx', h: 'wfx', ic: '🎁', t1: 'Bir festival hediyesi bul', tn: '{n} festival hediyesi bul', s: 'Kış Festivali · şehirde ve bölge yollarında', ev: 'wfx', nd: 3, nw: 8, m: 150, when: hubFestOn },
+  { id: 'crv', g: 'crv', h: 'crv', ic: '🚐', t1: 'Karavanda bir gece uyu', tn: 'Karavanda {n} gece uyu', s: 'Karavanın içinde yatağa yat', ev: 'crvNight', nd: 0, nw: 2, m: 320 },
+  { id: 'hb', g: 'hb', h: 'hb', ic: '🏗', t1: 'Evinde bir inşaatı tamamla', tn: 'Evinde {n} inşaatı tamamla', s: 'Arsanda inşa modunu aç', ev: 'hb', nd: 0, nw: 1, m: 900 },
+  { id: 'story', g: 'story', h: 'story', ic: '⭐', t1: 'Bir hikâye bölümü bitir', tn: '{n} hikâye bölümü bitir', s: 'Ana hikâye, Kayıp Harita ya da Kayıp Fener', ev: 'story', nd: 0, nw: 2, m: 900 },
+];
+const HUB_CHBY = Object.fromEntries(HUB_CH.map(c => [c.id, c]));
+// same pick on every client: candidate list depends only on the bundle and the date
+function hubPick(seed, key) {
+  const R = mulberry32((seed * 2654435761 ^ (key === 'nd' ? 0x5eed : 0x7ee4)) >>> 0);
+  const c = HUB_CH.filter(q => q[key] > 0 && hubHas(q.h) && (!q.when || hubOk(q.when)));
+  for (let i = c.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [c[i], c[j]] = [c[j], c[i]]; }
+  const out = [], gs = new Set();
+  for (const q of c) { if (gs.has(q.g)) continue; gs.add(q.g); out.push(q); if (out.length === 3) break; }
+  return out;
+}
+const HUB_cache = { d: -1, w: -1, D: [], W: [] };
+function hubBoards() {
+  const d = hubDay(), w = hubWeek();
+  if (HUB_cache.d !== d) { HUB_cache.d = d; HUB_cache.D = hubPick(d, 'nd'); }
+  if (HUB_cache.w !== w) { HUB_cache.w = w; HUB_cache.W = hubPick(w, 'nw'); }
+  return HUB_cache;
+}
+const hubTxt = (q, n) => n > 1 ? q.tn.replace('{n}', n) : q.t1;
+const hubStreak = () => { const L = HUB_L(); return L.la >= hubDay() - 1 ? L.st : 0; };
+const hubMul = () => 1 + 0.1 * Math.min(5, hubStreak());
+const hubPay = (q, wk) => { const n = wk ? q.nw : q.nd; return Math.max(200, Math.round(q.m * n * (wk ? 1.3 : hubMul()) / 50) * 50); };
+const HUB_REP = { d: 3, w: 10, all: 5, wall: 20 };
+function hubRoll() {
+  const L = HUB_L(), d = hubDay(), w = hubWeek();
+  if (L.d !== d) { L.d = d; L.dp = [0, 0, 0]; L.dc = [0, 0, 0]; L.db = 0; }
+  if (L.w !== w) { L.w = w; L.wp = [0, 0, 0]; L.wc = [0, 0, 0]; L.wb = 0; }
+  return L;
+}
+function hubEv(ev, n = 1) {
+  if (!(n > 0)) return;
+  const L = hubRoll(), B = hubBoards();
+  B.D.forEach((q, i) => { if (q.ev !== ev || L.dc[i]) return; L.dp[i] = Math.min(q.nd, L.dp[i] + n); if (L.dp[i] >= q.nd) hubDone(q, i, false); });
+  B.W.forEach((q, i) => { if (q.ev !== ev || L.wc[i]) return; L.wp[i] = Math.min(q.nw, L.wp[i] + n); if (L.wp[i] >= q.nw) hubDone(q, i, true); });
+  if (state.phoneOpen && state.phoneApp === 'hub' && HUB.tab === 'g') hubRender();
+}
+function hubDone(q, i, wk) {
+  const L = HUB_L(), pay = hubPay(q, wk), rep = wk ? HUB_REP.w : HUB_REP.d;
+  (wk ? L.wc : L.dc)[i] = 1; L.tot++; L.earned += pay;
+  earn(pay, wk ? '🗓 Haftalık görev' : '🗓 Günlük görev'); addRep(rep, 'etkinlik görevi');
+  try { AudioSys.cash(); } catch (e) { }
+  hubToast({ ic: q.ic, k: wk ? '🏅 Haftalık görev tamamlandı' : '🏅 Günlük görev tamamlandı', n: hubTxt(q, wk ? q.nw : q.nd), w: `+$${pay.toLocaleString('tr-TR')} · +${rep} itibar`, prio: 1 });
+  if (!wk && L.dc.every(Boolean) && !L.db) {
+    const d = hubDay(); L.st = L.la === d - 1 ? L.st + 1 : 1; L.la = d; L.best = Math.max(L.best, L.st); L.db = 1;
+    const bonus = 500 + 250 * Math.min(6, L.st); L.earned += bonus;
+    setTimeout(() => { earn(bonus, '🔥 Günlük seri bonusu'); addRep(HUB_REP.all, 'günlük seri'); showBig('🔥 GÜNLÜK GÖREVLER TAMAM!', '#ffb030', 3.5, `Seri ${L.st} gün · +$${bonus.toLocaleString('tr-TR')}`); }, 1600);
+    try { if (MP.on) mpSend({ t: 'hub', k: 'all', st: L.st }); } catch (e) { }
+  }
+  if (wk && L.wc.every(Boolean) && !L.wb) { L.wb = 1; L.earned += 3000; setTimeout(() => { earn(3000, '🏆 Haftalık görevler'); addRep(HUB_REP.wall, 'haftalık görevler'); showBig('🏆 HAFTALIK GÖREVLER TAMAM!', '#ffd23a', 3.5, '+$3.000'); }, 1600); }
+  try { saveGame(); } catch (e) { }
+}
+// counters in the modules' own saves: [event, save key, read()] · delta since the previous poll
+const HUB_PR = [
+  ['busRun', 'life51', () => BUS_L().runs], ['skiRun', 'life48', () => SKI_L().runs], ['zooShow', 'life55', () => ZOO_L().shows], ['zooFed', 'life55', () => ZOO_L().fed],
+  ['wtpRun', 'life56', () => hubSum(WTP_L().runs)], ['wtpDive', 'life56', () => WTP_L().dives], ['kar', 'life57', () => KAR_L().plays], ['airl', 'life52', () => AIRL_L().flights],
+  ['butter', 'life52', () => AIRL_L().butter], ['cmpTent', 'life53', () => CMP_L().n], ['cmpCook', 'life53', () => CMP_L().ck], ['cmpWood', 'life53', () => CMP_L().wood],
+  ['ffx', 'life47', () => FFX_L().n], ['rail', 'life37', () => RAIL_L().rides], ['hrsRace', 'life38', () => HRS_L().races], ['hrsWin', 'life38', () => HRS_L().wins],
+  ['orx', 'life41', () => ORX_L().runs], ['islRide', 'life45', () => ISL_L().rides], ['wfx', 'life44', () => hubBits(WFX_L().f)], ['crvNight', 'life42', () => CRV_L().nights],
+  ['hb', 'life54', () => HB_L().done], ['story', 'life39', () => (state.story || 0) + Object.keys(RST_L().done).length + hubTry(() => Object.keys(ST4_L().done).length, 0)],
+];
+function hubPoll() {
+  for (const [ev, key, f] of HUB_PR) {
+    let v; try { v = +f(); } catch (e) { continue; } if (!isFinite(v)) continue;
+    const o = state[key], S = HUB.snap[ev];
+    if (!S || S.o !== o || v < S.v || v - S.v > 25) { HUB.snap[ev] = { o, v }; continue; }   // first look / save replaced / reset: no credit
+    if (v > S.v) { const dv = v - S.v; S.v = v; hubEv(ev, dv); }
+  }
+  // result objects (0 = not looked yet): a new BUS.last right after a finished trip, a new KAR.res after a song
+  const bl = hubTry(() => BUS.last, null);
+  if (bl !== HUB.lastBus) { if (HUB.lastBus !== 0 && bl && (bl.punct + bl.cf) / 2 >= 75) hubEv('bus4'); HUB.lastBus = bl; }
+  const kr = hubTry(() => KAR.res, null);
+  if (kr !== HUB.lastKar) { if (HUB.lastKar !== 0 && kr && kr.stars >= 3) hubEv('kar3'); HUB.lastKar = kr; }
+}
+// wrapped results (function declarations are re-assignable bindings; callers look the name up at call time)
+try { if (typeof SKI_medalPay === 'function') SKI_medalPay = (f => function (key, m, pay) { const r = f.apply(this, arguments); try { if (m >= 3) hubEv('skiGold'); } catch (e) { } return r; })(SKI_medalPay); } catch (e) { }
+try {
+  if (typeof WTP_finish === 'function') WTP_finish = (f => function (R) {
+    const r = f.apply(this, arguments);
+    try { const S = R && R.S, L = WTP_L(), ms = S && L.last[S.id]; if (S && ms && ms <= WTP_medT(S)[2]) hubEv('wtpGold'); } catch (e) { }
+    return r;
+  })(WTP_finish);
+} catch (e) { }
+try {
+  if (typeof wphShutter === 'function') {
+    wphShutter = (f => function () { HUB.wsh = 1; try { return f.apply(this, arguments); } finally { HUB.wsh = 0; } })(wphShutter);
+    wphCard = (f => function (a) { if (HUB.wsh && typeof a === 'string' && !a.startsWith('📷')) { HUB.wsh = 0; setTimeout(() => hubEv('wph'), 0); } return f.apply(this, arguments); })(wphCard);
+  }
+} catch (e) { }
+
+// ---------------- 3) "Bugün Vista Bay'de" · time-based events
+// { k, ic, n, w (where), on (running now), s (seconds until start / departure), e (seconds left if running), x, z, r (toast radius), st (status word key), app }
+const HUB_ST = { start: 'başlamasına', left: 'kalan', dep: 'kalkışa', arr: 'varışa', end: 'bitimine' };
+function hubEvents() {
+  const out = [], now = Date.now() / 1000;
+  const add = o => { if (o && isFinite(o.s) && o.s >= 0) out.push(o); };
+  // zoo feeding shows (game clock → real seconds)
+  if (hubHas('zoo')) try {
+    const [zx, zz] = HUB_ZOO_P()[0];
+    for (const S of ZOO_SHOWS) {
+      const d0 = ((state.time - S.h) % 24 + 24) % 24, on = d0 < ZOO_SHOWLEN, dn = ((S.h - state.time) % 24 + 24) % 24;
+      add({ k: 'zoo' + S.h, ic: S.ic, n: S.n, w: zooShowWhere(S), on, s: on ? 0 : dn / TIME_SPEED, e: on ? (ZOO_SHOWLEN - d0) / TIME_SPEED : 0, x: zx, z: zz, r: 450, st: on ? 'left' : 'start', app: 'zoo' });
+    }
+  } catch (e) { }
+  // wave pool (80 s cycle, big waves for the first 22 s)
+  if (hubHas('wtp')) try {
+    const t = ((now % 80) + 80) % 80, on = t < 22;
+    add({ k: 'wtpw', ic: '🌊', n: 'Dalga havuzunda büyük dalgalar', w: 'Vista Su Parkı', on, s: on ? 0 : 80 - t, e: on ? 22 - t : 0, x: WTP_BOOTH.x, z: WTP_BOOTH.z, r: 200, st: on ? 'left' : 'start', app: 'wtpApp', cd: 900 });
+  } catch (e) { }
+  // car ferry
+  try {
+    const F = ferryState(now), A = FERRY.A;
+    if (F.at === 0) add({ k: 'fer', ic: '⛴', n: 'Araba feribotu', w: 'Şehir iskelesinden kalkış', on: false, s: F.left, x: A.x, z: A.z, r: 170, st: 'dep' });
+    else if (F.at === 1) add({ k: 'fer', ic: '⛴', n: 'Araba feribotu', w: 'Karşı iskeleden dönüş', on: false, s: F.left, x: FERRY.B.x, z: FERRY.B.z, r: 170, st: 'dep' });
+    else add({ k: 'fer', ic: '⛴', n: 'Araba feribotu', w: F.to ? 'Yolda · karşı iskeleye' : 'Yolda · şehir iskelesine', on: true, s: 0, e: F.eta, x: A.x, z: A.z, r: 0, st: 'arr' });
+  } catch (e) { }
+  // Ada Hattı passenger boat
+  if (hubHas('isl')) try {
+    const S = ISL_ls(now), px = (ISL_PONT.x0 + ISL_PONT.x1) / 2, pz = ISL_PONT.z;
+    if (S.at === 0) add({ k: 'isl', ic: '🛥', n: 'Ada Hattı teknesi', w: 'Şehir iskelesinden Mavi Koy\'a', on: false, s: S.left, x: px, z: pz, r: 150, st: 'dep', app: null });
+    else if (S.at === 1) add({ k: 'isl', ic: '🛥', n: 'Ada Hattı teknesi', w: 'Mavi Koy\'dan şehre', on: false, s: S.left, x: 1968, z: 300, r: 150, st: 'dep' });
+    else add({ k: 'isl', ic: '🛥', n: 'Ada Hattı teknesi', w: S.leg ? 'Yolda · şehre' : 'Yolda · Mavi Koy\'a', on: true, s: 0, e: S.eta, x: px, z: pz, r: 0, st: 'arr' });
+  } catch (e) { }
+  // Vista Ray departures from Merkez Gar + the station closest to the player
+  if (hubHas('rail')) try {
+    const T = RAIL.T || (Date.now() / 1000 + (RAIL.tOff || 0)), sts = new Set([1]);
+    let nb = -1, nd = 300; for (const S of RAIL.st) { const d = hubD(S.ix ?? S.x, S.iz ?? S.z); if (d < nd) { nd = d; nb = S.id; } } if (nb >= 0) sts.add(nb);
+    for (const sid of sts) for (const L of RAIL.lines) {
+      const k = RAIL_stopIdx(L, sid); if (k < 0) continue; const S0 = RAIL.st[sid];
+      for (const dir of [-1, 1]) {
+        const j = k + dir; if (j < 0 || j >= L.stops.length) continue;
+        const end = RAIL.st[L.stops[dir > 0 ? L.stops.length - 1 : 0].st], nx = RAIL_next(L, k, Math.sign(L.stops[j].s - L.stops[k].s), T);
+        add({ k: `rail${sid}_${L.n}_${dir}`, ic: '🚆', n: `${S0.n} → ${end.n}`, w: 'Vista Ray', on: false, s: nx.t, x: S0.ix ?? S0.x, z: S0.iz ?? S0.z, r: 140, st: 'dep', app: 'rail' });
+      }
+    }
+  } catch (e) { }
+  // New Year's Eve
+  if (hubHas('nye')) try {
+    const P = nyeStagePos();
+    if (NYE.on) { const sm = nyeSm(); if (sm < 0) add({ k: 'nye', ic: '🎆', n: 'Yılbaşı geri sayımı', w: 'Merkez park · Yılbaşı Sahnesi', on: true, s: 0, e: -sm, x: P.x + 8, z: P.z, r: 1e9, st: 'left', app: 'nye', once: 1 }); }
+    else {
+      const d = new Date(hubNow()); let tg = new Date(d.getFullYear(), 11, 31, 18, 0, 0).getTime(); const end = new Date(d.getFullYear(), 0, 1, 6, 0, 0).getTime();
+      if (d.getTime() < end) tg = d.getTime();   // already in the Jan 1 morning window → the event module decides
+      const s = (tg - d.getTime()) / 1000; if (s > 0 && s < 14 * 86400) add({ k: 'nye', ic: '🎆', n: 'Yılbaşı Gecesi', w: 'Merkez park · sahne ve havai fişek', on: false, s, x: P.x + 8, z: P.z, r: 1e9, st: 'start', app: null, once: 1 });
+    }
+  } catch (e) { }
+  // Kış Festivali
+  if (hubHas('wfx')) try {
+    const d = new Date(hubNow()), b = parkC();
+    if (WFX.on) { const y = d.getMonth() === 11 ? d.getFullYear() + 1 : d.getFullYear(), s = (new Date(y, 0, 7).getTime() - d.getTime()) / 1000; add({ k: 'wfx', ic: '❄️', n: 'Kış Festivali', w: `Hediyeler ${hubBits(WFX_L().f)}/24`, on: true, s: 0, e: Math.max(0, s), x: b.cx, z: b.cz, r: 0, st: 'end', app: 'wfx' }); }
+    else { const s = (new Date(d.getFullYear(), 11, 15).getTime() - d.getTime()) / 1000; if (s > 0 && s < 21 * 86400) add({ k: 'wfx', ic: '❄️', n: 'Kış Festivali', w: 'Şehir ışıkları ve hediye avı', on: false, s, x: b.cx, z: b.cz, r: 0, st: 'start' }); }
+  } catch (e) { }
+  // regional nature event running right now
+  if (hubHas('rwx')) try {
+    const E = RWX.ev; if (E && !E.done && RWX_EVN[E.k]) { const I = RWX_EVN[E.k]; add({ k: 'rwx', ic: I.ic, n: I.n, w: I.reg, on: true, s: 0, e: Math.max(0, (E.dur || 420) - (E.t || 0)), x: E.x, z: E.z, r: 0, st: 'left' }); }
+  } catch (e) { }
+  // weekly contests (end of the Monday week, UTC)
+  const wkEnd = ((hubWeek() + 1) * 7 - 3) * 864e5, wl = (wkEnd - hubNow()) / 1000;
+  if (hubHas('kar')) try {
+    const S = karFeatured(), P = karDoorPos();
+    add({ k: 'karw', ic: '🎤', n: 'Haftanın şarkısı', w: `“${S.t}” · ${S.a}`, on: true, s: 0, e: wl, x: P ? P.x : NaN, z: P ? P.z : NaN, r: 0, st: 'end', app: 'kar', sub: 'İki kat bahşiş · Karaoke Yıldızı yarışması' });
+  } catch (e) { }
+  if (hubHas('wph')) try {
+    const S = wphTarget(); add({ k: 'wphw', ic: '📰', n: 'Vista Doğa Dergisi yarışması', w: `${S.ic} ${S.n}`, on: true, s: 0, e: (((wphWeek() + 1) * 7 - 3) * 864e5 - Date.now()) / 1000, x: S.hab ? S.hab[0] : NaN, z: S.hab ? S.hab[1] : NaN, r: 0, st: 'end', app: 'wph' });
+  } catch (e) { }
+  out.sort((a, b) => (b.on - a.on) || (a.on ? a.e - b.e : a.s - b.s));
+  return out;
+}
+function hubDur(s) {
+  s = Math.max(0, Math.round(s));
+  if (s < 600) return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  if (s < 3600) return `${Math.round(s / 60)} dk`;
+  if (s < 86400) return `${Math.floor(s / 3600)} sa ${Math.floor(s / 60) % 60} dk`;
+  return `${Math.floor(s / 86400)} gün ${Math.floor(s / 3600) % 24} sa`;
+}
+const hubT = E => E.on ? E.e : E.s;
+
+// ---------------- toast (top centre, under the nav panel when it shows; HUD editor id 'hubToast')
+const HUB_CSS = `
+#hubToast{position:fixed;left:50%;top:calc(8px + env(safe-area-inset-top,0px));transform:translate(-50%,-170%);z-index:38;width:min(350px,calc(100vw - 20px));box-sizing:border-box;display:flex;gap:10px;align-items:flex-start;padding:8px 10px 8px 9px;border-radius:15px;
+  background:rgba(26,30,52,.93);color:#fff;border:1px solid #9aa8ff88;box-shadow:0 6px 22px #0009;font:500 14px 'Barlow Semi Condensed',Barlow,sans-serif;transition:transform .4s cubic-bezier(.2,.9,.3,1.2);backdrop-filter:blur(6px)}
+#hubToast.on{transform:translate(-50%,0)}#hubToast:not(.on){visibility:hidden;transition:transform .4s,visibility 0s .4s}
+#hubToast>i{font-style:normal;width:36px;height:36px;border-radius:10px;background:#4a52b8;display:flex;align-items:center;justify-content:center;font-size:21px;flex:none}
+#hubToast.done>i{background:#b8861a}
+#hubToast small{display:block;font-size:11px;opacity:.7}#hubToast b{display:block;font-size:16px;line-height:1.15}#hubToast p{margin:1px 0 0;line-height:1.22}
+#hubToast .tb{display:flex;gap:6px;margin-top:5px}#hubToast button{font:700 12px 'Barlow Semi Condensed',sans-serif;border:0;border-radius:8px;padding:4px 10px;background:#ffffff22;color:#fff;cursor:pointer}#hubToast button.go{background:#9aa8ff;color:#101438}
+body.photo #hubToast,body.cinemode #hubToast{display:none!important}
+.hubTabs{display:flex;gap:6px;margin:2px 0 8px}.hubTabs button{flex:1;font:700 13px 'Barlow Semi Condensed',sans-serif;border:0;border-radius:10px;padding:7px 4px;background:#ffffff14;color:#cfd3e0;cursor:pointer}
+.hubTabs button.on{background:#4a52b8;color:#fff}
+.hubBar{height:7px;border-radius:5px;background:#ffffff1a;overflow:hidden;margin-top:4px}.hubBar i{display:block;height:100%;background:linear-gradient(90deg,#4a52b8,#9aa8ff)}
+.phRow.hubOk{background:#2a6a3a33}.phRow.hubOk b::after{content:' ✓';color:#5fe08a}
+.hubTm{display:block;font-size:12px;color:#ffd780}.hubTm .hubNow{background:#e0402a;color:#fff;border-radius:5px;padding:0 5px;margin-right:3px;font-weight:700}
+.obdReq{display:block;font-size:12px;color:#ffd780}
+.hubSt{display:flex;gap:8px;align-items:center;justify-content:space-between}.hubSt b{font-size:20px}
+`;
+function hubDom() {
+  if (HUB.el) return;
+  const st = document.createElement('style'); st.textContent = HUB_CSS; document.head.appendChild(st);
+  const t = HUB.el = document.createElement('div'); t.id = 'hubToast';
+  const stop = e => e.stopPropagation();
+  t.addEventListener('touchstart', stop, { passive: true }); t.addEventListener('pointerdown', stop); t.addEventListener('mousedown', stop);
+  t.addEventListener('click', e => {
+    e.stopPropagation(); const b = e.target.closest('button'), a = b && b.dataset.a;
+    if (a === 'go' && HUB.toastGo) { state.waypoint = { ...HUB.toastGo }; floatText('📍 ' + HUB.toastGo.label + ' işaretlendi'); }
+    if (a === 'app') { if (!state.phoneOpen) openPhone(); if (state.phoneOpen) renderPhone('hub'); }
+    hubToastHide();
+  });
+  document.body.appendChild(t);
+}
+try { HUDX_REG.push(hudxR('hubToast', '🗓 Etkinlik bildirimi', 'pill', 'dt')); HUDX_BY.hubToast = HUDX_REG[HUDX_REG.length - 1]; } catch (e) { }
+function hubToastHide() { if (HUB.el) HUB.el.classList.remove('on'); clearTimeout(HUB.toastTO); }
+// o { ic, k (small header), n (title), w (line), t (seconds, optional), st, go: { x, z, label }, prio }
+function hubToast(o) {
+  hubDom(); const t = HUB.el; HUB.toastGo = o.go || null; HUB.toastT = state.now;
+  const tm = o.t != null ? ` <span class="hubTm" style="display:inline"><span>${HUB_ST[o.st] || ''}</span> <b style="display:inline;font-size:14px">${hubDur(o.t)}</b></span>` : '';
+  t.className = o.prio ? 'done' : '';
+  t.innerHTML = `<i>${o.ic}</i><div style="min-width:0"><small>${o.k}</small><b>${o.n}</b><p><span>${o.w}</span>${tm}</p><div class="tb"><button data-a="ok">Tamam</button>${o.go ? '<button data-a="go" class="go">📍 Git</button>' : ''}<button data-a="app">🗓 Etkinlikler</button></div></div>`;
+  let y = 0; const np = state.waypoint ? hubTry(() => OBD_vis($('navPanel')), null) : null; if (np && np.t < innerHeight * 0.3) y = np.t + np.h + 4;
+  t.style.top = y ? y + 'px' : '';
+  requestAnimationFrame(() => t.classList.add('on'));
+  clearTimeout(HUB.toastTO); HUB.toastTO = setTimeout(hubToastHide, o.prio ? 6000 : 9000);
+  try { AudioSys.tone(660, 0.07, 0.07, 'sine'); AudioSys.tone(990, 0.1, 0.06, 'sine', 0, 0.08); } catch (e) { }
+}
+const hubToastOn = () => !settings.hubToastOff;
+const hubQuiet = () => hubOk(() => OBD_busy(false)) || !!state.phoneOpen || hubOk(() => OBD.tip && OBD.tip.classList.contains('on')) || hubOk(() => KAR.run) || hubOk(() => WTP.ride);
+// event starts / departures near the player → toast (once per key per cooldown, ≥ 40 s apart)
+function hubNear(list) {
+  const prev = HUB.prevEv, nowS = state.now, next = {};
+  for (const E of list) {
+    next[E.k] = { on: E.on, s: E.s };
+    const P = prev[E.k]; if (!P || !E.r || !isFinite(E.x)) continue;
+    const started = E.on && !P.on, leaving = !E.on && E.st === 'dep' && E.s <= 60 && P.s > 60, soon = !E.on && E.st === 'start' && E.s <= 120 && P.s > 120 && E.k.startsWith('zoo');
+    if (!started && !leaving && !soon) continue;
+    if (E.r < 1e8 && hubD(E.x, E.z) > E.r) continue;
+    if (E.k.startsWith('zoo') && hubOk(() => zooIn(ZOO_RB, player.pos.x, player.pos.z))) continue;   // the zoo announces its own shows inside
+    if (nowS - (HUB.toastK[E.k] ?? -1e9) < (E.cd || 600) || nowS - HUB.toastT < 40 || !hubToastOn() || hubQuiet()) continue;
+    HUB.toastK[E.k] = nowS;
+    hubToast({ ic: E.ic, k: started ? '🗓 Şimdi başladı · yakınında' : '🗓 Yakında · yakınında', n: E.n, w: E.w, t: hubT(E), st: E.st, go: { x: E.x, z: E.z, label: `${E.ic} ${E.n}` } });
+    break;
+  }
+  HUB.prevEv = next;
+}
+
+// ---------------- phone app 🗓 Etkinlikler
+function hubChRow(q, n, p, done, wk) {
+  const pay = hubPay(q, wk), pct = Math.round(p / n * 100);
+  return `<div class="phRow ${done ? 'hubOk' : ''}"><i class="phIc">${q.ic}</i><div style="flex:1;min-width:0"><b>${hubTxt(q, n)}</b><small>${q.s}</small>
+    <div class="hubBar"><i style="width:${pct}%"></i></div><small style="opacity:.75">${p}/${n} · +$${pay.toLocaleString('tr-TR')} · +${wk ? HUB_REP.w : HUB_REP.d} itibar</small></div></div>`;
+}
+function hubAppHtml(head) {
+  const L = hubRoll(), B = hubBoards(), tab = HUB.tab, now = hubNow();
+  let h = head('🗓 Etkinlikler', '#3a42a0') + `<div class="phBody"><div class="hubTabs"><button data-hubtab="g" class="${tab === 'g' ? 'on' : ''}">🏅 Görevler</button><button data-hubtab="b" class="${tab === 'b' ? 'on' : ''}">📅 Bugün</button><button data-hubtab="r" class="${tab === 'r' ? 'on' : ''}">📖 Rehber</button></div>`;
+  if (tab === 'g') {
+    const st = hubStreak(), dl = (Math.floor(now / 864e5) + 1) * 864e5 - now, wl = ((hubWeek() + 1) * 7 - 3) * 864e5 - now;
+    h += `<div class="phBal"><div class="hubSt"><div><small>🔥 Günlük seri</small><b>${st} gün</b></div><div style="text-align:right"><small>Ödül çarpanı</small><b>×${hubMul().toFixed(1)}</b></div></div><small style="opacity:.75">En iyi seri: ${L.best} gün · tamamlanan görev: ${L.tot}</small></div>
+      <p class="phNote">Görevler herkes için aynı. Üçünü de bitir, seri bonusunu al; her gün seri çarpanı %10 artar (en fazla %50).</p>
+      <div class="phSec">☀️ Günlük görevler · ${L.dc.filter(Boolean).length}/3 · <span>yenilenmesine</span> <span data-hubt="d">${hubDur(dl / 1000)}</span></div>`;
+    if (!B.D.length) h += '<p class="phNote">Bugün görev yok.</p>';
+    B.D.forEach((q, i) => { h += hubChRow(q, q.nd, L.dp[i], !!L.dc[i], false); });
+    h += `<div class="phSec">📆 Haftalık görevler · ${L.wc.filter(Boolean).length}/3 · <span>yenilenmesine</span> <span data-hubt="w">${hubDur(wl / 1000)}</span></div>`;
+    B.W.forEach((q, i) => { h += hubChRow(q, q.nw, L.wp[i], !!L.wc[i], true); });
+    h += '<p class="phNote">Hepsini bitirme bonusu: günlük +$500 ve seri başına +$250 · haftalık +$3.000.</p>';
+  } else if (tab === 'b') {
+    const ev = HUB.ev = hubEvents();
+    h += '<div class="phSec">📅 Bugün Vista Bay\'de</div>';
+    if (!ev.length) h += '<p class="phNote">Şu an listelenecek etkinlik yok.</p>';
+    for (const E of ev) {
+      const btn = isFinite(E.x) ? `<button class="phBtn" data-hubgo="${E.k}">📍 Git</button>` : E.app && APPS.some(a => a[0] === E.app) ? `<button class="phBtn" data-app="${E.app}">📱</button>` : '';
+      h += `<div class="phRow" data-hubev="${E.k}"><i class="phIc">${E.ic}</i><div style="flex:1;min-width:0"><b>${E.n}</b><small>${E.w}</small>${E.sub ? `<small style="opacity:.7">${E.sub}</small>` : ''}
+        <small class="hubTm">${E.on && E.st !== 'end' ? '<span class="hubNow">ŞİMDİ</span>' : ''}<span>${HUB_ST[E.st]}</span> <b data-hubt="${E.k}" style="display:inline;font-size:13px">${hubDur(hubT(E))}</b>${isFinite(E.x) ? ` · <span>📍 ${hubTry(() => OBD_distS(hubD(E.x, E.z)), '')}</span>` : ''}</small></div>${btn}</div>`;
+    }
+    const on = hubToastOn();
+    h += `<div class="phSec">⚙ Bildirim</div><div class="phRow"><div><b>🔔 Yakındaki etkinlik bildirimi</b><small>Yakınında bir etkinlik başlayınca ya da tekne, tren kalkmak üzereyken üstte kısa kart</small></div><button class="phBtn ${on ? '' : 'off'}" data-hubtoast="1">${on ? 'AÇIK' : 'KAPALI'}</button></div>`;
+  } else {
+    const all = OBD_F, done = all.filter(OBD_done).length, pct = Math.round(done / all.length * 100);
+    h += `<div class="phBal"><small>Keşfedilen özellikler · ${done}/${all.length}</small><b>%${pct}</b><div class="hubBar"><i style="width:${pct}%"></i></div></div>
+      <p class="phNote">Tüm özelliklerin açıklaması, açılma şartı ve konumu Rehber'de.</p><div class="phRow"><i class="phIc">📖</i><div><b>Oyun Rehberi</b><small>Bütün özellikler kategori kategori</small></div><button class="phBtn" data-app="obd">📖 <span>Aç</span></button></div>
+      <div class="phSec">🧭 Henüz denemediklerin · en yakınlar</div>`;
+    const todo = all.filter(f => !OBD_done(f)).map(f => ({ f, n: f.p ? OBD_near(f) : null })).sort((a, b) => (a.n ? a.n.d : 1e9) - (b.n ? b.n.d : 1e9)).slice(0, 8);
+    if (!todo.length) h += '<p class="phNote">Hepsini denedin, tebrikler!</p>';
+    for (const { f, n } of todo) {
+      const A = f.app && APPS.find(a => a[0] === f.app);
+      const btn = n ? `<button class="phBtn" data-obdgo="${f.k}">📍 Git</button>` : A ? `<button class="phBtn" data-app="${A[0]}">${A[1]} <span>Aç</span></button>` : '';
+      h += `<div class="phRow"><i class="phIc">${f.ic}</i><div><b>${f.n}</b><small>${f.d}</small>${f.q ? `<small class="obdReq">🔓 <span>${f.q}</span></small>` : ''}${n ? `<small style="opacity:.7">📍 ${OBD_distS(n.d)}</small>` : ''}</div>${btn}</div>`;
+    }
+  }
+  return h + '</div>';
+}
+function hubRender() { if (state.phoneOpen && state.phoneApp === 'hub') { const sc = $('phScreen'), y = sc ? sc.scrollTop : 0; renderPhone('hub'); if (sc) sc.scrollTop = y; } }
+// live countdowns (1 Hz while the app is open; re-render only when a row changes state)
+function hubTickUi() {
+  if (!state.phoneOpen || state.phoneApp !== 'hub') return;
+  const sc = $('phScreen'); if (!sc) return;
+  if (HUB.tab === 'g') {
+    const now = hubNow(), a = sc.querySelector('[data-hubt=d]'), b = sc.querySelector('[data-hubt=w]');
+    if (a) a.textContent = hubDur(((Math.floor(now / 864e5) + 1) * 864e5 - now) / 1000);
+    if (b) b.textContent = hubDur((((hubWeek() + 1) * 7 - 3) * 864e5 - now) / 1000);
+    if (HUB_L().d !== hubDay()) hubRender();
+    return;
+  }
+  if (HUB.tab !== 'b') return;
+  const ev = hubEvents(), old = HUB.ev; HUB.ev = ev;
+  if (ev.length !== old.length || ev.some((E, i) => E.k !== old[i].k || E.on !== old[i].on || E.st !== old[i].st)) { hubRender(); return; }
+  for (const E of ev) { const el = sc.querySelector(`[data-hubt="${E.k}"]`); if (el) el.textContent = hubDur(hubT(E)); }
+}
+PLUG.apps.hub = {
+  html: hubAppHtml,
+  click(d) {
+    if (d.hubtab) { HUB.tab = d.hubtab; renderPhone('hub'); return true; }
+    if (d.hubtoast) { settings.hubToastOff = !settings.hubToastOff; saveSettings(); hubRender(); return true; }
+    if (d.hubgo) {
+      const E = (HUB.ev.length ? HUB.ev : hubEvents()).find(q => q.k === d.hubgo); if (!E || !isFinite(E.x)) return true;
+      state.waypoint = { x: E.x, z: E.z, label: `${E.ic} ${E.n}` }; floatText('📍 ' + E.n + ' işaretlendi'); closePhone(); return true;
+    }
+    return false;
+  }
+};
+// right after 📖 Rehber (which sits after 🗺 Haritalar)
+{ const i = APPS.findIndex(a => a[0] === 'obd'); APPS.splice(i < 0 ? Math.max(0, APPS.findIndex(a => a[0] === 'settings')) : i + 1, 0, ['hub', '🗓', 'Etkinlikler', '#3a42a0']); }
+PLUG.packets.push(d => {
+  if (d.t !== 'hub') return false;
+  if (d.k === 'all' && d.id) floatText(`🔥 ${nameOf(d.id)} günlük görevlerin hepsini bitirdi`);
+  return true;
+});
+PLUG.build.push(() => {
+  HUB_L(); hubRoll(); hubDom(); HUB.built = true;
+  try {
+    ACHIEVEMENTS.push(
+      { id: 'hub_first', name: 'Etkinlik Avcısı', desc: 'Etkinlik Merkezi\'nden ilk görevini tamamla', reward: 300, test: () => HUB_L().tot >= 1 },
+      { id: 'hub_st7', name: 'Sadık Vatandaş', desc: 'Günlük görevlerin hepsini 7 gün üst üste bitir', reward: 2500, test: () => HUB_L().best >= 7 },
+    );
+  } catch (e) { }
+});
+PLUG.update.push(dt => {
+  HUB.acc += dt; if (HUB.acc < 1) return; HUB.acc = 0;
+  hubRoll(); hubPoll();
+  const ev = hubEvents(); hubNear(ev);
+  hubTickUi();
 });
 
 function polMapDots(dot) { const E = PCR.call; if (!E || state.interior) return; const w = state.waypoint; if (w && w.pol) dot(w.x, w.z, Math.sin(state.now * 8) > 0 ? '#3a7aff' : '#ff3040', 10, true); }
