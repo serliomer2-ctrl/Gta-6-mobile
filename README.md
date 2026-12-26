@@ -1570,6 +1570,131 @@ Oyunda çok fazla etkinlik var; Etkinlik Merkezi "bugün ne yapsam?" sorusunu te
 
   - Açılış tepesi çoğunlukla toplanmamış çöpten oluşuyor ve GC zamanlamasına göre çok oynuyor. Gerçek kazanç kalıcı bellekte.
 
+## 🏥 Vista Hastanesi · Doktor kariyeri
+
+Mevcut **💼 Meslekler** sistemine yeni bir meslek eklendi: **🩺 Doktor**. Diğer meslekler gibi 5 rütbesi, aynı XP eşikleri (0 / 60 / 180 / 380 / 700), 2 dakikada bir maaşı ($60 → $220) ve rütbe başına %15 kazanç artışı var. Görev aracı yok; iş, şehirdeki mevcut **🏥 Vista Bay Hastanesi** kapısının arkasındaki yeni acil serviste yapılıyor.
+
+- **Nereden başlanır:**
+  - İş Kurumu'ndan,
+  - telefonda 💼 Meslek ya da yeni **🏥 Hastane** uygulamasından,
+  - hastanenin içinde **danışma** masasından.
+- **🚪 Hastane kapısı:** Eski "$150'a tedavi ol" kapısı artık içeri açılıyor (**E**, dokunmatikte eylem düğmesi). Kapının üstünde 🚑 ACİL SERVİS saçağı var; sadece yakındayken kuruluyor.
+- **🏥 İç mekân:**
+  - girişte danışma masası ve hemşire,
+  - bekleme koltukları ve su sebili,
+  - perdeli 4 acil yatağı; her yatakta monitör ve serum askısı var,
+  - kurşun duvarlı **röntgen odası**: masa, C-kol cihazı, konsol ve ışıklı film panosu,
+  - raflı **eczane** tezgâhı ve eczacı.
+  - Yerdeki renkli çizgiler yolu gösteriyor: kırmızı acile, mavi röntgene, yeşil eczaneye gider.
+  - Hareket noktalarındaki halkalar iş varken parlıyor. Yatakların üstündeki simge sıradaki adımı gösteriyor.
+
+### 👥 Vardiya
+
+1. **Hasta gelişi:** Hastalar kapıdan girip bekleme koltuklarına oturuyor. Her hastanın kendi şikâyeti var: yüksek ateş, kol ya da bacak kırığı, derin kesik, açık yara, mide bulantısı, migren, arı sokması, yanık. Asistan Hekim'den sonra çarpıntı ve nefes darlığı, Uzman Doktor'dan sonra trafik kazası vakaları da geliyor.
+2. **🗂 Triyaj (danışmada):** Hastanın şikâyetine ve değerlerine bak (nabız, ateş, tansiyon, SpO₂). Sonra hastayı 🔴 Acil, 🟡 Orta ya da 🟢 Hafif olarak işaretle. Doğru triyaj hastanın memnuniyetini artırır ve prim kazandırır. Hastalar yataklara aciliyet sırasıyla yürür.
+3. **Yatakta adımlar (kısa mini oyunlar, süre sınırlı):**
+   - **🩺 Steteskop:** Kalp ritmi ekranda akar. Noktalar halkaya geldiğinde ve "tuk-tuk" sesini duyduğunda **DİNLE**'ye bas (PC'de Boşluk ya da tık). Ritim hastalığa göre değişir: normal, hızlı ya da düzensiz. Sonunda bulgu yazılır, örneğin "hızlı ve düzensiz kalp ritmi".
+   - **🦴 Röntgen:** Hasta röntgen odasına yürür. Konsolda filmi incele ve kırığın olduğu yere dokun. 3 hakkın var, süre 15 saniye. Film kol, bacak ya da göğüs (kaburga) olabilir. Kırık her seferinde başka yerde ince bir çatlak olarak çıkar.
+   - **💊 Eczane:** Şikâyete ve bulgulara göre 3 ilaçtan doğrusunu seç (1/2/3). Sonra ilacı hastanın yatağına götürüp **İLACI VER**.
+   - **🪡 Dikiş:** İğneyi yaranın iki yanındaki numaralı noktalardan sırayla geçir. Sürükleyerek ya da tıklayarak yapabilirsin. İpliği çizgiden ne kadar az ayırırsan dikiş o kadar düzgün olur.
+4. **Taburcu:** Kazanç şunlara göre hesaplanır: vakanın ağırlığı, mini oyun başarısı, doğru triyaj primi, ambulans primi ve memnuniyet bahşişi. Hepsi rütbe çarpanıyla çarpılır. Başhekim'de %25 ek prim var.
+   - **Memnuniyet:** Hastanın memnuniyeti beklerken düşer, acil hastalarda daha hızlı düşer. Sıfıra inen hasta hastaneden ayrılır.
+   - **Vardiya duraklaması:** Sen hastanenin dışındayken vardiya bekler. Görev panelinde "hastaneye git" yazar ve hasta gelmez.
+
+### 🎖 Rütbeler
+
+| Rütbe | Ne açılır |
+|---|---|
+| Stajyer | Hafif ve orta vakalar |
+| Asistan Hekim | Çarpıntı, nefes darlığı ve ambulans hastaları |
+| Uzman Doktor | Trafik kazası (steteskop + röntgen + ilaç), 5 hastalık sıra |
+| Doçent Doktor | Hastalar daha sabırlı |
+| Başhekim | Altın rozetli önlük, %25 prim |
+
+- **🥼 Önlük:** Mesaiye başlayınca beyaz önlük ve forma giyilir. Mesai bitince eski kıyafetin geri gelir. Online'da herkes önlüğü görür.
+
+### 🚑 Ambulans bağlantısı (mevcut paramedik mesleği)
+
+- **Online:**
+  - Ambulans mesleğindeki bir oyuncu yaralıyı hastaneye yetiştirdiğinde hasta odaya gönderilir. Mesaideki doktorun sırasına **🚑 sedyeyle** düşer, triyaj gerekmez ve ilk boş yatağa alınır.
+  - Doktor hastayı taburcu edince paramediğe "getirdiğin hasta taburcu oldu" bildirimi ve ek prim gider.
+- **Tek oyunculu:** Asistan Hekim'den sonra ara sıra NPC ambulansları hasta getirir.
+
+### 💉 Hasta olarak ziyaret
+
+- **⚡ Hızlı tedavi (danışmada):** Fiyat eksik cana göre $40–$160 arası. Eski kapıdaki sabit $150'lık tedavinin yerini aldı.
+- **💊 Hastane eczanesi:** Ağrı kesici (+25 can) ve ilk yardım seti (+50 can).
+- **👩‍⚕️ Online doktora muayene ($90):** Odada mesaide bir doktor varsa onun sırasına girersin. O seni taburcu edince canın %100 olur. Sıra doluysa ya da 4 dakika içinde taburcu olmazsan ücret iade edilir.
+
+### 📱 Telefon ve diğer bağlantılar
+
+- **📱 🏥 Vista Hastanesi uygulaması:**
+  - rütbe ve XP,
+  - mesaiye başla / bitir,
+  - hastaneyi işaretle,
+  - bekleyen hastalar ve her birinin ne beklediği,
+  - rütbe tablosu, istatistikler ve kısa nasıl oynanır.
+- **🏆 Başarımlar:** İlk Hasta, Şifa Eli (50 hasta), Kartal Göz (15 kırığı ilk denemede bul), Usta Eller (10 kusursuz dikiş), Ekip Ruhu (ambulansla gelen 10 hasta), Başhekim.
+- **Etkinlik Merkezi:** Yeni günlük/haftalık görev "Acil serviste hasta taburcu et". Rehber'e "Doktor kariyeri" satırı eklendi.
+- **Acil servis paneli:** Hastanedeyken ekranda hastaları, aciliyet rengini, sıradaki adımı ve memnuniyeti gösterir. Panel 🎨 Arayüz düzenleyicisinde taşınabilir.
+
+### 🎮 Kontroller
+
+| İşlem | PC | Dokunmatik |
+|---|---|---|
+| Halkalarda etkileşim | E | eylem düğmesi |
+| Steteskop | Boşluk / tık | DİNLE düğmesi |
+| Triyaj ve ilaç seçimi | 1 / 2 / 3 | dokunarak |
+| Röntgen ve dikiş | fare | parmak |
+| Mini oyunu kapat | Esc | ✕ |
+
+### 🧠 Bellek ve performans
+
+- **Lazy kurulum:** İç mekân sadece girince kuruluyor, çıkınca 6 sn sonra tamamen boşaltılıyor. Kapı saçağı 200 m'den yakınken kuruluyor, 300 m'de boşaltılıyor.
+- **Geometri ve doku:**
+  - İç mekân tek birleşik vertex-renk mesh + tek parlak mesh.
+  - Tabelalar tek atlas dokuda (Düşük'te 256×128).
+  - 64 px'lik en fazla 6 simge dokusu var.
+  - Gerçek ışık eklenmedi; mevcut `interiorLight` kullanılıyor.
+- **Hastalar:** Yeniden kullanılan bir insan havuzu. Düşük kalitede en fazla 4, diğerlerinde 5 hasta var (ambulans ya da oyuncu hastası için +1), artı 2 personel. Bekleyen ama yatağı olmayan ambulans hastası çizilmiyor.
+- **Çok Düşük:** Malzemeler otomatik olarak Lambert'e dönüyor; ayrıca bir ayar gerekmiyor.
+- **Ölçüm** (Chromium + SwiftShader, GC sonrası):
+
+  | Ölçü | Değer |
+  |---|---|
+  | Kapı saçağı | 15 KB GPU geometrisi |
+  | İç mekân, sabit | 149 KB |
+  | İç mekân, 6 insan | 850 KB yeni geometri (≈ 1 MB gövde şekli şehirdeki insanlarla paylaşılıyor) |
+  | **Eklenen GPU geometrisi** | **≈ 1,0 MB** |
+  | Doğuşta JS heap, Düşük | masaüstü 75,9 → 77,4 MB, telefon 77,7 → 77,9 MB |
+  | Hastane kapısında JS heap | 80,9 → 82,4 MB / 82,3 → 82,4 MB |
+  | İçeride, 5 hastayla | 74–78 çizim çağrısı, ~75 bin üçgen, shader programı sayısı değişmedi |
+  | Çok Düşük'te içeride, 5 hastayla | 79,8 MB heap |
+
+  - **Sızıntı testi:** 3 kez girip çıkıldı. Her seferinde iç mekânın 77 geometrisinin ve saçağın 3 geometrisinin hepsi dispose edildi. JS heap sabit kaldı (84,0 → 84,3 → 84,3 MB).
+
+### Teknik
+
+- Önek `med` / `MED`, kayıt anahtarı `life59`, MP paketi `med`:
+
+  | Alan `k` | Anlamı |
+  |---|---|
+  | `amb` | paramedik hasta getirdi |
+  | `ok` | getirilen hasta taburcu oldu, paramediğe prim |
+  | `pt` | oyuncu muayene istiyor |
+  | `cure` | oyuncu hasta taburcu oldu |
+  | `full` | sıra dolu, ücret iadesi |
+  | `fee` | hızlı tedavi ücretinden doktora pay |
+
+- **Kod değişikliği yok (`patch.py` yok):** Mevcut fonksiyonlar sarmalanıyor:
+  - `startJob('doctor')` → `medStartDuty`,
+  - `endJob` vardiyayı temizliyor,
+  - `jobDoorInteract` hastane kapısını içeri açıyor,
+  - `jobPay` paramedik teslimatını yakalıyor.
+- **Görev:** `JOBS.doctor` ve `JOBX.doctor` (vardiya tek uzun görev, `T.ext`).
+- **CSS:** `patch_css.py` mini oyun penceresini ve paneli `style.css`'e ekliyor.
+- **Test kancaları:** `medEnter()`, `medStartDuty()`, `medNewPatient({ sym, amb })`, `medForce('kaza')`, `medMg('steth' | 'xray' | 'med' | 'stitch', P)`.
+
 ## 🎨 Görsel iyileştirmeler (3D modeller)
 - 🔫 Silahlar artık sınıfına göre farklı görünüyor: tabanca, UZI tipi hafif makineli, dürbünlü taramalı tüfek, ahşap kundaklı pompalı, omuz roketatarı ve parlayan bobinli lazer — elindeki silah seçtiğin silaha göre anında değişiyor (kaplamalar/altın skin aynen çalışıyor).
 - 🧍 Silah artık eldeki avuca oturuyor ve nişan alırken namlu ileri bakıyor (eskiden hazır karakterlerde kolun içinde kayboluyordu); NPC'ler, polisler ve çeteciler de tabanca/UZI/pompalı taşıyor.

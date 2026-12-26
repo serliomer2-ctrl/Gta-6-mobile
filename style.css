@@ -870,3 +870,25 @@ body.incar:not(.hudxEdit) #touch>#hrsBtn{display:none!important}   /* 🐴 BİN 
   body #wtpHud{top:calc(250px + var(--st,0px))!important}
   body #hbHud{top:calc(420px + env(safe-area-inset-top,0px))!important}
 }
+/* 🏥 MED · Vista Hastanesi */
+body.medOn #hud,body.medOn #bPhone,body.medOn #bTasks,body.medOn #bFw,body.medOn #bFood,body.medOn #prompt,body.medOn #medHud{visibility:hidden}
+#medBox{position:fixed;inset:0;z-index:88;display:none;align-items:center;justify-content:center;background:#03101acc;color:#eaf6ff;font-family:'Barlow Semi Condensed',Barlow,Arial,'Noto Emoji',sans-serif;user-select:none;-webkit-user-select:none;touch-action:none;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
+#medBox.on{display:flex}
+#medBox .medCard{width:min(620px,96vw);max-height:96vh;box-sizing:border-box;display:flex;flex-direction:column;gap:6px;background:linear-gradient(160deg,#10303e,#071820);border:1px solid #3ad0c0;border-radius:14px;padding:10px 12px;box-shadow:0 8px 30px #000a;overflow:hidden}
+#medBox .medTop{display:flex;align-items:center;gap:8px}#medBox .medTop b{font:700 19px 'Barlow Semi Condensed',Barlow,Arial,'Noto Emoji',sans-serif;flex:1;color:#7dffe0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#medTm{font-weight:800;color:#ffd23a;min-width:46px;text-align:right}
+#medX{width:38px;height:38px;flex:none;border-radius:10px;border:1px solid #ffffff40;background:#0006;color:#fff;font-size:16px;cursor:pointer;touch-action:manipulation}
+#medIn{font-size:14px;line-height:1.35;color:#cfe6ef}#medIn .q{color:#fff;font-style:italic}#medIn .f{color:#9affd0}#medIn .v{display:flex;gap:4px 12px;flex-wrap:wrap;font-weight:700;color:#fff}
+#medCv{width:100%;height:min(46vh,260px);border-radius:10px;background:#061218;touch-action:none;display:block;flex:none}
+#medBox.nocv #medCv{display:none}
+#medBt{display:flex;gap:8px;flex-wrap:wrap}#medBt:empty{display:none}
+#medBt button{flex:1;min-width:130px;min-height:48px;border:0;border-radius:11px;background:#1a8a7a;color:#fff;font:700 16px 'Barlow Semi Condensed',Barlow,Arial,'Noto Emoji',sans-serif;padding:7px 8px;touch-action:manipulation;cursor:pointer;line-height:1.15}
+#medBt button small{display:block;font-weight:500;font-size:12px;opacity:.85;margin-top:2px}
+#medBt button.r{background:#c8283a}#medBt button.y{background:#d8a010;color:#201400}#medBt button.g{background:#2a9a4a}#medBt button.big{min-height:62px;font-size:21px}
+#medBt button:disabled{opacity:.35}#medBt button:active{transform:scale(.97)}
+#medMs{min-height:20px;font-weight:700;text-align:center;color:#ffd23a}
+#medHud{position:fixed;right:calc(12px + env(safe-area-inset-right,0px));top:calc(192px + env(safe-area-inset-top,0px));z-index:26;display:none;background:#08202ae8;color:#e6fbff;border:1px solid #3ad0c0;border-radius:10px;padding:5px 9px;font:600 12.5px/1.4 'Barlow Semi Condensed',Barlow,Arial,'Noto Emoji',sans-serif;max-width:min(320px,46vw);pointer-events:none}
+#medHud .mh{font-weight:800;color:#7dffe0}#medHud .mr{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#medHud i{font-style:normal;font-weight:800}#medBox i.mdot,#medHud i.mdot,.phBody i.mdot{font-style:normal;font-family:Arial,sans-serif;font-size:1.05em}
+@media (max-height:430px){#medBox .medCard{padding:6px 10px;gap:4px;max-height:98vh}#medBox .medTop b{font-size:16px}#medX{width:34px;height:34px}#medCv{height:min(44vh,190px)}#medIn{font-size:12.5px;line-height:1.25}#medBt button{min-height:40px;font-size:14px;min-width:110px}#medBt button small{font-size:11px}#medBt button.big{min-height:50px;font-size:18px}#medMs{min-height:16px;font-size:13px}
+#medHud{top:calc(60px + env(safe-area-inset-top,0px));right:calc(150px + env(safe-area-inset-right,0px));font-size:11px;max-width:250px;padding:4px 7px}}
+@media (orientation:portrait) and (max-width:560px){#medHud{top:calc(150px + env(safe-area-inset-top,0px));right:calc(8px + env(safe-area-inset-right,0px));max-width:210px;font-size:11.5px}}

@@ -42780,6 +42780,736 @@ PLUG.update.push(dt => {
 });
 PLUG.build.push(() => { if (!ULQ.on) return; ULQ.cN = new THREE.Color(0xa09a9a); ULQ.amb = new THREE.AmbientLight(0xffffff, 0); scene.add(ULQ.amb); });
 
+// ============================================================ 🏥 MED · VİSTA HASTANESİ — doctor career (prefix med / MED · save key life59 · MP packet 'med')
+//   Grows the existing hospital door (JOB.hospital, buildJobs) and the 💼 Meslekler system instead of duplicating them:
+//   • JOBS.doctor = new job with the usual 5 ranks / JOB_LVL XP / 2-minute wage / jobMult; JOBX.doctor runs the shift as one long task (T.ext).
+//     startJob('doctor') is routed to medStartDuty (no duty vehicle), endJob also clears the ward, jobDoorInteract sends the hospital door inside.
+//   • Interior (lazy, like the karaoke bar): built on entry, disposed ~6 s after leaving. Entrance lobby with triage desk + nurse, waiting chairs,
+//     4 curtained ER beds with monitors, an X-ray room (table, C-arm, console, light box) and a pharmacy counter with shelves + pharmacist.
+//     One merged vertex-colour mesh + one glow mesh + a small sign atlas; patients are a reused pool of makeHuman rigs (3–5).
+//   • Shift: patients arrive with symptoms → 🗂 triage at the desk (pick 🔴/🟡/🟢 from complaint + vitals) → bed → steps by short minigames:
+//     🩺 stethoscope rhythm tap · 🦴 read the X-ray and tap the fracture · 💊 pick the right medicine from 3 · 🪡 stitch a wound by tracing the points.
+//     Satisfaction drops while patients wait; pay = severity × minigame quality + triage / satisfaction tips × rank multiplier.
+//   • 🚑 the existing paramedic job: a delivered NPC patient (jobPay 'Hasta kurtarıldı/yetiştirildi') is sent to the room → it appears in an on-duty
+//     doctor's queue; when discharged the paramedic gets a bonus. Offline, NPC ambulances bring patients from Asistan Hekim on.
+//   • Visitors: ⚡ paid quick heal at the desk (replaces the old $150 door heal), small pharmacy sales, or (online) be examined by a real doctor.
+//   Save: state.life59 = { n, amb, pl, lost, x1, st5, tri, triOk, heals, best, earned, out, prev }.
+//   Test hooks: MED, medEnter(), medStartDuty(), medNewPatient(o), medMg(kind, P), medForce(sym).
+const MED = { ext: null, I: null, IG: null, dropT: 0, P: [], pool: [], uid: 0, spawnT: 3, beds: [null, null, null, null], xr: null, carry: null, mg: null, raf: 0,
+  hud: null, hudKey: '', ic: {}, spr: {}, rings: {}, staff: [], wait: null, actT: 0, lastAmbT: -99 };
+const MED_IO = { ox: -8400, z1: -3220, W: 30, D: 22, H: 4.2 };
+PLUG.save.push('life59');
+const MED_L = () => { const L = state.life59 || (state.life59 = { n: 0, amb: 0, pl: 0, lost: 0, x1: 0, st5: 0, tri: 0, triOk: 0, heals: 0, best: 0, earned: 0, out: 0, prev: null });
+  for (const k of ['n', 'amb', 'pl', 'lost', 'x1', 'st5', 'tri', 'triOk', 'heals', 'best', 'earned', 'out']) if (typeof L[k] !== 'number') L[k] = 0; return L; };
+const medLo = () => QUALITY === 'low';
+const medP = (u, v) => [MED_IO.ox + u, MED_IO.z1 - v];                 // local (u across, v into the room from the entrance) → world x, z
+const medIn = () => state.interior === 'med';
+const medDuty = () => JOB.cur === 'doctor';
+const medLvl = () => jobLvl('doctor');
+const medD = (u, v) => { const [x, z] = medP(u, v); return Math.hypot(player.pos.x - x, player.pos.z - z); };
+const MED_BEDS = [-6, -2, 2, 6];
+const MED_ST = { desk: [-3.6, 3.0], con: [-9.6, 14.0], pha: [7.6, 12] };
+const MED_SEV = { r: ['🔴', 'Acil', '#ff4a4a'], y: ['🟡', 'Orta', '#ffd23a'], g: ['🟢', 'Hafif', '#3ad86a'] };
+const medDot = sev => `<i class="mdot" style="color:${(MED_SEV[sev] || ['', '', '#9aa4aa'])[2]}">●</i>`;
+const MED_RANK_UNLOCK = ['Hafif ve orta vakalar', 'Çarpıntı, nefes darlığı ve ambulans hastaları', 'Trafik kazası vakaları · 5 hastalık sıra', 'Hastalar daha sabırlı', 'Altın rozetli önlük · %25 prim'];
+
+// ---------------- 🩻 cases (all original) · steps: steth / xray / med (+give) / stitch
+const MED_SYM = {
+  ates: { n: 'Yüksek ateş', ic: '🌡', sev: 'y', lv: 0, c: ['Üç gündür ateşim düşmüyor, öksürüyorum', 'Titreme geliyor, her yerim ağrıyor'], steps: ['steth', 'med'], beat: 'fast', fs: 'Steteskop: akciğerde hafif hışıltı, nabız hızlı', drug: 'ates' },
+  kol: { n: 'Kol kırığı', ic: '🦴', sev: 'y', lv: 0, c: ['Kaykaydan düştüm, kolumu oynatamıyorum', 'Merdivende kaydım, bileğim şişti'], steps: ['xray', 'med'], bone: 'kol', fx: 'Röntgen: ön kol kemiğinde çatlak · alçıya alındı', drug: 'agri' },
+  bacak: { n: 'Bacak kırığı', ic: '🦵', sev: 'y', lv: 0, c: ['Maçta biri ayağıma bastı, basamıyorum', 'Bisikletten düştüm, bacağım çok ağrıyor'], steps: ['xray', 'med'], bone: 'bacak', fx: 'Röntgen: kaval kemiğinde kırık · atel yapıldı', drug: 'agri' },
+  kesik: { n: 'Derin kesik', ic: '🩸', sev: 'y', lv: 0, c: ['Mutfakta bıçak elimi fena kesti', 'Cam kırıldı, kolum kesildi'], steps: ['stitch', 'med'], fz: 'Yara temizlendi ve dikildi', drug: 'merhem' },
+  dizi: { n: 'Açık yara', ic: '🩹', sev: 'g', lv: 0, c: ['Paten yaparken dizim açıldı', 'Çitin teline takıldım, bacağım çizildi'], steps: ['stitch'], fz: 'Yara temizlendi ve dikildi' },
+  mide: { n: 'Mide bulantısı', ic: '🤢', sev: 'g', lv: 0, c: ['Dün akşam iskelede balık yedim, midem bulanıyor', 'Midem yanıyor, hiçbir şey yiyemiyorum'], steps: ['med'], drug: 'mide' },
+  bas: { n: 'Migren', ic: '🤕', sev: 'g', lv: 0, c: ['Başım zonkluyor, ışık gözümü yakıyor', 'İki gündür geçmeyen bir baş ağrım var'], steps: ['med'], drug: 'agri' },
+  ari: { n: 'Arı sokması', ic: '🐝', sev: 'y', lv: 0, c: ['Bahçede arı soktu, elim balon gibi şişti', 'Bir böcek soktu, her yerim kaşınıyor'], steps: ['med'], drug: 'alerji' },
+  yanik: { n: 'Yanık', ic: '🔥', sev: 'g', lv: 0, c: ['Mangal yakarken elimi yaktım', 'Çaydanlık devrildi, elim yandı'], steps: ['med'], drug: 'yanik' },
+  kalp: { n: 'Çarpıntı', ic: '💓', sev: 'r', lv: 1, c: ['Kalbim yerinden çıkacak gibi atıyor', 'Göğsümde bir sıkışma var, nefesim daralıyor'], steps: ['steth', 'med'], beat: 'irr', fs: 'Steteskop: hızlı ve düzensiz kalp ritmi', drug: 'ritim', amb: 1 },
+  astim: { n: 'Nefes darlığı', ic: '🫁', sev: 'r', lv: 1, c: ['Nefes alamıyorum, göğsümden ıslık gibi ses geliyor', 'Koşudan sonra nefesim bir türlü açılmadı'], steps: ['steth', 'med'], beat: 'fast', fs: 'Steteskop: hırıltılı solunum, bronşlar daralmış', drug: 'bronz', amb: 1 },
+  kaza: { n: 'Trafik kazası', ic: '🚗', sev: 'r', lv: 2, c: ['Kavşakta arabama çarptılar, göğsüm çok ağrıyor', 'Motordan düştüm, nefes alınca kaburgam sızlıyor'], steps: ['steth', 'xray', 'med'], beat: 'fast', bone: 'kaburga', fs: 'Steteskop: nabız hızlı, solunum yüzeysel', fx: 'Röntgen: kaburgada çatlak · sargı yapıldı', drug: 'agri', amb: 1 },
+};
+const MED_DRUG = {
+  ritim: ['💗', 'Ritim düzenleyici', 'Kalbin hızını ve ritmini dengeler'], bronz: ['🫁', 'Bronş açıcı sprey', 'Daralan hava yollarını açar'],
+  ates: ['🌡', 'Ateş düşürücü şurup', 'Ateşi düşürür, halsizliği azaltır'], agri: ['💊', 'Ağrı kesici', 'Kırık, burkulma ve baş ağrısı için'],
+  mide: ['🫗', 'Mide koruyucu', 'Bulantı ve mide yanmasını yatıştırır'], alerji: ['🌼', 'Alerji tableti', 'Şişlik, kaşıntı ve kızarıklığı azaltır'],
+  yanik: ['🧴', 'Yanık kremi', 'Yanan cildi soğutur ve korur'], merhem: ['🩹', 'Antibiyotikli merhem', 'Dikişli yarada enfeksiyonu önler'],
+};
+const MED_STEP = { steth: ['🩺', 'Steteskopla dinle'], xray: ['🦴', 'Röntgen'], med: ['💊', 'Eczaneden ilaç al'], give: ['💉', 'İlacı ver'], stitch: ['🪡', 'Dikiş at'] };
+const MED_NAMES = ['Ayşe', 'Mehmet', 'Zehra', 'Emre', 'Selin', 'Burak', 'Derya', 'Kerem', 'Nazlı', 'Oğuz', 'Pınar', 'Tolga', 'Hande', 'Serkan', 'İpek', 'Volkan', 'Melis', 'Hakan', 'Arda', 'Hülya', 'Cenk', 'Ece', 'Yusuf'];
+const medName = () => `${pick(MED_NAMES)} ${'ABCDEFGHKLMNOPRSTUYZ'[RI(0, 19)]}.`;
+function medVitals(sev) {
+  const r = sev === 'r', y = sev === 'y';
+  return { hr: r ? RI(124, 152) : y ? RI(96, 116) : RI(68, 88), t: (r ? MR(37.2, 38.4) : y ? MR(37.6, 39.4) : MR(36.4, 37.1)).toFixed(1), bp: r ? `${RI(85, 98)}/${RI(50, 60)}` : y ? `${RI(128, 142)}/${RI(82, 90)}` : `${RI(112, 124)}/${RI(72, 80)}`, o2: r ? RI(86, 91) : y ? RI(94, 96) : RI(97, 99) };
+}
+
+// ---------------- 💼 job integration (JOBS / JOBX / startJob / endJob / door / paramedic deliveries)
+JOBS.doctor = { name: 'Doktor', icon: '🩺', car: null, ranks: ['Stajyer', 'Asistan Hekim', 'Uzman Doktor', 'Doçent Doktor', 'Başhekim'], desc: 'Vista Hastanesi acil serviste hasta muayene et: triyaj, steteskop, röntgen, ilaç ve dikiş' };
+JOBX.doctor = T => {
+  const h = JOB.hospital; T.label = '🏥 Vista Hastanesi · acil servis'; if (h && !medIn()) { T.x = h.x; T.z = h.z; }
+  T.ext = medTick; T.cleanup = null;
+};
+startJob = (f => function (k, here) { if (k === 'doctor') return medStartDuty(); return f(k, here); })(startJob);
+endJob = (f => function (msg) { const was = JOB.cur === 'doctor'; f(msg); if (was) medDutyOff(); })(endJob);
+jobDoorInteract = (f => function (d) {
+  if (d.hospital) { state.interact = { label: state.health < 100 ? '🏥 VİSTA HASTANESİ · içeri gir (tedavi, doktor mesaisi)' : '🏥 VİSTA HASTANESİ · içeri gir', fn: medEnter }; return true; }
+  return f(d);
+})(jobDoorInteract);
+jobPay = (f => function (base, label, xp, extra) {
+  try { if (JOB.cur === 'ambulance' && /^Hasta (kurtarıldı|yetiştirildi)$/.test(label)) medAmbDelivered(JOB.task); } catch (e) { console.warn('med amb', e); }
+  return f(base, label, xp, extra);
+})(jobPay);
+function medStartDuty() {
+  if (JOB.cur) endJob(false);
+  if (state.jail || (state.baby && state.baby.grow < 70)) { floatText('Şu an çalışamazsın'); return; }
+  JOB.cur = 'doctor'; JOB.car = null; JOB.wageT = 0; MED.spawnT = 3;
+  showBig('🩺 MESAİ BAŞLADI', '#7dff9a', 3, `Doktor · ${JOBS.doctor.ranks[medLvl()]} · ${medIn() ? 'hastalar geliyor' : 'Vista Hastanesi acil servisine git'}`);
+  newTask(); medOutfit(true);
+  if (!medIn() && JOB.hospital) state.waypoint = { x: JOB.hospital.x, z: JOB.hospital.z, label: '🏥 Vista Hastanesi' };
+}
+function medDutyOff() {
+  medMgClose(true);
+  for (const P of MED.P.slice()) { if (P.pl && MP.on) mpSend({ t: 'med', k: 'full', to: P.pl }); medRemove(P); }
+  MED.carry = null; MED.xr = null; MED.beds = [null, null, null, null]; medOutfit(false); medHudSet('');
+}
+// 🚑 a paramedic (this player) delivered an NPC patient: the room's doctors get it in their queue
+function medAmbDelivered(T) {
+  const hp = T && typeof T.hp === 'number' ? T.hp : 60, s = pick(hp < 45 ? ['kaza', 'kalp', 'astim'] : ['kaza', 'kalp', 'astim', 'kol', 'bacak', 'kesik']);
+  if (MP.on) { mpSend({ t: 'med', k: 'amb', s, hp: Math.round(hp) }); const d = onDuty('doctor'); floatText(d ? `🏥 Hasta acil servise devredildi · Dr. ${d.info.name} ilgileniyor` : '🏥 Hasta acil servise devredildi'); }
+}
+
+// ---------------- 🧥 doctor's coat (through state.look → visible online)
+const MED_OUT_KEYS = ['shirt', 'jacket', 'pants', 'shoes', 'hat', 'hatColor', 'cap', 'stripe', 'stripes', 'backpack', 'shorts'];
+function medOutfit(on) {
+  const L = MED_L(), lk = state.look; if (!lk) return;
+  if (on) {
+    try { if (typeof FFX_L === 'function' && FFX_L().out) ffxOutfit(false); } catch (e) { }
+    if (!L.out) { L.prev = {}; for (const k of MED_OUT_KEYS) L.prev[k] = lk[k] === undefined ? null : lk[k]; }
+    const top = medLvl() >= 4;
+    for (const k of ['hat', 'hatColor', 'cap', 'stripe', 'stripes', 'backpack']) delete lk[k];
+    Object.assign(lk, { shirt: top ? '#1f3050' : '#4a8ac8', jacket: '#f4f6f8', pants: top ? '#2a3448' : '#3a6aa8', shoes: '#eeeeee', shorts: false });
+    if (top) { lk.stripe = '#e0b030'; lk.stripes = 1; }
+    if (!L.out) floatText('🥼 Doktor önlüğünü giydin'); L.out = 1;
+  } else if (L.out) {
+    const P = L.prev || {}; for (const k of MED_OUT_KEYS) { if (P[k] == null) delete lk[k]; else lk[k] = P[k]; }
+    L.out = 0; L.prev = null; floatText('👕 Kendi kıyafetine döndün');
+  } else return;
+  try { applyLook(); } catch (e) { } saveGame();
+}
+
+// ---------------- 🏢 exterior: emergency canopy over the hospital door (built near, dropped far)
+function medDispose(o) {
+  if (!o) return; if (o.parent) o.parent.remove(o);
+  o.traverse(n => { if (n.geometry) n.geometry.dispose(); if (n.material) for (const m of (Array.isArray(n.material) ? n.material : [n.material])) { if (m.map) m.map.dispose(); m.dispose(); } });
+}
+function medBuildExt() {
+  const d = JOB.hospital, g = new THREE.Group(), rot = Math.atan2(d.nx, d.nz), C = colorize, y0 = d.y0;
+  const V = [C(new THREE.BoxGeometry(6, 0.16, 3.2).translate(0, y0 + 2.85, 1.6), '#e8ecef'), C(new THREE.BoxGeometry(6.1, 0.3, 0.12).translate(0, y0 + 2.8, 3.2), '#c81e2a')];
+  for (const s of [-1, 1]) V.push(C(new THREE.CylinderGeometry(0.07, 0.07, 2.8, 8).translate(s * 2.8, y0 + 1.4, 3.05), '#b8c0c8'));
+  const m = new THREE.Mesh(merge(V), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 })); for (const q of V) q.dispose();
+  const G = [C(new THREE.BoxGeometry(0.22, 0.7, 0.06).translate(0, y0 + 3.4, 3.1), '#ff3040'), C(new THREE.BoxGeometry(0.7, 0.22, 0.06).translate(0, y0 + 3.4, 3.1), '#ff3040')];
+  const gm = new THREE.Mesh(merge(G), new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false })); for (const q of G) q.dispose();
+  const sg = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 0.9), new THREE.MeshBasicMaterial({ map: signTexM(256, 64, '#c81e2a', '#ffffff', '🚑 ACİL SERVİS', '7/24 · Vista Hastanesi'), toneMapped: false }));
+  sg.position.set(0, y0 + 2.45, 3.27);
+  for (const o of [m, gm, sg]) g.add(o);
+  g.position.set(d.fx, 0, d.fz); g.rotation.y = rot; scene.add(g); MED.ext = g;
+}
+
+// ---------------- 🏥 interior (built on entry, dropped after leaving)
+function medIcon(ic) {
+  if (MED.ic[ic]) return MED.ic[ic];
+  return MED.ic[ic] = canvasTex(64, 64, g => { g.fillStyle = 'rgba(8,32,42,0.78)'; g.beginPath(); g.arc(32, 32, 30, 0, 7); g.fill(); g.strokeStyle = '#3ad0c0'; g.lineWidth = 3; g.stroke(); g.font = '34px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(ic, 32, 35); });
+}
+function medBuildInterior() {
+  const { ox, z1, W, D, H } = MED_IO, z0 = z1 - D, x0 = ox - W / 2, x1 = ox + W / 2, lo = medLo(), d = JOB.hospital, C = colorize;
+  const I = { name: 'Vista Hastanesi', x0, x1, z0, z1, h: H, boxes: [], spawn: [ox, z1 - 2.6, Math.PI], exitAt: [ox, z1 - 0.6], ext: [d.x, d.z], extOut: [d.x + d.nx * 1.2, d.z + d.nz * 1.2, Math.atan2(d.nx, d.nz)], med: true };
+  const root = new THREE.Group(); root.name = 'medInterior';
+  const V = [], GL = [];
+  const box = (u, y, v, w, h, dd, c) => { const [x, z] = medP(u, v); V.push(C(new THREE.BoxGeometry(w, h, dd).translate(x, y + h / 2, z), c)); };
+  const glow = (u, y, v, w, h, dd, c) => { const [x, z] = medP(u, v); GL.push(C(new THREE.BoxGeometry(w, h, dd).translate(x, y + h / 2, z), c)); };
+  const solid = (u0, u1, v0, v1, o = {}) => { const [a, b] = medP(u0, v1), [c2, e] = medP(u1, v0); I.boxes.push({ x0: a, x1: c2, z0: b, z1: e, ...o }); };
+  const wall = (u0, u1, v0, v1, col = '#d8e8e4') => { box((u0 + u1) / 2, 0, (v0 + v1) / 2, u1 - u0, H, v1 - v0, col); solid(u0, u1, v0, v1, { wall: true, y0: 0, y1: H }); };
+  // shell: floor, ceiling, walls, skirting
+  box(0, -0.1, D / 2, W, 0.1, D, '#c9d4d2'); box(0, H, D / 2, W + 0.6, 0.2, D + 0.6, '#eef2f2');
+  for (const [u, v, w, dd] of [[0, D + 0.15, W + 0.6, 0.3], [0, -0.15, W + 0.6, 0.3], [-W / 2 - 0.15, D / 2, 0.3, D], [W / 2 + 0.15, D / 2, 0.3, D]]) box(u, 0, v, w, H, dd, '#dceae6');
+  box(0, 0, D - 0.04, W, 0.14, 0.06, '#5a8a84'); box(-W / 2 + 0.04, 0, D / 2, 0.06, 0.14, D, '#5a8a84'); box(W / 2 - 0.04, 0, D / 2, 0.06, 0.14, D, '#5a8a84');
+  box(0, 0, 0.05, 1.8, 2.5, 0.08, '#8ab8c8');                                                        // glass entrance door
+  // floor guide lines: red → ER, blue → X-ray, green → pharmacy
+  glow(-0.25, 0.005, 10.8, 0.16, 0.01, 14.8, '#ff4a5a'); glow(-4.1, 0.006, 11.6, 7.7, 0.01, 0.16, '#3a8aff'); glow(4.4, 0.006, 12.4, 8.3, 0.01, 0.16, '#3ad86a');
+  // ceiling light panels
+  for (const [u, v] of [[-8, 4], [0, 4], [8, 4], [-4, 11], [4, 11], [-6, 18.5], [0, 18.5], [6, 18.5]]) glow(u, H - 0.04, v, 2.2, 0.03, 0.9, '#f4fbff');
+  // 🗂 triage desk + chair behind
+  box(-4.5, 0, 4.2, 4.0, 1.05, 0.8, '#3a8a9a'); box(-4.5, 1.05, 4.15, 4.2, 0.06, 0.95, '#e8eef0'); glow(-4.5, 0.9, 3.79, 4.0, 0.06, 0.02, '#3ad0c0');
+  box(-3.6, 1.11, 4.3, 0.5, 0.34, 0.04, '#1a2026'); glow(-3.6, 1.15, 4.27, 0.44, 0.27, 0.01, '#6ad8ff'); solid(-6.5, -2.5, 3.8, 4.6);
+  // 🪑 waiting chairs along the front wall (right of the entrance) + a water dispenser and plant
+  for (let i = 0; i < 6; i++) { const u = 4.2 + i * 1.3; box(u, 0.42, 1.1, 0.5, 0.06, 0.5, '#2a8a9a'); box(u, 0.45, 0.82, 0.5, 0.5, 0.06, '#2a8a9a'); box(u, 0, 1.1, 0.06, 0.42, 0.06, '#9aa4aa'); }
+  solid(3.9, 11.4, 0.6, 1.4); box(12.7, 0, 0.6, 0.45, 1.1, 0.45, '#e8eef0'); glow(12.7, 1.1, 0.6, 0.3, 0.32, 0.3, '#8ad8ff');
+  { const [x, z] = medP(13.8, 0.7); V.push(C(new THREE.CylinderGeometry(0.22, 0.18, 0.45, 8).translate(x, 0.22, z), '#7a5a3a'), C(new THREE.SphereGeometry(0.42, 8, 6).translate(x, 0.85, z), '#3a8a4a')); }
+  // 🛏 ER beds with curtain partitions, monitors and IV poles
+  for (let i = 0; i < 4; i++) {
+    const u = MED_BEDS[i];
+    box(u, 0.36, 20.75, 0.95, 0.24, 2.1, '#f2f4f6'); box(u, 0.08, 20.75, 0.85, 0.28, 1.9, '#8a949a'); box(u, 0.6, 21.55, 0.8, 0.14, 0.45, '#ffffff');
+    box(u, 0, 21.78, 1.0, 1.05, 0.06, '#9aa4aa'); box(u, 0, 19.72, 1.0, 0.75, 0.05, '#9aa4aa');
+    solid(u - 0.5, u + 0.5, 19.65, 21.85, { y0: 0, y1: 0.7 });
+    box(u + 0.85, 0, 21.4, 0.06, 1.35, 0.06, '#5a646a'); box(u + 0.85, 1.35, 21.4, 0.55, 0.38, 0.12, '#20262c'); glow(u + 0.85, 1.4, 21.33, 0.47, 0.28, 0.01, '#0a3a2a');
+    glow(u + 0.85, 1.52, 21.32, 0.42, 0.025, 0.01, '#3aff8a');
+    box(u - 0.75, 0, 21.3, 0.04, 1.9, 0.04, '#b8c0c8'); box(u - 0.75, 1.75, 21.3, 0.16, 0.24, 0.05, '#d8f0ff');
+  }
+  for (const u of [-8, -4, 0, 4, 8]) { box(u, 0.05, 20.4, 0.05, 2.1, 2.8, '#9ad8d0'); box(u, 2.15, 20.4, 0.06, 0.05, 2.9, '#b8c0c8'); solid(u - 0.05, u + 0.05, 19.0, 21.8, { wall: true, y0: 0, y1: 2.2 }); }
+  // 🦴 X-ray room (left): walls with a doorway, table, C-arm, console, light box
+  wall(-8.1, -7.9, 8, 10.6); wall(-8.1, -7.9, 12.6, 16); wall(-15, -8, 7.9, 8.1); wall(-15, -8, 15.9, 16.1);
+  box(-8, 2.5, 11.6, 0.2, H - 2.5, 2.0, '#d8e8e4');
+  box(-12.5, 0.2, 11.15, 0.9, 0.12, 2.3, '#e8eef2'); box(-12.5, 0, 11.15, 0.5, 0.2, 1.6, '#5a646a'); solid(-12.95, -12.05, 10.0, 12.3, { y0: 0, y1: 0.4 });
+  box(-13.6, 0, 11.6, 0.4, 2.6, 0.4, '#c8ccd0'); box(-13.0, 2.4, 11.6, 1.4, 0.25, 0.35, '#c8ccd0'); box(-12.5, 1.85, 11.6, 0.6, 0.5, 0.6, '#e0e4e8'); solid(-13.8, -13.4, 11.4, 11.8);
+  box(-8.7, 0, 15.2, 1.0, 0.8, 0.8, '#5a646a'); box(-8.7, 0.8, 15.2, 1.1, 0.05, 0.9, '#e8eef0'); box(-8.7, 0.85, 15.45, 0.6, 0.4, 0.05, '#1a2026'); glow(-8.7, 0.88, 15.42, 0.54, 0.33, 0.01, '#9ad8ff');
+  solid(-9.2, -8.2, 14.8, 15.6);
+  box(-14.94, 1.3, 13.4, 0.06, 0.9, 1.6, '#3a4046'); glow(-14.9, 1.36, 13.4, 0.02, 0.78, 1.48, '#e8f4ff');
+  glow(-8.2, 2.2, 10.4, 0.06, 0.25, 0.25, '#ff3a3a');
+  // 💊 pharmacy (right): counter, shelves with boxes, side walls
+  wall(8, 15, 7.9, 8.1); wall(8, 15, 15.9, 16.1);
+  box(9, 0, 12, 0.8, 1.05, 7.8, '#2a7a5a'); box(9, 1.05, 12, 0.95, 0.06, 7.9, '#e8eef0'); glow(8.58, 0.9, 12, 0.02, 0.06, 7.8, '#3ad86a'); solid(8.6, 9.4, 8.1, 15.9);
+  box(14.75, 0, 12, 0.45, 2.5, 7.4, '#e8eef0'); solid(14.5, 15, 8.2, 15.8);
+  const BC = ['#3a8aff', '#ff6a3a', '#3ad86a', '#ffd23a', '#d83aff', '#ffffff', '#ff3a6a'], rng = mulberry32(5959);
+  for (let s = 0; s < 4; s++) { box(14.5, 0.45 + s * 0.55, 12, 0.5, 0.03, 7.4, '#b8c0c8'); for (let i = 0; i < (lo ? 8 : 14); i++) box(14.55, 0.48 + s * 0.55, 8.6 + i * (6.8 / (lo ? 8 : 14)) + rng() * 0.15, 0.3, 0.18 + rng() * 0.16, 0.22 + rng() * 0.1, BC[(i + s * 3) % BC.length]); }
+  { const [x, z] = medP(9.2, 10.2); GL.push(C(new THREE.BoxGeometry(0.06, 0.5, 0.5).translate(x, 2.6, z), '#3ad86a'), C(new THREE.BoxGeometry(0.06, 0.16, 0.16).translate(x - 0.02, 2.6, z), '#ffffff')); }
+  // walls: small framed posters
+  glow(-4.5, 2.2, 0.05, 1.6, 0.9, 0.02, '#cfe8f0'); glow(4.5, 2.2, D - 0.05, 1.4, 0.8, 0.02, '#f0e8cf');
+  const mk = (L0, mat) => { const me = new THREE.Mesh(merge(L0), mat); root.add(me); for (const g of L0) g.dispose(); return me; };
+  mk(V, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, metalness: 0.02 })); mk(GL, new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }));
+  // signs (one canvas atlas: 3 rows + 4 bed numbers)
+  const SW = lo ? 256 : 512, SH = SW / 2, rh = SH / 4;
+  const atlas = canvasTex(SW, SH, g => {
+    const rows = [['ACİL SERVİS', '#c81e2a'], ['RÖNTGEN', '#1f5ab4'], ['ECZANE', '#1a8a4a']];
+    rows.forEach(([t, c], r) => { g.fillStyle = c; g.fillRect(0, r * rh, SW, rh); g.fillStyle = '#fff'; g.font = `bold ${Math.round(rh * 0.62)}px Arial`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, SW / 2, r * rh + rh / 2 + 1); });
+    for (let i = 0; i < 4; i++) { g.fillStyle = '#2a8a9a'; g.fillRect(i * SW / 4, 3 * rh, SW / 4, rh); g.fillStyle = '#fff'; g.font = `bold ${Math.round(rh * 0.6)}px Arial`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(i + 1), i * SW / 4 + SW / 8, 3 * rh + rh / 2 + 1); }
+  });
+  const signMat = new THREE.MeshBasicMaterial({ map: atlas, toneMapped: false });
+  const sign = (u, y, v, w, h, ry, a0, a1, r) => { const g = new THREE.PlaneGeometry(w, h), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, a0 + uv.getX(i) * (a1 - a0), 1 - (r + 1) / 4 + uv.getY(i) / 4); const m = new THREE.Mesh(g, signMat); const [x, z] = medP(u, v); m.position.set(x, y, z); m.rotation.y = ry; root.add(m); };
+  sign(0, 3.4, D - 0.06, 5.2, 0.65, 0, 0, 1, 0); sign(-7.86, 3.1, 11.6, 2.6, 0.5, -Math.PI / 2, 0, 1, 1); sign(7.9, 3.1, 12, 2.6, 0.5, Math.PI / 2, 0, 1, 2);
+  MED_BEDS.forEach((u, i) => sign(u, 2.55, D - 0.06, 0.6, 0.6, 0, i / 4, (i + 1) / 4, 3));
+  // interaction rings (one geometry), icons over beds / X-ray table / desk
+  const rg = new THREE.RingGeometry(0.42, 0.58, 28).rotateX(-Math.PI / 2); MED.rings = {};
+  const ring = (k, u, v) => { const m = new THREE.Mesh(rg, new THREE.MeshBasicMaterial({ color: 0x3ad0c0, transparent: true, opacity: 0.5, depthWrite: false })); const [x, z] = medP(u, v); m.position.set(x, 0.03, z); root.add(m); MED.rings[k] = m; };
+  ring('desk', ...MED_ST.desk); ring('con', ...MED_ST.con); ring('pha', ...MED_ST.pha); MED_BEDS.forEach((u, i) => ring('b' + i, u, 18.7));
+  MED.spr = {};
+  const spr = (k, u, y, v) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: medIcon('🩺'), depthTest: false, transparent: true })); s.scale.set(0.62, 0.62, 1); const [x, z] = medP(u, v); s.position.set(x, y, z); s.visible = false; s.renderOrder = 5; root.add(s); MED.spr[k] = s; };
+  MED_BEDS.forEach((u, i) => spr('b' + i, u, 1.75, 20.4)); spr('x', -12.5, 1.5, 10.4); spr('desk', -4.5, 2.1, 4.2); spr('pha', 9, 2.05, 12);
+  // staff: nurse at the desk, pharmacist behind the counter (shared human rig)
+  MED.staff = [];
+  const staff = (look, u, v, ry) => { const h = makeHuman(look); scene.remove(h.g); const [x, z] = medP(u, v); h.g.position.set(x, 0, z); h.g.rotation.y = ry; root.add(h.g); MED.staff.push(h); return h; };
+  staff({ skin: '#e8b890', shirt: '#3ab0a0', pants: '#3ab0a0', hair: '#3a2214', shoes: '#f0f0f0', longHair: true, glasses: false }, -4.5, 5.1, 0);
+  staff({ skin: '#c58c60', shirt: '#2a6a4a', jacket: '#f4f6f8', pants: '#2a3a4a', hair: '#1a1410', shoes: '#2a2a2a', glasses: true }, 11.2, 12, -Math.PI / 2);
+  scene.add(root);
+  MED.IG = root; MED.I = I; INTERIORS.med = I;
+  for (const P of MED.P.slice()) medPlace(P);
+  return I;
+}
+function medDropInterior() {
+  if (!MED.IG) return;
+  medMgClose(true);
+  for (const h of MED.staff) try { disposeHuman(h); } catch (e) { }
+  for (const o of MED.pool) try { disposeHuman(o.h); } catch (e) { }
+  MED.staff = []; MED.pool = []; for (const P of MED.P.slice()) { P.h = null; P.path = null; P.done = null; if (P.st === 'o') medRemove(P); }
+  for (const k in MED.ic) MED.ic[k].dispose(); MED.ic = {};
+  medDispose(MED.IG); MED.IG = null; MED.I = null; MED.dropT = 0; MED.rings = {}; MED.spr = {};
+  if (state.interior !== 'med') delete INTERIORS.med;
+}
+function medEnter() {
+  if (state.inCar) { floatText('İçeri girmek için araçtan in'); return; }
+  if (!JOB.hospital) return;
+  const f = $('fade'); f.style.opacity = 1; if (state.costume) try { setCostume(null); } catch (e) { }
+  setTimeout(() => {
+    if (state.interior === 'gen') try { disposeGen(); } catch (e) { }
+    if (state.interior === 'home') try { disposeHome(); } catch (e) { }
+    const I = MED.I || medBuildInterior(); MED.dropT = 0; state.interior = 'med';
+    player.pos.set(I.spawn[0], 0, I.spawn[1]); player.vy = 0; player.yaw = I.spawn[2]; camYaw = player.yaw + Math.PI; camDist = 3.2;
+    interiorLight.position.set(MED_IO.ox, MED_IO.H - 0.4, MED_IO.z1 - MED_IO.D / 2); interiorLight.color.set(0xf2fbff); interiorLight.intensity = 70;
+    f.style.opacity = 0; AudioSys.door();
+    if (medDuty()) { if (state.waypoint && /Hastane/.test(state.waypoint.label || '')) state.waypoint = null; floatText('🩺 Acil servis · hastalar danışmada triyaj bekler'); if (!MED.P.length) MED.spawnT = Math.min(MED.spawnT, 3); }
+    else floatText('🏥 Vista Hastanesi · danışmada tedavi ve doktor mesaisi');
+  }, 350);
+}
+
+// ---------------- 🧍 patients (pooled human rigs, walking, sitting, lying)
+const medCap = () => Math.min(medLo() ? 4 : 5, 3 + Math.min(2, medLvl()));
+function medNewPatient(o = {}) {
+  if (MED.P.length >= medCap() + (o.amb || o.pl ? 1 : 0)) return null;
+  const lvl = medLvl(), ks = Object.keys(MED_SYM).filter(k => MED_SYM[k].lv <= Math.max(lvl, o.amb ? 2 : 0) && (!o.amb || MED_SYM[k].sev !== 'g'));
+  const sym = o.sym && MED_SYM[o.sym] ? o.sym : pick(o.pl ? ['ates', 'mide', 'bas', 'ari', 'dizi', 'yanik'] : ks), S = MED_SYM[sym];
+  const steps = []; for (const s of S.steps) { steps.push(s); if (s === 'med') steps.push('give'); }
+  const P = { id: ++MED.uid, sym, S, sev: S.sev, name: o.name || medName(), age: RI(9, 84), q: pick(S.c), steps, si: 0, sat: 100, sc: [], st: o.amb ? 'w' : 'q', tri: o.amb ? S.sev : null, triOk: null,
+    amb: !!o.amb, from: o.from || null, pl: o.pl || null, bed: -1, h: null, path: null, seat: -1, fnd: [], vit: medVitals(S.sev), ready: false };
+  if (!P.amb) P.seat = medFreeSeat();
+  MED.P.push(P);
+  if (MED.IG) medPlace(P, true);
+  if (P.amb) { MED_L().amb++; AudioSys.tone(960, 0.25, 0.06, 'sawtooth', 0.7); AudioSys.tone(720, 0.25, 0.06, 'sawtooth', 1.3, 0.28); }
+  return P;
+}
+function medFreeSeat() { const used = new Set(MED.P.map(q => q.seat)); for (let i = 0; i < 6; i++) if (!used.has(i)) return i; return -1; }
+function medRig(P) {
+  if (P.pl) return null;
+  if (P.h) return P.h;
+  let o = MED.pool.find(q => !q.P);
+  if (!o) { const h = makeHuman(randLook()); scene.remove(h.g); MED.IG.add(h.g); o = { h, P: null }; MED.pool.push(o); }
+  o.P = P; P.h = o.h; o.h.g.visible = true; return o.h;
+}
+function medFree(P) { const o = MED.pool.find(q => q.P === P); if (o) { o.P = null; o.h.g.visible = false; } P.h = null; }
+function medRemove(P) {
+  medFree(P); const i = MED.P.indexOf(P); if (i >= 0) MED.P.splice(i, 1);
+  if (P.bed >= 0 && MED.beds[P.bed] === P.id) MED.beds[P.bed] = null; if (MED.xr === P.id) MED.xr = null; if (MED.carry && MED.carry.pid === P.id) MED.carry = null;
+}
+function medPose(h, k) {
+  h.g.rotation.x = 0; h.g.rotation.z = 0;
+  for (const n of ['legL', 'legR', 'kneeL', 'kneeR', 'armL', 'armR', 'elbowL', 'elbowR']) if (h[n]) h[n].rotation.set(0, 0, 0);
+  if (k === 'sit') { h.legL.rotation.x = h.legR.rotation.x = -1.5; h.kneeL.rotation.x = h.kneeR.rotation.x = 1.5; h.armL.rotation.x = h.armR.rotation.x = -0.5; h.elbowL.rotation.x = h.elbowR.rotation.x = -0.6; }
+  else if (k === 'lie') { h.g.rotation.x = -Math.PI / 2; h.armL.rotation.z = 0.12; h.armR.rotation.z = -0.12; }
+}
+function medSet(h, u, y, v, ry, pose) { const [x, z] = medP(u, v); h.g.position.set(x, y, z); h.g.rotation.y = ry; medPose(h, pose); }
+// snap a patient to where its state says (also after the interior is rebuilt); fresh = just arrived → walk in from the door
+function medPlace(P, fresh) {
+  if (P.st === 'o') { medRemove(P); return; }
+  const h = medRig(P); if (!h) return;
+  P.path = null; P.done = null; h.g.visible = true;
+  if (P.st === 'x') P.ready = true;
+  if (P.st === 'q' || P.st === 'w') {
+    if (P.amb) { h.g.visible = false; return; }
+    const s = P.seat >= 0 ? P.seat : 0, u = 4.2 + s * 1.3;
+    if (fresh) { medSet(h, 0, 0, 0.9, Math.PI, 'stand'); medWalk(P, [[0, 2.4], [u, 2.4], [u, 1.45]], () => medSet(h, u, -0.47, 1.18, Math.PI, 'sit')); }
+    else medSet(h, u, -0.47, 1.18, Math.PI, 'sit');
+  } else if (P.st === 'b' || P.st === 'x' && !P.ready) medSet(h, MED_BEDS[P.bed], 0.84, 19.95, 0, 'lie');
+  else if (P.st === 'x') medSet(h, -12.5, 0.4, 10.2, 0, 'lie');
+  else h.g.visible = false;
+}
+function medWalk(P, pts, done) { const h = P.h; if (!h) { if (done) done(); return; } medPose(h, 'stand'); P.path = pts.map(([u, v]) => medP(u, v)); P.done = done; }
+function medMove(P, dt) {
+  const h = P.h; if (!h || !P.path) return;
+  const p = h.g.position, [tx, tz] = P.path[0], dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz), sp = 2.1;
+  if (d < 0.08) { P.path.shift(); if (!P.path.length) { P.path = null; const f = P.done; P.done = null; animHuman(h, 0, dt, false); if (f) f(); } return; }
+  const s = Math.min(d, sp * dt); p.x += dx / d * s; p.z += dz / d * s; p.y = 0;
+  h.g.rotation.y = Math.atan2(dx, dz); animHuman(h, sp, dt, false);
+}
+const medPri = P => ({ r: 0, y: 1, g: 2 })[P.tri || P.sev] * 1000 + P.id;
+function medStep(P) { return P.steps[P.si]; }
+// beds: triaged patients by priority; X-ray table: one at a time
+function medAssign() {
+  const wait = MED.P.filter(P => P.st === 'w' && !P.path).sort((a, b) => medPri(a) - medPri(b));
+  for (const P of wait) {
+    const i = MED.beds.indexOf(null); if (i < 0) break;
+    MED.beds[i] = P.id; P.bed = i; P.st = 'b'; P.seat = -1; const u = MED_BEDS[i];
+    if (!P.h || P.amb) { if (MED.IG) medPlace(P); if (P.amb) floatText(`🚑 ${P.name} · sedyeyle yatağa alındı · Yatak ${i + 1}`); continue; }
+    const cu = P.h.g.position.x - MED_IO.ox;
+    medWalk(P, [[cu, 2.4], [0.7, 2.4], [0.7, 18.3], [u, 18.3], [u, 19.3]], () => medSet(P.h, u, 0.84, 19.95, 0, 'lie'));
+  }
+  if (MED.xr == null) {
+    const P = MED.P.find(q => q.st === 'b' && medStep(q) === 'xray' && !q.path); if (P) {
+      MED.xr = P.id; P.st = 'x'; P.ready = false; const u = MED_BEDS[P.bed];
+      if (!P.h) { P.ready = true; if (MED.IG) medPlace(P); }
+      else medWalk(P, [[u, 19.2], [u, 18.3], [0.7, 18.3], [0.7, 11.6], [-9.2, 11.6], [-10.6, 9.3], [-12.5, 9.3], [-12.5, 9.9]], () => { P.ready = true; medSet(P.h, -12.5, 0.4, 10.2, 0, 'lie'); });
+    }
+  }
+}
+function medBackToBed(P) {
+  MED.xr = null; P.st = 'b'; P.ready = false; const u = MED_BEDS[P.bed];
+  if (!P.h) { if (MED.IG) medPlace(P); return; }
+  medWalk(P, [[-12.5, 9.3], [-10.6, 9.3], [-9.2, 11.6], [0.7, 11.6], [0.7, 18.3], [u, 18.3], [u, 19.3]], () => medSet(P.h, u, 0.84, 19.95, 0, 'lie'));
+}
+function medNext(P, score, find) {
+  if (score != null) P.sc.push(score);
+  if (find) P.fnd.push(find);
+  if (score != null) P.sat = clamp(P.sat + (score - 0.6) * 25, 0, 100);
+  const was = medStep(P); P.si++;
+  if (was === 'xray') medBackToBed(P);
+  if (P.si >= P.steps.length) medDischarge(P);
+}
+function medDischarge(P) {
+  const L = MED_L(), q = P.sc.length ? P.sc.reduce((a, b) => a + b, 0) / P.sc.length : 1;
+  const base = { r: 260, y: 180, g: 130 }[P.sev], tri = P.triOk ? 30 : 0, amb = P.amb ? 60 : 0, tip = P.sat >= 75 ? Math.round(20 + (P.sat - 75) * 2) : 0;
+  const xp = 8 + P.S.steps.length * 4 + (q >= 0.85 ? 4 : 0);
+  const amt = medPay(base * (0.45 + 0.75 * q) + tri + amb + tip + (P.pl ? 60 : 0), `${P.S.ic} ${P.S.n} · ${P.name} taburcu`, xp, `${tip ? ` · memnuniyet bahşişi $${tip}` : ''}${P.triOk ? ' · doğru triyaj' : ''}`);
+  L.n++; L.earned += amt; L.best = Math.max(L.best, Math.round(P.sat)); if (P.pl) L.pl++;
+  try { if (typeof hubEv === 'function') hubEv('med'); } catch (e) { }
+  if (P.from && MP.on) mpSend({ t: 'med', k: 'ok', to: P.from, f: Math.round(40 + q * 60), n: P.name });
+  if (P.pl && MP.on) mpSend({ t: 'med', k: 'cure', to: P.pl });
+  floatText(`👋 ${P.name}: "Teşekkürler doktor!" · 😊 ${Math.round(P.sat)}`);
+  if (MED.beds[P.bed] === P.id) MED.beds[P.bed] = null;
+  if (MED.carry && MED.carry.pid === P.id) MED.carry = null;
+  P.st = 'o';
+  if (P.h) { const u = MED_BEDS[P.bed]; medWalk(P, [[u, 19.0], [u, 18.3], [0.7, 18.3], [0.7, 1.0]], () => medRemove(P)); } else medRemove(P);
+}
+function medLeave(P, why) {
+  const L = MED_L(); L.lost++;
+  floatText(why || `😠 ${P.name} beklemekten sıkıldı ve hastaneden ayrıldı`); AudioSys.fail && AudioSys.fail();
+  if (P.pl && MP.on) mpSend({ t: 'med', k: 'full', to: P.pl });
+  if (P.bed >= 0 && MED.beds[P.bed] === P.id) MED.beds[P.bed] = null; if (MED.xr === P.id) MED.xr = null; if (MED.carry && MED.carry.pid === P.id) MED.carry = null;
+  P.st = 'o';
+  if (P.h && !P.amb) { const p = P.h.g.position, u = p.x - MED_IO.ox, v = MED_IO.z1 - p.z, vv = Math.min(v, 18.3);
+    medWalk(P, u < -8 ? [[u, 9.3], [-10.6, 9.3], [-9.2, 11.6], [0.7, 11.6], [0.7, 1.0]] : [[u, vv], [0.7, vv], [0.7, 1.0]], () => medRemove(P)); } else medRemove(P);
+}
+function medPay(base, label, xp, extra = '') {
+  const k = 'doctor', amt = Math.round(base * jobMult(k) * (medLvl() >= 4 ? 1.25 : 1) / 5) * 5, before = jobLvl(k);
+  earn(amt, `🩺 ${label}`);
+  state.jobs = state.jobs || {}; state.jobs[k] = state.jobs[k] || { xp: 0, done: 0 }; state.jobs[k].xp += xp; state.jobs[k].done++;
+  const after = jobLvl(k);
+  if (after > before) { showBig(`🎖 TERFİ: ${JOBS[k].ranks[after].toLocaleUpperCase('tr')}`, '#ffd23a', 4, `${JOBS[k].name} · kazanç x${jobMult(k).toFixed(2)} · ${MED_RANK_UNLOCK[after]}`); if (MED_L().out) medOutfit(true); }
+  else showBig(`🩺 +$${amt}`, '#7dff9a', 2.2, `${label}${extra} · +${xp} XP`);
+  AudioSys.cash(); saveGame(); return amt;
+}
+
+// ---------------- 📍 stations: what can be done where (also drives rings + icons)
+function medBedAct(i) {
+  const P = MED.P.find(q => q.id === MED.beds[i]); if (!P || P.path) return P && P.path ? { P, ic: '🛏', lab: `🛏 Yatak ${i + 1} · ${P.name} geliyor…`, fn: null } : null;
+  if (P.st === 'x') return { P, ic: '🦴', lab: `🦴 Yatak ${i + 1} · ${P.name} röntgende`, fn: null };
+  const s = medStep(P);
+  if (s === 'steth') return { P, ic: '🩺', lab: `🩺 Yatak ${i + 1} · ${P.name} · steteskopla dinle`, fn: () => medMg('steth', P) };
+  if (s === 'stitch') return { P, ic: '🪡', lab: `🪡 Yatak ${i + 1} · ${P.name} · dikiş at`, fn: () => medMg('stitch', P) };
+  if (s === 'give') return MED.carry && MED.carry.pid === P.id ? { P, ic: '💉', lab: `💉 Yatak ${i + 1} · ${P.name} · ilacı ver`, fn: () => medGive(P) } : { P, ic: '💊', lab: `💊 Yatak ${i + 1} · ${P.name} · önce eczaneden ilaç al`, fn: null };
+  if (s === 'med') return { P, ic: '💊', lab: `💊 Yatak ${i + 1} · ${P.name} · eczaneden ilaç al`, fn: null };
+  if (s === 'xray') return { P, ic: '🦴', lab: `🦴 Yatak ${i + 1} · ${P.name} · röntgen sırasında`, fn: null };
+  return null;
+}
+function medActs() {
+  const A = {}, on = medDuty();
+  const q = MED.P.filter(P => P.st === 'q').sort((a, b) => a.id - b.id);
+  A.desk = on && q.length ? { ic: '🗂', lab: `🗂 TRİYAJ · ${q[0].name}${q.length > 1 ? ` (+${q.length - 1} kişi bekliyor)` : ''}`, fn: () => medTriage(q[0]), hot: 1 }
+    : { ic: '', lab: on ? '🏥 DANIŞMA · sıra boş · mesai ve tedavi' : '🏥 DANIŞMA · tedavi ve doktor mesaisi', fn: () => openShop('medDesk') };
+  for (let i = 0; i < 4; i++) { const a = on ? medBedAct(i) : null; A['b' + i] = a; if (a && a.fn) a.hot = 1; }
+  const X = MED.P.find(P => P.id === MED.xr);
+  A.con = on && X ? (X.ready ? { ic: '🦴', lab: `🦴 RÖNTGENİ OKU · ${X.name}`, fn: () => medMg('xray', X), hot: 1 } : { ic: '🦴', lab: `🦴 ${X.name} röntgen odasına geliyor…`, fn: null }) : null;
+  const M = on ? MED.P.filter(P => (P.st === 'b' || P.st === 'x') && medStep(P) === 'med').sort((a, b) => medPri(a) - medPri(b))[0] : null;
+  A.pha = M ? (MED.carry ? { ic: '💉', lab: `💉 Önce elindeki ilacı ver (${(MED.P.find(P => P.id === MED.carry.pid) || {}).name || ''})`, fn: null } : { ic: '💊', lab: `💊 ECZANE · ${M.name} için ilaç seç`, fn: () => medMg('med', M), hot: 1 })
+    : { ic: '', lab: '💊 ECZANE · ağrı kesici ve ilk yardım', fn: () => openShop('medPharm') };
+  return A;
+}
+
+// ---------------- 🗂 triage + 🎮 minigames (one overlay, own rAF while open)
+function medDom() {
+  if ($('medBox')) return;
+  const b = document.createElement('div'); b.id = 'medBox';
+  b.innerHTML = `<div class="medCard"><div class="medTop"><b id="medTt"></b><span id="medTm"></span><button id="medX" title="Kapat">✕</button></div><div id="medIn"></div><canvas id="medCv"></canvas><div id="medBt"></div><div id="medMs"></div></div>`;
+  document.body.appendChild(b);
+  b.addEventListener('touchstart', e => e.stopPropagation(), { passive: true });
+  b.addEventListener('contextmenu', e => e.preventDefault());
+  const cv = $('medCv'), pt = (e, k) => { const G = MED.mg; if (!G || !G.ptr) return; const r = cv.getBoundingClientRect(); G.ptr(k, e.clientX - r.left, e.clientY - r.top); };
+  cv.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); try { cv.setPointerCapture(e.pointerId); } catch (x) { } pt(e, 'd'); });
+  cv.addEventListener('pointermove', e => { if (e.buttons || e.pointerType === 'touch') pt(e, 'm'); });
+  cv.addEventListener('pointerup', e => pt(e, 'u')); cv.addEventListener('pointercancel', e => pt(e, 'u'));
+  $('medX').addEventListener('click', e => { e.stopPropagation(); medMgClose(false); });
+  $('medBt').addEventListener('pointerdown', e => { const t = e.target.closest('button'); if (!t || !MED.mg || !MED.mg.btn) return; e.preventDefault(); e.stopPropagation(); MED.mg.btn(t.dataset.v); });
+}
+function medMgOpen(G) {
+  medDom(); medMgClose(true); MED.mg = G; G.t = 0; G.end = 0;
+  for (const k in keys) keys[k] = false; touchState.joyId = touchState.lookId = null; touchState.jdx = touchState.jdy = 0; if ($('joy')) $('joy').style.display = 'none'; if ($('touch')) $('touch').style.display = 'none';
+  try { document.exitPointerLock && document.exitPointerLock(); } catch (e) { }
+  const box = $('medBox'); box.className = 'on' + (G.cv ? '' : ' nocv'); document.body.classList.add('medOn');
+  $('medTt').textContent = G.title; $('medIn').innerHTML = G.info || ''; $('medBt').innerHTML = G.btns || ''; $('medMs').textContent = G.msg || ''; $('medTm').textContent = '';
+  if (G.cv) { const cv = $('medCv'), r = cv.getBoundingClientRect(), dpr = medLo() ? 1 : Math.min(2, devicePixelRatio || 1); G.W = Math.max(200, r.width); G.H = Math.max(120, r.height); cv.width = Math.round(G.W * dpr); cv.height = Math.round(G.H * dpr); G.g = cv.getContext('2d'); G.g.setTransform(dpr, 0, 0, dpr, 0, 0); if (G.init) G.init(G); }
+  AudioSys.tone(660, 0.08, 0.06, 'triangle'); AudioSys.tone(990, 0.1, 0.06, 'triangle', 1, 0.08);
+  let last = performance.now();
+  const f = now => { if (MED.mg !== G) return; MED.raf = requestAnimationFrame(f); const dt = Math.min(0.05, (now - last) / 1000); last = now; medMgTick(G, dt); };
+  MED.raf = requestAnimationFrame(f);
+}
+function medMgTick(G, dt) {
+  G.t += dt;
+  if (G.end) { if (G.t > G.end) medMgClose(true); else if (G.draw) G.draw(G); return; }
+  if (G.lim) { const left = Math.max(0, G.lim - G.t); const s = `⏱ ${Math.ceil(left)}`; if ($('medTm').textContent !== s) $('medTm').textContent = s; if (left <= 0 && G.timeout) G.timeout(G); }
+  if (G.tick) G.tick(G, dt);
+  if (G.draw) G.draw(G);
+}
+function medMgDone(G, score, msg, after) {
+  if (G.end) return; G.end = G.t + 1.5; G.score = score; $('medMs').textContent = msg; G.fin = after;
+  if (score >= 0.7) AudioSys.success(); else if (score < 0.35) AudioSys.fail && AudioSys.fail(); else AudioSys.pickup();
+}
+function medMgClose(silent) {
+  const G = MED.mg; if (!G) return; MED.mg = null; cancelAnimationFrame(MED.raf); MED.actT = 0;
+  const box = $('medBox'); if (box) box.className = ''; document.body.classList.remove('medOn');
+  for (const k in keys) keys[k] = false; if (isTouch && $('touch') && !state.phoneOpen) $('touch').style.display = 'block';
+  if (!silent && G.P && !G.end) { G.P.sat = Math.max(0, G.P.sat - 4); floatText('⏸ Muayene yarıda kaldı'); }
+  if (G.end && G.fin) { const f = G.fin; G.fin = null; try { f(); } catch (e) { console.error('med fin', e); } }
+}
+const medInfo = P => `<div class="q">“${P.q}”</div><div class="v"><span>${medDot(P.tri || P.sev)} ${P.name}, ${P.age} yaş</span>${P.amb ? '<span>🚑 Ambulansla geldi</span>' : ''}${P.pl ? '<span>👤 Oyuncu</span>' : ''}</div>${P.fnd.length ? `<div class="f">${P.fnd.join(' · ')}</div>` : ''}`;
+// 🗂 triage: complaint + vitals → 🔴 / 🟡 / 🟢
+function medTriage(P) {
+  const v = P.vit;
+  medMgOpen({ P, title: `🗂 Triyaj · ${P.name}`, cv: false,
+    info: `<div class="q">“${P.q}”</div><div class="v"><span>💓 Nabız ${v.hr}</span><span>🌡 ${v.t} °C</span><span>🩸 Tansiyon ${v.bp}</span><span>🫁 SpO₂ %${v.o2}</span></div><div>${medDot('r')} Acil: hayati risk, hemen bakılmalı · ${medDot('y')} Orta: tedavi şart, biraz bekleyebilir · ${medDot('g')} Hafif</div>`,
+    btns: `<button class="r" data-v="r">ACİL<small>1</small></button><button class="y" data-v="y">ORTA<small>2</small></button><button class="g" data-v="g">HAFİF<small>3</small></button>`,
+    btn(k) {
+      if (this.end || !MED_SEV[k]) return; const L = MED_L(), o = ['r', 'y', 'g'], d = Math.abs(o.indexOf(k) - o.indexOf(P.sev));
+      P.tri = k; P.triOk = d === 0; L.tri++; if (d === 0) L.triOk++; P.sat = clamp(P.sat + (d === 0 ? 8 : d === 1 ? -4 : -15), 0, 100);
+      medMgDone(this, d === 0 ? 1 : d === 1 ? 0.5 : 0, d === 0 ? `✅ Doğru triyaj · ${P.S.ic} ${P.S.n}` : `⚠ Doğrusu: ${MED_SEV[P.sev][1]} · ${P.S.ic} ${P.S.n}`, () => { if (P.st === 'q') { P.st = 'w'; floatText(`🗂 ${P.name} · ${MED_SEV[k][1]} · yatak bekliyor`); } });
+    }, key(c) { const k = { Digit1: 'r', Numpad1: 'r', Digit2: 'y', Numpad2: 'y', Digit3: 'g', Numpad3: 'g' }[c]; if (k) this.btn(k); } });
+}
+// 🩺 stethoscope: tap on every heartbeat
+function medMg(kind, P) {
+  if (!P || MED.mg) return;
+  const S = P.S, rk = medLvl();
+  if (kind === 'steth') {
+    const n = 8, base = S.beat === 'irr' ? 0.5 : S.beat === 'fast' ? 0.55 : 0.8, beats = []; let t = 1.6;
+    for (let i = 0; i < n; i++) { beats.push({ t, q: -1 }); t += base + (S.beat === 'irr' ? MR(-0.16, 0.2) : MR(-0.03, 0.03)); }
+    medMgOpen({ P, cv: true, title: `🩺 Dinle · ${P.name}`, info: medInfo(P) + `<div>Kalp atışlarını dinle: noktalar halkaya geldiğinde dokun${isTouch ? '' : ' (Boşluk / tıkla)'}.</div>`,
+      btns: `<button class="big" data-v="tap">🩺 DİNLE</button>`, beats, extra: 0, fb: [], snd: 0,
+      tap() { if (this.end) return; let best = null, bd = 9; for (const b of this.beats) { if (b.q >= 0) continue; const d = Math.abs(this.t - b.t); if (d < bd) { bd = d; best = b; } }
+        if (best && bd < 0.2) { best.q = bd < 0.08 ? 1 : bd < 0.14 ? 0.7 : 0.4; this.fb.push([this.t, best.q === 1 ? 'MÜKEMMEL' : best.q > 0.5 ? 'İYİ' : (this.t < best.t ? 'ERKEN' : 'GEÇ KALDIN'), best.q === 1 ? '#3aff8a' : '#ffd23a']); haptic(15); }
+        else { this.extra++; this.fb.push([this.t, 'RİTİM DIŞI', '#ff6a6a']); } },
+      btn(v) { if (v === 'tap') this.tap(); }, key(c) { if (c === 'Space' || c === 'Enter' || c === 'KeyE') this.tap(); }, ptr(k) { if (k === 'd') this.tap(); },
+      tick(G) {
+        for (const b of G.beats) { if (b.s !== 1 && G.t >= b.t) { b.s = 1; AudioSys.tone(64, 0.09, 0.28, 'sine'); AudioSys.tone(52, 0.08, 0.2, 'sine', 0, 0.12); } if (b.q < 0 && G.t > b.t + 0.22) { b.q = 0; G.fb.push([G.t, 'KAÇTI', '#ff6a6a']); } }
+        if (G.t > G.beats[G.beats.length - 1].t + 0.5) { const sc = clamp(G.beats.reduce((a, b) => a + Math.max(0, b.q), 0) / n - G.extra * 0.06, 0, 1); medMgDone(G, sc, `${sc >= 0.8 ? '✅' : sc >= 0.45 ? '🆗' : '❌'} ${S.fs} · %${Math.round(sc * 100)}`, () => medNext(P, sc, S.fs)); }
+      },
+      draw(G) {
+        const g = G.g, W = G.W, H = G.H, hx = W * 0.2, cy = H * 0.55, v = W * 0.32;
+        g.fillStyle = '#061a20'; g.fillRect(0, 0, W, H);
+        g.strokeStyle = '#0e3a40'; g.lineWidth = 1; for (let x = (-(G.t * v) % 24 + 24) % 24; x < W; x += 24) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); }
+        g.strokeStyle = '#3aff8a'; g.lineWidth = 2; g.beginPath();
+        for (let x = 0; x <= W; x += 3) { const tt = G.t + (x - hx) / v; let y = cy; for (const b of G.beats) { const d = tt - b.t; if (d > -0.05 && d < 0.12) y -= Math.sin((d + 0.05) / 0.17 * Math.PI * 2) * H * 0.28 * (d < 0.03 ? 1 : 0.5); } if (x === 0) g.moveTo(x, y); else g.lineTo(x, y); }
+        g.stroke();
+        const pulse = G.beats.some(b => G.t >= b.t && G.t - b.t < 0.15);
+        g.strokeStyle = pulse ? '#ffffff' : '#3ad0c0'; g.lineWidth = pulse ? 5 : 3; g.beginPath(); g.arc(hx, cy, Math.min(H * 0.16, 26), 0, 7); g.stroke();
+        for (const b of G.beats) { if (b.q >= 0) continue; const x = hx + (b.t - G.t) * v; if (x > W + 20 || x < -20) continue; g.fillStyle = '#ff5a7a'; g.beginPath(); g.arc(x, cy, Math.min(H * 0.07, 11), 0, 7); g.fill(); }
+        g.font = `bold ${Math.round(Math.min(48, H * 0.22))}px sans-serif`; g.textAlign = 'center'; g.fillStyle = '#ff5a7a'; g.fillText(pulse ? '❤' : '♥', W * 0.86, H * 0.32);
+        for (const [t0, s, c] of G.fb) { const a = 1 - (G.t - t0) / 0.8; if (a <= 0) continue; g.globalAlpha = a; g.fillStyle = c; g.font = 'bold 18px Arial'; g.fillText(s, hx, cy - Math.min(H * 0.16, 26) - 12 - (1 - a) * 16); g.globalAlpha = 1; }
+        const hit = G.beats.filter(b => b.q >= 0).length; g.fillStyle = '#cfe6ef'; g.font = '14px Arial'; g.textAlign = 'left'; g.fillText(`${hit}/${n}`, 10, 20);
+      } });
+  } else if (kind === 'xray') {
+    // 🦴 X-ray: a hairline fracture hides on one bone · tap it (3 tries)
+    const bone = S.bone || 'kol', bones = [];
+    if (bone === 'kol') { bones.push([0.1, 0.4, 0.86, 0.37, 0.034], [0.1, 0.6, 0.86, 0.62, 0.028]); }
+    else if (bone === 'bacak') { bones.push([0.08, 0.42, 0.9, 0.44, 0.052], [0.1, 0.63, 0.88, 0.64, 0.022]); }
+    else { for (let i = 0; i < 6; i++) { const y = 0.2 + i * 0.12; bones.push([0.47, y, 0.12, y + 0.1, 0.018, 1], [0.53, y, 0.88, y + 0.1, 0.018, 1]); } }
+    const B = pick(bones), ft = MR(0.25, 0.75), noise = []; for (let i = 0; i < 16; i++) noise.push([Math.random(), Math.random(), MR(0.01, 0.04), MR(0.05, 0.14)]);
+    medMgOpen({ P, cv: true, lim: 15, title: `🦴 Röntgen · ${P.name}`, info: medInfo(P) + `<div>Filmi incele, kırığın olduğu yere dokun. 3 hakkın var.</div>`, btns: '', tries: 0, marks: [], fB: B, ft,
+      pt(G, b, t) { if (b[5]) { const sx = b[0], sy = b[1], ex = b[2], ey = b[3], mx = (sx + ex) / 2, my = Math.min(sy, ey) - 0.07; const u = 1 - t; return [(u * u * sx + 2 * u * t * mx + t * t * ex) * G.W, (u * u * sy + 2 * u * t * my + t * t * ey) * G.H]; } return [(b[0] + (b[2] - b[0]) * t) * G.W, (b[1] + (b[3] - b[1]) * t) * G.H]; },
+      ptr(k, x, y) {
+        if (k !== 'd' || this.end) return; const [fx, fy] = this.pt(this, B, ft), R = Math.max(24, this.W * 0.06); this.tries++;
+        if (Math.hypot(x - fx, y - fy) < R) { const sc = [1, 0.7, 0.4][this.tries - 1]; this.marks.push([fx, fy, 1]); if (this.tries === 1) MED_L().x1++; medMgDone(this, sc, `✅ Kırık bulundu · ${this.tries}. denemede`, () => medNext(P, sc, S.fx)); }
+        else { this.marks.push([x, y, 0]); haptic(40); AudioSys.tone(180, 0.15, 0.06, 'square'); if (this.tries >= 3) this.timeout(this); else $('medMs').textContent = `❌ Orada kırık yok · ${3 - this.tries} hak kaldı`; }
+      },
+      timeout(G) { const [fx, fy] = G.pt(G, B, ft); G.marks.push([fx, fy, 2]); medMgDone(G, 0.1, '❌ Kırığı radyolog buldu · işaretlendi', () => medNext(P, 0.1, S.fx)); },
+      draw(G) {
+        const g = G.g, W = G.W, H = G.H, mn = Math.min(W, H);
+        const gr = g.createRadialGradient(W / 2, H / 2, mn * 0.1, W / 2, H / 2, W * 0.7); gr.addColorStop(0, '#1a2a3a'); gr.addColorStop(1, '#03080e'); g.fillStyle = gr; g.fillRect(0, 0, W, H);
+        g.fillStyle = 'rgba(160,190,220,0.08)'; g.beginPath(); g.ellipse(W / 2, H / 2, W * 0.46, H * 0.36, 0, 0, 7); g.fill();
+        for (const [x, y, r, a] of noise) { g.fillStyle = `rgba(200,220,255,${a})`; g.beginPath(); g.arc(x * W, y * H, r * mn, 0, 7); g.fill(); }
+        g.lineCap = 'round';
+        if (bone === 'kaburga') { g.strokeStyle = '#d8e4ee'; g.lineWidth = mn * 0.06; g.beginPath(); g.moveTo(W / 2, H * 0.12); g.lineTo(W / 2, H * 0.94); g.stroke(); }
+        for (const b of bones) {
+          g.strokeStyle = '#e8f0f8'; g.lineWidth = b[4] * mn * 2; g.beginPath();
+          if (b[5]) { const [x0, y0] = G.pt(G, b, 0); g.moveTo(x0, y0); for (let t = 0.1; t <= 1.001; t += 0.1) { const [x, y] = G.pt(G, b, t); g.lineTo(x, y); } } else { g.moveTo(b[0] * W, b[1] * H); g.lineTo(b[2] * W, b[3] * H); }
+          g.stroke();
+          if (!b[5]) { g.fillStyle = '#e8f0f8'; for (const e of [0, 1]) { g.beginPath(); g.arc((e ? b[2] : b[0]) * W, (e ? b[3] : b[1]) * H, b[4] * mn * 1.7, 0, 7); g.fill(); } }
+        }
+        // the crack: a jagged dark gap across the bone
+        const [fx, fy] = G.pt(G, B, ft), [ax, ay] = G.pt(G, B, Math.min(1, ft + 0.02)), dx = ax - fx, dy = ay - fy, dl = Math.hypot(dx, dy) || 1, nx = -dy / dl, ny = dx / dl, w = B[4] * mn * 1.15;
+        g.strokeStyle = '#2a3a4c'; g.lineWidth = 1.6; g.beginPath(); g.moveTo(fx - nx * w, fy - ny * w);
+        for (let i = 1; i <= 5; i++) { const s = -w + i * w * 2 / 5, j = (i % 2 ? 1 : -1) * w * 0.35; g.lineTo(fx + nx * s + dx / dl * j, fy + ny * s + dy / dl * j); }
+        g.stroke();
+        g.fillStyle = '#9ab8d0'; g.font = 'bold 14px Arial'; g.textAlign = 'left'; g.fillText(bone === 'kaburga' ? 'GÖĞÜS · ÖN' : bone === 'bacak' ? 'SAĞ BACAK' : 'SOL ÖN KOL', 10, 20); g.textAlign = 'right'; g.fillText('R', W - 12, 20);
+        for (const [x, y, ok] of G.marks) { g.lineWidth = 3; g.strokeStyle = ok === 1 ? '#3aff8a' : ok === 2 ? '#ffd23a' : '#ff4a4a'; g.beginPath(); if (ok) g.arc(x, y, 18, 0, 7); else { g.moveTo(x - 10, y - 10); g.lineTo(x + 10, y + 10); g.moveTo(x + 10, y - 10); g.lineTo(x - 10, y + 10); } g.stroke(); }
+      } });
+  } else if (kind === 'med') {
+    // 💊 pick the right medicine from 3
+    const right = S.drug, wrong = Object.keys(MED_DRUG).filter(k => k !== right).sort(() => Math.random() - 0.5).slice(0, 2), opts = [right, ...wrong].sort(() => Math.random() - 0.5);
+    medMgOpen({ P, cv: false, lim: 12, title: `💊 Eczane · ${P.name}`, info: medInfo(P) + `<div>Şikâyete ve bulgulara göre doğru ilacı seç.</div>`, tries: 0,
+      btns: opts.map((k, i) => `<button data-v="${k}">${MED_DRUG[k][0]} ${MED_DRUG[k][1]}<small>${MED_DRUG[k][2]} · ${i + 1}</small></button>`).join(''), opts,
+      btn(k) {
+        if (this.end || !MED_DRUG[k] || (this.ch || (this.ch = new Set())).has(k)) return; this.ch.add(k); this.tries++;
+        if (k === right) { const sc = this.tries === 1 ? 1 : 0.4; MED.carry = { pid: P.id, d: k }; medMgDone(this, sc, `✅ ${MED_DRUG[k][0]} ${MED_DRUG[k][1]} · hastanın yatağına götür`, () => medNext(P, sc)); }
+        else { P.sat = Math.max(0, P.sat - 6); haptic(40); AudioSys.tone(180, 0.15, 0.06, 'square'); const b = $('medBt').querySelector(`[data-v="${k}"]`); if (b) b.disabled = true; $('medMs').textContent = `❌ ${MED_DRUG[k][1]} bu hastaya uygun değil`; if (this.tries >= 2) this.timeout(this); }
+      },
+      timeout(G) { MED.carry = { pid: P.id, d: right }; medMgDone(G, 0, `⚠ Eczacı doğru ilacı verdi: ${MED_DRUG[right][0]} ${MED_DRUG[right][1]}`, () => medNext(P, 0)); },
+      key(c) { const i = { Digit1: 0, Numpad1: 0, Digit2: 1, Numpad2: 1, Digit3: 2, Numpad3: 2 }[c]; if (i != null) this.btn(this.opts[i]); } });
+  } else if (kind === 'stitch') {
+    // 🪡 stitch: pass the needle through the numbered points in order, close to the line
+    const N = rk >= 2 ? 7 : 6, y0 = MR(0.42, 0.58), y1 = MR(0.42, 0.58), c1 = MR(0.25, 0.75), c2 = MR(0.25, 0.75);
+    medMgOpen({ P, cv: true, lim: 18, title: `🪡 Dikiş · ${P.name}`, info: medInfo(P) + `<div>İğneyi sırayla numaralı noktalardan geçir, ipliği çizgiden ayırma.</div>`, btns: '', pts: [], i: 0, dev: 0, dn: 0, cur: null,
+      init(G) { const cp = t => { const u = 1 - t, x = 0.14 + 0.72 * t, y = u * u * u * y0 + 3 * u * u * t * c1 + 3 * u * t * t * c2 + t * t * t * y1; return [x * G.W, y * G.H]; }; G.cp = cp;
+        for (let k = 0; k < N; k++) { const t = (k + 0.5) / N, [x, y] = cp(t), [x2, y2] = cp(Math.min(1, t + 0.01)), dl = Math.hypot(x2 - x, y2 - y) || 1, s = (k % 2 ? 1 : -1) * Math.min(G.H * 0.13, 26); G.pts.push([x - (y2 - y) / dl * s, y + (x2 - x) / dl * s]); } G.R = Math.max(18, Math.min(G.W, G.H) * 0.075); },
+      ptr(k, x, y) {
+        if (this.end) return; this.cur = k === 'u' ? null : [x, y];
+        if (k === 'u') return;
+        const p = this.pts[this.i];
+        if (this.i > 0 && k === 'm') { const a = this.pts[this.i - 1], b = p, vx = b[0] - a[0], vy = b[1] - a[1], L2 = vx * vx + vy * vy || 1, t = clamp(((x - a[0]) * vx + (y - a[1]) * vy) / L2, 0, 1); this.dev += Math.hypot(x - a[0] - vx * t, y - a[1] - vy * t); this.dn++; }
+        if (p && Math.hypot(x - p[0], y - p[1]) < this.R) { this.i++; AudioSys.tone(1200 + this.i * 60, 0.05, 0.05, 'square'); haptic(12); if (this.i >= N) this.fin2(); }
+      },
+      fin2() { const acc = clamp(1 - (this.dn ? this.dev / this.dn : 0) / (this.R * 2.2), 0, 1), sc = clamp((this.i / N) * (0.55 + 0.45 * acc), 0, 1); if (sc >= 0.9) MED_L().st5++;
+        medMgDone(this, sc, `${this.i >= N ? '✅ Yara kapandı' : '⚠ Dikiş yarım kaldı · hemşire tamamladı'} · düzgünlük %${Math.round(acc * 100)}`, () => medNext(P, sc, S.fz)); },
+      timeout(G) { G.fin2(); },
+      draw(G) {
+        const g = G.g, W = G.W, H = G.H, gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#f0c8a4'); gr.addColorStop(1, '#d8a47e'); g.fillStyle = gr; g.fillRect(0, 0, W, H);
+        g.lineCap = 'round'; g.strokeStyle = '#b8524a'; g.lineWidth = 9; g.beginPath(); for (let t = 0; t <= 1.001; t += 0.05) { const [x, y] = G.cp(t); if (t === 0) g.moveTo(x, y); else g.lineTo(x, y); } g.stroke();
+        g.strokeStyle = '#6a1a1a'; g.lineWidth = 3; g.stroke();
+        g.strokeStyle = '#1f3a8a'; g.lineWidth = 3; g.beginPath(); for (let k = 0; k < G.i; k++) { const [x, y] = G.pts[k]; if (k === 0) g.moveTo(x, y); else g.lineTo(x, y); } if (G.i && G.cur && !G.end) g.lineTo(G.cur[0], G.cur[1]); g.stroke();
+        G.pts.forEach(([x, y], k) => { const nx = k === G.i && !G.end; g.fillStyle = k < G.i ? '#1f3a8a' : nx ? '#ffffff' : 'rgba(255,255,255,0.55)'; g.beginPath(); g.arc(x, y, nx ? 9 + Math.sin(G.t * 8) * 2 : 7, 0, 7); g.fill(); g.strokeStyle = '#1f3a8a'; g.lineWidth = 2; g.stroke();
+          g.fillStyle = k < G.i ? '#fff' : '#1f3a8a'; g.font = 'bold 11px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(k + 1), x, y + 0.5); });
+        g.textBaseline = 'alphabetic'; g.fillStyle = '#5a2a1a'; g.font = 'bold 14px Arial'; g.textAlign = 'left'; g.fillText(`${G.i}/${N}`, 10, 20);
+      } });
+  }
+}
+function medGive(P) {
+  if (!MED.carry || MED.carry.pid !== P.id) return;
+  const d = MED_DRUG[MED.carry.d]; MED.carry = null; AudioSys.pickup(); floatText(`💉 ${P.name}: ${d ? d[0] + ' ' + d[1] : 'ilaç'} verildi`);
+  medNext(P, null);
+}
+
+// ---------------- 🏥 visitors: quick heal, pharmacy, online doctor
+const medHealPrice = () => Math.round((40 + Math.max(0, 100 - state.health) * 1.2) / 5) * 5;
+function medQuickHeal() {
+  const f = $('fade'); f.style.opacity = 0.85; const L = MED_L(); L.heals++;
+  const doc = MP.on && onDuty('doctor'); if (doc) mpSend({ t: 'med', k: 'fee', to: doc.id, f: 25 });
+  setTimeout(() => { state.health = 100; f.style.opacity = 0; showBig('💉 TEDAVİ EDİLDİN', '#7dff9a', 2.5, 'Vista Hastanesi · can %100 · geçmiş olsun'); AudioSys.success(); }, 700);
+}
+function medDeskItems() {
+  const it = [{ sec: '🏥 Vista Hastanesi · Acil Servis 7/24' }], hp = Math.round(state.health), doc = MP.on && !medDuty() && onDuty('doctor');
+  it.push({ name: '⚡ Hızlı tedavi', desc: `Hemşire yaralarını sarar · can %${hp} → %100`, price: hp >= 100 ? 0 : medHealPrice(), dis: hp >= 100 ? 'SAĞLIKLI' : null, close: true, buy: medQuickHeal });
+  if (doc) it.push({ name: `👩‍⚕️ Dr. ${doc.info.name} muayene etsin`, desc: 'Online doktorun sırasına girersin · taburcu olunca can %100 · sıra dolarsa ücret iade', price: 90, dis: MED.wait ? 'SIRADASIN' : null, close: true,
+    buy: () => { MED.wait = { doc: doc.id, t: 240, f: 90 }; mpSend({ t: 'med', k: 'pt', to: doc.id, s: pick(['ates', 'mide', 'bas', 'ari', 'dizi', 'yanik']) }); floatText(`🩺 Dr. ${doc.info.name} seni sıraya aldı · danışma ve yataklar onda`); } });
+  if (medDuty()) it.push({ name: '🏁 Mesaiyi bitir', desc: 'Önlüğü çıkar · bekleyen hastalar başka doktora devredilir', price: 0, btn: 'BİTİR', close: true, buy: () => endJob(true) });
+  else it.push({ name: '🩺 Doktor olarak mesaiye başla', desc: 'Acil serviste hasta muayene et · 2 dakikada bir maaş', price: 0, btn: 'BAŞLA', close: true, buy: medStartDuty });
+  const l = medLvl(), x = (state.jobs && state.jobs.doctor && state.jobs.doctor.xp) || 0;
+  it.push({ sec: `🎖 ${JOBS.doctor.ranks[l]} · ${x} XP${JOB_LVL[l + 1] ? ' / ' + JOB_LVL[l + 1] : ''}` });
+  JOBS.doctor.ranks.forEach((r, i) => it.push({ name: `${i <= l ? '✅' : '🔒'} ${r}`, desc: `${JOB_LVL[i]} XP · maaş $${60 + i * 40} · kazanç ×${(1 + i * 0.15).toFixed(2)} · ${MED_RANK_UNLOCK[i]}`, price: 0, btn: i === l ? 'ŞU AN' : i < l ? 'TAMAM' : 'KİLİTLİ', dis: i === l ? 'ŞU AN' : i < l ? 'TAMAM' : 'KİLİTLİ', buy: () => { } }));
+  return it;
+}
+PLUG.shops.medDesk = { title: '🏥 VİSTA HASTANESİ · DANIŞMA', items: medDeskItems };
+PLUG.shops.medPharm = { title: '💊 HASTANE ECZANESİ', items: () => {
+  const hp = state.health, it = [{ sec: '💊 Hastane eczanesi · reçetesiz' }];
+  for (const [n, d, p, h] of [['💊 Ağrı kesici', 'Can +25', 35, 25], ['🩹 İlk yardım seti', 'Can +50', 70, 50]]) it.push({ name: n, desc: d, price: hp >= 100 ? 0 : p, dis: hp >= 100 ? 'SAĞLIKLI' : null, buy: () => { state.health = Math.min(100, state.health + h); floatText(`${n} · can %${Math.round(state.health)}`); } });
+  return it;
+} };
+
+// ---------------- 🌐 multiplayer
+PLUG.packets.push(d => {
+  if (d.t !== 'med') return false;
+  if (d.to && d.to !== myNetId()) return true;
+  const nm = nameOf(d.id);
+  if (d.k === 'amb') { if (medDuty()) { const P = medNewPatient({ amb: 1, from: d.id, sym: MED_SYM[d.s] ? d.s : null }); if (P) { floatText(`🚑 ${nm} acile hasta getirdi · ${P.S.ic} ${P.S.n}`); showBig('🚑 AMBULANS GELDİ', '#ff5a5a', 2.2, `${P.name} · ${MED_SEV[P.sev][1]} · ${P.S.n}`); } } return true; }
+  if (d.k === 'ok') { const f = clamp(Math.round(+d.f || 0), 0, 120); if (f) earn(f, '🚑 Hastan iyileşti'); floatText(`🏥 Dr. ${nm}: getirdiğin hasta taburcu oldu${f ? ` · +$${f}` : ''}`); return true; }
+  if (d.k === 'fee') { const f = clamp(Math.round(+d.f || 0), 0, 50); if (f && medDuty()) { earn(f, '🏥 Hasta ücreti'); floatText(`🏥 ${nm} hastanede tedavi oldu · +$${f}`); } return true; }
+  if (d.k === 'pt') { const P = medDuty() ? medNewPatient({ pl: d.id, name: nm, sym: d.s }) : null; if (P) { floatText(`👤 ${nm} muayene için sıraya girdi · danışmada triyaj`); AudioSys.tone(880, 0.1, 0.06, 'sine'); } else mpSend({ t: 'med', k: 'full', to: d.id }); return true; }
+  if (d.k === 'full') { const W = MED.wait; if (W && W.doc === d.id) { MED.wait = null; state.money += W.f; ledger('🏥 Muayene iadesi', W.f); floatText('🏥 Doktorun sırası dolu · ücret iade edildi'); } return true; }
+  if (d.k === 'cure') { const W = MED.wait; if (W && W.doc === d.id) { MED.wait = null; state.health = 100; MED_L().heals++; showBig('🩺 TABURCU OLDUN', '#7dff9a', 3, `Dr. ${nm} seni iyileştirdi · can %100`); AudioSys.success(); } return true; }
+  return false;
+});
+
+// ---------------- 🖥 ward panel (HUD editor registered)
+function medHudInit() {
+  if (MED.hud) return;
+  const el = document.createElement('div'); el.id = 'medHud'; document.body.appendChild(el); MED.hud = el;
+  try { const r = hudxR('medHud', '🏥 Acil servis paneli', 'hud', 't'); if (!HUDX_BY[r.id]) { HUDX_REG.push(r); HUDX_BY[r.id] = r; } } catch (e) { }
+}
+function medHudSet(h) { const el = MED.hud; if (!el) return; if (!h) { if (el.style.display !== 'none') el.style.display = 'none'; return; } if (el._h !== h) { el._h = h; el.innerHTML = h; } if (el.style.display !== 'block') el.style.display = 'block'; }
+function medWhat(P) {
+  if (P.st === 'q') return '🗂 danışmada triyaj';
+  if (P.st === 'w') return P.amb ? '🚑 sedyede yatak bekliyor' : '🛏 yatak bekliyor';
+  if (P.st === 'o') return '👋 çıkıyor';
+  const s = medStep(P), b = `🛏${P.bed + 1}`;
+  if (P.st === 'x') return P.ready ? '🦴 röntgen konsolu' : '🦴 röntgene gidiyor';
+  if (s === 'give') return MED.carry && MED.carry.pid === P.id ? `💉 ${b} · ilacı ver` : `💊 ${b} · eczane`;
+  if (s === 'med') return `💊 ${b} · eczaneden ilaç`;
+  if (s === 'xray') return `🦴 ${b} · röntgen sırası`;
+  return `${MED_STEP[s][0]} ${b} · ${s === 'steth' ? 'steteskopla dinle' : 'dikiş at'}`;
+}
+function medHudTick() {
+  if (!medDuty() || !medIn()) return medHudSet('');
+  const rows = MED.P.filter(P => P.st !== 'o').slice(0, 6).map(P => `<div class="mr">${medDot(P.tri || (P.st === 'q' ? 'x' : P.sev))} <b data-noi18n>${esc(P.name)}</b>${P.amb ? ' 🚑' : ''}${P.pl ? ' 👤' : ''} · ${medWhat(P)} · <i style="color:${P.sat > 65 ? '#3aff8a' : P.sat > 35 ? '#ffd23a' : '#ff5a5a'}">😊${Math.round(P.sat)}</i></div>`).join('');
+  medHudSet(`<div class="mh">🏥 Acil servis · ${JOBS.doctor.ranks[medLvl()]}</div>${rows || '<div class="mr">☕ Hasta yok · biraz soluklan</div>'}${MED.carry ? `<div class="mr">💉 Elinde: ${MED_DRUG[MED.carry.d][1]}</div>` : ''}`);
+}
+
+// ---------------- ⏱ the shift task (JOBX.doctor → T.ext)
+function medTick(T, dt, txt) {
+  const h = JOB.hospital, inn = medIn();
+  if (!inn) { if (h) JOB.wp = { x: h.x, z: h.z, label: '🏥 Vista Hastanesi' }; return txt + ` · 🏥 hastaneye git · ${h ? Math.round(Math.hypot(player.pos.x - h.x, player.pos.z - h.z)) : 0} m${MED.P.length ? ` · 👥 ${MED.P.length} hasta bekliyor` : ''}`; }
+  JOB.wp = null;
+  if (!MED.mg) {
+    MED.spawnT -= dt;
+    if (MED.spawnT <= 0) {
+      MED.spawnT = Math.max(16, 40 - medLvl() * 5) * MR(0.8, 1.2);
+      const amb = medLvl() >= 1 && state.now - MED.lastAmbT > 70 && Math.random() < 0.22;
+      const P = medNewPatient(amb ? { amb: 1 } : {});
+      if (P) { if (amb) { MED.lastAmbT = state.now; showBig('🚑 AMBULANS GELDİ', '#ff5a5a', 2.2, `${P.name} · ${MED_SEV[P.sev][1]} · ${P.S.n}`); } else floatText(`🚪 Yeni hasta: ${P.name} · ${P.S.ic} ${P.S.n}`); AudioSys.tone(880, 0.1, 0.05, 'sine'); AudioSys.tone(1100, 0.1, 0.05, 'sine', 0, 0.12); }
+    }
+    const k = medLvl() >= 3 ? 0.8 : 1;
+    for (const P of MED.P.slice()) {
+      if (P.st === 'o') continue;
+      const r = (P.st === 'q' || P.st === 'w' ? 0.3 : 0.2) * ((P.tri || P.sev) === 'r' ? 1.5 : 1) * k;
+      P.sat -= r * dt; if (P.sat <= 0) medLeave(P);
+    }
+  }
+  medAssign();
+  const n = MED.P.filter(P => P.st !== 'o').length;
+  return txt + (n ? ` · 👥 ${n}` : ' · ☕ sıra boş');
+}
+
+// ---------------- 📱 phone app
+function medAppHtml(head) {
+  const L = MED_L(), l = medLvl(), x = (state.jobs && state.jobs.doctor && state.jobs.doctor.xp) || 0, nx = JOB_LVL[l + 1], h = JOB.hospital;
+  let s = head('🏥 Vista Hastanesi', '#c81e2a') + `<div class="phBody"><div class="phRow"><i class="phIc">🩺</i><div><b>${JOBS.doctor.ranks[l]}</b><small>${x} XP${nx ? ' / ' + nx : ' · en üst rütbe'} · ${medDuty() ? '🟢 mesaide' : 'mesai dışı'}</small></div>${medDuty() ? '<button class="phBtn" data-medend="1">BİTİR</button>' : '<button class="phBtn" data-medstart="1">BAŞLA</button>'}</div>`;
+  if (h) s += `<div class="phRow"><i class="phIc">📍</i><div><b>Acil Servis</b><small>${medIn() ? 'buradasın' : Math.round(Math.hypot(h.x - player.pos.x, h.z - player.pos.z)) + ' m'} · 7/24 açık · hızlı tedavi $${medHealPrice()}</small></div><button class="phBtn" data-medgps="1">📍</button></div>`;
+  if (medDuty()) { s += `<div class="phSec">👥 Hastalar</div>` + (MED.P.length ? MED.P.map(P => `<div class="phRow"><i class="phIc">${P.S.ic}</i><div><b>${medDot(P.tri || (P.st === 'q' ? 'x' : P.sev))} <span data-noi18n>${esc(P.name)}</span>${P.amb ? ' 🚑' : ''}</b><small>${P.S.n} · ${medWhat(P)} · 😊 ${Math.round(P.sat)}</small></div></div>`).join('') : '<div class="phRow"><div><small>Şu an bekleyen hasta yok</small></div></div>'); }
+  if (MED.wait) s += `<div class="phRow"><i class="phIc">⏳</i><div><b>Muayene sırası</b><small>Online doktorun seni bekliyor · hastanede kal</small></div></div>`;
+  s += `<div class="phSec">🎖 Rütbeler</div>` + JOBS.doctor.ranks.map((r, i) => `<div class="phRow"><i class="phIc">${i <= l ? '✅' : '🔒'}</i><div><b>${r}</b><small>${JOB_LVL[i]} XP · ${MED_RANK_UNLOCK[i]}</small></div></div>`).join('');
+  s += `<div class="phSec">📊 İstatistik</div><div class="phRow"><div><small>${L.n} hasta taburcu · 🚑 ${L.amb} ambulans · 👤 ${L.pl} oyuncu · 😠 ${L.lost} ayrıldı · 🗂 triyaj %${L.tri ? Math.round(L.triOk / L.tri * 100) : 100} · 🦴 ${L.x1} ilk denemede kırık · 🪡 ${L.st5} kusursuz dikiş · 💉 ${L.heals} tedavi oldun</small></div></div>`;
+  s += `<div class="phSec">🎮 Nasıl?</div><div class="phRow"><div><small>Danışmada triyaj yap (🔴 acil · 🟡 orta · 🟢 hafif), hasta yatağa geçince halkalara git: 🩺 steteskop ritmine dokun, 🦴 röntgen konsolunda kırığa dokun, 💊 eczanede doğru ilacı seç ve yatağa götür, 🪡 dikişte noktaları sırayla geç. Hasta beklerse memnuniyeti düşer. ${isTouch ? '' : 'Klavye: E etkileşim · Boşluk dinle · 1/2/3 seçim · Esc kapat.'}</small></div></div></div>`;
+  return s;
+}
+PLUG.apps.med = {
+  html: medAppHtml,
+  click: d => {
+    if (d.medgps) { const h = JOB.hospital; if (h) { state.waypoint = { x: h.x, z: h.z, label: '🏥 Vista Hastanesi' }; floatText('📍 Vista Hastanesi işaretlendi'); } closePhone(); return true; }
+    if (d.medstart) { closePhone(); if (state.inCar) exitCar(false); medStartDuty(); return true; }
+    if (d.medend) { endJob(true); renderPhone('med'); return true; }
+    return false;
+  },
+};
+PLUG.keys.push(e => {
+  const G = MED.mg; if (!G) return false;
+  if (e.repeat) return true;
+  if (e.code === 'Escape') { medMgClose(false); return true; }
+  if (G.key) G.key(e.code);
+  return true;
+});
+PLUG.dots.push(dot => { if (MED.wait && JOB.hospital && !state.interior) dot(JOB.hospital.x, JOB.hospital.z, '#ff3040', 9, true); });
+const medForce = sym => medNewPatient({ sym });
+try { HUB_has.med = () => typeof MED_L === 'function'; HUB_CH.push({ id: 'medP', g: 'med', h: 'med', ic: '🩺', t1: 'Acil serviste bir hastayı taburcu et', tn: 'Acil serviste {n} hastayı taburcu et', s: 'Doktor mesleği · Vista Hastanesi', ev: 'med', nd: 2, nw: 8, m: 180 }); } catch (e) { }
+PLUG.build.push(() => {
+  medHudInit();
+  if (!APPS.some(a => a[0] === 'med')) APPS.splice(Math.max(0, APPS.findIndex(a => a[0] === 'settings')), 0, ['med', '🏥', 'Hastane', '#c81e2a']);
+  ACHIEVEMENTS.push(
+    { id: 'med_1', name: 'İlk Hasta', desc: 'Acil serviste ilk hastanı taburcu et', reward: 400, test: () => MED_L().n >= 1 },
+    { id: 'med_50', name: 'Şifa Eli', desc: '50 hastayı taburcu et', reward: 4000, test: () => MED_L().n >= 50 },
+    { id: 'med_xray', name: 'Kartal Göz', desc: 'Röntgende 15 kırığı ilk denemede bul', reward: 2500, test: () => MED_L().x1 >= 15 },
+    { id: 'med_stitch', name: 'Usta Eller', desc: '10 kusursuz dikiş at', reward: 2500, test: () => MED_L().st5 >= 10 },
+    { id: 'med_amb', name: 'Ekip Ruhu', desc: 'Ambulansla gelen 10 hastayı tedavi et', reward: 3000, test: () => MED_L().amb >= 10 },
+    { id: 'med_top', name: 'Başhekim', desc: 'Doktorlukta en üst rütbeye yüksel', reward: 8000, test: () => medLvl() >= 4 });
+  try {
+    if (typeof OBD_F !== 'undefined' && !OBD_F.some(o => o.k === 'med')) { const o = { k: 'med', c: 'hayat', ic: '🏥', n: 'Doktor kariyeri', d: 'Vista Hastanesi acil serviste triyaj yap, steteskop, röntgen, ilaç ve dikişle hastaları iyileştir; Başhekim ol.', q: 'İş Kurumu\'ndan Doktor mesleği ya da hastane danışması', p: () => JOB.hospital ? [[JOB.hospital.x, JOB.hospital.z]] : [], r: 16, app: 'med', u: () => MED_L().n > 0 }; OBD_F.push(o); OBD_BY.med = o; }
+  } catch (e) { }
+  if (MED_L().out && !medDuty()) medOutfit(false);   // never stuck in the coat after a reload
+});
+
+// ---------------- per-frame
+PLUG.update.push(dt => {
+  const d = JOB.hospital; if (!d) return;
+  // exterior canopy (near only)
+  const dc = Math.hypot(camera.position.x - d.x, camera.position.z - d.z);
+  if (!MED.ext && dc < 200 && !state.interior) medBuildExt(); else if (MED.ext && (dc > 300 || state.interior)) { medDispose(MED.ext); MED.ext = null; }
+  if (MED.wait) { MED.wait.t -= dt; if (MED.wait.t <= 0) { const W = MED.wait; MED.wait = null; state.money += W.f; ledger('🏥 Muayene iadesi', W.f); floatText('🏥 Doktor gelemedi · muayene ücreti iade edildi'); } }
+  // interior: drop a while after leaving
+  if (MED.I && !medIn()) { const n = performance.now(); if (!MED.dropT) MED.dropT = n; else if (n - MED.dropT > 6000) medDropInterior(); }
+  if (medIn() && MED.I) {
+    for (const P of MED.P) medMove(P, dt);
+    MED.actT -= dt;
+    if (MED.actT <= 0) { MED.actT = 0.25; MED.A = medActs(); }
+    const A = MED.A || {}, t = state.now;
+    for (const k in MED.rings) { const r = MED.rings[k], a = A[k], hot = a && a.hot; r.material.opacity = hot ? 0.55 + Math.sin(t * 5) * 0.3 : a ? 0.35 : 0.12; r.material.color.setHex(hot ? 0x3affc0 : 0x3ad0c0); }
+    for (const k in MED.spr) { const s = MED.spr[k], key = k === 'x' ? 'con' : k, a = A[key], ic = a && a.ic; s.visible = !!ic && (k !== 'x' || (MED.P.find(P => P.id === MED.xr) || {}).ready); if (ic && s.material.map !== medIcon(ic)) { s.material.map = medIcon(ic); s.material.needsUpdate = true; } if (s.visible) s.position.y += Math.sin(t * 3 + s.id) * 0.002; }
+    if (!state.dead && !MED.mg && !state.shopOpen && player.pos.y < 1.5) {
+      const st = [['desk', MED_ST.desk], ['con', MED_ST.con], ['pha', MED_ST.pha], ...MED_BEDS.map((u, i) => ['b' + i, [u, 18.7]])];
+      for (const [k, [u, v]] of st) { const a = A[k]; if (a && medD(u, v) < 1.25) { state.interact = { label: a.lab, fn: a.fn ? () => { MED.actT = 0; a.fn(); } : null }; break; } }
+    }
+  } else if (MED.mg && !medIn()) medMgClose(true);
+  MED.hudT = (MED.hudT || 0) - dt; if (MED.hudT <= 0) { MED.hudT = 0.3; medHudTick(); }
+});
+
 function polMapDots(dot) { const E = PCR.call; if (!E || state.interior) return; const w = state.waypoint; if (w && w.pol) dot(w.x, w.z, Math.sin(state.now * 8) > 0 ? '#3a7aff' : '#ff3040', 10, true); }
 // ---------------- station: rank, vehicles by rank, dispatch toggle
 { const _si = stationItems;
