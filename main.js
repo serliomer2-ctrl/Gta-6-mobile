@@ -39286,6 +39286,7 @@ function hbClock() {
 //   like the railway / airstrip clearing (RAIL / airlClear): re-run whenever MEM2 builds a zone
 function hbClear() {
   const R = HB_PLOTS.map(P => { const G = hbPlotGeom(P), m = G.H + Math.min(4, G.bw); return [P.x - m, P.x + m, P.z - m, P.z + m]; });
+  try { for (const S of CRC_SITES) { const b = CRC_box(S); R.push([b.x0, b.x1, b.z0, b.z1]); } } catch (e) { }
   const on = (x, z) => { for (const b of R) if (x > b[0] && x < b[1] && z > b[2] && z < b[3]) return true; return false; };
   const veh = new Set(cars.map(c => c.group)); for (const r of MP.remotes.values()) if (r.veh) veh.add(r.veh.group);
   scene.updateMatrixWorld(true); const v = new THREE.Vector3(); let n = 0;
@@ -42579,7 +42580,7 @@ function hubToast(o) {
   try { AudioSys.tone(660, 0.07, 0.07, 'sine'); AudioSys.tone(990, 0.1, 0.06, 'sine', 0, 0.08); } catch (e) { }
 }
 const hubToastOn = () => !settings.hubToastOff;
-const hubQuiet = () => hubOk(() => OBD_busy(false)) || !!state.phoneOpen || hubOk(() => OBD.tip && OBD.tip.classList.contains('on')) || hubOk(() => KAR.run) || hubOk(() => WTP.ride);
+const hubQuiet = () => hubOk(() => OBD_busy(false)) || !!state.phoneOpen || hubOk(() => OBD.tip && OBD.tip.classList.contains('on')) || hubOk(() => KAR.run) || hubOk(() => WTP.ride) || hubOk(() => !!CRC.mode);
 // event starts / departures near the player → toast (once per key per cooldown, ≥ 40 s apart)
 function hubNear(list) {
   const prev = HUB.prevEv, nowS = state.now, next = {};
@@ -46286,7 +46287,7 @@ function CRC_build() {
   CRC.cAng = 0.7;
   const balls = new THREE.InstancedMesh(colorize(new THREE.SphereGeometry(0.085, 8, 6), '#ffffff'), M.trim, 6);
   const bc = new THREE.Color(); ['#ff3a3a', '#ffd23a', '#3a8aff', '#3adc6a', '#ff8a1a', '#e03ad8'].forEach((c, i) => balls.setColorAt(i, bc.set(c)));
-  balls.count = 0; balls.frustumCulled = false; scene.add(balls); CRC.g.balls = balls;
+  balls.count = 0; balls.frustumCulled = false; balls.userData.hb = 1; scene.add(balls); CRC.g.balls = balls;
   if (!ulq) { const spot = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 2.4, 12, 16, 1, true).translate(0, -6, 0), new THREE.MeshBasicMaterial({ color: 0xfff2c0, transparent: true, opacity: 0.1, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
     spot.visible = false; scene.add(spot); CRC.g.spot = spot; }
   // audience: bodies + heads (instance colours), seats shuffled so partial crowds spread out
@@ -46304,7 +46305,7 @@ function CRC_build() {
     base.push([x, CRC.y0 + s[1] + 0.05, z, yaw, rng() * 6.3]);
     ab.setColorAt(i, bc.set(SH[Math.floor(rng() * SH.length)])); ah.setColorAt(i, bc.set(SK[Math.floor(rng() * SK.length)]));
   });
-  for (const m of [ab, ah]) { m.frustumCulled = false; m.count = 0; scene.add(m); }
+  for (const m of [ab, ah]) { m.frustumCulled = false; m.count = 0; m.userData.hb = 1; scene.add(m); }
   CRC.aud = { ab, ah, base, n: 0, q, up, sc, m4: new THREE.Matrix4(), v: new THREE.Vector3(), dirty: true };
   // colliders: tent wall (entrance open), stands, poles, booth, cart, caravans, cannon, arch posts
   const sol = (lx0, lx1, lz0, lz1, h) => { const [ax, az] = CRC_W(lx0, lz0), [bx2, bz2] = CRC_W(lx1, lz1); addSolidBox((ax + bx2) / 2, (az + bz2) / 2, Math.abs(bx2 - ax), Math.abs(bz2 - az), CRC.y0 + h, 'crc'); };
@@ -46633,7 +46634,7 @@ function CRC_trapTick(dt, A) {
       A.sw = 'fly'; A.ft = 0; A.err = err; A.t0 = tRel; A.salto = 0; A.tryT = null; A.cyc = 0;
       const [rx, ry] = CRC_bar(-1, th1); A.r0 = [rx, ry];
       // flight target = the catcher's hands at the planned moment, shifted by the release error (early = short, late = long)
-      const [cx, cy] = CRC_cHands(ideal2 + T.Tf); A.tg = [cx + err * 2.6, cy - Math.abs(err) * 1.2];
+      const [cx, cy] = CRC_cHands(tRel + T.Tf); A.tg = [cx + err * 2.6, cy - Math.abs(err) * 1.2];
       try { AudioSys.tone(600, 0.1, 0.06, 'triangle', 1.4); } catch (e) { }
     } else if (act) A.msg = '💪 Önce iyice salın…';
   } else if (A.sw === 'fly') {
@@ -47051,7 +47052,7 @@ function CRC_gyroSet(on) {
   const lis = CRC.gyro.l || (CRC.gyro.l = e => { const ang = (screen.orientation && screen.orientation.angle) || window.orientation || 0; let t = ang === 90 ? e.beta : (ang === -90 || ang === 270) ? -e.beta : e.gamma; CRC.gyro.v = clamp((t || 0) / 22, -1, 1); });
   if (on) {
     const go = () => { addEventListener('deviceorientation', lis); CRC.gyro.on = true; L.gyro = 1; };
-    try { if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) DeviceOrientationEvent.requestPermission().then(r => { if (r === 'granted') go(); else floatText('📱 Eğim izni verilmedi'); }).catch(() => { }); else go(); } catch (e) { }
+    try { if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) DeviceOrientationEvent.requestPermission().then(r => { if (r !== 'denied') go(); else floatText('📱 Eğim izni verilmedi'); }).catch(() => floatText('📱 Eğim izni verilmedi')); else go(); } catch (e) { }
   } else { removeEventListener('deviceorientation', lis); CRC.gyro.on = false; CRC.gyro.v = 0; L.gyro = 0; }
 }
 
@@ -47065,7 +47066,7 @@ function CRC_appHtml(head) {
     <div class="phSec">${R[2]} <span>Sirk kariyeri</span></div><div class="phRow"><div style="flex:1"><b>${R[1]}</b><small>🌟 ${L.fame} <span>ün</span>${nx ? ` · <span>sonraki rütbe:</span> <span>${nx[2]} ${nx[1]}</span> (${nx[0]})` : ''}</small><div class="hubBar"><i style="width:${pct}%"></i></div><small>🎭 ${L.tot} <span>kez sahneye çıktın</span> · 💵 ${CRC_fmt(L.tips)} <span>bahşiş topladın</span> · 🏆 ${L.nightW} <span>Sirk Gecesi birinciliği</span></small></div></div>`;
   CRC_ACTS.forEach((A, i) => { h += `<div class="phRow"><i class="phIc">${A.ic}</i><div><b>${A.n}</b><small>${A.d}</small><small><span>En iyi:</span> ${L.best[i]} · <span>bu durak:</span> ${L.wk === CRC.wk ? L.wb[i] : 0} · ${L.acts[i]}×${L.fame < A.fame ? ` · 🔒 ${CRC_RANKS[CRC_rankI(A.fame)][1]}` : ''}</small></div></div>`; });
   const B = CRC_board(); h += `<div class="phSec">🏆 <span>Sirk Gecesi</span> · ${S.n}</div><p class="phNote">Her gösterinin bu duraktaki en iyi puanı toplanır. Sirk taşınınca ilk üç ödül alır: $5.000 · $2.500 · $1.200.</p>`;
-  B.slice(0, 10).forEach((e, i) => { h += `<div class="phRow ${e.me ? 'hubOk' : ''}"><i class="phIc">${['🥇', '🥈', '🥉'][i] || i + 1}</i><div style="flex:1"><b data-noi18n>${esc(e.n)}</b><small>${e.me ? '<span>sen</span>' : e.on ? '🌐 <span>online</span>' : '🎭 <span>sirk artisti</span>'}</small></div><b>${e.s}</b></div>`; });
+  B.slice(0, 10).forEach((e, i) => { h += `<div class="phRow ${e.me ? 'hubOk' : ''}"><i class="phIc">${['🥇', '🥈', '🥉'][i] || i + 1}</i><div style="flex:1"><b${e.ai ? '' : ' data-noi18n'}>${esc(e.n)}</b><small>${e.me ? '<span>sen</span>' : e.on ? '🌐 <span>online</span>' : '🎭 <span>sirk artisti</span>'}</small></div><b>${e.s}</b></div>`; });
   if (MP.on) h += '<button class="phBtn" data-crcreq="1">🌐 <span>Odadaki puanları yenile</span></button>';
   h += `<div class="phSec">⚙ <span>Ayarlar</span></div><div class="phRow"><div><b>📱 <span>İp cambazında telefon eğimi</span></b><small>Telefonu sağa sola eğerek dengede kal</small></div><button class="phBtn ${CRC.gyro.on ? '' : 'off'}" data-crcgyro="1">${CRC.gyro.on ? 'AÇIK' : 'KAPALI'}</button></div>
     <p class="phNote">Sahne Kapısı çadırın arkasında, gişe ve büfe girişte. İnsan güllesi çadırın yanında (Gösterici rütbesi).</p></div>`;

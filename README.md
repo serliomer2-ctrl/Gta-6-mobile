@@ -2211,6 +2211,128 @@ Sirke Hoş Geldin, Çok Yönlü Artist, Kusursuz Gösteri (900+), Tam Ortası, S
 - Önek `crc` / `CRC`, kayıt anahtarı `life63`, paket `{ t: 'crc', k: 'go' | 'sc' | 'req' }` (kendi anahtarı `rk`), durum paketinde `o.crc`.
 - patch.py: updatePlayerFoot (numara oyuncuyu yönetir), updateCamera (gösteri kameraları), myState (canlı duruş), costumeHatParts (silindir şapka, palyaço burnu / peruk, akrobat bandı). Stiller style.css'e (patch_css.py).
 
+## 🧪 Kalite kontrol 10
+
+Bu turda iki şey test edildi:
+
+- **A)** 🎪 Vista Sirki (CRC): dört numara, gösteri saatleri, durak değişimi, yakındaki bölgeler, büfe, kostümler, tuşlar, telefon eğimi, online, Etkinlik Merkezi, çeviriler, küçük ekranlar ve Çok Düşük.
+- **B)** Son 8 modülden sonra (MED, NEWSR, SAIL, ST5, CRC, HUB, ULQ, ZOO) bellek ve kare süresi yeniden ölçüldü.
+
+Testler Chromium + SwiftShader'da yapıldı: 1000×600 masaüstü (Düşük), 844×390 ve 658×320 yatay telefon (Düşük), 390×844 dikey telefon (🪶 Çok Düşük). Online testler iki sayfayla, yerel bir PeerServer üzerinden yapıldı. 28 senaryoluk sirk bataryası düzeltmeden önce ve sonra çalıştırıldı. Ekran çakışmaları ayrıca ölçüldü.
+
+Düzeltmeler iki dosyada:
+
+- `patch.py`: main.js'te 6 tam metin değişikliği,
+- `patch_css.py`: style.css'e eklenen kurallar (mevcut kural değişmedi).
+
+Yeni oyun metni eklenmedi. Kullanılan tek uyarı ("📱 Eğim izni verilmedi") zaten 6 dilde çevrilmişti.
+
+### Bulunan ve düzeltilen hatalar
+
+- **Yeşilköy Panayır Alanı'nda çadırın içinden ağaç çıkıyordu.** Güney kırsalının 3 ağacı çadırın girişinde ve arenanın kenarında duruyordu. Batı Kapısı'nda da bir çöl çalısı tribünün içinden görünüyordu. Ev inşasının arsa temizliği (`hbClear`) her tembel bölge kurulduktan sonra zaten çalışıyor. Artık 4 sirk alanındaki manzara örneklerini de kaldırıyor. Sirkin kendi seyircisi ve jonglör topları işaretli, onlara dokunulmuyor.
+- **Uçan trapezde geç bırakmak da yakalanıyordu.** Hedef, yakalayıcının *ideal* varış anındaki elleriyle hesaplanıyordu. Sonra gerçek varıştaki ellerle karşılaştırılıyordu. Yakalayıcı geç kalınan sürede aynı yöne salındığı için 0,5 sn'ye kadar geç bırakışlar yakalanıyordu. 0,25 sn erken bırakış ise düşüyordu. "Geç bıraktın, fazla uçtun" mesajı neredeyse hiç çıkmıyordu. Hedef artık gerçek varış anındaki ellerden hesaplanıyor. Erken ve geç bırakış aynı ölçüyle (±0,26 sn, 🍭 ile daha geniş) değerlendiriliyor. Zamanında bırakışın puanı değişmedi.
+- **Etkinlik bildirimleri sirk göstergesinin üstüne çıkıyordu.** "Yakında başlıyor" kartı (ör. sirk gösterisinin kendisi, Kuzey Kumsalı yakınındaki hayvanat bahçesi beslemesi) numara yaparken ya da tribündeyken çıkıyordu. Karaoke ve kaydıraktaki gibi artık sirkte de susuyor.
+- **📱 İp cambazında telefon eğimi Android'de açılmıyordu.** Yeni Chromium sürümlerinde de `DeviceOrientationEvent.requestPermission` var. İzin istemesi gerekmediğinde `'granted'` yerine `'prompt'` döndürüyor. Bu yüzden düğme her seferinde "Eğim izni verilmedi" diyordu. Reddedilen istek (iOS, dokunma olmadan) ise hiçbir şey söylemiyordu. Artık yalnızca açık bir ret (`'denied'`) ya da hata izni reddediyor, ikisinde de oyuncuya mesaj çıkıyor.
+- **Sirk Gecesi tablosunda rakip artistlerin sahne adları çevrilmiyordu.** "Kaptan Zıpzıp", "Tonton Palyaço" gibi adların 6 dilde çevirisi vardı. Ancak tablodaki her satır `data-noi18n` olduğu için Türkçe kalıyordu. Artık yalnızca gerçek oyuncu adları (sen ve online oyuncular) korunuyor.
+- **Küçük ekranlarda sirk düğmeleri başka öğelerin üstündeydi** (`patch_css.py`):
+  - 844×390 ve 658×320: ✕ düğmesi para, itibar ve aranma yıldızlarının üstündeydi. Artık üst çubukta, sirk göstergesinin sağında.
+  - 658×320: jonglörlükteki SOL / SAĞ düğmeleri radyo, telefon ve görevler sütununu örtüyordu. Orada biraz küçük ve aşağıda.
+  - 390×844 dikey: gösterge mini haritanın, çubukların ve 🍔 düğmesinin üstündeydi, ✕ silah satırının üstündeydi. İkisi de bu sütunun altına alındı.
+  - Son dakika haber şeridi, etkinlik kartı ve bölge afişi numara yaparken ya da izlerken gizleniyor.
+
+### Sorunsuz çıkanlar
+
+- **Dört durak** ortak saatle sırayla dönüyor, herkes aynı yeri görüyor. Her durakta zemin düz (fark < 5 cm).
+- **Durak değişimi:**
+  - Oyuncu çadırın içinde ayaktayken çadır kalkıyor, oyuncu yere iniyor ve yürüyebiliyor.
+  - Tribünde izlerken değişim gösteri bitene kadar bekliyor.
+  - Çadıra park etmiş araçtayken araç zemine oturuyor ve sürülebiliyor.
+  - Numara sırasında değişim numara bitene kadar bekliyor.
+- **Yakın bölgeler:** En yakın arsa (Yeşilköy Doğu) 124 m, Park Sırtı Arsası 600 m, hayvanat bahçesi 138 m uzakta. Hiçbir arsa, ST5 noktası ya da başka bölge sirk alanıyla çakışmıyor.
+- **Numaralar:**
+  - Trapez: iyi bırakış 798, salto 995, hiç basmamak 0 ("0/3 yakalama").
+  - İp: denge + numara 1000, denge yoksa ağa düşüş.
+  - Jonglörlük: hepsi isabet 1000, hepsi ıska → 3 düşüşte bitiyor.
+  - İnsan güllesi: 150 ünün altında kilitli. Ağın ortası 624. Ağı ıskalarsa −12 can, ölüm yok.
+- **Gösteriler:** Biletle baştan sona izleyince ❤ +15 veriliyor ve sayaç artıyor. Sanatçılar bitince siliniyor (Çok Düşük'te 5 sanatçı, ışık konisi yok, 90 seyirci). Bilet yokken ya da gösteri saati değilken oturulamıyor. Gösteri sürerken Sahne Kapısı kapalı.
+- **Büfe:**
+  - Açlık / susuzluk 100'de sınırlı.
+  - 🍭 Şeker enerjisi 4 dk, üst üste alınınca en fazla 10 dk. Zamanlama aralığı ×1,25 oluyor.
+  - Ada içeceği buffı (🌺) etkilenmiyor.
+  - Karaoke ve hastanenin kendi zamanlama aralıkları bu bufftan etkilenmiyor (aralık yalnızca sirk numarasına ait).
+- **Kostümler:** Sirk şapkaları (silindir, palyaço peruğu, akrobat bandı) yalnızca sanatçıların görünüşünde (`look.hat === 'crc'`) kullanılıyor. Oyuncunun kıyafeti numara boyunca değişmiyor. Numara bitince silah yeniden görünüyor.
+- **Tuşlar:**
+  - Jonglörlükte A/D yalnızca el olarak çalışıyor, F/E yutuluyor, Esc numarayı bitiriyor.
+  - B (çanta) ya da telefon açılınca numara duruyor. Esc önce telefonu kapatıyor.
+  - Rakam tuşları silah değiştiriyor ama silah numara boyunca gizli kalıyor.
+  - Ölünce numara temiz biçimde iptal ediliyor.
+- **Online:**
+  - B, A'nın trapezini canlı görüyor (duruş paketi). Numara bitince duruş sıfırlanıyor.
+  - "Şimdi sahnede" duyurusu gidiyor.
+  - Puanlar iki tarafın tablosuna da düşüyor, "puanları yenile" isteği çalışıyor.
+  - Hatalar: 0 / 0.
+- **Etkinlik Merkezi:** 5 "Bugün" satırı ve 3 görev var.
+- **Çeviri:** İngilizcede Sirk uygulaması, gişe, büfe, Sahne Kapısı, 4 numaranın göstergesi ve sonuç kartı tamamen çevrili (rakip adları bu turda düzeltildi).
+- **Kayıt:** `life63` kayıtta.
+
+### Önce / sonra (sirk bataryası, 28 senaryo)
+
+| Senaryo | Önce | Sonra |
+|---|---|---|
+| R02 dört durakta çadırın içinde manzara yok | ❌ Yeşilköy 3 ağaç, Batı Kapısı 1 çalı | ✅ |
+| R09 0,37 sn geç bırakış düşmeli | ❌ yakalandı (483 puan) | ✅ |
+| R24 eğim izni `'prompt'` → açık | ❌ "izin verilmedi" | ✅ |
+| R25 numara sırasında etkinlik kartı susuyor | ❌ | ✅ |
+| R27 rakip sahne adları çevrilebilir | ❌ `data-noi18n` | ✅ |
+| Diğer 23 senaryo (durak değişimi ×4, numaralar ×9, gösteri ×3, büfe, tuşlar ×3, ölüm, Etkinlik Merkezi, kayıt) | ✅ | ✅ |
+| Ekran çakışması 844×390 (trapez / jonglör / gülle / izleme) | ✕ × para-yıldız, kart × gösterge | yok |
+| Ekran çakışması 658×320 | ✕ × para, SOL × telefon/görev, haber × gösterge | yalnızca 2,5 sn'lik açılış başlığı |
+| Ekran çakışması 390×844 (Çok Düşük) | gösterge × harita/çubuklar/🍔, ✕ × silah satırı | yalnızca açılış başlığı |
+| Sayfa hatası (masaüstü, telefon, dikey, online) | 0 | 0 |
+
+### 🧠 Bellek ve performans yeniden ölçümü
+
+844×390 yatay telefon, dokunmatik, SwiftShader, doğuşta, GC sonrası. Karşılaştırma için 🪶 Çok Düşük modülünün yapısı (8 modülden önce) aynı makinede yeniden ölçüldü. Her satırda 2 çalıştırma var.
+
+| Ölçü | README (MEM4 / ULQ) | ULQ yapısı, bugün | Bu tur önce | Bu tur sonra |
+|---|---|---|---|---|
+| **Düşük** JS heap | 75,1 / 73,9 MB | 75,4 MB | 77,1 · 75,7 MB | 77,1 · 77,6 MB |
+| Düşük GPU geometri | 54,2 / 56,1 MB | 56,1 MB | 56,3 · 56,5 MB | 55,7 · 54,3 MB |
+| Düşük GPU doku | 66,9 / 67,0 MB | 66,9 MB (325) | 67,4 MB (328) | 67,4 MB (328) |
+| Düşük çizim çağrısı / program | 544 / 58 | 564 / 59 | 567–575 / 61 | 547–575 / 60–61 |
+| **Çok Düşük** JS heap | 67,3 MB | 68,7 MB | 69,9 · 70,1 MB | 70,6 · 70,7 MB |
+| Çok Düşük GPU geometri | 53,9 MB | 53,7 MB | 53,9 · 52,4 MB | 52,6 · 52,8 MB |
+| Çok Düşük GPU doku | 18,8 MB | 18,8 MB | 19,1 · 19,0 MB | 19,0 MB |
+| Çok Düşük çizim çağrısı / program | 456 / 52 | 475 / 52 | 468–475 / 58 | 458–466 / 57 |
+| `PLUG.update` boşta, gerçek kare (Düşük · Çok Düşük) | 0,47 ms | 0,49 · 0,42 ms | 0,52–0,55 · 0,45 ms | 0,54–0,60 · 0,43–0,66 ms |
+| `PLUG.update` sentetik (kanca turu başına) | — | 0,13 · 0,12 ms (38 kanca) | 0,15–0,17 · 0,14–0,15 ms (44 kanca) | 0,17–0,19 · 0,16 ms |
+
+- **Gerileme yok.** 8 modülün doğuştaki toplam maliyeti şöyle:
+  - JS heap: yaklaşık +1,3–2 MB (çoğu derlenmiş kod),
+  - GPU doku: +0,2–0,5 MB,
+  - GPU geometri: fark yok.
+  - Sentetik `PLUG.update`: 6 yeni kanca için +0,02–0,04 ms. Gerçek kare ölçümleri bu kadar küçük farkı ayırt edemiyor; aynı makinede başka bir tarayıcı çalıştığı için ±0,1 ms oynadı.
+  - Bu tur yapılan düzeltmeler kare başına çalışan koda dokunmadı.
+- **Çok Düşük'te shader programı 52 → 57–58.** Program anahtarları karşılaştırıldı. Fark modüllerden değil, kış mevsiminden geliyor: kar örtüsü artık Çok Düşük'ün Lambert malzemelerine de uygulanıyor (`snow1|` anahtarı). Sonradan kurulan birkaç malzeme (ör. yelken kulübü) karsız kaldığı için aynı türden iki program oluşuyor. Kış dışında bu fark yok.
+- **Tembel bölgeler** (uzak test noktası 1500, 1500; her bölge 2 kez kuruldu ve boşaltıldı):
+
+| Bölge | Kurulunca (geometri / doku) | Uzaklaşınca | Not |
+|---|---|---|---|
+| `crc.site` | +0,8 / +0,7 MB (Çok Düşük +0,8 / +0,2) | boşaldı, iki turda da aynı değere döndü | ✅ |
+| `zoo` | +1,7–1,9 / +1,3 MB (Çok Düşük +1,3 / +0,2) | boşaldı | ✅ |
+| `wtp` | +2,1 / +0,5 MB | Çok Düşük'te boşaldı. Düşük'te bu noktada kurulu kaldı. | Düşük'te boşaltma sınırı sise bağlı; MEM4'te de şehirdeyken kurulu kalıyordu |
+| `sail.club` | +0,4 / 0 MB | kurulu kalıyor (`free` yok, yalnızca erteleniyor) | Çok Düşük'te doğuşta da kuruluyor (spawn bölgeleri 3 → 4) |
+
+  - Bölge turları arasında heap 0,2–0,6 MB arttı. Aynı artış hiç değişmeyen `sail.club` turunda da var. Yani bölgeden kaynaklanan bir sızıntı değil, genel arka plan büyümesi.
+
+### Bilinen sınırlar
+
+- `sail.club` boşaltılamıyor: kurulumunda kulüp tekneleri ve dükkân bölgesi oluşuyor. Serbest bırakmak ayrı bir kaldırma işlevi istiyor; 0,4 MB için bu turda yapılmadı.
+- Batı Kapısı'nda rüzgârla gezen çalı yumağı (dinamik, her karede yeniden konumlanıyor) sirk alanına girebiliyor. Bu kasıtlı.
+- Kışın sonradan kurulan bazı bölge malzemelerinde kar örtüsü yok (yukarıdaki program farkı).
+- Ağı ıskalayan gülle atışı yine 60 puan ve küçük bir bahşiş alıyor. Bu tasarım tercihi, değiştirilmedi.
+- Online maçta jonglörlük ritmi, iki sekmeli test ortamında kare aksamalarından etkilendi (815 puan). Tek oyunculu testte 1000 puan.
+
 ## 🎨 Görsel iyileştirmeler (3D modeller)
 - 🔫 Silahlar artık sınıfına göre farklı görünüyor: tabanca, UZI tipi hafif makineli, dürbünlü taramalı tüfek, ahşap kundaklı pompalı, omuz roketatarı ve parlayan bobinli lazer — elindeki silah seçtiğin silaha göre anında değişiyor (kaplamalar/altın skin aynen çalışıyor).
 - 🧍 Silah artık eldeki avuca oturuyor ve nişan alırken namlu ileri bakıyor (eskiden hazır karakterlerde kolun içinde kayboluyordu); NPC'ler, polisler ve çeteciler de tabanca/UZI/pompalı taşıyor.
