@@ -2041,6 +2041,132 @@ Yeni oyun metni eklenmedi. "Bayıldın" sözcüğünün çevirisi zaten vardı. 
   - Tüm metinler en/de/es/pt/fr/ru dillerine çevrildi.
   - Test kancaları: `st5Start(k, aşama)`, `ST5_L()`, `ST5_SP`, `st5Retry()`.
 
+## 🧪 Kalite kontrol 9
+
+Bu turda iki şey test edildi:
+
+- **A)** Yeni hikâye 📰 Manşet: Körfez Dosyası (ST5). 8 bölümün hepsi baştan sona oynandı. Kontrol noktaları, başarısızlık durumları, meslek vardiyalarıyla etkileşim, kıyafetler, online ve çeviriler denendi.
+- **B)** Birçok modülün sarmaladığı eski çekirdek sistemlerde geniş bir gerileme taraması yapıldı.
+
+Testler Chromium + SwiftShader'da, üç ekranda yapıldı:
+
+- 1000×600 masaüstü (Düşük),
+- 844×390 yatay telefon (Düşük),
+- 844×390 yatay telefon (🪶 Çok Düşük).
+
+Online testler iki sayfayla, yerel bir PeerServer üzerinden yapıldı. Hesap testleri `server/server.js` ile yapıldı. 30'dan fazla senaryo düzeltmeden önce ve sonra çalıştırıldı.
+
+Düzeltmeler iki dosyada:
+
+- `patch.py`: main.js'te 7 tam metin değişikliği,
+- `patch_css.py`: style.css'e 3 kural.
+
+Yeni oyun metni eklenmedi. Kullanılan tek uyarı ("📰 Önce mesaini bitir") zaten 6 dilde çevrilmişti.
+
+### Bulunan ve düzeltilen hatalar
+
+- **🕵 Araştırmacı Gazeteci kıyafeti, doktor önlüğü ve Fener Kaptanı kıyafeti birbirine karışıyordu.** Her kıyafet diğerini "kendi kıyafetin" diye saklıyordu. Bu yüzden ikisini de çıkardıktan sonra oyuncu kalıcı olarak yanlış kıyafette kalıyordu. Hatalı sıralamalar:
+  - Gazeteci kıyafeti → doktor mesaisi → gazeteciyi çıkar → mesai biter: oyuncu trençkot ve fötr şapkayla kalıyordu. Uygulama "GİY" gösteriyordu.
+  - Mesai → gazeteci kıyafeti → mesai biter → gazeteciyi çıkar: oyuncu doktor önlüğüyle kalıyordu.
+  - Kaptan ↔ gazeteci, iki sırada da: oyuncu kaptan ya da gazeteci kıyafetinde kalıyordu.
+
+  Artık önlük giyilmeden önce gazeteci kıyafeti çıkarılıyor. Önlüğün üstüne gazeteci kıyafeti giyilmişse, önlük çıkınca gazeteci kıyafetine gerçek kendi kıyafetin kaydediliyor. Bu, 8. turdaki kaptan düzeltmesiyle aynı yöntem. İki hikâye ödülü kıyafeti artık birbirinin yerine geçiyor. Mayo ve itfaiyeci kıyafetiyle tüm sıralamalar zaten doğruydu.
+- **⛵ Kaptan Sedat'ın otomatik ıskotası hikâyeden sonra da açık kalıyordu.** Gece Kaçışı bölümü kazanılsa da kaybedilse de `SAIL.auto` açık kalıyordu. Bunun sonucunda sonraki tüm regatalarda ve derslerde yelken kendi kendine trim ediliyordu ("OTO"). Bu, regatada haksız bir avantajdı. Artık bölümün yelken aşamasıyla birlikte kapanıyor.
+- **⛵ Gece Kaçışı'nda "tekrar dene" ikinci bir tekne çıkarıyordu.** Devriyeye yakalandıktan sonra oyuncu açık denizde Sedat'ın teknesinde oturuyordu. Buna rağmen kulüp iskelesinde yeni bir omurgalı oluşuyordu ve GPS oyuncuyu 0,5–1 km geri, "Kaptan Sedat'ın teknesine bin" hedefine gönderiyordu. Artık tekrar denemede bindiğin tekne kullanılıyor ve yelken aşaması hemen başlıyor.
+- **↻ Vardiyadayken "tekrar dene" kontrol noktasını siliyordu.** Bölüm sırasında telefondan bir meslek başlatılabiliyor. Bu durumda tekrar dene düğmesi (ya da O tuşu) önce kontrol noktasını siliyordu, sonra bölüm "Önce mesaini bitir" diye başlamıyordu. Sonuç olarak bölüm baştan oynanmak zorunda kalıyordu. Artık kontrol noktası korunuyor (30 sn'lik düğme kalıyor). Mesai bitince kaldığın yerden devam ediliyor.
+- **🎤 Karaoke ekranında başka HUD öğeleri notaların üstünde kalıyordu.** Bunlar `#hud` dışındaki durum ve olay şeritleriydi: 🗝 hazine avı, 👽 UFO, polis, meslek, kira, bebek vb. Karaoke sırasında artık gizleniyorlar.
+- **🔎 Körfez Dosyası harf rozeti gelen notaları kapatıyordu.** Rozet nota şeridinin sağ üstünde duruyordu. Artık karaokenin üst çubuğunda, ✕ düğmesinin solunda duruyor. Telefonda daha küçük gösteriliyor.
+
+### Önce / sonra
+
+| # | Senaryo | Önce | Sonra |
+|---|---|---|---|
+| 1 | Bölüm 1 İhbar, vericiden başlayarak: dialog, iskele, varil arama, basın kamerası (65 puan), çatışma, canlı yayın | Bitiyor, $3.000, 9 sn sonra eşyalar siliniyor | Aynı |
+| 2 | Bölüm 2: Tuna, eskort, acil serviste 4. yatakta dikiş | Bitiyor | Aynı |
+| 3 | Bölüm 2: eskortta bayıl → yeniden doğ → tekrar dene | Eskort aşamasından devam | Aynı |
+| 4 | Bölüm 2: eskortta bölgeden uzaklaş | Başarısız, tekrar dene çıkıyor | Aynı |
+| 5 | Bölüm 2 dikiş aşaması + telefondan doktor mesaisi | Tuna'nın dikişi çalışıyor, önlük giyiliyor | Aynı |
+| 6 | Bölüm 3: Nail'i dinle, yanlış bilet (iade), doğru bilet, otobüs | Doğru; yanlış bilette ücret iade ediliyor | Aynı |
+| 7 | Bölüm 3: takip (11 m'de arkasına bakınca fark ediliyor / 25 m'de 279 m takip) | Tasarıma uygun | Aynı |
+| 8 | Bölüm 4: "Sahil Yolunda" (5★), 8 harf, şifre (önce yanlış, sonra doğru) | Bitiyor | Aynı |
+| 9 | Bölüm 5: tünel, dinleyen adamın fotoğrafı (52 puan), kovalama, kart | Bitiyor | Aynı |
+| 10 | Bölüm 5: kaçan adam kaçıyor → tekrar dene | Fotoğraf aşamasından devam, eski kişiler siliniyor | Aynı |
+| 11 | Bölüm 6: gece 23:00, nöbet, dürbün 3/3, Defne'nin arabasıyla kovalama, numune | Bitiyor | Aynı |
+| 12 | Bölüm 6: kamyonet geldikten sonra nöbet yerini terk et | 12 sn sonra başarısız, nöbetten tekrar | Aynı |
+| 13 | Bölüm 7: projektöre yakalan → tekrar dene | İskelede ikinci tekne, 580 m geri dönüş | Aynı tekneyle yelken aşaması |
+| 14 | Bölüm 7 bittikten / başarısız olduktan sonra `SAIL.auto` | `true` (regatada OTO trim) | `false` |
+| 15 | Bölüm 7: tekneden in, 30 sn bekle | "Tekneyi terk ettin" | Aynı |
+| 16 | Bölüm 8: havalimanı, Pilot Aylin ile uçuş, 5 koruma, son yayın, kıyafet ve 🏆 | Bitiyor, kıyafet giyiliyor, kıyafeti çıkarınca eski kıyafet geri geliyor | Aynı |
+| 17 | Bölüm sırasında uygulamadan "↻ Oyna" | Yeni bölüm başlamıyor | Aynı |
+| 18 | Bölüm sırasında taksi mesaisi → başarısız → tekrar dene | Kontrol noktası kayboluyor | Korunuyor, mesai bitince devam ediliyor |
+| 19 | Gazeteci kıyafeti → doktor → gazeteciyi çıkar → mesai biter | Trençkotta kalıyor | Kendi kıyafeti |
+| 20 | Doktor → gazeteci kıyafeti → mesai biter → gazeteciyi çıkar | Önlükte kalıyor | Kendi kıyafeti |
+| 21 | Kaptan ↔ gazeteci kıyafeti (2 sıra) | Kaptan ya da gazeteci kıyafetinde kalıyor | Kendi kıyafeti |
+| 22 | Mayo / itfaiyeci ↔ gazeteci kıyafeti (4 sıra) | Doğru | Doğru |
+| 23 | Online: A bölüm 1'i bitiriyor | B'de duyuru çıkıyor, B'nin sahnesi, araçları, görevi ve saati değişmiyor | Aynı |
+| 24 | Online: bölüm 6 saati değiştirmiyor, A'nın şapkası B'de görünüyor ve çıkarınca kalkıyor, sohbet, B'nin ayrılması | Doğru | Doğru |
+| 25 | Çeviri (en, ru): uygulama, dialog, görev satırı, basın kamerası, canlı yayın, tekrar dene | Türkçe kalan metin yok (yalnızca karakter adları) | Aynı |
+| 26 | Karaoke + 🗝 hazine avı / 👽 UFO şeridi | Şeritler nota şeridinin üstünde | Gizli |
+| 27 | Karaokede harf rozeti (1000×600 / 844×390) | Nota şeridinin sağ üstünü kapatıyor | Üst çubukta |
+| 28–54 | Gerileme taraması R01–R27, her biri 3 ekranda (aşağıda) | 27/27 geçti (test hataları ayıklandıktan sonra) | 27/27 geçti |
+
+### Gerileme taraması (R01–R27)
+
+Her senaryo üç ekranda, düzeltmeden önce ve sonra çalıştırıldı. Hepsi geçti, sayfa hatası yok. Senaryolar:
+
+- Yürüme, koşma ve yer yüksekliği; zıplama.
+- Araca binme, sürme ve inme: sedan, motosiklet, spor araba, minibüs. Her seferinde `incar` sınıfının temizlendiği, insan modelinin sahneye ve görünür hâle döndüğü kontrol edildi.
+- Tekneden inip yüzmek. Uçak ve helikopter. At. Tren yolculuğu ve makinist modu.
+- Tabanca: 2 atış = 2 mermi. Polis yıldızları ve temizlenmeleri.
+- Telefonun **51 uygulamasının** hepsini açıp kapatma. Büyük harita.
+- Kaydet ve yükle (`life62` dahil). Mağazalar: ATM, giysi, garaj, silah, yemek. Garajda turbo takma (ücret alınıyor). İç mekân.
+- Eski hikâye bölümü başlat ve başarısız ol: ST5 düğmesi çıkmıyor. Soygun motoru (`h2`) aşaması. Metro yolculuğu. Taksi görevi. Balık tutma.
+- Ölüm ve yeniden doğma. Denizde yüzme ve karaya çıkma.
+- Kamera (yürürken ve araçta). `haptic` ve `readInput` zinciri. `myState` paketi. `spawnPoint`.
+- 400 noktalık bir ızgarada `groundY`, `surfaceY`, `waterY` ve `collide` sonlu değer döndürüyor.
+
+Hesap testi `server/server.js` ile yapıldı:
+
+- `/health`, kayıt, giriş ve yanlış şifre (401) doğru çalışıyor.
+- Buluta kayıt ve `/me` ile geri okuma doğru; `life62` dahil.
+
+**Sarmalayıcı zincirleri:** En derin zincirler şunlar:
+
+- `missionEnd`: 10 katman,
+- `createCar`: 6 katman,
+- `updateCamera`: 5 katman,
+- `updatePlayerFoot` ve `spawnPoint`: 3'er katman.
+
+Hepsinde her katman orijinali tam bir kez çağırıyor ya da kendi modunda erken dönüyor. Çift çağrı ya da yanlış dönüş değeri bulunmadı.
+
+Çağrı başına süre (masaüstü / Çok Düşük telefon):
+
+| Fonksiyon | Masaüstü | Çok Düşük telefon |
+|---|---|---|
+| `groundY` | 0,36 µs | 0,46 µs |
+| `surfaceY` | 0,44 µs | 0,46 µs |
+| `waterY` | 0,02 µs | 0,03 µs |
+| `collide` | 3,5 µs | 3,6 µs |
+| `myState` | 0,07 µs | 0,06 µs |
+| `spawnPoint` | 0,14 µs | 0,07 µs |
+| `readInput` | 0,06 µs | 0,03 µs |
+| `haptic` | 0,06 µs | 0,33 µs |
+| `updateCamera` | 2,8 µs | 3,0 µs |
+| `updatePlayerFoot` | 25 µs | 23 µs |
+| `createCar` | 87 µs | 90 µs |
+| `missionEnd` (DOM ve ses dahil) | 0,38 ms | 0,52 ms |
+
+Sarmalayıcıların kare başına yükü ihmal edilebilir.
+
+### Bilinen sınırlar
+
+- Bölüm sırasında telefondan ya da meslek bürosundan meslek başlatmak hâlâ mümkün. Bölüm de mesai de devam ediyor. Bunun tersi, yani mesaideyken bölüm başlatmak, engelli. Eski hikâyelerde de durum aynı, bu yüzden bu turda dokunulmadı.
+- ST5 canlı yayın sorusu, oyuncu halkadan uzaklaşsa da açık kalıyor. Haber merkezinin kendi canlı yayını bu durumda kapanıyor. Bu zararsız: bölüm başarısız olunca ya da bittiğinde soru kapanıyor.
+- Tekrar dene düğmeleri (Kayıp Harita, Kayıp Fener, Körfez Dosyası) 844×390'da ekranın ortasında, `bottom:36%` konumunda duruyor. 👽 UFO şeridi aynı anda görünürse ikisi üst üste biniyor. Durum her üç hikâyede aynı, nadir görülüyor.
+- Çekirdek `missionEnd` görev yokken çağrılırsa hata veriyor. Oyundaki tüm çağrılar korumalı, ama test kodunda dikkat edilmeli.
+- Arsa Nöbeti (bölüm 6) tekrar denemesinde oyuncu hâlâ Defne'nin arabasındaysa ikinci bir araba çıkıyor. Eski araba 120 m uzaklaşınca siliniyor.
+- 8. bölümde pilot lisanslı uçuş (kendin uçurma) ve ev kurulmuş arsada nöbet yalnızca kod okumasıyla kontrol edildi. Oynanarak test edilen yol Pilot Aylin ile uçuştu.
+
 ## 🎨 Görsel iyileştirmeler (3D modeller)
 - 🔫 Silahlar artık sınıfına göre farklı görünüyor: tabanca, UZI tipi hafif makineli, dürbünlü taramalı tüfek, ahşap kundaklı pompalı, omuz roketatarı ve parlayan bobinli lazer — elindeki silah seçtiğin silaha göre anında değişiyor (kaplamalar/altın skin aynen çalışıyor).
 - 🧍 Silah artık eldeki avuca oturuyor ve nişan alırken namlu ileri bakıyor (eskiden hazır karakterlerde kolun içinde kayboluyordu); NPC'ler, polisler ve çeteciler de tabanca/UZI/pompalı taşıyor.

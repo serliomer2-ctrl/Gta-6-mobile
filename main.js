@@ -35919,7 +35919,7 @@ function ST4_hatParts(look, C) {
 }
 function st4Outfit(on) {
   const L = ST4_L(), lk = state.look; if (!lk || !L.out) return;
-  if (on && !L.wear) { L.prev = {}; for (const k of ST4_OUT_KEYS) L.prev[k] = lk[k] === undefined ? null : lk[k]; Object.assign(lk, ST4_CAPTAIN); L.wear = 1; floatText('⚓ Fener Kaptanı kıyafetini giydin'); }
+  if (on && !L.wear) { try { if (ST5_L().wear) st5Outfit(false); } catch (e) { } L.prev = {}; for (const k of ST4_OUT_KEYS) L.prev[k] = lk[k] === undefined ? null : lk[k]; Object.assign(lk, ST4_CAPTAIN); L.wear = 1; floatText('⚓ Fener Kaptanı kıyafetini giydin'); }
   else if (!on && L.wear) { const P = L.prev || {}; for (const k of ST4_OUT_KEYS) { if (P[k] == null) delete lk[k]; else lk[k] = P[k]; } if (lk.hat === 'st4') delete lk.hat; L.wear = 0; L.prev = null; floatText('👕 Kendi kıyafetine döndün'); }
   else return;
   applyLook(); saveGame(); AudioSys.pickup();
@@ -42904,6 +42904,7 @@ function medOutfit(on) {
     try { if (typeof FFX_L === 'function' && FFX_L().out) ffxOutfit(false); } catch (e) { }
     try { if (ST4_L().wear) st4Outfit(false); } catch (e) { }
     try { if (WTP_L().suit >= 0) WTP_unwear(); } catch (e) { }
+    try { if (ST5_L().wear) st5Outfit(false); } catch (e) { }
     if (!L.out) { L.prev = {}; for (const k of MED_OUT_KEYS) L.prev[k] = lk[k] === undefined ? null : lk[k]; }
     const top = medLvl() >= 4;
     for (const k of ['hat', 'hatColor', 'cap', 'stripe', 'stripes', 'backpack']) delete lk[k];
@@ -42913,6 +42914,7 @@ function medOutfit(on) {
   } else if (L.out) {
     const P = L.prev || {}, Q = [];
     try { const T = ST4_L(); if (T.wear && T.prev) Q.push(T.prev); } catch (e) { } try { const F = FFX_L(); if (F.out && F.prev) Q.push(F.prev); } catch (e) { }
+    try { const T = ST5_L(); if (T.wear && T.prev) Q.push(T.prev); } catch (e) { }
     for (const k of MED_OUT_KEYS) { let held = false; for (const q of Q) if (k in q) { q[k] = P[k]; held = true; } if (held) continue; if (P[k] == null) delete lk[k]; else lk[k] = P[k]; }
     L.out = 0; L.prev = null; floatText('👕 Kendi kıyafetine döndün');
   } else return;
@@ -45470,7 +45472,7 @@ const ST5_CH = [
     intro: [['st5_sed', 'Defne her şeyi anlattı. Saran\'ın devriye tekneleri körfezi tarıyor, motor sesini hemen duyarlar.'], ['st5_sed', 'Yelken sessizdir. Teknem iskelede, sen dümene geç, ben ıskotaya bakarım.'],
       ['you', 'Işıklara yakalanırsak?'], ['st5_sed', 'Projektörlerin önüne girme. Gece akıntısı adalara doğru akar, o da bizden yana.']],
     setup: m => { if (!MP.on && state.time > 5 && state.time < 20.5) { state.time = 21.4; showBig('🌙 GECE ÇÖKTÜ', '#9ab8ff', 2.4, 'Körfez karanlıkta'); }
-      const c = SAIL_create('skeel', '#1a2a4a', SAIL_PON.x1 + 8, SAIL_PON.z, Math.PI / 2, { crew: '#f0d070' }); c.st5 = true; c.st5m = state.mission; ST5.cars.push(c); m.boat = c; },
+      const o = state.inCar, c = o && o.st5 && o.kind === 'skeel' && !o.dead && ST5.cars.includes(o) ? o : SAIL_create('skeel', '#1a2a4a', SAIL_PON.x1 + 8, SAIL_PON.z, Math.PI / 2, { crew: '#f0d070' }); c.st5 = true; c.st5m = state.mission; if (!ST5.cars.includes(c)) ST5.cars.push(c); m.boat = c; },
     stages: () => [{ kind: 'getcar', car: m => m.boat, text: 'Kaptan Sedat\'ın teknesine bin', noCpNext: true },
       { kind: 'st5_sail', noCp: true, text: 'Devriyelere yakalanmadan Doğu Adaları\'na yelken aç' },
       { kind: 'rst_talk', lines: [['st5_sed', 'Mavi Koy! Halatı at, iskeleye yanaşıyoruz.'], ['st5_def', '(telsizden) Ada radyosu dosyayı aldı. Bu gece yayındayız!']], text: 'Mavi Koy\'a vardın' }],
@@ -45814,7 +45816,7 @@ const ST5_STAGES = {
       if (d < m.wr[m.wi]) { m.wi++; AudioSys.pickup(); if (m.wi >= m.wp.length) return { ok: true }; const [nx, nz] = m.wp[m.wi]; ST5_way(nx, nz, m.wl[m.wi]); setMarker(nx, nz, 'story'); floatText(`🌊 ${m.wl[m.wi - 1]} geçildi · sırada ${m.wl[m.wi]}`); }
       return { extra: ` · ${Math.round(d)} m${seen ? ' · 🔦 IŞIKTASIN!' : near < 130 ? ' · 🚤 devriye yakın' : ''}${onB ? '' : ' · ⛵ tekneye bin'}` };
     },
-    end(m) { ST5_wayClear(); for (const o of m.pat || []) { ST5_fxOff(o.L); const c = o.c, i = ST5.cars.indexOf(c); if (i >= 0) ST5.cars.splice(i, 1); if (cars.includes(c)) removeCar(c); } m.pat = []; },
+    end(m) { ST5_wayClear(); SAIL.auto = false; for (const o of m.pat || []) { ST5_fxOff(o.L); const c = o.c, i = ST5.cars.indexOf(c); if (i >= 0) ST5.cars.splice(i, 1); if (cars.includes(c)) removeCar(c); } m.pat = []; },
   },
   st5_fly: {
     setup(m) {
@@ -45896,6 +45898,7 @@ function st5Win(m) {
 }
 function st5Retry() {
   const R = ST5.retry; if (!R || state.mission || state.dead) return;
+  if (typeof JOB !== 'undefined' && JOB.cur) { floatText('📰 Önce mesaini bitir'); return; }
   ST5.retry = null; st5Pill(false); st5Start(R.k, R.si, R.rep, { el: R.el, tries: R.tries });
 }
 function st5Pill(on) {
@@ -45915,7 +45918,7 @@ function ST5_hatParts(look, C) {
 costumeHatParts = (f => function (look, C) { if (look.hat === 'st5') return ST5_hatParts(look, C); return f(look, C); })(costumeHatParts);
 function st5Outfit(on) {
   const L = ST5_L(), lk = state.look; if (!lk || !L.out) return;
-  if (on && !L.wear) { L.prev = {}; for (const k of ST5_OUT_KEYS) L.prev[k] = lk[k] === undefined ? null : lk[k]; Object.assign(lk, ST5_OUTFIT); L.wear = 1; floatText('🕵 Araştırmacı Gazeteci kıyafetini giydin'); }
+  if (on && !L.wear) { try { if (ST4_L().wear) st4Outfit(false); } catch (e) { } L.prev = {}; for (const k of ST5_OUT_KEYS) L.prev[k] = lk[k] === undefined ? null : lk[k]; Object.assign(lk, ST5_OUTFIT); L.wear = 1; floatText('🕵 Araştırmacı Gazeteci kıyafetini giydin'); }
   else if (!on && L.wear) { const P = L.prev || {}; for (const k of ST5_OUT_KEYS) { if (P[k] == null) delete lk[k]; else lk[k] = P[k]; } if (lk.hat === 'st5') delete lk.hat; L.wear = 0; L.prev = null; floatText('👕 Kendi kıyafetine döndün'); }
   else return;
   applyLook(); saveGame(); AudioSys.pickup();
