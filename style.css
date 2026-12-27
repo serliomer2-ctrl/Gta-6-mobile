@@ -1019,3 +1019,10 @@ body.uniOn #joy,body.uniOn #joyHint{display:none!important}
 #uniMg .uniB{min-height:38px;padding:4px 12px;font-size:15px}#uniMg .uniB.big{font-size:20px}#uniMg .uniO{min-height:34px;font-size:14px;padding:4px 8px}#uniMg .uniO.sm{min-height:30px;font-size:13px}#uniMg .uniQ{font-size:15px}#uniMg .uniSum{font-size:13.5px;padding:4px 8px}#uniMg .uniPrev{font-size:14px}
 #uniRes{padding:8px 14px}#uniRes .ug{font-size:40px}#uniInv{top:calc(6px + env(safe-area-inset-top,0px))}}
 @media (orientation:portrait){#uniMg .uniOpts{grid-template-columns:1fr}#uniMg .uniCols{grid-template-columns:1fr}}
+
+/* QA11 🎓 first-run tutorial card (#obdTut, z 80) sat on top of the class overlay, the result / diploma card and the group invite
+   (it covered the question on phones) → hidden while one of them is open, it comes back afterwards;
+   diploma card on 658×320: the Tamam button was cut off (ru / de) → tighter type on very short screens */
+body.uniOn #obdTut,body:has(#uniRes.on) #obdTut,body:has(#uniInv.on) #obdTut{display:none!important}
+@media (max-height:340px){#uniRes.dip{line-height:1.2;padding:6px 12px}#uniRes.dip .udip>b{font-size:22px}#uniRes.dip .unm{font-size:19px;margin:2px 0}
+#uniRes.dip .uprk{margin:3px 0;font-size:12px}#uniRes.dip button{margin-top:4px;min-height:32px}}

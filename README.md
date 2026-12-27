@@ -2414,6 +2414,63 @@ Yeni oyun metni eklenmedi. Kullanılan tek uyarı ("📱 Eğim izni verilmedi") 
 - **Stiller**: style.css'e `patch_css.py` ile eklenir.
 - **Çeviri**: tüm yeni metinler `i18n_en/de/es/fr/ru/pt.json` dosyalarında.
 
+## 🧪 Kalite kontrol 11 (🎓 Vista Üniversitesi)
+
+Bu turda Vista Üniversitesi baştan sona gerçek girdiyle oynandı: dokunmatikte 844×390, 658×320 ve 390×844, masaüstünde fare ve klavye. 12 dersin ve 4 finalin hepsi gerçek dokunuş, fare tıklaması ya da tuşla bitirildi. Hiçbir ders iç fonksiyon çağrısıyla geçilmedi. Bunun dışında 30'a yakın senaryo düzeltmeden önce ve sonra iki kez çalıştırıldı. Konular: not hesabı, harçlar, tekrar dersleri, saat sınırları, kütüphane ve kahve bonusları, mezuniyet töreninin kesintileri, diploma avantajları ve kayıt, online grup dersi, Rehber ve Etkinlik Merkezi, çeviriler ve Çok Düşük kalite.
+
+### Düzeltilenler
+- **Ders sırasında ölüm**: Ders penceresi açık kalıyordu. Hastanede doğduktan sonra kampüsten uzakta dersi bitirip not alabiliyordun. Artık ölünce ders ✕ ile çıkmış gibi kapanır ve not verilmez.
+- **Törende ölüm ya da ışınlanma**: Tören oyuncuyu her karede sahnenin önüne geri koyuyordu. Bu yüzden ölünce sahnede yeniden doğuyordun. Hapis, hızlı yolculuk ya da görev ışınlaması da 12 saniye boyunca geri alınıyordu. Artık ölüm ya da dışarıdan bir ışınlanma (ilk kareden sonra 25 m'den fazla) töreni hemen bitirir. Kepler silinir ve diploma kartı açılır.
+- **Ders ve tören sırasında telefon araması**: Rastgele aramalar (hikâye teklifi, Rico'nun işleri, annen…) ders penceresinin altında çalıyordu. Y ve U tuşları derse ait olduğu için arama hep cevapsız kalıyordu. Artık ders ve tören süresince rastgele arama gelmez. Karaoke ve acil servis mini oyunlarında da böyle.
+- **İlk açılış eğitim kartı**: Eğitim kartı (z 80) ders penceresinin, sonuç ve diploma kartının ve grup daveti kartının üstünde kalıyordu. Telefonda sorunun üstünü örtüyordu. Artık bunlardan biri açıkken kart gizlenir ve kapandığında geri gelir. Eğitim kaldığı yerden devam eder.
+- **658×320 ekranda diploma kartı**: Rusça ve Almancada "Tamam" düğmesi kartın altından taşıyordu. Çok kısa ekranlar için yazı boyutları ve satır aralığı sıkılaştırıldı. Kart yüksekliği 310 px'ten 249 px'e indi.
+- **Sonuç kartında GANO**: Not ortalaması "3.94" biçiminde görünüyordu. Artık uygulama, Öğrenci İşleri ve diplomadaki gibi "3,94" yazılıyor.
+
+### Doğrulananlar (değişiklik gerekmedi)
+- **Dersler ve finaller**: 12 ders ve 4 final her ekranda tamamlandı. Tüm düğmeler ve tuval ekranın içinde ve üstte, kaydırma gerekmiyor.
+  - Devre: 97–98
+  - Kaldıraç, Mantık, Anatomi, Teşhis, Manşet, Doğruluk ve Düğüm: 99–100
+  - Kadraj: 96–100
+  - Rota: 98–100
+  - Aletli uçuş: 84–86
+  - EKG: 53–100 (zamanlamaya bağlı)
+  - Finaller: 100
+- **Gerçek arayüzden başlatma**: Fakülte kapısında 🖐 düğmesi, açılan dükkânda "DERSE GİR", ardından ✕. Kütüphane, yemekhane ve Öğrenci İşleri halkalarında da etkileşim çıkıyor.
+- **Not ve ortalama**: Harf notu sınırları doğru (88 AA, 87 BA… 45 DD, 44 FF). Fakülte ortalamasında ders kredisi 3, final kredisi 4. GANO'ya yalnızca kayıtlı bölümler katılıyor.
+- **Harçlar ve tekrarlar**: Kayıt harcı bir kez alınıyor. İlk ders ücretsiz. Tekrar sonuç kartından da dükkândan da $100. Para yetmezse ders başlamıyor ve para düşmüyor.
+- **Saat sınırı**: 21:59'da başlayan ders 22:00'den sonra da bitiyor ve not veriliyor. 22:00'den sonra tekrar reddediliyor ve ücret alınmıyor. Dükkânda "SAAT DIŞI" yazıyor.
+- **Bonuslar**: Kütüphanede 45 saniyede 3/3 hazırlık toplanıyor. Halkadan uzaklaşınca çalışma bitiyor. Kahve bir kez alınabiliyor ("ODAKLISIN"). Hazırlık +12, kahve +3 ve grup +5 toplanıyor, puan 100'de kesiliyor ve bonuslar harcanıyor.
+- **Tören**: Kamera ve kepler doğru. Normal bitişte kepler siliniyor ve geometri sayısı aynı kalıyor. Tören sırasında odaya yeni bir oyuncu katılınca hata çıkmıyor ve tören sürüyor.
+- **Diploma avantajları**:
+  - jobMult çarpanları doğru: doktor ve ambulans ×1,15, muhabir, itfaiye ve otobüs ×1,10, taksi ×1.
+  - medPay XP +%25, airlPay ×1,12, regata ödülü +%15.
+  - Garajda %15 indirim, dükkân iki kez açılınca üst üste binmiyor.
+  - Cüzdanda 4 kart var.
+  - Sayfa yeniden yüklenince ve UNI_perkOnce yeniden çağrılınca tek seferlik XP ve güvenilirlik ikinci kez verilmiyor. Sarmalayıcılar iki kez kurulmuyor ve başarımlar çoğalmıyor.
+  - Bulut kaydı açılışta localStorage'a yazılıp aynı yoldan yüklendiği için davranış aynı.
+  - `life64` kaydı yokken doktor, muhabir, havayolu, yelken ve garaj normal çalışıyor ve hata vermiyor.
+- **Online grup dersi** (3 + 1 oyuncu, gerçek PeerJS):
+  - Davet ve "sınıfla" satırları çıkıyor. Kayıtsız oyuncu dinleyici olarak katılıyor.
+  - Tohum ve soru sırası herkeste aynı.
+  - Puan sıralaması ve +5 bonus doğru.
+  - Bir oyuncu ders ortasında ayrılınca kalanlar dersi bitiriyor ve hata çıkmıyor.
+- **Etkinlik Merkezi ve Rehber**: AA alınan derste uniC ve uniA ilerliyor. Rehber'in Hayat & para kategorisinde "Vista Üniversitesi" satırı var.
+- **Çeviriler (en, de, ru)**: Sınıflarda, sonuç ve diploma kartlarında, dükkânlarda ve uygulamada Türkçe metin kalmıyor (yer adları hariç). 658×320'de taşan düğme yok.
+- **Çok Düşük kalite**: 4 öğrenci var ve dersler bitiyor. Kampüs bölgesi, uzaklaşınca MEM2 kuralıyla (sis + pay + 200 m) boşaltılıyor.
+
+### Bilinen sınırlar
+- "Ders saati" yalnızca bir sayaçtır. Ders ya da sınav oyun saatini ilerletmez. Bir ders 22:00'yi geçebilir ve ders sırasında uyunamaz.
+- Grup dersi başladığında dükkân açıksa oyun duraklar, ders dükkân kapanınca geç başlar. Sınıftan ayrılan oyuncu sonuç listesinde hiç görünmez.
+- Grup dersi iptal edilirse sahibin ödediği $100 tekrar ücreti geri verilmez. Ölünce yarıda kalan tekrar dersinin ücreti de geri verilmez.
+- `uniA` ayrı bir `g` grubunda olduğu için aynı haftalık panoda iki üniversite görevi çıkabilir. Sirkteki `crcW` de böyledir.
+- Online regatalarda (R.mp) %15 denizcilik bonusu uygulanmaz.
+- Üniversiteyle ilgisiz bir bulgu: Odaya 4. oyuncu olarak katılan bir telefon, arada bir sokak yarışı paketini malzemeler hazır olmadan alıyor ve `paintMat` hatası veriyor. Bu hata eski ve ara sıra çıkıyor, bu turda düzeltilmedi.
+
+### Teknik
+- `patch.py` 4 tam metin değişikliği yapar: `UNI_mgTick` ölümde dersi kapatır, `UNI_cerTick` ölüm ya da ışınlanmada töreni bitirir, `updateCalls` ders sırasında sessiz kalır ve sonuç kartındaki GANO Türkçe biçimde yazılır.
+- `patch_css.py` yalnızca yeni kurallar ekler: `body.uniOn` / `:has(#uniRes.on)` / `:has(#uniInv.on)` için `#obdTut` gizlenir ve `max-height:340px` için diploma kartı sıkılaştırılır.
+- Yeni görünür metin eklenmedi, bu yüzden çeviri dosyası değişmedi. Bellek değişmedi (yeni geometri ya da doku yok).
+
 ## 🎨 Görsel iyileştirmeler (3D modeller)
 - 🔫 Silahlar artık sınıfına göre farklı görünüyor: tabanca, UZI tipi hafif makineli, dürbünlü taramalı tüfek, ahşap kundaklı pompalı, omuz roketatarı ve parlayan bobinli lazer — elindeki silah seçtiğin silaha göre anında değişiyor (kaplamalar/altın skin aynen çalışıyor).
 - 🧍 Silah artık eldeki avuca oturuyor ve nişan alırken namlu ileri bakıyor (eskiden hazır karakterlerde kolun içinde kayboluyordu); NPC'ler, polisler ve çeteciler de tabanca/UZI/pompalı taşıyor.

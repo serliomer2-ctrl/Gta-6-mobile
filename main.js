@@ -17677,7 +17677,7 @@ function updateCalls(dt) {
   if (typeof AG !== 'undefined' && AG.ev && AG.ev.id !== CALL.agSeen) { CALL.agSeen = AG.ev.id; if (state.pet && !state.mission) { placeCall({ who: 'pati', lines: [['pati', 'Merhaba! Pati Kulübü\'nden arıyorum.'], ['pati', 'Doğa Parkı\'nda Pati Şampiyonası başladı, 3 dakikan var!'], ['pati', `${state.pet.name} ile katılmak ister misin?`]], offer: { label: 'Yol tarifi', yes: () => { state.waypoint = { x: AG.handler[0], z: AG.handler[1], label: '🐾 Çeviklik parkuru' }; floatText('📍 Parkur işaretlendi'); } } }); return; } }
   if (state.wanted >= 3 && state.now - CALL.lastWantedCall > 300 && !state.mission) { CALL.lastWantedCall = state.now; placeCall({ who: 'rico', lines: [['rico', 'Kardeşim, telsizlerde senin adın geçiyor!'], ['rico', 'Nina\'nın garajına gir, plakayı değiştirsin. Ya da bir sokakta gözden kaybol.']] }); return; }
   // random calls when you're free
-  if (state.mission || state.dead || state.shopOpen || state.dialog || state.phoneOpen || state.photo || (typeof CINE !== 'undefined' && CINE.rec) || KAR.ui || HB.bm || MED.mg || NEWSR.q || SAIL.race || SAIL.les) return;
+  if (state.mission || state.dead || state.shopOpen || state.dialog || state.phoneOpen || state.photo || (typeof CINE !== 'undefined' && CINE.rec) || KAR.ui || HB.bm || MED.mg || NEWSR.q || SAIL.race || SAIL.les || UNI.mg || UNI.cer) return;
   CALL.nextT -= dt; if (CALL.nextT > 0) return;
   CALL.nextT = MR(150, 260);
   incomingRandom();
@@ -47508,6 +47508,7 @@ function UNI_mgHud(M) {
 }
 function UNI_mgTick(dt) {
   const M = UNI.mg; if (!M || M.over) return;
+  if (state.dead) { UNI_mgAbort(); return; }
   M.t += dt; try { if (M.G.tick) M.G.tick(M, dt); } catch (e) { console.error('uni mg tick', e); UNI_mgEnd(M, true); return; }
   if (M.cv && M.G.draw) { try { M.G.draw(M, M.g); } catch (e) { console.error('uni draw', e); } }
   if ((M.hudT = (M.hudT || 0) - dt) <= 0) { M.hudT = 0.1; UNI_mgHud(M); }
@@ -47549,7 +47550,7 @@ function UNI_result(M, s, gr, best, prev, extra, enr) {
   if (!enr) h += `<small>${M.aud ? '👂 <span>Dinleyici olarak katıldın · not verilmez</span>' : '<span>Bu bölüme kayıtlı değilsin · not verilmez</span>'}</small>`;
   else {
     h += `<small>${UNI_pass(s) ? '✅ <span>Geçtin</span>' : '❌ <span>Kaldın · geçer not DD (45)</span>'} · <span>en iyi:</span> ${best} (${UNI_grade(best)[1]})${best > prev && prev ? ' · ⬆ <span>yeni rekor</span>' : ''}</small>`;
-    h += `<small>📖 +${exam ? 3 : 2} <span>ders saati</span> · <span>GANO</span> ${UNI_gano().toFixed(2)}</small>`;
+    h += `<small>📖 +${exam ? 3 : 2} <span>ders saati</span> · <span>GANO</span> ${UNI_gp(UNI_gano())}</small>`;
     if (!exam && UNI_canFinal(D.k) && !UNI_L().dip[D.k] && !(UNI_L().ex[D.k] >= 45)) h += `<small class="rk">📝 <span>Üç dersi de geçtin: final sınavına girebilirsin</span></small>`;
   }
   if (M.grp) h += `<div class="ugrp"><div>👥 <span>Sınıf sonuçları</span></div><div class="ugl"></div></div>`;
@@ -48058,6 +48059,7 @@ function UNI_ceremony(k) {
 function UNI_cerTick(dt) {
   const C = UNI.cer; if (!C) return; C.t += dt;
   const [sx, sz] = UNI_W(UNI_STAGE[0], UNI_STAGE[1] + 3.2), y = UNI.y0 + 0.05;   // in front of the stage steps (the stage itself is solid)
+  if (state.dead || (C.pin && Math.hypot(player.pos.x - sx, player.pos.z - sz) > 25)) { UNI_cerEnd(); return; } C.pin = 1;
   player.pos.set(sx, y, sz); player.vy = 0; player.speed = 0; player.yaw = 0; for (const k in keys) keys[k] = false;
   camYaw = UNI_CAMY; camPitch = UNI.cer && UNI.cer.ph >= 3 ? -0.05 : 0.22;
   const D = UNI_DBY[C.k];
