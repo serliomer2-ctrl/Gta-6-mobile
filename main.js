@@ -45313,6 +45313,716 @@ PLUG.update.push(dt => {
   SAIL.hudT -= dt; if (SAIL.hudT <= 0) { SAIL.hudT = 0.1; SAIL_hudTick(); SAIL_invTick(); if (state.phoneOpen && state.phoneApp === 'sail' && (SAIL.polT = (SAIL.polT || 0) + 1) % 10 === 0) SAIL_polarDraw(); }
 });
 
+// ============================================================ 📰 MANŞET: KÖRFEZ DOSYASI — 8-chapter investigative-journalism thriller (prefix st5 / ST5, save key life62)
+// Muhabir Defne Aras and you dig into "Saran Lojistik", whose owner Cemil Saran has toxic barrels dumped into Vista Bay at night.
+// Every chapter is played with one of the newest systems instead of copying them:
+//   1 İhbar           📸 NEWSR press camera (WPH camera UI, newsrRate scoring) + 🔴 live broadcast quiz (NEWSR quiz overlay, own questions)
+//   2 Yaralı Muhbir   🪡 MED stitch minigame (medMg) on the wounded informant Tuna, escort to the hospital door through an ambush
+//   3 Hat 2           🚌 BUS: overhear the suspect at a stop, buy the right ticket (busStop shop), ride as a passenger, then tail him on foot
+//   4 Karaoke Şifresi 🎤 KAR: sing "Sahil Yolunda"; one hidden letter flashes per lyric line → decode the word (quiz overlay)
+//   5 Akvaryum        🐠 ZOO: meet the marine biologist in the aquarium tunnel, photograph the watcher, catch him on foot
+//   6 Arsa Nöbeti     🏗 HB: night stake-out at the Park Sırtı plot (your own house if you built one), binoculars (rstBino), car chase
+//   7 Gece Kaçışı     ⛵ SAIL: sail a club keelboat silently to Doğu Adaları at night past patrol boats with sweeping spotlights
+//   8 Son Manşet      ✈ AIRL Kırlangıç 48 cargo flight to the Güneş Ovası strip (or ride with Pilot Aylin without a licence), final shootout + broadcast
+// Runs on the heist mission engine (type 'h2' + STAGE_X), reuses the Kayıp Harita / Kayıp Fener helpers (rst_talk, rst_search, rstSet, rstToast,
+// rstPlace, rstShootAt, rstBino*, ST4_cut / ST4_talkCut), the escort / shootout stages. Retry from the last checkpoint (30 s pill / O key).
+// Reward: "Araştırmacı Gazeteci" outfit (look.hat = 'st5' fedora with a gold band + press card, drawn through costumeHatParts → visible online)
+// and the "Altın Kalem Ödülü" home decoration (FURN entry, hidden in the decoration shop until earned).
+// Multiplayer: progress is per player (life62); every NPC, patrol boat, van and plane is local, so nothing desyncs; chapter completions are
+// announced with { t: 'st5', k: 'ch' }. Time of day is only changed offline.
+// Memory: nothing at boot; the giver (NPC + small desk) only within 150 m; every stage prop is created in its setup and disposed when the chapter ends.
+const ST5_L = () => { const L = state.life62 || (state.life62 = { v: 1, ch: 0, done: {}, best: {}, plays: 0, out: 0, wear: 0, tro: 0 }); L.done = L.done || {}; L.best = L.best || {}; return L; };
+PLUG.save.push('life62');
+const ST5 = { npc: {}, npcK: null, sprite: null, props: null, retry: null, ia: null, cam: false, photo: null, qRes: null, cars: [], hum: [], fx: [], camT: 0, mVC: null, gRing: null, mRing: null };
+Object.assign(CHARS, {
+  st5_def: { name: 'Defne Aras', icon: '🖋', col: '#ff8a5a' }, st5_tun: { name: 'Tuna', icon: '🕶', col: '#8ab4d8' }, st5_mer: { name: 'Dr. Mercan Ilgaz', icon: '🐠', col: '#3ad8c8' },
+  st5_sed: { name: 'Kaptan Sedat', icon: '⚓', col: '#f0d070' }, st5_ayl: { name: 'Pilot Aylin', icon: '✈', col: '#9ad0ff' }, st5_sar: { name: 'Cemil Saran', icon: '🦈', col: '#e05060' },
+  st5_nai: { name: '"Muhasebeci" Nail', icon: '🧮', col: '#c8c0a0' } });
+{ const INK = '#14161b', W = (bg, body) => `<svg viewBox="0 0 96 96" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><circle cx="48" cy="48" r="48" fill="${bg}"/><g stroke="${INK}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round">${body}</g></svg>`,
+    BODY = (c) => `<path d="M12 96c3-17 15-25 36-25s33 8 36 25z" fill="${c}"/>`, NECK = c => `<rect x="41" y="56" width="14" height="14" rx="4" fill="${c}"/>`;
+  // Defne Aras: investigative reporter · copper bob, camel trench collar, press lanyard, pen behind the ear
+  PORTRAITS.st5_def = W('#ff8a5a', BODY('#a07a48') + `<path d="M30 74l18 12 18-12" fill="#f4f1ea"/><path d="M40 74l8 22M56 74l-8 22" stroke="#1a3a8a" stroke-width="2.6"/><rect x="42" y="84" width="12" height="9" rx="1.5" fill="#fff"/><path d="M45 88h6" stroke-width="1.4"/>
+${NECK('#e0ac80')}<ellipse cx="48" cy="46" rx="15" ry="18" fill="#e8b48a"/><path d="M41 46h0M55 46h0" stroke-width="3.4"/><path d="M38 41q3-2 6 0M52 41q3-2 6 0" fill="none" stroke-width="1.8"/><path d="M43 57q5 3 10 0" fill="none"/>
+<path d="M30 56c-3-22 6-33 18-33s21 11 18 33c-2-8-3-12-6-16-6 2-14 2-22-3-4 5-6 11-8 19z" fill="#8a3418"/><path d="M64 36l7-9" stroke="#1a1a22" stroke-width="3"/><path d="M71 27l1.5-2" stroke="#d8b040" stroke-width="3"/>`);
+  // Tuna: the informant · hood up, sunglasses, plaster on the forehead, stubble
+  PORTRAITS.st5_tun = W('#8ab4d8', BODY('#3a4a5a') + `<path d="M36 72q12 10 24 0" fill="none" stroke="#d8dce0" stroke-width="2"/>
+${NECK('#c58c60')}<ellipse cx="48" cy="47" rx="14" ry="17" fill="#c89068"/><path d="M36 44h24v5q-3 4-10 2h-4q-7 2-10-2z" fill="#14161b"/><path d="M42 58q6 3 12 0" fill="none"/><path d="M38 54q10 10 20 0" fill="none" stroke="#5a3a26" stroke-width="1" stroke-dasharray="1 2"/>
+<path d="M27 58c-4-26 8-40 21-40s25 14 21 40c-2-14-9-27-21-27s-19 13-21 27z" fill="#2a3a4a"/><rect x="50" y="33" width="9" height="4" rx="1" fill="#f0e0c8" transform="rotate(-12 54 35)"/>`);
+  // Dr. Mercan Ilgaz: marine biologist · curly hair tied up, lab goggles on the head, white coat, teal scarf
+  PORTRAITS.st5_mer = W('#3ad8c8', BODY('#f4f4f4') + `<path d="M36 72q12 8 24 0l-4 10q-8 4-16 0z" fill="#1a9a8a"/><path d="M48 80v16" stroke="#c8c8c8"/>
+${NECK('#8d5a3a')}<ellipse cx="48" cy="47" rx="14" ry="17" fill="#9a6440"/><path d="M41 47h0M55 47h0" stroke-width="3.4"/><path d="M42 57q6 4 12 0" fill="none"/>
+<circle cx="48" cy="18" r="9" fill="#1a1210"/><path d="M33 44c-4-14 4-22 15-22s19 8 15 22c-3-8-8-12-15-12s-12 4-15 12z" fill="#1a1210"/><circle cx="34" cy="38" r="4" fill="#1a1210"/><circle cx="62" cy="38" r="4" fill="#1a1210"/>
+<rect x="35" y="27" width="26" height="7" rx="3.5" fill="#7ae8ff" fill-opacity=".8"/>`);
+  // Kaptan Sedat: old sailor · white beard, navy wool cap, pea coat, pipe
+  PORTRAITS.st5_sed = W('#f0d070', BODY('#1a2a4a') + `<circle cx="38" cy="82" r="1.8" fill="#d8b040"/><circle cx="58" cy="82" r="1.8" fill="#d8b040"/>
+${NECK('#d8a07a')}<ellipse cx="48" cy="46" rx="14" ry="17" fill="#e0ac80"/><path d="M41 45h0M55 45h0" stroke-width="3.2"/><path d="M38 41l6 1M58 41l-6 1" fill="none" stroke="#f4f4f4" stroke-width="2.6"/>
+<path d="M34 50q2 20 14 20t14-20q-6 6-14 6t-14-6z" fill="#f4f4f4"/><path d="M42 56q6-3 12 0" fill="none" stroke="#c8c8c8"/><path d="M58 60h8v-5" fill="none" stroke="#5a3a22" stroke-width="3"/>
+<path d="M32 38c0-12 7-18 16-18s16 6 16 18z" fill="#1a2a4a"/><rect x="31" y="34" width="34" height="6" rx="2" fill="#2a3a5a"/>`);
+  // Pilot Aylin: cargo pilot · blond bun, headset, aviator shades on the head, flight jacket
+  PORTRAITS.st5_ayl = W('#9ad0ff', BODY('#5a6a3a') + `<path d="M34 72l14 8 14-8" fill="#c8a878"/>
+${NECK('#f1c7a5')}<ellipse cx="48" cy="47" rx="14" ry="17" fill="#f4cca8"/><path d="M41 47h0M55 47h0" stroke-width="3.4"/><path d="M42 57q6 4 12 0" fill="none"/>
+<circle cx="48" cy="20" r="8" fill="#e0c070"/><path d="M33 44c-3-14 5-21 15-21s18 7 15 21c-3-9-8-13-15-13s-12 4-15 13z" fill="#e0c070"/><rect x="36" y="29" width="24" height="6" rx="3" fill="#2a2a30"/>
+<path d="M30 46q-2-22 18-22t18 22" fill="none" stroke="#2a2a30" stroke-width="3"/><rect x="26" y="42" width="7" height="11" rx="3" fill="#2a2a30"/><rect x="63" y="42" width="7" height="11" rx="3" fill="#2a2a30"/><path d="M30 52q4 10 12 8" fill="none" stroke="#2a2a30"/>`);
+  // Cemil Saran: the shipping tycoon · silver slicked hair, smirk, dark suit, gold tie, shark pin
+  PORTRAITS.st5_sar = W('#e05060', BODY('#16161c') + `<path d="M38 72l10 10 10-10" fill="#f0eee8"/><path d="M48 76l-3 14 3 5 3-5z" fill="#d8b040"/><path d="M62 80l6-2-3 5z" fill="#c8ccd4"/>
+${NECK('#e8b898')}<ellipse cx="48" cy="45" rx="14" ry="18" fill="#f1c7a5"/><path d="M38 40l7 2M58 40l-7 2" fill="none" stroke-width="2.4"/><path d="M41 45h0M55 45h0" stroke-width="3.2"/><path d="M41 57q8 3 13-2" fill="none"/>
+<path d="M33 40c-1-16 7-21 16-21 10 0 16 6 15 20-5-8-13-11-22-9-4 1-7 4-9 10z" fill="#c8c8cc"/><path d="M40 24q8-3 18 2" fill="none" stroke="#a8a8b0" stroke-width="1.6"/>`);
+  // Muhasebeci Nail: the accountant · comb-over, thick glasses, grey suit, ledger under the arm
+  PORTRAITS.st5_nai = W('#c8c0a0', BODY('#6a6a70') + `<path d="M40 72l8 8 8-8" fill="#e8e0d0"/><rect x="60" y="76" width="16" height="20" rx="2" fill="#7a2a1a"/><path d="M63 80h10" stroke="#d8b040" stroke-width="1.4"/>
+${NECK('#f6d6bd')}<ellipse cx="48" cy="47" rx="14" ry="17" fill="#f6d6bd"/><circle cx="41" cy="47" r="5.5" fill="#fff" fill-opacity=".35" stroke-width="2.6"/><circle cx="55" cy="47" r="5.5" fill="#fff" fill-opacity=".35" stroke-width="2.6"/><path d="M46.5 47h3"/>
+<path d="M43 58q5 2 10 0" fill="none"/><path d="M34 42q2-12 14-13 10 0 14 9-10-6-28 4z" fill="#8a8a8a"/><path d="M33 46q-1-4 1-6M63 46q1-4-1-6" stroke="#8a8a8a" stroke-width="3"/>`);
+}
+// ---------------- looks (makeHuman), the reward outfit
+const ST5_LOOK = {
+  st5_def: { skin: '#e0ac80', shirt: '#f4f1ea', jacket: '#a07a48', pants: '#2a2a30', hair: '#8a3418', longHair: true, hairStyle: 'bob', shoes: '#3a2418' },
+  st5_tun: { skin: '#c58c60', shirt: '#3a4a5a', jacket: '#2a3a4a', pants: '#1d1d24', hair: '#101010', shoes: '#202020', glasses: true },
+  st5_mer: { skin: '#8d5a3a', shirt: '#1a9a8a', jacket: '#f4f4f4', pants: '#2a5a6a', hair: '#1a1210', longHair: true, hairStyle: 'bun', shoes: '#e8e8e8', glasses: true },
+  st5_sed: { skin: '#e0ac80', shirt: '#2a3a5a', jacket: '#1a2a4a', pants: '#3a3a40', hair: '#e8e8e8', shoes: '#2a2018', hat: 'beanie', hatColor: '#1a2a4a' },
+  st5_ayl: { skin: '#f1c7a5', shirt: '#c8a878', jacket: '#5a6a3a', pants: '#2a2a30', hair: '#e0c070', longHair: true, hairStyle: 'bun', shoes: '#2a2018' },
+  st5_sar: { skin: '#f1c7a5', shirt: '#f0eee8', jacket: '#16161c', pants: '#16161c', hair: '#c8c8cc', shoes: '#101010' },
+  st5_nai: { skin: '#f6d6bd', shirt: '#e8e0d0', jacket: '#6a6a70', pants: '#5a5a60', hair: '#8a8a8a', shoes: '#2a2a2a', glasses: true },
+  hen: { skin: '#c89070', shirt: '#c04050', jacket: '#2a2a30', pants: '#1a1a1e', hair: '#101010', shoes: '#101010', cap: '#c04050' },
+  spy: { skin: '#e0ac80', shirt: '#1a1a1e', jacket: '#3a3a40', pants: '#1a1a1e', hair: '#3a2416', shoes: '#101010', cap: '#1a1a1e', glasses: true } };
+const ST5_OUTFIT = { shirt: '#f4f1ea', jacket: '#a07a48', pants: '#2a2a30', shoes: '#3a2418', hat: 'st5', hatColor: '#34343a', cap: null, shorts: false };
+const ST5_OUT_KEYS = ['shirt', 'jacket', 'pants', 'shoes', 'hat', 'hatColor', 'cap', 'shorts'];
+const ST5_LET = ['A', 'K', 'V', 'A', 'R', 'Y', 'U', 'M'];
+// ---------------- places (resolved at run time: doors / stops / plots are placed while the world is built)
+const ST5_out = d => d ? [d.x + (d.nx || 0) * 3.5, d.z + (d.nz || 0) * 3.5] : null;
+const ST5_stop = (id, along = 0) => { try { busStopsInit(); } catch (e) { } const S = BUS.S && BUS.S[id]; return S ? [S.x - S.nz * along, S.z + S.nx * along] : null; };
+function ST5_plot() {
+  const P = HB_PLOTS.find(q => q.id === 'park'); if (!P) return null; const G = hbPlotGeom(P), [dx, dz] = HB_DIR[G.side], cx = G.x0 + G.H, cz = G.z0 + G.H;
+  const own = !!HB_L().own.park && !!(HB_L().h.park && HB_L().h.park.b && HB_L().h.park.b.length);
+  return { P, G, cx, cz, dx, dz, px: -dz, pz: dx, H: G.H, own };
+}
+const ST5_SP = {
+  news: () => ST5_out(NEWSR.door), dock: () => [462, 58], hosp: () => ST5_out(JOB.hospital), kar: () => ST5_out(KAR.door), zoo: () => [110, -676],
+  park: () => { const Q = ST5_plot(); return Q ? [Q.cx + Q.dx * (Q.H + 9) + Q.px * 8, Q.cz + Q.dz * (Q.H + 9) + Q.pz * 8] : null; }, sail: () => [466, -12], koy: () => [2016, 296] };
+const ST5_SPN = { news: 'Vista Haber binası', dock: 'Sahil iskelesi', hosp: 'Vista Hastanesi', kar: 'Mikrofon Karaoke Bar', zoo: 'Hayvanat bahçesi girişi', park: 'Park Sırtı Arsası', sail: 'Vista Yelken Kulübü', koy: 'Mavi Koy' };
+const ST5_DOCK = [452, 70];
+const ST5_hosp = () => ST5_out(JOB.hospital) || [player.pos.x, player.pos.z];
+const ST5_kdoor = () => KAR.door ? [KAR.door.x + (KAR.door.nx || 0) * 1.2, KAR.door.z + (KAR.door.nz || 0) * 1.2] : [player.pos.x + 30, player.pos.z];
+const ST5_AQ = [312, -682.5], ST5_SPY = [325, -681.2];
+const ST5_GS = () => airlSite('gs');
+const ST5_AYL = () => { const g = airlSite('vb').gate; return [g.x + 6, g.z + 3]; };
+// ---------------- chapters
+const ST5_CH = [
+  { t: 'İhbar', at: 'news', who: 'st5_def', reward: 3000, rep: 30, region: '🏙 Sahil',
+    intro: [['st5_def', 'Sen olmalısın! Ben Defne Aras, Vista Haber\'in araştırmacı muhabiriyim.'], ['st5_def', 'Gece isimsiz bir ihbar geldi: Sahil iskelesine her gece gizlice varil indiriliyormuş.'],
+      ['you', 'Varil mi? İçinde ne var?'], ['st5_def', 'Onu sen bulacaksın. İskeleye git, varilleri incele ve fotoğrafla. Kanıt yoksa haber de yok!']],
+    setup: () => { ST5_barrels(ST5_DOCK[0], ST5_DOCK[1], 4); },
+    stages: () => [{ kind: 'st5_goto', pos: () => ST5_DOCK, r: 16, lbl: 'Sahil iskelesi', text: 'Sahil iskelesindeki varillere git' },
+      { kind: 'rst_search', text: 'Varilleri incele (E basılı tut)', spots: [
+        { x: ST5_DOCK[0] - 2, z: ST5_DOCK[1] + 1.5, n: 'Paslı varil', msg: '🛢 Boş. Sadece pas ve martı tüyü.' },
+        { x: ST5_DOCK[0] + 2.4, z: ST5_DOCK[1] - 1, n: 'Sızdıran varil', msg: '☣ Yeşil bir sıvı sızıyor! Üstünde "SRN" damgası var.', key: true }] },
+      { kind: 'st5_photo', min: 40, r: 70, lbl: 'Sızdıran varil', text: 'Sızdıran varili basın kamerasıyla fotoğrafla', subj: () => [{ x: ST5_DOCK[0] + 2.4, y: groundY(ST5_DOCK[0], ST5_DOCK[1]) + 0.6, z: ST5_DOCK[1] - 1, sz: 1.6, act: 0.2, n: '☣ SRN damgalı varil' }] },
+      { kind: 'rst_talk', lines: [['st5_def', '(telefondan) Fotoğraf geldi, harika! SRN… Saran Lojistik!'], ['you', 'İki kişi bu tarafa geliyor. Elleri boş değil.'], ['st5_def', 'Saran\'ın adamları! Kendini koru!']], text: 'Biri geliyor' },
+      { kind: 'shootout', n: 2, pos: () => [ST5_DOCK[0] - 14, ST5_DOCK[1] + 10], text: 'Saran\'ın adamlarını durdur' },
+      { kind: 'st5_live', pos: () => [ST5_DOCK[0] - 4, ST5_DOCK[1] - 6], live: true, ttl: 'Körfez Dosyası', need: 2, text: 'Kırmızı halkada canlı yayına bağlan', qs: [
+        { k: 'h', q: '📰 Manşeti seç', o: ['Limanda gizli varil dökümü: körfez kirleniyor', 'Körfez zehir doldu, kimse denize girmesin!', 'Limanda yeni bir balık pazarı açıldı'] },
+        { q: '🎤 Kime söz vereceksin?', o: ['İskele bekçisi', 'Bir dondurmacı', 'Bir futbol yorumcusu'] },
+        { q: '🔎 Elindeki kanıt ne?', o: ['SRN damgalı sızdıran variller', 'Bir martı tüyü', 'Bir otopark bileti'] }] }],
+    outro: [['st5_def', 'Yayın patladı! Ama Saran\'ın avukatları şimdiden aradı bile.'], ['st5_def', 'İhbarı yapan kişiyle konuşmamız lazım. Ben iskelede bekliyorum.']] },
+  { t: 'Yaralı Muhbir', at: 'dock', who: 'st5_def', reward: 3500, rep: 35, region: '🏭 Sanayi',
+    intro: [['st5_def', 'İhbarcımızın adı Tuna, Saran Lojistik\'te forklift şoförüymüş. Az önce aradı.'], ['st5_def', 'Vurulmuş! Sanayi durağının arkasında saklanıyor.'], ['you', 'Ambulans çağırsak?'], ['st5_def', 'Saran telsizleri dinliyor. Sen git, kanamayı durdur ve onu hastaneye götür.']],
+    setup: m => { if (m.si >= 2) return; const [x, z] = ST5_stop('sn', 7) || [45, 300], h = m.th = ST5_hum(ST5_LOOK.st5_tun, x, z, 0); h.g.rotation.x = -Math.PI / 2; h.g.position.y += 0.22; },
+    stages: () => [{ kind: 'st5_goto', pos: () => ST5_stop('sn', 7) || [45, 300], r: 4, lbl: 'Sanayi durağı', foot: true, text: 'Sanayi durağının arkasındaki Tuna\'ya git' },
+      { kind: 'rst_talk', lines: [['st5_tun', 'Ah… Geldin. Saran\'ın adamları beni depoda yakaladı, kolumdan vuruldum.'], ['st5_tun', 'Varilleri ben taşıyordum. Her şeyin kaydı muhasebecide, Nail\'de.'], ['you', 'Önce seni hastaneye götürelim. Yaslan bana.']], text: 'Tuna yerde' },
+      { kind: 'escort', setup: m => { ST5_humOff(m.th); m.th = null; }, who: 'Tuna', look: ST5_LOOK.st5_tun, amb: 3, dest: () => ST5_hosp(), text: 'Tuna\'yı Vista Hastanesi\'ne götür' },
+      { kind: 'st5_stitch', text: 'Hastanede Tuna\'nın yarasını dik' },
+      { kind: 'rst_talk', lines: [['st5_tun', 'Sağ ol, doktor gibi diktin! Dinle…'], ['st5_tun', 'Nail her akşam Kuzey Kapı durağından 2 numaralı otobüse biner. Defter hep yanındadır.'], ['st5_def', '(telefondan) Tuna güvende. Nail\'i bulursak defteri de buluruz!']], text: 'Tuna konuşuyor' }],
+    outro: [['st5_def', 'Tuna dinleniyor. Ben hastanenin önünde bekliyorum, Nail\'in peşine düşelim.']] },
+  { t: 'Hat 2', at: 'hosp', who: 'st5_def', reward: 4000, rep: 40, region: '🚌 Şehir hattı',
+    intro: [['st5_def', 'Nail\'in fotoğrafı bu: gri takım, kalın gözlük, koltuğunun altında kırmızı bir defter.'], ['st5_def', 'Kuzey Kapı durağında bekliyor olmalı. Yanına git ama sakın fark ettirme.'],
+      ['you', 'Otobüse mi bineceğim?'], ['st5_def', 'Evet, yolcu olarak. Nerede ineceğini öğren, aynı durağa bilet al ve onu takip et.']],
+    stages: () => [{ kind: 'st5_bus', a: 'kq', b: 'cm', text: 'Kuzey Kapı durağında Nail\'i dinle ve aynı otobüse bin' },
+      { kind: 'st5_tail', from: 'cm', to: () => ST5_kdoor(), noCp: true, text: 'Nail\'i fark ettirmeden yürüyerek takip et' },
+      { kind: 'rst_talk', lines: [['you', '(telefonda) Nail karaoke bara girdi. Elinde defter yoktu!'], ['st5_def', 'Defteri bir yere bırakmış olmalı. Hemen geliyorum, kapıda buluşalım.']], text: 'Defne\'yi ara' }],
+    outro: [['st5_def', 'Burası Mikrofon Karaoke Bar. Hazır olunca bana gel.']] },
+  { t: 'Karaoke Şifresi', at: 'kar', who: 'st5_def', reward: 4500, rep: 45, region: '🎤 Gece hayatı',
+    intro: [['st5_def', 'Barmen konuştu: Nail her gece aynı şarkıyı söylüyormuş, "Sahil Yolunda".'], ['st5_def', 'Ekran görevlisi Saran\'ın adamı. Şarkının her dizesinde ekranın köşesinde bir harf yanıyor!'],
+      ['you', 'Yani şifre şarkının içinde.'], ['st5_def', 'Aynen. Sahneye çık, şarkıyı söyle ve harfleri topla. Yuhalanırsan ekranı göremezsin!']],
+    stages: () => [{ kind: 'st5_kar', text: 'Karaoke barda "Sahil Yolunda"yı söyle ve harfleri topla' },
+      { kind: 'st5_live', auto: true, ttl: '🔎 ŞİFRE ÇÖZÜLÜYOR', need: 1, text: 'Harflerden şifreyi çöz', qs: [{ q: '🔤 Harfler hangi kelimeyi oluşturuyor?', o: ['AKVARYUM', 'KARAVAN', 'AYAKKABI'] }] },
+      { kind: 'rst_talk', lines: [['st5_def', '(telefondan) Akvaryum! Saran\'ın adamları buluşmaları orada yapıyor.'], ['st5_def', 'Su örneklerini incelettiğim biyolog da orada çalışıyor. Hayvanat bahçesinin girişinde buluşalım.']], text: 'Şifre çözüldü' }],
+    outro: [['st5_def', 'Karaoke yeteneğin de varmış! Hayvanat bahçesinin girişinde görüşürüz.']] },
+  { t: 'Akvaryum Buluşması', at: 'zoo', who: 'st5_def', reward: 5000, rep: 50, region: '🐠 Vista Akvaryum',
+    intro: [['st5_def', 'Dr. Mercan Ilgaz varillerden aldığımız örnekleri inceledi. Seni akvaryum tünelinde bekliyor.'], ['st5_def', 'Al, basın kartın. Gişede bilet sorulmaz.'], ['you', 'Neden tünelde?'], ['st5_def', 'Köpekbalıkları kimseye laf taşımaz!']],
+    setup: m => { try { ZOO_L().tk = true; } catch (e) { } floatText('🎫 Basın kartı · hayvanat bahçesine ücretsiz giriş');
+      m.mh = ST5_hum(ST5_LOOK.st5_mer, ST5_AQ[0] + 2, ST5_AQ[1] + 1.2, -Math.PI / 2); m.wh = ST5_hum(ST5_LOOK.spy, ST5_SPY[0], ST5_SPY[1], Math.PI / 2); },
+    stages: () => [{ kind: 'st5_goto', pos: () => ST5_AQ, r: 5, lbl: 'Akvaryum tüneli', foot: true, text: 'Akvaryum tünelinde Dr. Mercan\'ı bul' },
+      { kind: 'rst_talk', lines: [['st5_mer', 'Örneklerde ağır metal ve yakıt atığı var. Körfezdeki balıklar zehirleniyor.'], ['st5_mer', 'Saran bu atıkları gece Park Sırtı\'ndaki boş arsadan kamyonetle limana taşıyor.'],
+        ['st5_mer', 'Şşş… Köpekbalığı tankının önündeki adam bizi dinliyor. Yüzünü çek!']], text: 'Dr. Mercan anlatıyor' },
+      { kind: 'st5_photo', min: 35, r: 30, lbl: 'Dinleyen adam', text: 'Dinleyen adamı basın kamerasıyla fotoğrafla', subj: m => { const h = m.wh; const p = h ? h.g.position : { x: ST5_SPY[0], y: 0.2, z: ST5_SPY[1] }; return [{ x: p.x, y: p.y + 1.5, z: p.z, sz: 1.3, act: 0.3, n: '🕶 Dinleyen adam' }]; } },
+      { kind: 'st5_catch', noCp: true, text: 'Kaçan adamı yakala', path: () => [[ST5_SPY[0], ST5_SPY[1]], [300, -682.5], [288, -682.5], [250, -682.5], [140, -682.5], [114, -682.5], [92, -690], [60, -700]] },
+      { kind: 'st5_pick', n: 'Erişim kartı', msg: '💳 Düşen kart: "Park Sırtı Arsası · nöbet 23:00"', text: 'Adamın düşürdüğü kartı al' }],
+    outro: [['st5_def', 'Park Sırtı Arsası… Bu gece oraya gideceğiz. Arsanın yolunda buluşalım, arabamı da getiririm.']] },
+  { t: 'Arsa Nöbeti', at: 'park', who: 'st5_def', reward: 6000, rep: 60, region: '🏗 Park Sırtı',
+    intro: [['st5_def', 'Kartta 23:00 yazıyordu. Arsanın köşesine saklan, gelenleri izle.'], ['st5_def', 'Dürbünle plakayı, varilleri ve başlarındaki adamı kaydet.'], ['you', 'Ya kaçarlarsa?'], ['st5_def', 'Arabam yolda, anahtarı üstünde. Gerisini sen bilirsin!']],
+    setup: m => { if (!MP.on && state.time > 5 && state.time < 21.5) { state.time = 22.6; showBig('🌙 GECE 23:00', '#9ab8ff', 2.4, 'Park Sırtı karanlıkta'); }
+      const s = ST5_SP.park(); if (s) { const c = createCar('sedan', '#a07a48', s[0] + 4, s[1] + 3, 0, 'free'); c.driver = false; c.st5 = true; c.st5m = state.mission; ST5.cars.push(c); m.dcar = c; } },
+    stages: () => [{ kind: 'st5_stake', t: 24, text: 'Arsanın köşesinde saklan ve nöbet tut' },
+      { kind: 'st5_bino', noCp: true, text: 'Dürbünle plakayı, varilleri ve ustabaşını kaydet' },
+      { kind: 'rst_talk', noCp: true, lines: [['st5_def', '(telsizden) Hepsi kayıtta! Dur… seni fark ettiler!'], ['you', 'Kamyonete atladılar, kaçıyorlar!']], text: 'Fark edildin' },
+      { kind: 'st5_chase', noCp: true, to: () => ST5_stop('sn', 0) || [45, 300], text: 'Kaçan kamyoneti hasar vererek durdur' },
+      { kind: 'st5_pick', n: 'Numune varili', msg: '🛢 Mühürlü numune varili alındı: "SRN · körfeze boşalt"', text: 'Kamyonetten bir numune varili al' }],
+    outro: [['st5_def', 'Plaka, varil, ustabaşı… Artık Saran kaçamaz. Ama mahkeme kararıyla şehirdeki matbaayı kapattılar!'], ['st5_def', 'Dosyayı Doğu Adaları\'ndaki bağımsız radyoya götürmeliyiz. Kaptan Sedat yelken kulübünde bekliyor.']] },
+  { t: 'Gece Kaçışı', at: 'sail', who: 'st5_sed', reward: 7000, rep: 70, region: '⛵ Açık deniz',
+    intro: [['st5_sed', 'Defne her şeyi anlattı. Saran\'ın devriye tekneleri körfezi tarıyor, motor sesini hemen duyarlar.'], ['st5_sed', 'Yelken sessizdir. Teknem iskelede, sen dümene geç, ben ıskotaya bakarım.'],
+      ['you', 'Işıklara yakalanırsak?'], ['st5_sed', 'Projektörlerin önüne girme. Gece akıntısı adalara doğru akar, o da bizden yana.']],
+    setup: m => { if (!MP.on && state.time > 5 && state.time < 20.5) { state.time = 21.4; showBig('🌙 GECE ÇÖKTÜ', '#9ab8ff', 2.4, 'Körfez karanlıkta'); }
+      const c = SAIL_create('skeel', '#1a2a4a', SAIL_PON.x1 + 8, SAIL_PON.z, Math.PI / 2, { crew: '#f0d070' }); c.st5 = true; c.st5m = state.mission; ST5.cars.push(c); m.boat = c; },
+    stages: () => [{ kind: 'getcar', car: m => m.boat, text: 'Kaptan Sedat\'ın teknesine bin', noCpNext: true },
+      { kind: 'st5_sail', noCp: true, text: 'Devriyelere yakalanmadan Doğu Adaları\'na yelken aç' },
+      { kind: 'rst_talk', lines: [['st5_sed', 'Mavi Koy! Halatı at, iskeleye yanaşıyoruz.'], ['st5_def', '(telsizden) Ada radyosu dosyayı aldı. Bu gece yayındayız!']], text: 'Mavi Koy\'a vardın' }],
+    outro: [['st5_sed', 'Denizde iyi iş çıkardın. Defne yarın sabah iskelede seni bekliyor.']] },
+  { t: 'Son Manşet', at: 'koy', who: 'st5_def', reward: 15000, rep: 150, region: '🏜 Batı Çölü',
+    intro: [['st5_def', 'Radyo yayını şehri salladı. Saran kaçıyor: Batı Çölü\'ndeki Güneş Ovası Pisti\'nden ülkeden çıkacak!'], ['st5_def', 'Havalimanında bir kargo uçağı ayarladım. Pilot Aylin de orada.'],
+      ['you', 'Bu sefer kanıtlar bizde.'], ['st5_def', 'Hem de canlı yayınla! Ada Hattı ile şehre dön, havalimanına git.']],
+    stages: () => [{ kind: 'st5_goto', pos: () => { const S = airlSite('vb'); return [S.gate.x, S.gate.z]; }, r: 14, lbl: 'Havalimanı', text: 'Vista Bay Havalimanı\'na git (Ada Hattı)' },
+      { kind: 'st5_fly', text: 'Kargo uçağıyla Güneş Ovası Pisti\'ne uç ve in' },
+      { kind: 'rst_talk', lines: [['st5_ayl', 'Pistin ucunda Saran\'ın özel uçağı var! Adamları silahlı.'], ['st5_def', '(telsizden) Polis yolda ama Saran onları beklemez. Onu durdur!']], text: 'Pistte' },
+      { kind: 'shootout', n: 5, pos: () => { const S = ST5_GS(); return [S.st.x + S.ux * 20, S.st.z + S.uz * 20]; }, text: 'Saran\'ın korumalarını etkisiz hale getir' },
+      { kind: 'rst_talk', setup: () => { const S = ST5_GS(); ST5_hum(ST5_LOOK.st5_sar, S.st.x + S.ux * 8 + S.vx * 3, S.st.z + S.uz * 8 + S.vz * 3, 0); }, lines: [['st5_sar', 'Bir muhabir ve bir… sen. Bütün imparatorluğumu iki kişi mi yıktı?'],
+        ['you', 'Körfezi zehirleyen sendin. Biz sadece kayda aldık.'], ['st5_sar', 'Avukatlarım…'], ['st5_def', '(telsizden) Avukatların canlı yayını izliyor, Saran Bey. Polis geldi!']], text: 'Saran köşeye sıkıştı' },
+      { kind: 'st5_live', pos: () => { const S = ST5_GS(); return [S.st.x - S.ux * 6, S.st.z - S.uz * 6]; }, live: true, ttl: 'Körfez Dosyası · son dakika', need: 2, text: 'Pistte son canlı yayını yap', qs: [
+        { k: 'h', q: '📰 Manşeti seç', o: ['Saran Lojistik körfezi zehirledi: kanıtlar ortada', 'Saran şehri yok etti, herkes kaçsın!', 'Körfezde her şey yolunda, endişeye gerek yok'] },
+        { q: '🎤 Kime söz vereceksin?', o: ['Dr. Mercan Ilgaz', 'Bir sihirbaz', 'Bir pastacı'] },
+        { q: '📍 Saran nerede yakalandı?', o: ['Güneş Ovası Pisti', 'Vista Akvaryum', 'Mavi Koy'] }] },
+      { kind: 'rst_talk', lines: [['st5_def', 'Yayın bitti, Saran gözaltında ve körfez temizlenecek!'], ['st5_def', 'Bu dosya senin de eserin. Gazeteciler Cemiyeti sana Altın Kalem Ödülü\'nü verdi.'],
+        ['you', 'Bir de şu trençkot ve fötr şapka…'], ['st5_def', 'Araştırmacı Gazeteci kıyafeti! Şapkanın bandına basın kartını da taktım.']], text: 'Manşet senin' }],
+    outro: [['st5_def', 'Yeni bir dosya gelirse ilk seni ararım, ortak!']] },
+];
+// ---------------- helpers
+const st5Free = () => !state.mission && !state.dead && !state.interior && !(typeof onMoon === 'function' && onMoon());
+const st5Giver = () => { const C = ST5_CH[ST5_L().ch]; return C ? ST5_SP[C.at]() : null; };
+function ST5_way(x, z, lbl) { state.waypoint = { x, z, label: '📰 ' + lbl, st5: 1 }; }
+function ST5_wayClear() { if (state.waypoint && state.waypoint.st5) state.waypoint = null; }
+function ST5_hum(look, x, z, ry) { const h = makeHuman(look), y = groundY(x, z); h.g.position.set(x, y, z); h.g.rotation.y = ry || 0; h.st5m = state.mission; scene.add(h.g); ST5.hum.push(h); return h; }
+function ST5_humOff(h) { if (!h) return; const i = ST5.hum.indexOf(h); if (i >= 0) ST5.hum.splice(i, 1); disposeHuman(h); }
+function ST5_mat() { return ST5.mVC || (ST5.mVC = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, metalness: 0.15 })); }
+function ST5_fxOff(o) { if (!o) return; const i = ST5.fx.indexOf(o); if (i >= 0) ST5.fx.splice(i, 1); if (o.parent) o.parent.remove(o); o.traverse(n => { if (n.geometry && !n.geometry.st5Keep) n.geometry.dispose(); if (n.material && n.material !== ST5.mVC && n.material !== ST5.mRing) n.material.dispose(); }); }
+const ST5_BOFF = [[2.4, -1], [-2, 1.5], [0.4, 1.1], [-0.7, -1.5]];   // barrel offsets: the first one leaks (green, puddle)
+function ST5_barrels(x, z, n) {   // a few toxic barrels (one merged mesh)
+  const P = [], y = groundY(x, z);
+  for (let i = 0; i < n; i++) { const [ox, oz] = ST5_BOFF[i % 4], by = groundY(x + ox, z + oz) - y;
+    P.push(colorize(new THREE.CylinderGeometry(0.3, 0.3, 0.88, 8).translate(ox, by + 0.44, oz), i ? '#c8a020' : '#2a6a3a'), colorize(new THREE.CylinderGeometry(0.31, 0.31, 0.08, 8).translate(ox, by + 0.62, oz), '#1a1a1e'),
+      colorize(new THREE.CylinderGeometry(0.31, 0.31, 0.08, 8).translate(ox, by + 0.24, oz), '#1a1a1e'));
+    if (!i) P.push(colorize(new THREE.CircleGeometry(0.9, 10).rotateX(-Math.PI / 2).translate(ox + 0.5, by + 0.03, oz + 0.3), '#5ad040')); }
+  const g = new THREE.Mesh(merge(P), ST5_mat()); g.position.set(x, y, z); g.userData.st5m = state.mission; scene.add(g); ST5.fx.push(g); return g;
+}
+function ST5_ring(x, z) {
+  if (!ST5.gRing) { ST5.gRing = new THREE.RingGeometry(1.1, 1.45, 28).rotateX(-Math.PI / 2); ST5.gRing.st5Keep = true; ST5.mRing = new THREE.MeshBasicMaterial({ color: 0xff3a3a, transparent: true, opacity: 0.7, depthWrite: false }); }
+  const r = new THREE.Mesh(ST5.gRing, ST5.mRing); r.position.set(x, groundY(x, z) + 0.06, z); r.userData.st5m = state.mission; scene.add(r); ST5.fx.push(r); return r;
+}
+function ST5_along(P, s) { const S = P.s; let i = 0; while (i < S.length - 2 && S[i + 1] < s) i++; const a = P.pts[i], b = P.pts[i + 1] || a, t = clamp((s - S[i]) / Math.max(1e-3, (S[i + 1] ?? S[i]) - S[i]), 0, 1); return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; }
+function ST5_side(pts, off) { return pts.map((p, i) => { if (i === 0 || i === pts.length - 1) return p; const a = pts[i - 1], b = pts[i + 1], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1; return [p[0] + dz / l * off, p[1] - dx / l * off]; }); }
+// walk / run a human along a path with a "carrot" a few metres ahead (runH keeps it out of walls)
+function ST5_walk(o, dt, v) { const [cx, cz] = ST5_along(o.P, Math.min(o.P.L, o.s + 3)); if (Math.hypot(cx - o.x, cz - o.z) < 4.5) o.s = Math.min(o.P.L, o.s + v * dt); [o.x, o.z] = runH(o.h, o.x, o.z, cx, cz, v, dt); }
+function ST5_cars(all, m) { for (const c of ST5.cars.slice()) { const i = ST5.cars.indexOf(c); if (c === state.inCar && !all) continue; if (m && c.st5m && c.st5m !== m) continue; ST5.cars.splice(i, 1); if (c === state.inCar) { c.st5 = false; c.mode = 'free'; continue; } if (c.spec && c.spec.sail) SAIL_dropLoaner(c); else removeCar(c); } }
+function ST5_clean(m, ui) {   // m: only what that mission made · ui: overlays only
+  if (!ui) { for (const h of ST5.hum.slice()) if (!m || h.st5m === m) ST5_humOff(h); for (const o of ST5.fx.slice()) if (!m || o.userData.st5m === m) ST5_fxOff(o); }
+  ST5_wayClear(); ST5_karBadge(-1); if (RST.bino && RST.bino.m && RST.bino.m.st5bn) rstBinoClose();
+  if (NEWSR.q && NEWSR.q.kind === 'st5') newsrQClose(); if (ST5.cam && WPH.cam) wphClose(); ST5.photo = null;
+  if (MED.mg && MED.mg.P && MED.mg.P.st5) medMgClose(true);
+}
+// ---------------- 📸 press camera (the WPH camera UI, scored with the newsroom's newsrRate)
+const st5CamOk = () => { const P = ST5.photo; if (!P || state.inCar || state.interior) return false; const o = (P.m.subj || [])[0]; return !!o && Math.hypot(player.pos.x - o.x, player.pos.z - o.z) < P.st.r; };
+function st5Best(cam) {
+  const fovR = cam.fov * Math.PI / 180; let best = null, far = null;
+  for (const o of (ST5.photo && ST5.photo.m.subj) || []) { const R = newsrRate(o, cam, fovR, true); if (!R) continue; if (R.far) { if (!far || R.dist < far.dist) far = R; continue; } if (!best || R.s > best.s) best = R; }
+  return best || (far ? { far: true, o: far.o, dist: far.dist } : null);
+}
+function st5Shutter() {
+  if (!WPH.cam || WPH.cd > 0) return; WPH.cd = 0.7; const P = ST5.photo; if (!P) return;
+  AudioSys.burst(0.08, 4000, 0.4, 'highpass'); AudioSys.tone(2400, 0.03, 0.05, 'square'); haptic(20);
+  const f = $('wphFlash'); if (f) { f.style.transition = 'none'; f.style.opacity = 0.75; requestAnimationFrame(() => { f.style.transition = 'opacity .45s'; f.style.opacity = 0; }); }
+  const R = st5Best(camera);
+  if (!R) return wphCard('📷 Kadrajda kanıt yok', 'Hedefi ortala, gerekirse yakınlaştır', '#a0a0a8');
+  if (R.far) return wphCard(`📷 ${R.o.n} çok uzakta · ${Math.round(R.dist)} m`, 'Yakınlaştır (zoom) ya da yaklaş', '#ffd040');
+  const s = Math.max(1, Math.min(100, Math.round(R.s))), prev = P.m.ph ? P.m.ph.s : 0, ok = s >= P.st.min; if (s > prev) P.m.ph = { s, n: R.o.n };
+  wphCard(`${R.o.n} · ${s} puan ${wphStarStr(s)}`, `${wphGrade(s)} · Kadraj +${R.pc} · Boyut/mesafe +${R.pd}${R.pa ? ` · Hareket +${R.pa}` : ''} · ${ok ? '📰 Defne\'ye gönderildi' : `en az ${P.st.min} puan gerekli`}`, ok ? '#7dff9a' : '#ffd040');
+  if (ok) { AudioSys.success(); haptic([30, 30, 60]); }
+}
+wphOpen = (f => function () {
+  if (!WPH.cam && st5CamOk()) { const W = WPH_L(), t0 = W.tip; W.tip = 1; ST5.cam = true; try { f(); } finally { W.tip = t0; } if (!WPH.cam || NEWSR.cam) { ST5.cam = false; return; }
+    const L = ST5_L(); if (!L.camTip) { L.camTip = 1; showBig('📸 BASIN KAMERASI', '#ff8a5a', 3.5, `Kanıtı ortala ve yakınlaştır · en az ${ST5.photo.st.min} puanlık kare Defne'ye gider`); } const b = document.querySelector('#wphInfo b'); if (b) b.textContent = '📰 Basın Kamerası'; const t = $('wphTop'); if (t) t.textContent = 'Kanıtı kadraja al…'; document.body.classList.add('newsrCam'); ST5.camT = 0; return; }
+  return f();
+})(wphOpen);
+wphClose = (f => function () { const was = ST5.cam; ST5.cam = false; f(); if (was) { const b = document.querySelector('#wphInfo b'); if (b) b.textContent = '📸 Doğa Kamerası'; document.body.classList.remove('newsrCam'); } })(wphClose);
+wphShutter = (f => function () { if (ST5.cam) return st5Shutter(); return f(); })(wphShutter);
+wphCamUpdate = (f => function (dt) {
+  f(dt); if (!ST5.cam || !WPH.cam) return;
+  if (!ST5.photo) { wphClose(); return; }
+  ST5.camT -= dt; if (ST5.camT > 0) return; ST5.camT = 0.2;
+  const R = st5Best(camera), b = ST5.photo.m.ph ? ST5.photo.m.ph.s : 0, top = $('wphTop');
+  const txt = !R ? 'Kanıtı kadraja al…' : R.far ? `${R.o.n} · ${Math.round(R.dist)} m · çok uzak, zoom yap` : `${R.o.n} · ${Math.round(R.dist)} m · ~${Math.round(R.s)} puan${b ? ' · en iyi ' + b : ''}`;
+  if (top && !PERF_same(top, txt)) top.textContent = txt;
+  const fc = $('wphFocus'); if (fc) fc.classList.toggle('on', !!(R && !R.far && R.r < 0.25));
+})(wphCamUpdate);
+wphZoneNow = (f => function () { return f() || st5CamOk(); })(wphZoneNow);
+// 🔎 karaoke letter badge (above the karaoke overlay; one letter per lyric line)
+function ST5_karBadge(li) {
+  let el = $('st5KarB'); if (li < 0) { if (el && el.style.display !== 'none') el.style.display = 'none'; return; }
+  if (!el) { el = document.createElement('div'); el.id = 'st5KarB'; el.style.cssText = 'position:fixed;right:12px;top:60px;z-index:89;pointer-events:none;background:#2a0e08e8;border:2px solid #ff8a5a;border-radius:12px;padding:6px 12px;color:#fff;font:800 18px Barlow,sans-serif;letter-spacing:4px;text-align:center;transition:transform .25s;box-shadow:0 4px 18px #0008'; document.body.appendChild(el); }
+  el.innerHTML = `<div style="font-size:11px;letter-spacing:0;opacity:.75">🔎 Ekranın köşesinde bir harf yandı</div>${ST5_LET.map((c, i) => i <= li ? (i === li ? `<b style="color:#ffd23a">${c}</b>` : c) : '·').join(' ')}`;
+  el.style.display = 'block'; el.style.transform = 'scale(1.25)'; setTimeout(() => { el.style.transform = 'scale(1)'; }, 220);
+}
+// ---------------- 🔴 live broadcast / decode quiz (the newsroom's quiz overlay with our own questions; Q.kind 'st5')
+function st5Quiz(st) {
+  if (NEWSR.q) return; if (state.inCar) { floatText('Canlı yayın için araçtan in'); return; }
+  const qs = st.qs.map(q => ({ k: q.k || 'x', q: q.q, o: newsrShuffle(q.o.map((t, i) => ({ i, t }))) }));
+  NEWSR.q = { kind: 'st5', live: !!st.live, st: { ic: '📰', n: st.ttl, a: st.ttl }, qs, i: 0, ok: 0, h: -1, t: 0, T: 10, ttl: st.live ? '🔴 CANLI · VİSTA HABER · ' + st.ttl : st.ttl };
+  try { if (document.pointerLockElement) document.exitPointerLock(); } catch (e) { }
+  document.body.classList.add('newsrOn'); newsrQShow(); AudioSys.tone(660, 0.12, 0.1, 'sine'); AudioSys.tone(990, 0.16, 0.1, 'sine', 0, 0.14);
+}
+newsrQShow = (f => function () { f(); const Q = NEWSR.q; if (Q && Q.kind === 'st5' && NEWSR.box) { NEWSR.box.classList.toggle('live', Q.live); $('nrT').textContent = Q.ttl; } })(newsrQShow);
+newsrQDone = (f => function () { const Q = NEWSR.q; if (Q && Q.kind === 'st5') { ST5.qRes = { ok: Q.ok, n: Q.qs.length }; newsrQClose(); return; } return f(); })(newsrQDone);
+// ---------------- 🔭 binoculars: the Kayıp Harita binocular view, our own "all marked" message
+rstBinoMark = (f => function () {
+  const B = RST.bino; if (!B || !B.m || !B.m.st5bn) return f();
+  const t = B.ok; if (!t) { floatText('🔭 Kadrajda işaret yok · hedefi ortala'); AudioSys.tone(200, 0.1, 0.05, 'square'); return; }
+  t.done = true; AudioSys.pickup(); haptic(40); const n = B.m.bn.filter(p => p.done).length; floatText(`🎯 ${t.n} kaydedildi ${n}/${B.m.bn.length}`);
+  if (n >= B.m.bn.length) { B.lock = true; showBig('🔭 KANITLAR KAYITTA', '#ffd040', 2.2, 'Plaka, variller ve ustabaşı'); setTimeout(rstBinoClose, 1300); }
+})(rstBinoMark);
+// ---------------- new stage kinds (registered in PLUG.build: STAGE_X is declared further down in main.js)
+const ST5_STAGES = {
+  st5_goto: {
+    setup(m, st) { const [x, z] = st.pos(m); m.tx = x; m.tz = z; setMarker(x, z, 'story'); ST5_way(x, z, st.lbl || st.text); },
+    tick(dt, m, st) { const [x, z] = st.pos(m), P = state.inCar ? state.inCar.group.position : player.pos, d = Math.hypot(P.x - x, P.z - z); m.tx = x; m.tz = z; markerGroup.visible = true;
+      if (typeof ISL !== 'undefined' && ISL.ride) return { extra: ' · ⛴ yolculuk sürüyor' };
+      if (d < st.r && !(st.foot && state.inCar)) return { ok: true };
+      return { extra: ` · ${Math.round(d)} m${st.foot && state.inCar && d < st.r * 4 ? ' · araçtan in' : ''}` }; },
+    end() { ST5_wayClear(); },
+  },
+  st5_photo: {
+    setup(m, st) { m.ph = null; m.subj = st.subj(m); m.closeT = 0; ST5.photo = { m, st }; const o = m.subj[0]; if (o) ST5_way(o.x, o.z, st.lbl); },
+    tick(dt, m, st) {
+      const o = (m.subj = st.subj(m))[0]; m.tx = o.x; m.tz = o.z;
+      const good = m.ph && m.ph.s >= st.min;
+      if (good) { if (!WPH.cam) return { ok: true }; m.closeT += dt; if (m.closeT > 1.4) { wphClose(); return { ok: true }; } }
+      const d = Math.hypot(player.pos.x - o.x, player.pos.z - o.z);
+      if (!WPH.cam) { if (d > 9) rstSet(m, o.x, o.z); else markerGroup.visible = false; if (d < st.r && !state.inCar) ST5.ia = { label: '📸 BASIN KAMERASI · Z', fn: () => wphOpen() }; } else markerGroup.visible = false;
+      return { extra: m.ph ? ` · 📸 en iyi kare ${m.ph.s}/${st.min}` : d > st.r ? ` · ${Math.round(d)} m` : ' · 📸 Z / 📸 ile basın kamerası' };
+    },
+    end() { if (ST5.cam && WPH.cam) wphClose(); ST5.photo = null; ST5_wayClear(); },
+  },
+  st5_live: {
+    setup(m, st) { ST5.qRes = null; m.autoT = 0.8; if (!st.auto) { const [x, z] = st.pos(m); m.lp = [x, z]; m.ring = ST5_ring(x, z); ST5_way(x, z, 'Canlı yayın noktası'); } },
+    tick(dt, m, st) {
+      const R = ST5.qRes;
+      if (R) { ST5.qRes = null; if (R.ok >= st.need) { if (st.live) showBig('🔴 YAYIN BİTTİ', '#7dff9a', 2.6, `${R.ok}/${R.n} doğru · izleyiciler ekran başında`); return { ok: true }; }
+        floatText(`❌ ${R.ok}/${R.n} doğru · en az ${st.need} gerekli · tekrar dene`); m.autoT = 1.6; }
+      if (NEWSR.q) return { extra: NEWSR.q.kind === 'st5' ? ' · 🔴 yayındasın' : ' · önce açık yayını bitir' };
+      if (st.auto) { if (KAR.ui || state.dialog) return { extra: KAR.ui ? ' · karaoke ekranını kapat' : '' }; m.autoT -= dt; if (m.autoT <= 0) { m.autoT = 9; st5Quiz(st); } return {}; }
+      const [x, z] = m.lp, d = Math.hypot(player.pos.x - x, player.pos.z - z); if (d > 8) rstSet(m, x, z); else markerGroup.visible = false; if (m.ring) m.ring.material.opacity = 0.5 + Math.sin(state.now * 5) * 0.25;
+      if (d < 2.4 && !state.inCar) ST5.ia = { label: '🔴 CANLI YAYINA BAŞLA', fn: () => st5Quiz(st) };
+      return { extra: ` · ${Math.round(d)} m${d < 2.4 ? ' · E: yayına başla' : ''}` };
+    },
+    end(m) { if (m.ring) { ST5_fxOff(m.ring); m.ring = null; } if (NEWSR.q && NEWSR.q.kind === 'st5') newsrQClose(); ST5_wayClear(); },
+  },
+  st5_stitch: {   // in the hospital ER (MED closes its minigames outside), Tuna on bed 4
+    setup(m) { m.P = null; m.vh = null; },
+    tick(dt, m) {
+      if (state.interior !== 'med') {
+        if (m.vh) { ST5_humOff(m.vh); m.vh = null; } const [x, z] = ST5_hosp(), d = Math.hypot(player.pos.x - x, player.pos.z - z); if (d > 6) rstSet(m, x, z); else markerGroup.visible = false;
+        return { extra: ` · ${Math.round(d)} m · 🏥 hastaneye gir (kapıda E)` };
+      }
+      if (!m.vh) { m.vh = ST5_hum(ST5_LOOK.st5_tun, 0, 0, 0); medSet(m.vh, 6, 0.84, 19.95, 0, 'lie'); }
+      markerGroup.visible = false; const [bx, bz] = medP(6, 18.7), d = Math.hypot(player.pos.x - bx, player.pos.z - bz); m.tx = bx; m.tz = bz;
+      if (m.P && !MED.mg) { const sc = m.P.sc[0]; m.P = null; if (sc != null) { if (sc >= 0.45) { floatText('🩹 Tuna\'nın yarası kapandı'); AudioSys.success(); return { ok: true }; } floatText('⚠ Dikiş tutmadı · tekrar dene'); } }
+      if (MED.mg) return { extra: ' · 🪡 dikiş atılıyor' };
+      if (d < 1.5 && !state.inCar) ST5.ia = { label: '🪡 4. YATAK · TUNA · DİKİŞ AT', fn: () => { const P = m.P = { id: -1, st5: true, sym: 'kesik', S: MED_SYM.kesik, sev: 'r', tri: 'r', name: 'Tuna', age: 29, q: 'Kolum… kurşun sıyırdı, kan durmuyor', steps: ['stitch', 'stitch'], si: 0, sat: 100, sc: [], fnd: [], amb: false, pl: null }; medMg('stitch', P); } };
+      return { extra: d < 1.5 ? ' · E: dikiş at' : ` · ${Math.round(d)} m · 🛏 4. yatak` };
+    },
+    end(m) { if (MED.mg && m.P && MED.mg.P === m.P) medMgClose(true); ST5_humOff(m.vh); m.vh = null; },
+  },
+  st5_bus: {
+    setup(m, st) {
+      try { busStopsInit(); } catch (e) { } const A = BUS.S && BUS.S[st.a], B = BUS.S && BUS.S[st.b]; if (!A || !B) { m.bErr = true; return; }
+      m.A = A; m.B = B; m.ph = 0; m.ear = 0; m.rode = false; m.nx = A.x - A.nz * 2.4; m.nz = A.z + A.nx * 2.4;
+      m.nh = ST5_hum(ST5_LOOK.st5_nai, m.nx, m.nz, Math.atan2(A.nx, A.nz)); ST5_way(A.x, A.z, A.n);
+    },
+    tick(dt, m, st) {
+      if (m.bErr) return { ok: true };
+      const A = m.A, B = m.B, P = player.pos, h = m.nh;
+      if (h) { animHuman(h, 0, dt, false); h.armR.rotation.x = -2.3; h.armR.rotation.z = 0.25; }
+      if (m.ph === 0) {
+        const d = Math.hypot(P.x - m.nx, P.z - m.nz); rstSet(m, m.nx, m.nz);
+        if (d < 7 && !state.inCar) { m.ear += dt; if (m.ear >= 4) { m.ph = 1; ST5_wayClear(); AudioSys.pickup(); rstToast(`<div style="font-size:12px;opacity:.6">👂 Nail telefonda</div>"…evet, defter yanımda. ${esc(B.n)}'nde inip bara geçeceğim."`); floatText(`🎫 Durakta bilet al: Hat 2 → ${B.n}`); } }
+        else m.ear = Math.max(0, m.ear - dt * 0.5);
+        return { extra: d < 7 && !state.inCar ? ` · 👂 dinliyorsun %${Math.round(Math.min(1, m.ear / 4) * 100)}` : ` · ${Math.round(d)} m · Nail'e sezdirmeden yaklaş` };
+      }
+      const R = BUS.ride; rstSet(m, A.x, A.z);
+      if (R && !m.rode) { if (R.b !== B.id) { BUS.ride = null; state.money += busTicket(R.L); floatText(`⚠ Nail ${B.n}'nde inecek · doğru durağa bilet al (ücret iade edildi)`); } else if (R.ph) { m.rode = true; ST5_humOff(m.nh); m.nh = null; } }
+      if (m.rode && !BUS.ride) { if (Math.hypot(P.x - B.x, P.z - B.z) < 40) return { ok: true }; return { fail: 'Nail\'i kaybettin' }; }
+      return { extra: R ? ` · 🚌 otobüs ${Math.max(0, Math.ceil(R.t))} sn içinde` : ` · 🚏 durakta E: bilet al → ${B.n}` };
+    },
+    end(m) { ST5_wayClear(); },
+  },
+  st5_tail: {
+    setup(m, st) {
+      try { busStopsInit(); } catch (e) { } const B = BUS.S && BUS.S[st.from], [dx, dz] = st.to(m); const sx = B ? B.x : player.pos.x + 6, sz = B ? B.z : player.pos.z;
+      const pts = ST5_side(gpsRoute(sx, sz, dx, dz), 6.5), P = rstPath(pts), o = m.tl = { P, s: Math.min(14, P.L * 0.2), x: 0, z: 0, h: null };
+      [o.x, o.z] = ST5_along(P, o.s); o.h = ST5_hum(ST5_LOOK.st5_nai, o.x, o.z, 0); m.spot = 0; m.look = 0; m.lookT = 9; m.grace = 4;
+    },
+    tick(dt, m) {
+      const o = m.tl, P = state.inCar ? state.inCar.group.position : player.pos, d = Math.hypot(P.x - o.x, P.z - o.z); m.grace -= dt;
+      m.lookT -= dt; if (m.lookT <= 0 && m.look <= 0) { m.look = 2.4; m.lookT = MR(8, 13); }
+      if (m.look > 0) { m.look -= dt; o.h.g.rotation.y = Math.atan2(P.x - o.x, P.z - o.z); animHuman(o.h, 0, dt, false); } else ST5_walk(o, dt, 2.3);
+      if (m.grace <= 0) { if (d < 6) m.spot += dt * 1.5; else if (m.look > 0 && d < 15) m.spot += dt; else m.spot = Math.max(0, m.spot - dt * 0.5); }
+      if (m.spot > 2.2) return { fail: 'Nail seni fark etti ve kaçtı' };
+      if (d > 75) return { fail: 'Nail\'i gözden kaybettin' };
+      rstSet(m, o.x, o.z, groundY(o.x, o.z) + 2.2);
+      if (o.s >= o.P.L - 0.5) { ST5_humOff(o.h); o.h = null; AudioSys.door && AudioSys.door(); return { ok: true }; }
+      return { extra: ` · ${Math.round(d)} m${d < 6 ? ' · ⚠ ÇOK YAKIN' : d > 50 ? ' · ⚠ uzaklaşıyor' : ''}${m.look > 0 ? ' · 👀 arkasına bakıyor!' : ''}` };
+    },
+    end(m) { if (m.tl && m.tl.h) { ST5_humOff(m.tl.h); m.tl.h = null; } },
+  },
+  st5_kar: {
+    setup(m) { m.res0 = KAR.res || null; m.li = -1; m.got = ''; m.tip = 0; },
+    tick(dt, m) {
+      if (state.interior !== 'kar') { const [x, z] = ST5_kdoor(), d = Math.hypot(player.pos.x - x, player.pos.z - z); rstSet(m, x, z); return { extra: ` · ${Math.round(d)} m · 🎤 karaoke bara gir (kapıda E)` }; }
+      markerGroup.visible = false; const R = KAR.run; if (!R || R.S.id !== 'sahil') ST5_karBadge(-1);
+      if (R && R.S.id === 'sahil' && !R.ended) {
+        const t = karSongT(), Ls = R.c.lines; let li = -1; for (let i = 0; i < Ls.length; i++) if (t >= Ls[i].t0) li = i;
+        if (li > m.li) { m.li = li; m.got = ST5_LET.slice(0, li + 1).join(''); ST5_karBadge(li); AudioSys.tone(1320, 0.06, 0.05, 'triangle'); }
+        return { extra: ` · 🔎 ${m.got || '…'}` };
+      }
+      if (R && R.S.id !== 'sahil' && !m.tip) { m.tip = 1; karToast('🔎 Nail\'in şarkısı "Sahil Yolunda" · onu seç'); }
+      const res = KAR.res;
+      if (res && res !== m.res0) { m.res0 = res; if (res.S.id === 'sahil') { if (res.stars >= 1 && m.li >= ST5_LET.length - 1) { floatText(`🔎 Harfler: ${ST5_LET.join(' ')}`); return { ok: true }; } floatText('😖 Seyirci yuhaladı, ekranı göremedin · bir daha söyle'); m.li = -1; m.got = ''; } }
+      return { extra: ' · 🎤 sahnede E → "Sahil Yolunda"' };
+    },
+    end() { ST5_karBadge(-1); },
+  },
+  st5_catch: {
+    setup(m, st) {
+      const P = rstPath(st.path(m)); let h = m.wh; if (!h || !h.g.parent) h = m.wh = ST5_hum(ST5_LOOK.spy, P.pts[0][0], P.pts[0][1], 0);
+      m.cc = { P, s: 0, x: h.g.position.x, z: h.g.position.z, h }; m.cT = 0; showBig('🏃 KAÇIYOR!', '#ff7a5a', 2.2, 'Saran\'ın adamını yakala');
+    },
+    tick(dt, m) {
+      const o = m.cc; m.cT += dt; ST5_walk(o, dt, m.cT < 0.8 ? 0 : m.cT < 20 ? 4.3 : 3.4);
+      const d = Math.hypot(player.pos.x - o.x, player.pos.z - o.z); rstSet(m, o.x, o.z, groundY(o.x, o.z) + 2.2);
+      if (d < 2.3 && !state.inCar) { m.dropAt = [o.x - 2.6, o.z + 1.4]; o.h.g.rotation.x = -Math.PI / 2; o.h.g.position.y += 0.25; AudioSys.crash && AudioSys.crash(0.3); haptic([40, 30, 80]); floatText('🤚 Yakaladın! Adam yere bir kart düşürdü'); return { ok: true }; }
+      if (o.s >= o.P.L - 1) return { fail: 'Saran\'ın adamı kaçtı' };
+      return { extra: ` · ${Math.round(d)} m · 🏃 koş (Shift / ileri tam bas)` };
+    },
+  },
+  st5_pick: {
+    setup(m) { const [x, z] = m.dropAt || [player.pos.x + 2, player.pos.z]; m.dropAt = null; const y = groundY(x, z); m.pk = { x, z, y, g: ST4_spot(x, y, z) }; },
+    tick(dt, m, st) { const K = m.pk, P = player.pos, d = Math.hypot(P.x - K.x, P.z - K.z); K.g.children[0].rotation.y += dt * 3; rstSet(m, K.x, K.z, K.y);
+      if (d < 2.4 && !state.inCar) { AudioSys.pickup(); floatText(st.msg); rstToast(`<div style="font-size:12px;opacity:.6">${esc(st.n)}</div>${esc(st.msg)}`); return { ok: true }; }
+      return { extra: ` · ${Math.round(d)} m` }; },
+    end(m) { if (m.pk) scene.remove(m.pk.g); },
+  },
+  st5_stake: {
+    setup(m, st) {
+      const Q = m.pq = ST5_plot(); if (!Q) { m.skErr = true; return; }
+      m.own = Q.own; const hx = Q.own ? Q.cx : Q.cx - Q.dx * (Q.H - 1.5) - Q.px * (Q.H - 1.5), hz = Q.own ? Q.cz : Q.cz - Q.dz * (Q.H - 1.5) - Q.pz * (Q.H - 1.5);
+      m.hx = hx; m.hz = hz; m.sk = 0; m.away = 0; m.vo = null; m.men = null; m.hd = ST4_spot(hx, groundY(hx, hz), hz); ST5_way(hx, hz, m.own ? 'Evin' : 'Saklanma noktası');
+      if (m.own) floatText('🏠 Arsa senin: evinin içinden gözetle');
+    },
+    tick(dt, m, st) {
+      if (m.skErr) return { ok: true };
+      const Q = m.pq, P = player.pos, d = Math.hypot(P.x - m.hx, P.z - m.hz); if (d > 6) rstSet(m, m.hx, m.hz); else markerGroup.visible = false; m.hd.children[0].rotation.y += dt * 2;
+      if (d < 4 && !state.inCar) { m.sk += dt; m.away = 0; } else { m.away += dt; if (m.vo && m.away > 12) return { fail: 'Nöbet yerini terk ettin, seni gördüler' }; }
+      if (m.sk > 4 && !m.vo) {
+        const park = [Q.cx + Q.dx * (Q.H + 4.5), Q.cz + Q.dz * (Q.H + 4.5)], far = [park[0] + Q.dx * 8 + Q.px * 130, park[1] + Q.dz * 8 + Q.pz * 130];
+        let pts = gpsRoute(far[0], far[1], park[0], park[1]); if (pts.length > 2) pts = pts.slice(1);
+        const c = createCar('van', '#3a3a40', pts[0][0], pts[0][1], 0, 'st5'); c.driver = true; c.event = true; c.st5 = true; c.st5m = state.mission; c.health = c.maxHealth = 260; ST5.cars.push(c);
+        m.vo = { c, P: rstPath(pts), s: 0, i: 0, v: 9 }; rstPlace(m.vo, 0); floatText('🚚 Farları kapalı bir kamyonet yaklaşıyor…'); AudioSys.tone(180, 0.4, 0.05, 'sawtooth');
+      }
+      const o = m.vo;
+      if (o && cars.includes(o.c)) { if (o.s < o.P.L - 0.2) { o.v = damp(o.v, o.P.L - o.s < 16 ? 2.5 : 9, 2, dt); o.s = Math.min(o.P.L, o.s + o.v * dt); rstPlace(o, dt); }
+        else if (!m.men) { o.v = 0; o.c.vx = o.c.vz = 0; const p = o.c.group.position, sx = Q.px * 2.6, sz = Q.pz * 2.6;
+          m.men = [ST5_hum(ST5_LOOK.hen, p.x + sx - Q.dx * 2, p.z + sz - Q.dz * 2, 0), ST5_hum({ ...ST5_LOOK.hen, shirt: '#f0eee8', cap: '#e8b830' }, p.x - sx - Q.dx * 2.5, p.z - sz - Q.dz * 2.5, 0)];
+          m.bar = [p.x + sx * 1.6 - Q.dx * 4.5, p.z + sz * 1.6 - Q.dz * 4.5]; ST5_barrels(m.bar[0], m.bar[1], 3); } }
+      if (m.men) for (const h of m.men) { h.g.rotation.y = Math.atan2(m.hx - h.g.position.x, m.hz - h.g.position.z) + Math.sin(state.now * 0.7) * 0.9; animHuman(h, 0, dt, false); }
+      if (m.sk >= st.t && m.men) return { ok: true };
+      return { extra: d < 4 && !state.inCar ? ` · 🕵 nöbet %${Math.round(Math.min(1, m.sk / st.t) * 100)}${m.vo ? ' · 🚚 kamyonet geldi' : ' · bekle…'}` : ` · ${Math.round(d)} m · ${m.own ? 'evine' : 'saklanma noktasına'} git` };
+    },
+    end(m) { ST5_wayClear(); if (m.hd) scene.remove(m.hd); },
+  },
+  st5_bino: {
+    setup(m) {
+      m.st5bn = 1; const o = m.vo, p = o && o.c ? o.c.group.position : { x: m.hx + 10, y: 0, z: m.hz }, M = m.men || [], b = m.bar || [p.x, p.z];
+      m.bn = [{ n: 'Plaka: 34 SRN 07', x: p.x, y: p.y + 0.6, z: p.z, done: false }, { n: 'Variller', x: b[0], y: groundY(b[0], b[1]) + 0.5, z: b[1], done: false },
+        { n: 'Ustabaşı', x: M[1] ? M[1].g.position.x : p.x, y: (M[1] ? M[1].g.position.y : 0) + 1.6, z: M[1] ? M[1].g.position.z : p.z, done: false }];
+    },
+    tick(dt, m) {
+      const n = m.bn.filter(p => p.done).length, d = Math.hypot(player.pos.x - m.hx, player.pos.z - m.hz);
+      if (m.men) for (const h of m.men) animHuman(h, 0, dt, false);
+      if (RST.bino) { if (d > 6 && !RST.bino.lock) rstBinoClose(); }
+      else if (n >= m.bn.length) return { ok: true };
+      else if (d > 6) { rstSet(m, m.hx, m.hz); return { extra: ' · saklanma noktasına dön' }; }
+      else { markerGroup.visible = false; ST5.ia = { label: '🔭 DÜRBÜNLE BAK', fn: () => rstBinoOpen(m) }; }
+      return { extra: ` · 🎯 ${n}/${m.bn.length}` };
+    },
+    end() { if (RST.bino && RST.bino.m && RST.bino.m.st5bn) rstBinoClose(); },
+  },
+  st5_chase: {
+    setup(m, st) {
+      let o0 = m.vo, c = o0 && o0.c; const Q = m.pq || ST5_plot();
+      if (!c || !cars.includes(c)) { const x = Q ? Q.cx + Q.dx * (Q.H + 4.5) : player.pos.x + 20, z = Q ? Q.cz + Q.dz * (Q.H + 4.5) : player.pos.z; c = createCar('van', '#3a3a40', x, z, 0, 'st5'); c.driver = true; c.event = true; c.st5 = true; c.st5m = state.mission; c.health = c.maxHealth = 260; ST5.cars.push(c); }
+      for (const h of m.men || []) ST5_humOff(h); m.men = null;
+      const p = c.group.position, [x1, z1] = st.to(m), pts = gpsRoute(p.x, p.z, x1, z1);
+      m.cc = { c, P: rstPath(pts.length > 1 ? pts : [[p.x, p.z], [x1, z1]]), s: 0, i: 0, v: 0 }; m.chT = 0; c.mode = 'st5'; c.driver = true;
+      showBig('🚚 KAÇIYORLAR!', '#ff7a5a', 2.6, 'Kamyoneti hasar vererek durdur · çarp ya da ateş et');
+    },
+    tick(dt, m) {
+      const o = m.cc, c = o.c; m.chT += dt; if (!cars.includes(c)) return { fail: 'Kamyonet kayboldu' };
+      const p = c.group.position, Pp = state.inCar ? state.inCar.group.position : player.pos, d = Math.hypot(Pp.x - p.x, Pp.z - p.z), hp = c.dead ? 0 : c.health / c.maxHealth;
+      if (hp <= 0.5) { if (!c.dead) c.mode = 'free'; c.vx = c.vz = 0; c.driver = false; m.dropAt = [p.x - Math.sin(c.h) * 3.5, p.z - Math.cos(c.h) * 3.5]; floatText('💥 Kamyonet durdu! Sürücü kaçtı'); AudioSys.crash && AudioSys.crash(0.6); return { ok: true }; }
+      const vt = m.chT < 5 ? 6 : !state.inCar ? 8 : d > 150 ? 12 : d > 80 ? 17 : d < 20 ? 25 : 21;
+      o.v = damp(o.v, vt, vt < o.v ? 2 : 1.2, dt); o.s += o.v * dt; rstPlace(o, dt, -2.4);
+      if (d < 40 && m.chT > 6) rstShootAt(o, dt, c);
+      rstSet(m, p.x, p.z, c.y);
+      if (o.s > o.P.L - 4) return { fail: 'Kamyonet Sanayi\'ye ulaştı · variller kayboldu' };
+      if (d > 320) return { fail: 'Kamyoneti gözden kaybettin' };
+      return { extra: ` · ${Math.round(d)} m · hasar %${Math.round((1 - hp) * 100)}/50${state.inCar ? '' : ' · araca bin!'}` };
+    },
+    end(m) { const o = m.cc; if (o && cars.includes(o.c) && o.c.mode === 'st5') { o.c.mode = 'free'; o.c.vx = o.c.vz = 0; o.c.driver = false; } },
+  },
+  st5_sail: {
+    setup(m) {
+      m.wp = [[1440, 225], [1975, 300]]; m.wr = [55, 30]; m.wl = ['Fener Adası açıkları', 'Mavi Koy İskelesi']; m.wi = 0; m.spot = 0; m.far = 0;
+      const lo = QUALITY === 'low', pat = [[1000, 70, 110, 0], [1700, 250, 105, 2.2], [1260, 210, 95, 4.1]].slice(0, lo ? 2 : 3);
+      if (!ST5.gBeam) { ST5.gBeam = new THREE.ConeGeometry(12, 72, 12, 1, true).rotateX(-Math.PI / 2).translate(0, 0, 36); ST5.gBeam.st5Keep = true; }
+      m.pat = pat.map(([cx, cz, r, a]) => { const c = createBoat('#2a2a30', cx + r, cz, 0); c.mode = 'st5'; c.driver = true; c.event = true; c.st5 = true; c.st5m = state.mission; ST5.cars.push(c);
+        const L = new THREE.Mesh(ST5.gBeam, new THREE.MeshBasicMaterial({ color: 0xfff2b0, transparent: true, opacity: 0.16, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+        L.position.set(0, 2.4, 1.5); c.group.add(L); ST5.fx.push(L); return { c, cx, cz, r, a, L, h: 0 }; });
+      SAIL.auto = true; floatText('🪢 Kaptan Sedat ıskotada · sen dümene odaklan');
+      const [x, z] = m.wp[0]; ST5_way(x, z, m.wl[0]); setMarker(x, z, 'story');
+    },
+    tick(dt, m) {
+      const me = state.inCar, P = me ? me.group.position : player.pos, onB = me && me.spec && me.spec.sail;
+      if (me && me.dead) return { fail: 'Tekne ağır hasar aldı' };
+      if (!onB) { m.far += dt; if (m.far > 30) return { fail: 'Tekneyi terk ettin' }; } else { m.far = 0; SAIL.auto = true; }
+      const [x, z] = m.wp[m.wi], dx0 = x - P.x, dz0 = z - P.z, d = Math.hypot(dx0, dz0);
+      if (onB && d > 5) { const k = 2.2 * dt / d; me.group.position.x += dx0 * k; me.group.position.z += dz0 * k; }   // night current towards the islands
+      let seen = false, near = 1e9;
+      for (const o of m.pat) {
+        const c = o.c; if (!cars.includes(c)) continue;
+        o.a += dt * 6.5 / o.r; const bx = o.cx + Math.cos(o.a) * o.r, bz = o.cz + Math.sin(o.a) * o.r; o.h = Math.atan2(-Math.sin(o.a), Math.cos(o.a));
+        c.group.position.set(bx, -0.2 + Math.sin(state.now * 2 + o.r) * 0.08, bz); c.h = o.h; c.group.rotation.set(0, o.h, Math.sin(state.now * 1.7) * 0.03); c.vx = c.vz = 0;
+        const sw = Math.sin(state.now * 0.8 + o.r) * 0.8; o.L.rotation.y = sw;
+        const ex = P.x - bx, ez = P.z - bz, dd = Math.hypot(ex, ez); near = Math.min(near, dd);
+        if ((dd < 74 && Math.abs(wrapA(Math.atan2(ex, ez) - (o.h + sw))) < 0.17) || dd < 16) seen = true;
+      }
+      if (seen) { m.spot += dt; if (m.spot > 2.2) return { fail: 'Devriye projektörü seni yakaladı' }; } else m.spot = Math.max(0, m.spot - dt * 0.6);
+      m.tx = x; m.tz = z; markerGroup.visible = true;
+      if (d < m.wr[m.wi]) { m.wi++; AudioSys.pickup(); if (m.wi >= m.wp.length) return { ok: true }; const [nx, nz] = m.wp[m.wi]; ST5_way(nx, nz, m.wl[m.wi]); setMarker(nx, nz, 'story'); floatText(`🌊 ${m.wl[m.wi - 1]} geçildi · sırada ${m.wl[m.wi]}`); }
+      return { extra: ` · ${Math.round(d)} m${seen ? ' · 🔦 IŞIKTASIN!' : near < 130 ? ' · 🚤 devriye yakın' : ''}${onB ? '' : ' · ⛵ tekneye bin'}` };
+    },
+    end(m) { ST5_wayClear(); for (const o of m.pat || []) { ST5_fxOff(o.L); const c = o.c, i = ST5.cars.indexOf(c); if (i >= 0) ST5.cars.splice(i, 1); if (cars.includes(c)) removeCar(c); } m.pat = []; },
+  },
+  st5_fly: {
+    setup(m) {
+      const A = airlSite('vb'); m.S = ST5_GS(); try { MEM2.need && MEM2.need('air.gs'); } catch (e) { } m.pilot = hasDoc('pilot'); m.fph = 'board'; m.warnT = 0; m.off = 0;
+      if (m.pilot) { const c = m.pl = createPlane('airlTP', '#f2f2ee', A.st.x, A.st.z, A.st.h, false); c.st5 = true; c.st5m = state.mission; ST5.cars.push(c); ST5_way(A.st.x, A.st.z, 'Kargo uçağı'); }
+      else ST5_way(...ST5_AYL(), 'Pilot Aylin');
+      const [ax, az] = ST5_AYL(); m.ah = ST5_hum(ST5_LOOK.st5_ayl, ax, az, Math.PI);
+    },
+    tick(dt, m) {
+      const S = m.S;
+      if (!m.pilot) {
+        if (m.fph === 'done') return { ok: true };
+        if (m.fph === 'ride') return { extra: ' · ✈ uçuş sürüyor' };
+        const [gx, gz] = ST5_AYL(), d = Math.hypot(player.pos.x - gx, player.pos.z - gz); if (d > 6) rstSet(m, gx, gz); else markerGroup.visible = false;
+        if (d < 4 && !state.inCar) ST5.ia = { label: '✈ PİLOT AYLİN İLE UÇ', fn: () => st5AutoFly(m) };
+        return { extra: ` · ${Math.round(d)} m · pilot lisansın yok: Aylin uçuracak` };
+      }
+      const c = m.pl; if (!c || !cars.includes(c) || c.dead) return { fail: 'Kargo uçağı düştü' };
+      const p = c.group.position, inIt = state.inCar === c;
+      if (m.fph === 'board') { rstSet(m, p.x, p.z, c.y); if (inIt) { m.fph = 'roll'; ST5_way(S.cx, S.cz, S.n); showBig('✈ KARGO UÇUŞU', '#7dd8ff', 3, `${S.code} · ${S.n} · kanıt dosyası ve numune varilleri yüklendi`); } return { extra: ' · ✈ kargo uçağına bin' }; }
+      if (!inIt) { m.off += dt; if (m.off > 60) return { fail: 'Uçağı terk ettin' }; } else m.off = 0;
+      const alt = c.y - planeFloor(p.x, p.z), ground = alt < 0.3; m.warnT -= dt;
+      if (m.fph === 'roll' && !ground && alt > 12) { m.fph = 'air'; floatText('🛫 Kalkış! Güneş Ovası Pisti\'ne uç'); }
+      if (m.fph === 'air' && ground) { if (airlInRwy(S, p.x, p.z, 5)) { m.fph = 'land'; showBig('🛬 İNİŞ', '#7dff9a', 2.4, S.n); } else if (m.warnT <= 0) { m.warnT = 5; floatText('⚠ Burası Güneş Ovası Pisti değil · tekrar kalk'); } }
+      if (m.fph === 'land') { if (!ground && alt > 15) m.fph = 'air'; else if ((c.speed || 0) < 3) return { ok: true }; }
+      const dd = Math.hypot(p.x - S.cx, p.z - S.cz); m.tx = S.cx; m.tz = S.cz; markerGroup.visible = true; markerGroup.position.set(S.cx, groundY(S.cx, S.cz), S.cz);
+      return { extra: ` · ${Math.round(dd)} m · irtifa ${Math.round(alt)} m${m.fph === 'roll' ? ' · 🛫 gaz ver ve kalk' : m.fph === 'land' ? ' · 🛬 dur' : ''}` };
+    },
+    end() { ST5_wayClear(); },
+  },
+};
+function st5AutoFly(m) {
+  m.fph = 'ride'; const f = $('fade'); if (f) f.style.opacity = 1; AudioSys.tone(520, 0.3, 0.08, 'sine');
+  showBig('✈ PİLOT AYLİN UÇUYOR', '#7dd8ff', 2.6, 'Kırlangıç 48 · Güneş Ovası Pisti');
+  setTimeout(() => {
+    const S = m.S, x = S.st.x, z = S.st.z; if (state.inCar) exitCar(true); player.pos.set(x, groundY(x, z) + 0.1, z); player.vy = 0;
+    if (!MP.on) { state.time = (state.time + 0.7) % 24; state.lastHour = Math.floor(state.time); }
+    if (f) f.style.opacity = 0; m.fph = 'done'; showBig(`🛬 ${S.n.toLocaleUpperCase('tr')}`, '#7dff9a', 2.6, 'Aylin uçağı pürüzsüz indirdi');
+  }, 1400);
+}
+// ---------------- start / win / fail / retry
+function st5Start(k, from = 0, replay = false, keep = null) {
+  const C = ST5_CH[k]; if (!C) return;
+  if (state.mission) { floatText('Önce mevcut görevi bitir'); return; }
+  if (typeof JOB !== 'undefined' && JOB.cur) { floatText('📰 Önce mesaini bitir'); return; }
+  const go = () => {
+    if (state.mission) return;
+    const L = ST5_L(), stages = C.stages();
+    const m = { type: 'h2', title: C.t, stages, si: from - 1, x: player.pos.x, z: player.pos.z, tx: player.pos.x, tz: player.pos.z, time: 9999, icon: '📰', st5: k, st5Rep: replay,
+      reward: replay ? Math.round(C.reward * 0.3 / 10) * 10 : C.reward, st5T0: keep ? state.now - keep.el : state.now, tries: keep ? keep.tries : 0, winMsg: `Bölüm ${k + 1}/8 · ${C.t}`, onWin: st5Win };
+    state.mission = m; if (!keep) L.plays = (L.plays || 0) + 1;
+    if (C.setup) C.setup(m);
+    showBig(`📰 Bölüm ${k + 1}: ${C.t}`, '#ff8a5a', 2.6, keep ? `↻ Kontrol noktası · aşama ${from + 1}/${stages.length}` : `${C.region} · ödül $${m.reward.toLocaleString('tr-TR')}${replay ? ' · tekrar oynama' : ''}`);
+    nextH2(m);
+  };
+  if (from > 0 || keep) go(); else { const sp = ST5_SP[C.at]() || [player.pos.x + 2, player.pos.z]; ST4_talkCut(C.intro, sp, go); }
+}
+function st5Win(m) {
+  const k = m.st5, C = ST5_CH[k], L = ST5_L(), el = Math.round(state.now - m.st5T0), first = !L.done[k];
+  L.done[k] = 1; if (!m.st5Rep && k === L.ch) L.ch = k + 1;
+  const rec = !L.best[k] || el < L.best[k]; if (rec) L.best[k] = el;
+  addRep(m.st5Rep ? Math.round(C.rep / 3) : C.rep, '📰 Körfez Dosyası');
+  if (MP.on && !m.st5Rep) mpSend({ t: 'st5', k: 'ch', c: k, n: MP.name });
+  if (typeof breakingNews === 'function' && !m.st5Rep && (k === 0 || k === 7)) try { breakingNews(k === 0 ? 'Limanda gizli varil dökümü: körfez kirleniyor' : 'Saran Lojistik körfezi zehirledi: kanıtlar ortada'); } catch (e) { }
+  saveGame();
+  setTimeout(() => {
+    const after = () => {
+      if (k === ST5_CH.length - 1 && first) {
+        L.out = 1; L.tro = 1; st5Outfit(true); saveGame();
+        showBig('📰 KÖRFEZ DOSYASI KAPANDI', '#ff8a5a', 5, '🕵 Araştırmacı Gazeteci kıyafeti + 🏆 Altın Kalem Ödülü (evinin dekorasyon menüsünde ücretsiz)'); AudioSys.success();
+        ST4_cut({ x: player.pos.x, y: player.pos.y + 1.4, z: player.pos.z }, { r: 3.6, h: 0.2, spd: 0.5, dur: 5, fov: 45 });
+        return;
+      }
+      const N = ST5_CH[L.ch]; if (!m.st5Rep && N) floatText(`📰 Sıradaki: ${N.t} · ${ST5_SPN[N.at]}`);
+    };
+    rstToast(`<div style="font-size:12px;opacity:.6">📰 Bölüm ${k + 1}/8</div>⏱ ${tFmt(el)}${rec ? ' · 🆕 rekor' : ''}`);
+    if (!state.dialog && !state.mission) showDialog(C.outro, after); else after();
+  }, 2600);
+}
+function st5Retry() {
+  const R = ST5.retry; if (!R || state.mission || state.dead) return;
+  ST5.retry = null; st5Pill(false); st5Start(R.k, R.si, R.rep, { el: R.el, tries: R.tries });
+}
+function st5Pill(on) {
+  let el = $('st5Retry');
+  if (!el) { el = document.createElement('button'); el.id = 'st5Retry'; el.style.cssText = 'position:fixed;left:50%;bottom:36%;transform:translateX(-50%);z-index:25;display:none;background:#4a1a0ad8;color:#fff;border:2px solid #ff8a5a;border-radius:14px;padding:10px 18px;font:800 16px Barlow,sans-serif;cursor:pointer;white-space:nowrap;pointer-events:auto;max-width:94vw;overflow:hidden;text-overflow:ellipsis';
+    const f = e => { e.preventDefault(); e.stopPropagation(); st5Retry(); }; el.addEventListener('click', f); el.addEventListener('touchstart', f, { passive: false }); document.body.appendChild(el); }
+  el.style.display = on ? 'block' : 'none';
+  if (on && ST5.retry) { const t = `↻ ${ST5_CH[ST5.retry.k].t} · tekrar dene · O · ${Math.ceil(ST5.retry.t)} sn`; if (!PERF_same(el, t)) el.textContent = t; }
+}
+// ---------------- 🕵 Araştırmacı Gazeteci outfit (look.hat = 'st5': fedora + gold band + press card, through costumeHatParts → remote players see it too)
+function ST5_hatParts(look, C) {
+  const c = look.hatColor || '#34343a';
+  return [C(new THREE.CylinderGeometry(0.1, 0.118, 0.12, 16).translate(0, 1.92, -0.005), c), C(new THREE.CylinderGeometry(0.2, 0.2, 0.012, 20).translate(0, 1.865, -0.005), c),
+    C(new THREE.CylinderGeometry(0.119, 0.119, 0.025, 16).translate(0, 1.875, -0.005), '#d8b040'), C(new THREE.BoxGeometry(0.055, 0.04, 0.004).rotateY(-0.55).translate(0.07, 1.905, 0.088), '#f4f4f0'),
+    C(new THREE.BoxGeometry(0.04, 0.008, 0.005).rotateY(-0.55).translate(0.071, 1.9, 0.091), '#c8202a')];
+}
+costumeHatParts = (f => function (look, C) { if (look.hat === 'st5') return ST5_hatParts(look, C); return f(look, C); })(costumeHatParts);
+function st5Outfit(on) {
+  const L = ST5_L(), lk = state.look; if (!lk || !L.out) return;
+  if (on && !L.wear) { L.prev = {}; for (const k of ST5_OUT_KEYS) L.prev[k] = lk[k] === undefined ? null : lk[k]; Object.assign(lk, ST5_OUTFIT); L.wear = 1; floatText('🕵 Araştırmacı Gazeteci kıyafetini giydin'); }
+  else if (!on && L.wear) { const P = L.prev || {}; for (const k of ST5_OUT_KEYS) { if (P[k] == null) delete lk[k]; else lk[k] = P[k]; } if (lk.hat === 'st5') delete lk.hat; L.wear = 0; L.prev = null; floatText('👕 Kendi kıyafetine döndün'); }
+  else return;
+  applyLook(); saveGame(); AudioSys.pickup();
+}
+// ---------------- 🏆 Altın Kalem Ödülü: a free home decoration once the story is finished (the shop hides locked items)
+FURN.st5pen = { n: 'Altın Kalem Ödülü', i: '🖋', p: 0, w: 0.5, d: 0.4, h: 0.95, cols: ['#e8b830', '#d8d8e0'], lock: () => !ST5_L().tro };
+furnMesh2 = (f => function (k, B, Cy, GL, C, c, g) {
+  if (k !== 'st5pen') return f(k, B, Cy, GL, C, c, g);
+  B(0, 0, 0, 0.44, 0.1, 0.34, '#3a2418'); B(0, 0.1, 0, 0.34, 0.07, 0.26, '#1a1a1e'); B(0, 0.04, 0.171, 0.26, 0.05, 0.004, '#e8d8a0');
+  Cy(0, 0.17, 0, 0.07, 0.05, c, 0.09, 12);
+  g.add(new THREE.Mesh(merge([C(new THREE.CylinderGeometry(0.03, 0.03, 0.58, 12).rotateZ(0.42).translate(-0.11, 0.48, 0), c), C(new THREE.ConeGeometry(0.03, 0.1, 12).rotateZ(Math.PI + 0.42).translate(0.017, 0.17 + 0.05, 0), '#2a2a2e'),
+    C(new THREE.CylinderGeometry(0.034, 0.034, 0.05, 12).rotateZ(0.42).translate(-0.205, 0.69, 0), '#1a1a1e'), C(new THREE.BoxGeometry(0.008, 0.16, 0.012).rotateZ(0.42).translate(-0.19, 0.63, 0.03), c)]), FURN_MAT));
+  GL.push(C(new THREE.OctahedronGeometry(0.035).translate(-0.24, 0.8, 0), '#fff4c0'));
+  return true;
+})(furnMesh2);
+// ---------------- giver NPC (lazy: built the first time you come near), press desk, marker sprite
+function ST5_buildProps() {
+  if (ST5.props) return;
+  const parts = [], bx = (w, h, d, x, y, z, col) => parts.push(colorize(new THREE.BoxGeometry(w, h, d).translate(x, y, z), col));
+  bx(1.1, 0.05, 0.6, 0, 0.76, 0, '#5a4430'); for (const [a, b] of [[-0.5, -0.24], [0.5, -0.24], [-0.5, 0.24], [0.5, 0.24]]) bx(0.05, 0.74, 0.05, a, 0.37, b, '#2a2a2e');
+  for (let i = 0; i < 4; i++) bx(0.34, 0.02, 0.24, -0.25, 0.8 + i * 0.02, 0.02, i % 2 ? '#e8e4d8' : '#f4f1ea'); bx(0.3, 0.012, 0.03, -0.25, 0.885, -0.06, '#c8202a');
+  bx(0.34, 0.02, 0.24, 0.24, 0.79, 0, '#2a2a30'); parts.push(colorize(new THREE.BoxGeometry(0.34, 0.22, 0.015).rotateX(-0.25).translate(0.24, 0.9, -0.12), '#1a1a22'));
+  parts.push(colorize(new THREE.CylinderGeometry(0.012, 0.012, 1.3, 6).translate(0.75, 0.65, 0.2), '#2a2a2e'), colorize(new THREE.SphereGeometry(0.055, 8, 6).translate(0.75, 1.33, 0.2), '#c8202a'), colorize(new THREE.CylinderGeometry(0.16, 0.18, 0.03, 10).translate(0.75, 0.015, 0.2), '#2a2a2e'));
+  const G = new THREE.Group(); G.add(new THREE.Mesh(merge(parts), ST5_mat())); G.visible = false; scene.add(G); ST5.props = G;
+  ST5.sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: canvasTex(128, 128, g => { g.fillStyle = '#ff8a5a'; g.beginPath(); g.arc(64, 64, 58, 0, 7); g.fill(); g.strokeStyle = '#4a1a0a'; g.lineWidth = 6; g.stroke(); g.font = '68px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('📰', 64, 70); }), depthTest: true }));
+  ST5.sprite.scale.set(1.1, 1.1, 1); ST5.sprite.visible = false; scene.add(ST5.sprite);
+}
+function ST5_npcFor(who) {
+  if (ST5.npcK === who && ST5.npc.h) return ST5.npc.h;
+  if (ST5.npc.h) { disposeHuman(ST5.npc.h); ST5.npc.h = null; }
+  const h = makeHuman(ST5_LOOK[who] || ST5_LOOK.st5_def); scene.add(h.g); ST5.npc.h = h; ST5.npcK = who; return h;
+}
+function st5Update(dt) {
+  ST5.gcT = (ST5.gcT || 0) - dt;   // vehicles left behind after a chapter (not the one you drive) go away once you are far
+  if (ST5.gcT <= 0) { ST5.gcT = 2; if (!state.mission || state.mission.st5 == null) for (const c of ST5.cars.slice()) { const p = c.group.position; if (c !== state.inCar && Math.hypot(p.x - player.pos.x, p.z - player.pos.z) > 120) { ST5.cars.splice(ST5.cars.indexOf(c), 1); if (!cars.includes(c)) continue; if (c.spec && c.spec.sail) SAIL_dropLoaner(c); else removeCar(c); } } }
+  if (ST5.ia) { if (!state.dialog) state.interact = ST5.ia; ST5.ia = null; }
+  const R = ST5.retry;
+  if (R) { if (state.mission) { ST5.retry = null; st5Pill(false); } else if (!state.dead) { R.t -= dt; if (R.t <= 0) { ST5.retry = null; st5Pill(false); } else st5Pill(true); } else st5Pill(false); }
+  const m = state.mission; if (m && m.st5 != null) for (const h of ST5.hum) if (h !== (m.tl && m.tl.h) && h !== (m.cc && m.cc.h) && h.g.rotation.x === 0 && !(m.men && m.men.includes(h)) && h !== m.nh) animHuman(h, 0, dt, false);
+  const L = ST5_L(), C = ST5_CH[L.ch], sp = C && ST5_SP[C.at](), P = player.pos, show = !!sp && st5Free() && Math.hypot(P.x - sp[0], P.z - sp[1]) < 150;
+  if (!show) { if (ST5.props && ST5.props.visible) { ST5.props.visible = ST5.sprite.visible = false; if (ST5.npc.h) ST5.npc.h.g.visible = false; }
+    if (ST5.npc.h && (!sp || Math.hypot(P.x - sp[0], P.z - sp[1]) > 400)) { disposeHuman(ST5.npc.h); ST5.npc.h = null; ST5.npcK = null; } return; }
+  ST5_buildProps();
+  const h = ST5_npcFor(C.who), [x, z] = sp, y = groundY(x, z);
+  h.g.visible = ST5.props.visible = ST5.sprite.visible = true;
+  ST5.props.position.set(x + 1.4, groundY(x + 1.4, z + 0.6), z + 0.6);
+  h.g.position.set(x, y, z); if (!state.dialog) h.g.rotation.y = Math.atan2(P.x - x, P.z - z); animHuman(h, 0, dt, false);
+  ST5.sprite.position.set(x, y + 3.3 + Math.sin(state.now * 2.2) * 0.12, z);
+  if (Math.hypot(P.x - x, P.z - z) < 3.2 && !state.interact && !state.dead && !state.dialog) state.interact = state.inCar ? { label: `📰 ${CHARS[C.who].name} · araçtan in`, fn: null } : { label: `📰 KÖRFEZ DOSYASI · Bölüm ${L.ch + 1}/8: ${C.t}`, fn: () => st5Start(L.ch) };
+}
+// ---------------- phone app
+function st5App(head) {
+  const L = ST5_L(), n = Math.min(ST5_CH.length, L.ch), cur = ST5_CH[L.ch];
+  const bar = ST5_CH.map((C, k) => `<i style="flex:1;height:8px;border-radius:4px;background:${L.done[k] ? '#ff8a5a' : k === L.ch ? '#ff8a5a55' : '#ffffff22'}"></i>`).join('');
+  let h = head('📰 Manşet', '#8a2a1a') + `<div class="phBody"><div class="phBal"><small>Körfez Dosyası · Defne Aras ile Saran Lojistik'in peşinde</small><b>${n}/${ST5_CH.length} bölüm</b><div style="display:flex;gap:3px;margin-top:6px">${bar}</div></div>`;
+  if (cur) h += `<div class="phRow"><i class="phIc">📰</i><div><b>Sıradaki: ${cur.t}</b><small>${cur.region} · ${CHARS[cur.who].name} · ${ST5_SPN[cur.at]} · ödül $${cur.reward.toLocaleString('tr-TR')}</small></div><button class="phBtn" data-st5go="1">📍 Git</button></div>`;
+  else h += `<p class="phNote">🎉 Körfez Dosyası kapandı! Bölümleri tekrar oynayıp rekor kır.</p>`;
+  if (ST5.retry) h += `<div class="phRow"><i class="phIc">↻</i><div><b>${ST5_CH[ST5.retry.k].t}</b><small>Kontrol noktasından devam et</small></div><button class="phBtn" data-st5retry="1">↻ Devam</button></div>`;
+  if (L.out) h += `<div class="phRow"><i class="phIc">🕵</i><div><b>Araştırmacı Gazeteci kıyafeti</b><small>Trençkot, altın bantlı fötr ve basın kartı · online herkes görür</small></div><button class="phBtn" data-st5out="1">${L.wear ? 'ÇIKAR' : 'GİY'}</button></div>`
+    + `<div class="phRow"><i class="phIc">🏆</i><div><b>Altın Kalem Ödülü</b><small>Evinin dekorasyon menüsünde (🛒 Mobilya) ücretsiz</small></div></div>`;
+  else h += `<div class="phRow"><i class="phIc">🎁</i><div><b>Final ödülü: 🕵 Araştırmacı Gazeteci kıyafeti + 🏆 Altın Kalem</b><small>8. bölümü bitirince açılır</small></div></div>`;
+  h += `<div class="phSec">BÖLÜMLER</div>`;
+  ST5_CH.forEach((C, k) => {
+    const done = !!L.done[k];
+    h += done ? `<div class="phRow"><i class="phIc">✅</i><div><b>${k + 1}. ${C.t}</b><small>${C.region}${L.best[k] ? ' · rekor ' + tFmt(L.best[k]) : ''}</small></div><button class="phBtn" data-st5rep="${k}">↻ Oyna</button></div>`
+      : `<div class="phRow"><i class="phIc">${k === L.ch ? '▶' : '🔒'}</i><div><b>${k + 1}. ${k === L.ch ? C.t : '???'}</b><small>${k === L.ch ? C.region + ' · ' + ST5_SPN[C.at] : 'Kilitli'}</small></div></div>`;
+  });
+  return h + '<p class="phNote">İlerlemen sana özel; online odada herkes kendi bölümünü oynar. Bölümlerde basın kamerası, canlı yayın, dikiş, otobüs, karaoke, akvaryum, arsa, yelken ve uçuş var.</p></div>';
+}
+function st5AppClick(d) {
+  if (d.st5go) { const p = st5Giver(), C = ST5_CH[ST5_L().ch]; if (p && C) { state.waypoint = { x: p[0], z: p[1], label: '📰 ' + CHARS[C.who].name }; floatText(`📍 ${CHARS[C.who].name} işaretlendi`); } else floatText('📍 Yer henüz hazır değil'); closePhone(); return true; }
+  if (d.st5retry) { closePhone(); st5Retry(); return true; }
+  if (d.st5out) { const L = ST5_L(); st5Outfit(!L.wear); closePhone(); return true; }
+  if (d.st5rep != null) { const k = +d.st5rep; closePhone(); if (state.inCar) { floatText('Tekrar oynamak için araçtan in'); return true; } st5Start(k, 0, true); return true; }
+  return false;
+}
+{ const i = APPS.findIndex(a => a[0] === 'settings'); APPS.splice(i < 0 ? APPS.length : i, 0, ['st5', '📰', 'Manşet', '#8a2a1a']); }
+PLUG.apps.st5 = { html: st5App, click: st5AppClick };
+HUDX_REG.push(hudxR('st5Retry', '💬 Körfez Dosyası tekrar', 'pill', 'dt')); HUDX_BY.st5Retry = HUDX_REG[HUDX_REG.length - 1];
+OBD_F.push({ k: 'st5', c: 'hikaye', ic: '📰', n: 'Manşet: Körfez Dosyası', d: 'Muhabir Defne Aras ile 8 bölümlük gazetecilik gerilimi: basın kamerası, canlı yayın, otobüs takibi, karaoke şifresi, gece yelkeni ve kargo uçuşu. Üstünde 📰 dönen kişiyi bul.', p: () => OBD_xz(st5Giver()), r: 30, ring: 1, app: 'st5', u: () => ST5_L().ch > 0 });
+// ---------------- map markers, multiplayer feed, keys
+PLUG.dots.push(dot => { if (state.interior) return; const p = st5Giver(); if (p && !state.mission) dot(p[0], p[1], '#ff8a5a', 9, true); });
+PLUG.packets.push(d => {
+  if (d.t !== 'st5') return false;
+  if (d.k === 'ch' && Number.isInteger(d.c) && ST5_CH[d.c]) floatText(`📰 ${String(d.n || 'Bir oyuncu').slice(0, 24)} · Körfez Dosyası: ${ST5_CH[d.c].t} ✓`);
+  return true;
+});
+PLUG.keys.push(e => { if (e.code === 'KeyO' && ST5.retry && !state.mission && !state.shopOpen && !state.dialog && !state.phoneOpen) { st5Retry(); return true; } return false; });
+// ---------------- wiring (STAGE_X / missionEnd / story app / POIs are defined later in main.js → hook up once the world is built)
+PLUG.build.push(() => {
+  Object.assign(STAGE_X, ST5_STAGES);
+  { const _me = missionEnd; missionEnd = function (ok, sub) {
+    const m = state.mission, r = _me(ok, sub);
+    if (m && m.st5 != null) {
+      ST4_cutEnd(); ST5_clean(m, ok);
+      if (!ok) { ST5_cars(false);
+        ST5.retry = { k: m.st5, si: (() => { let s = Math.max(0, m.si); while (s > 0 && (m.stages[s].noCp || (m.stages[s - 1] && m.stages[s - 1].noCpNext && m.stages[s].noCp))) s--; while (s > 0 && m.stages[s - 1].noCpNext) s--; return s; })(), rep: !!m.st5Rep, t: 30, tries: (m.tries || 0) + 1, el: state.now - m.st5T0 }; }
+      else setTimeout(() => { ST5_clean(m); ST5_cars(false, m); }, 9000);
+    }
+    return r;
+  }; }
+  { const _sp = storyPhoneHtml; storyPhoneHtml = function (head) { const L = ST5_L(), C = ST5_CH[L.ch]; return _sp(head).replace(/<\/div>$/, `<div class="phSec">📰 KÖRFEZ DOSYASI · ${Math.min(L.ch, 8)}/8</div><div class="phRow"><i class="phIc">📰</i><div><b>${C ? C.t : 'Tamamlandı ✅'}</b><small>${C ? CHARS[C.who].name + ' · ' + ST5_SPN[C.at] : 'Tüm bölümler bitti'}</small></div>${C ? '<button class="phBtn" data-st5go="1">📍 Git</button>' : ''}</div></div>`); }; }
+  { const _sc = storyPhoneClick; storyPhoneClick = function (d) { if (d.st5go) return st5AppClick(d); return _sc(d); }; }
+  { const _g = gatherPOIs; gatherPOIs = function () { const P = _g(), L = ST5_L(), C = ST5_CH[L.ch]; if (C && !state.mission) { const s = ST5_SP[C.at](); if (s) P.push({ n: `Körfez Dosyası: ${C.t}`, cat: 'gorev', ic: '📰', x: s[0], z: s[1], sub: `${CHARS[C.who].name} seni bekliyor · ${ST5_SPN[C.at]}` }); } return P; }; }
+});
+PLUG.update.push(st5Update);
+
 function polMapDots(dot) { const E = PCR.call; if (!E || state.interior) return; const w = state.waypoint; if (w && w.pol) dot(w.x, w.z, Math.sin(state.now * 8) > 0 ? '#3a7aff' : '#ff3040', 10, true); }
 // ---------------- station: rank, vehicles by rank, dispatch toggle
 { const _si = stationItems;

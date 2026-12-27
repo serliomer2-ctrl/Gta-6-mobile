@@ -1990,6 +1990,57 @@ Yeni oyun metni eklenmedi. "Bayıldın" sözcüğünün çevirisi zaten vardı. 
 - `bNewsr` (basın düğmesi) HUD düzenleyicisine kayıtlı değil, taşınamıyor. Yakıt göstergesi göründüğünde 390×844'te ona yakın duruyor.
 - Feribot ve Ada Hattı teknesi yelkenlilerle çarpışmıyor. Bu durum motorlu teknelerde de aynı.
 
+## 📰 Manşet: Körfez Dosyası — 8 bölümlük gazetecilik gerilimi
+- **Hikâye:** Vista Haber'in araştırmacı muhabiri **Defne Aras** 🖋, gece körfeze zehirli varil döktüren **Saran Lojistik**'in peşinde. Yanında yaralı muhbir **Tuna** 🕶, deniz biyoloğu **Dr. Mercan Ilgaz** 🐠, yaşlı denizci **Kaptan Sedat** ⚓ ve kargo pilotu **Pilot Aylin** ✈ var. Karşılarında patron **Cemil Saran** 🦈 ve muhasebecisi **"Muhasebeci" Nail** 🧮 duruyor. Yedi karakterin de el çizimi SVG portresi var. Hepsi özgün.
+- **Nereden başlar:** Bölümü veren kişinin üstünde 📰 işareti döner, yanında gazeteli, dizüstü bilgisayarlı ve mikrofonlu küçük bir basın masası durur. Sırayla şu yerlerde bekler: Vista Haber binası → Sahil iskelesi → Vista Hastanesi → Mikrofon Karaoke Bar → Hayvanat bahçesi girişi → Park Sırtı Arsası → Vista Yelken Kulübü → Mavi Koy.
+  - Haritada turuncu yanıp sönen bir nokta görünür. Vista Haritalar aramasında "Körfez Dosyası: …" diye çıkar. Rehber'de de bir satırı var.
+  - Telefonda **📰 Manşet** uygulaması bulunur. Hikâye uygulamasının sonundaki satırda da "📍 Git" düğmesi var.
+- **Bölümler** (her biri en yeni sistemlerden birini kullanır):
+  1. **İhbar** (Sahil): İskeledeki varilleri incelersin. **📸 Basın kamerasıyla** (Vista Haber'in kamerası ve puanlaması) sızdıran "SRN" damgalı varili fotoğraflarsın. Bunun için en az 40 puanlık bir kare gerekir. Ardından Saran'ın iki adamıyla çatışırsın. Sonunda kırmızı halkada **🔴 canlı yayın** yaparsın: manşet, kime söz verileceği ve kanıt hakkında 3 soru gelir, en az 2'sini doğru bilmen gerekir.
+  2. **Yaralı Muhbir** (Sanayi): Sanayi durağının arkasında vurulmuş olarak yatan Tuna'yı bulursun. Onu pusuya rağmen hastaneye götürürsün. Hastanenin acil servisinde 4. yatakta **🪡 dikiş mini oyununu** (Vista Hastanesi'nin dikişi) oynarsın.
+  3. **Hat 2** (🚌): Kuzey Kapı durağında Nail'e sezdirmeden yaklaşır ve telefon konuşmasını dinlersin. Sonra durakta **aynı otobüse yolcu olarak** bilet alırsın: Hat 2, Cumhuriyet Caddesi. Yanlış durağa bilet alırsan bilet iptal edilir ve paran iade edilir. İndikten sonra Nail'i yürüyerek takip edersin. Çok yaklaşma, uzak da kalma. Nail ara sıra arkasına bakar.
+  4. **Karaoke Şifresi** (🎤): Karaoke bara girip Nail'in şarkısı **"Sahil Yolunda"**yı söylersin. Her dizede ekranın köşesinde bir harf yanar ve harfler sağ üstteki rozette birikir. Şarkıyı en az 1 ★ ile bitirince harflerden şifreyi çözersin: AKVARYUM.
+  5. **Akvaryum Buluşması** (🐠): Defne bir basın kartı verir, hayvanat bahçesine ücretsiz girersin. Dr. Mercan ile **akvaryum tünelinde** buluşursun. Köpekbalığı tankının önünde konuşmanızı dinleyen adamı basın kamerasıyla fotoğraflarsın. Adam kaçar, onu yayan kovalayıp yakalarsın. Düşürdüğü kartı alırsın.
+  6. **Arsa Nöbeti** (🏗): Gece 23:00'te **Park Sırtı Arsası**nın köşesinde saklanıp nöbet tutarsın. Arsa senin ve üstünde ev kurduysan evinin içinden gözetlersin. Farları kapalı bir kamyonet gelir ve iki adam varilleri indirir. **🔭 Dürbünle** plakayı, varilleri ve ustabaşını kaydedersin. Fark edildiğinde **araba kovalamacası** başlar: Defne'nin arabasıyla kamyoneti çarparak ya da ateş ederek durdurursun. Kamyonet Sanayi'ye ulaşırsa bölüm başarısız olur.
+  7. **Gece Kaçışı** (⛵): Kaptan Sedat'ın kulüp omurgalısıyla gece Doğu Adaları'na yelken açarsın. Ortak rüzgâr ve yelken fiziği kullanılır, ıskotayı otomatik trim ayarlar. Gece akıntısı seni adalara doğru iter. **Devriye tekneleri** daire çizerek dolaşır ve **dönen projektörleriyle** körfezi tarar. Işıkta 2 saniyeden fazla kalırsan yakalanırsın. Önce Fener Adası açıklarından geçer, sonra Mavi Koy İskelesi'ne varırsın.
+  8. **Son Manşet** (✈ + 🏜): Ada Hattı ile havalimanına dönersin. **Kırlangıç 48 kargo uçağıyla** Batı Çölü'ndeki **Güneş Ovası Pisti**'ne uçar ve inersin. Pilot lisansın yoksa Pilot Aylin uçağı uçurur. Pistte Saran'ın 5 korumasıyla **son çatışma** olur. Saran teslim olur ve pistte son canlı yayını yaparsın.
+- **Sinematik:** Bölüm başındaki diyaloglarda kamera konuşan kişi ile seni çevreleyerek döner. Finalde kamera seni yeni kıyafetinle çevreler.
+- **Ödüller:**
+  - Bölümler $3.000 ile $15.000 arasında para ve itibar verir.
+  - Final ödülü **🕵 Araştırmacı Gazeteci kıyafeti**: deve tüyü trençkot ve altın bantlı koyu fötr şapka. Şapkanın bandında küçük bir basın kartı vardır (`look.hat = 'st5'`). Kıyafet bitişte otomatik giyilir, uygulamadan GİY / ÇIKAR yapılır. Online'da herkes görür.
+  - Bir de **🏆 Altın Kalem Ödülü** kazanırsın: ceviz kaideli, altın dolma kalemli bir ev dekorasyonu. Evinin dekorasyon menüsünde (🛒 Mobilya) ücretsiz alınır. Kazanana kadar mağazada görünmez.
+  - Bölüm 1 ve 8 bitince haber bandında SON DAKİKA haberi çıkar.
+- **Başarısız olursan:** 30 sn boyunca "↻ … tekrar dene" düğmesi çıkar (ya da O tuşu). Son kontrol noktasından devam edersin. Takip, kovalama ve dürbün aşamaları kontrol noktasında kendi başlangıçlarından yeniden başlar.
+- **Tekrar oynama:** Bitmiş bölümleri uygulamadan tekrar oynayabilirsin. Ödülün %30'unu alırsın. Rekor süreler kaydedilir.
+- **Kontroller:** Mevcut düğmeler ve tuşlar kullanılır: E / eylem düğmesi, basılı tutma, Z / 📸 basın kamerası, 1/2/3 ya da dokunarak canlı yayın, parmakla ya da fareyle dikiş, karaoke tuşları, dürbün sürükleme, yelken düğmeleri, uçak kontrolleri.
+- **Online:**
+  - İlerleme kişiseldir (`life62`). Her oyuncu kendi bölümünü oynar.
+  - Bölümdeki kişiler, kamyonet, devriye tekneleri ve kargo uçağı yereldir, bu yüzden senkron sorunu olmaz.
+  - Bölüm bitince odaya duyuru gider (`{ t: 'st5', k: 'ch' }`).
+  - Gece/gündüz değişimi yalnızca çevrimdışı oyunda yapılır.
+- **Bellek:**
+  - Doğuşta ek bir şey kurulmaz. Ölçümler Düşük ve Çok Düşük kalitede, GC sonrası yapıldı:
+    - masaüstü Düşük: JS heap modülsüz 78,9–79,4 MB, modüllü 79,0–79,2 MB
+    - telefon Çok Düşük: JS heap modülsüz 72,7–73,5 MB, modüllü 72,4–73,2 MB
+  - Görev veren kişi ve masa yalnızca 150 m içinde kurulur ve 400 m'de silinir.
+  - Bölüm eşyaları aşama başında kurulur, bölüm bitince silinir. Bunlar varil yığını (tek mesh), halka, kişiler, kamyonet, tekneler ve uçaktır.
+  - En ağır an gece yelken bölümüdür: omurgalı ve 2 devriye teknesiyle +1,3 MB GPU geometrisi eklenir (Düşük ve Çok Düşük'te 2, diğer kalitelerde 3 devriye). Arsa nöbetinde kamyonet, 2 kişi, variller ve araba +0,66 MB tutar.
+  - Bölüm bitince ya da başarısız olunca geride kalan araçlar, sen 120 m uzaklaşınca silinir.
+- **Teknik:**
+  - Önek `st5` / `ST5`, kayıt anahtarı `life62`. Yeni doku yoktur, yalnızca 128 px'lik bir işaret sprite'ı vardır.
+  - Sistem soygun görev motoru (`STAGE_X`) üzerine kurulu. Kayıp Harita ve Kayıp Fener yardımcılarını (`rst_talk`, `rst_search`, `rstPlace`, `rstShootAt`, `rstBino*`, `ST4_cut`, `ST4_talkCut`) ve `escort` / `shootout` aşamalarını kullanır.
+  - Yeni aşama türleri: `st5_goto`, `photo`, `live`, `stitch`, `bus`, `tail`, `kar`, `catch`, `pick`, `stake`, `bino`, `chase`, `sail`, `fly`.
+  - **`patch.py` ve CSS değişikliği yoktur.** Sarmalananlar:
+    - `wphOpen` / `wphClose` / `wphShutter` / `wphCamUpdate` / `wphZoneNow`: basın kamerası
+    - `newsrQShow` / `newsrQDone`: canlı yayın ve şifre soruları
+    - `rstBinoMark`: dürbün mesajı
+    - `costumeHatParts`: şapka
+    - `furnMesh2`: Altın Kalem
+    - `missionEnd`, `storyPhoneHtml`, `storyPhoneClick`, `gatherPOIs`
+  - Dikiş, hastanenin içinde mevcut `medMg('stitch')` ile oynanır. Vista Hastanesi mini oyunları hastane dışında kapattığı için dikiş içeride yapılır.
+  - Tüm metinler en/de/es/pt/fr/ru dillerine çevrildi.
+  - Test kancaları: `st5Start(k, aşama)`, `ST5_L()`, `ST5_SP`, `st5Retry()`.
+
 ## 🎨 Görsel iyileştirmeler (3D modeller)
 - 🔫 Silahlar artık sınıfına göre farklı görünüyor: tabanca, UZI tipi hafif makineli, dürbünlü taramalı tüfek, ahşap kundaklı pompalı, omuz roketatarı ve parlayan bobinli lazer — elindeki silah seçtiğin silaha göre anında değişiyor (kaplamalar/altın skin aynen çalışıyor).
 - 🧍 Silah artık eldeki avuca oturuyor ve nişan alırken namlu ileri bakıyor (eskiden hazır karakterlerde kolun içinde kayboluyordu); NPC'ler, polisler ve çeteciler de tabanca/UZI/pompalı taşıyor.
