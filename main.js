@@ -12428,7 +12428,7 @@ const JOBS = {
 };
 const JOB = { center: null, hospital: null, cur: null, task: null, car: null, wageT: 0, npc: null, fire: null, bins: [], parcels: 0 };
 const jobLvl = k => { const x = (state.jobs && state.jobs[k] && state.jobs[k].xp) || 0; let l = 0; JOB_LVL.forEach((t, i) => { if (x >= t) l = i; }); return l; };
-const jobMult = k => 1 + jobLvl(k) * 0.15;
+const jobMult = k => (1 + jobLvl(k) * 0.15) * UNI_jobMul(k);   // 🎓 diploma perks (uni module)
 function buildJobs() {
   const pickDoor = (dists, avoid) => DOORS.filter(d => d.y0 < 1 && d.blk && dists.includes(d.blk.dist) && !d.market && !d.home && !d.jail && lifeDoorFree(d) && !avoid.some(a => a && Math.hypot(a.x - d.x, a.z - d.z) < 150)).sort((a, b) => a.id - b.id);
   const c = pickDoor(['midtown', 'downtown'], [])[3], h = pickDoor(['downtown', 'midtown', 'mixed'], [c])[0];
@@ -47159,6 +47159,1170 @@ PLUG.update.push(dt => {
   if (state.phoneOpen && state.phoneApp === 'crc' && (CRC.appT = (CRC.appT || 0) + dt) > 2) { CRC.appT = 0; const sc = $('phScreen'), y = sc ? sc.scrollTop : 0; renderPhone('crc'); if (sc) sc.scrollTop = y; }
 });
 const CRC_goSite = i => { CRC.force = i; CRC.wk = -9; CRC_siteTick(); };
+
+// ============================================================ 🎓 UNI · VİSTA ÜNİVERSİTESİ — campus, 4 faculties, 12 interactive classes, finals, GPA, diplomas (prefix uni / UNI · save key life64 · MP packet 'uni')
+//   • Campus on the open meadow at the city's north-west corner (centre UNI_C, 76 × 76 m, gate faces the city). One lazy MEM2 zone 'uni.campus':
+//     merged vertex-coloured buildings + one 512 px sign atlas; solids for every building, hedge and the stage. Students (makeHuman) only while you are near.
+//   • Öğrenci İşleri (enrol, 🪪 ID card needed) · 4 faculty doors (classes, final exam) · Kütüphane (quiet study → prep bonus) · Yemekhane (food, ☕ focus) · stage.
+//   • A class is a 1–2 minute DOM / canvas minigame (touch + mouse + keys), scored 0–100 → letter grade AA…FF (4.0 scale); 3 classes + final per faculty.
+//   • Diploma perks wrap existing careers: jobMult (patch.py → UNI_jobMul), medPay XP, newsrPublish credibility, airlPay / airlFinish, SAIL_finishMe, garage shop prices,
+//     wallet card. One-time head starts (job XP, Akademi repair skill, boat licence, sailing club membership).
+//   • Online: start a class "with classmates" → room invite, shared seed + start, scores exchanged ({ t: 'uni', k: 'inv' | 'join' | 'go' | 'sc' | 'grad' }).
+const UNI_C = { x: -378, z: -548 };
+const UNI_H = 38;
+const UNI = { Z: null, built: false, near: false, y0: 0, st: [], stOn: false, mg: null, el: null, res: null, inv: null, grp: null, study: null, cer: null, caps: null,
+  chk: 0, appT: 0, labT: 0, rec: new Map(), focus: 0, toastT: 0 };
+PLUG.save.push('life64');
+const UNI_L = () => {
+  const L = state.life64 || (state.life64 = {});
+  for (const k of ['en', 'sc', 'at', 'ex', 'dip', 'prep', 'perk']) if (!L[k] || typeof L[k] !== 'object') L[k] = {};
+  for (const k of ['hrs', 'lib', 'cls', 'aa', 'grp', 'tui', 'cer', 'coffee']) if (typeof L[k] !== 'number') L[k] = 0;
+  return L;
+};
+const UNI_W = (u, v) => [UNI_C.x + u, UNI_C.z + v];
+const UNI_fmt = n => '$' + Math.round(n).toLocaleString('tr-TR');
+const UNI_name = () => { try { return MP.on && MP.name ? String(MP.name).slice(0, 16) : 'Sen'; } catch (e) { return 'Sen'; } };
+const UNI_net = m => { try { if (MP.on) mpSend(m); } catch (e) { } };
+const UNI_open = () => state.time >= 7 && state.time < 22;
+function UNI_rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const UNI_shuf = (a, r) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+// ---------------- 🏛 faculties and classes
+// door: local (u, v) of the door ring, n: outward normal for the sign
+const UNI_DEP = [
+  { k: 'muh', ic: '🛠', n: 'Mühendislik Fakültesi', s: 'Mühendislik', col: '#d8742a', fee: 1500, door: [-21.2, 2], dn: [1, 0],
+    perk: ['Garajda servis, performans, boya ve tuning %15 indirimli', 'İtfaiyeci ve otobüs şoförü kazancı +%10', 'Akademi tamir yeteneği +15 (bir kez)'],
+    c: [{ k: 'm1', ic: '🔌', n: 'Devre Kurma', d: 'Kabloları döndür, pilden lambaya akım ulaştır', g: 'circuit' },
+      { k: 'm2', ic: '⚖', n: 'Kaldıraç Dengesi', d: 'Ağırlığını doğru yere koy, torkları eşitle', g: 'lever' },
+      { k: 'm3', ic: '💡', n: 'Mantık Kapıları', d: 'VE, VEYA, DEĞİL ve ÖZEL VEYA devrelerinin çıkışını bul', g: 'logic' }] },
+  { k: 'tip', ic: '🩺', n: 'Tıp Fakültesi', s: 'Tıp', col: '#22a39a', fee: 2000, door: [21.2, 2], dn: [-1, 0],
+    perk: ['Doktor ve ambulans kazancı +%15', 'Doktor mesleğinde XP +%25', 'Doktor mesleğine +150 XP (bir kez)'],
+    c: [{ k: 't1', ic: '🫀', n: 'Anatomi', d: 'İşaretli organı ya da kemiği bil', g: 'anat' },
+      { k: 't2', ic: '📈', n: 'Nabız Ritmi', d: 'EKG çizgisindeki her kalp atımında zamanında dokun', g: 'ecg' },
+      { k: 't3', ic: '🔍', n: 'Teşhis', d: 'Belirtilere bakıp doğru teşhisi koy', g: 'diag' }] },
+  { k: 'ilt', ic: '🎙', n: 'İletişim Fakültesi', s: 'İletişim', col: '#8a5ad8', fee: 1200, door: [-25, -22.6], dn: [0, 1],
+    perk: ['Muhabir kazancı +%10', 'Yayımladığın her haberde güvenilirlik +2', 'Güvenilirlik en az 60 ve muhabirliğe +150 XP (bir kez)'],
+    c: [{ k: 'i1', ic: '📰', n: 'Manşet Yazma', d: 'Haber özetine uyan doğru parçalardan manşeti kur', g: 'head' },
+      { k: 'i2', ic: '✅', n: 'Doğruluk Kontrolü', d: 'Kaynağı oku: iddia doğru mu, yanlış mı, kaynak yetersiz mi?', g: 'fact' },
+      { k: 'i3', ic: '🎥', n: 'Kamera Kadrajı', d: 'Hareket eden konuşmacıyı kadrajın ortasında tut', g: 'frame' }] },
+  { k: 'den', ic: '⚓', n: 'Denizcilik ve Havacılık Fakültesi', s: 'Denizcilik ve Havacılık', col: '#2a6ad8', fee: 1800, door: [25, -22.6], dn: [0, 1],
+    perk: ['Havayolu uçuş kazancı +%12 ve uçuş XP +%15', 'Regata ödülleri +%15', 'Yelken kulübü üyeliği ve tekne ehliyeti (yoksa, bir kez)'],
+    c: [{ k: 'd1', ic: '🪢', n: 'Denizci Düğümleri', d: 'Gösterilen düğüm adımlarını sırayla tekrarla', g: 'knot' },
+      { k: 'd2', ic: '🧭', n: 'Rota Çizimi', d: 'Kayalıklardan kaçarak en kısa rotayı çiz, kerterizi bul', g: 'route' },
+      { k: 'd3', ic: '✈', n: 'Aletli Uçuş', d: 'Türbülansta yapay ufku dengede tut, istenen yöne dön', g: 'att' }] },
+];
+const UNI_DBY = Object.fromEntries(UNI_DEP.map(D => [D.k, D]));
+const UNI_CBY = {}; for (const D of UNI_DEP) for (const C of D.c) { C.dep = D.k; UNI_CBY[C.k] = C; }
+const UNI_REG = [19.8, 27], UNI_LIB = [0, -21.8], UNI_CAF = [-19.8, 27], UNI_STAGE = [0, -15.5];
+const UNI_RETAKE = 100;
+const UNI_GR = [[88, 'AA', 4], [80, 'BA', 3.5], [72, 'BB', 3], [65, 'CB', 2.5], [58, 'CC', 2], [52, 'DC', 1.5], [45, 'DD', 1], [0, 'FF', 0]];
+const UNI_grade = s => { for (const g of UNI_GR) if (s >= g[0]) return g; return UNI_GR[UNI_GR.length - 1]; };
+const UNI_pass = s => s >= 45;
+const UNI_GRC = { AA: '#7dff9a', BA: '#9af07a', BB: '#c8f06a', CB: '#f0e06a', CC: '#ffd23a', DC: '#ffb03a', DD: '#ff9a4a', FF: '#ff5a5a' };
+
+// ---------------- 📝 final exam pools (8 of 10 asked) · [question, right, wrong, wrong, wrong]
+const UNI_EXQ = {
+  muh: [['Ohm yasasına göre gerilim neye eşittir?', 'Akım × direnç', 'Akım ÷ direnç', 'Güç × zaman', 'Direnç ÷ akım'],
+    ['Seri bağlı iki 10 Ω direncin toplam direnci kaçtır?', '20 Ω', '5 Ω', '10 Ω', '100 Ω'],
+    ['Paralel bağlı iki 10 Ω direncin toplam direnci kaçtır?', '5 Ω', '20 Ω', '10 Ω', '1 Ω'],
+    ['Kaldıraçta tork nasıl bulunur?', 'Kuvvet × kol uzunluğu', 'Kuvvet + kol uzunluğu', 'Kütle ÷ hız', 'Kol uzunluğu ÷ kuvvet'],
+    ['VE kapısının çıkışı ne zaman 1 olur?', 'Bütün girişler 1 iken', 'Herhangi bir giriş 1 iken', 'Bütün girişler 0 iken', 'Hiçbir zaman'],
+    ['Elektrik gücünün birimi hangisidir?', 'Watt', 'Volt', 'Amper', 'Ohm'],
+    ['Köprü kafeslerinde neden üçgen kullanılır?', 'Yük altında biçimini korur', 'Daha kolay boyanır', 'Rüzgârı artırır', 'Suyu tutar'],
+    ['Küçük dişli 3 tur atınca 1:3 oranlı büyük dişli kaç tur atar?', '1 tur', '3 tur', '9 tur', '6 tur'],
+    ['Hangisi elektriği iyi iletir?', 'Bakır', 'Cam', 'Lastik', 'Tahta'],
+    ['DEĞİL kapısına 1 girerse çıkış ne olur?', '0', '1', '2', 'Değişmez']],
+  tip: [['Kalp kaç odacıktan oluşur?', '4', '2', '3', '6'],
+    ['Yetişkinde dinlenme nabzı genelde kaçtır?', 'Dakikada 60–100', 'Dakikada 20–40', 'Dakikada 120–160', 'Dakikada 200 üstü'],
+    ['Oksijen kana hangi organda geçer?', 'Akciğer', 'Mide', 'Dalak', 'Mesane'],
+    ['Vücudun en uzun kemiği hangisidir?', 'Uyluk kemiği', 'Kaburga', 'Köprücük kemiği', 'Omur'],
+    ['İnsülin hangi organdan salgılanır?', 'Pankreas', 'Kalp', 'Tiroid bezi', 'Akciğer'],
+    ['Acil serviste triyaj ne demektir?', 'Hastaları aciliyete göre sıralamak', 'Hastaları yaşa göre sıralamak', 'Yatakları temizlemek', 'İlaç dağıtmak'],
+    ['Normal vücut sıcaklığı yaklaşık kaçtır?', '36,5–37 °C', '34 °C', '39 °C', '41 °C'],
+    ['Kanı süzüp idrar üreten organ hangisidir?', 'Böbrek', 'Mide', 'Kalp', 'Beyin'],
+    ['Bilinci kapalı ama nefes alan biri nasıl yatırılır?', 'Yan yatış pozisyonunda', 'Yüzüstü', 'Oturarak', 'Ayakta tutularak'],
+    ['Kırmızı kan hücrelerinin görevi nedir?', 'Oksijen taşımak', 'Mikroplarla savaşmak', 'Hormon üretmek', 'Sindirim yapmak']],
+  ilt: [['Haberin 5N1K sorularındaki K neyi sorar?', 'Kim?', 'Kaç?', 'Kayıt?', 'Konum?'],
+    ['Ters piramit yazımında en önemli bilgi nereye konur?', 'En başa', 'En sona', 'Ortaya', 'Dipnota'],
+    ['Bir bilgiyi ikinci bağımsız kaynaktan kontrol etmeye ne denir?', 'Doğrulama', 'Manşet', 'Kurgu', 'Reklam'],
+    ['İyi bir manşet nasıl olmalıdır?', 'Kısa, doğru ve etken', 'Uzun ve süslü', 'Merak uyandıran ama yanlış', 'Hep soru cümlesi'],
+    ['Kadrajda üçte bir kuralı neyi önerir?', 'Konuyu ızgara çizgilerinin kesişimine koymayı', 'Konuyu hep kenara koymayı', 'Üç kamera kullanmayı', 'Üç saniye çekmeyi'],
+    ['Canlı yayında yanlış bilgi verdiysen ne yaparsın?', 'Hemen düzeltirsin', 'Görmezden gelirsin', 'Yayını kesip kaçarsın', 'Rakibi suçlarsın'],
+    ['Tık tuzağı başlık nedir?', 'İçeriği abartan yanıltıcı başlık', 'Kısa ve net başlık', 'Spor başlığı', 'Hava durumu başlığı'],
+    ['Hangisi açık uçlu bir röportaj sorusudur?', 'Bu kararı nasıl verdiniz?', 'Dün orada mıydınız?', 'Evet mi, hayır mı?', 'Saat üç müydü?'],
+    ['Haber kaynağının gizliliği neden korunur?', 'Bilgi veren kişiyi korumak için', 'Haberi uzatmak için', 'Reklam almak için', 'Daha çok tıklanmak için'],
+    ['Haber ile köşe yazısının farkı nedir?', 'Haber olguyu, köşe yazısı yorumu verir', 'Hiçbir fark yoktur', 'Haber her zaman daha uzundur', 'Köşe yazısı hep manşettir']],
+  den: [['Teknenin sağ tarafına ne denir?', 'Sancak tarafı', 'İskele tarafı', 'Pupa', 'Pruva'],
+    ['Teknenin sol tarafına ne denir?', 'İskele tarafı', 'Sancak tarafı', 'Kıç tarafı', 'Omuzluk'],
+    ['Pusulada 090° hangi yönü gösterir?', 'Doğu', 'Kuzey', 'Batı', 'Güney'],
+    ['Pusulada 180° hangi yönü gösterir?', 'Güney', 'Doğu', 'Kuzey', 'Batı'],
+    ['Bir deniz mili yaklaşık kaç metredir?', '1.852 m', '1.000 m', '1.609 m', '500 m'],
+    ['Uçaklar neden mümkünse rüzgâra karşı kalkar?', 'Kalkış mesafesi kısalır', 'Daha çok yakıt yakmak için', 'Daha sessiz olduğu için', 'Rastgele seçilir'],
+    ['Yapay ufuk göstergesi neyi gösterir?', 'Uçağın yatış ve burun açısını', 'Yakıt miktarını', 'Motor sıcaklığını', 'Yolcu sayısını'],
+    ['Kazık bağı ne işe yarar?', 'Kaymayan sabit bir halka yapar', 'Halatı keser', 'Yelkeni indirir', 'Çapayı söker'],
+    ['Tramola nedir?', 'Pruvayı rüzgârın içinden geçirerek dönmek', 'Demir atmak', 'Yelkeni katlamak', 'Motoru çalıştırmak'],
+    ['Kırmızı seyir feneri teknenin hangi tarafındadır?', 'İskele tarafında', 'Sancak tarafında', 'Kıçta', 'Direğin tepesinde']],
+};
+
+// ---------------- 🫀 anatomy · [name, x, y] on a 100 × 220 front-view figure
+const UNI_ANAT = [['Beyin', 50, 14], ['Tiroid bezi', 50, 38], ['Köprücük kemiği', 36, 46], ['Kalp', 56, 62], ['Akciğer', 36, 60], ['Karaciğer', 40, 78], ['Mide', 59, 80],
+  ['Dalak', 68, 80], ['Böbrek', 63, 92], ['İnce bağırsak', 50, 100], ['Mesane', 50, 118], ['Uyluk kemiği', 40, 145], ['Diz kapağı', 39, 168], ['Kaburga', 66, 66]];
+// ---------------- 🔍 diagnosis cases · [symptoms…], answer, 3 wrong
+const UNI_DIAG = [[['38,9 °C ateş', 'Boğaz ağrısı', 'Yutkunmada güçlük', 'Bademciklerde beyaz noktalar'], 'Bademcik iltihabı', 'Migren', 'Böbrek taşı', 'Astım krizi'],
+  [['Tek taraflı zonklayan baş ağrısı', 'Işıktan rahatsızlık', 'Bulantı'], 'Migren', 'Apandisit', 'Kansızlık', 'Kemik kırığı'],
+  [['Böğürden kasığa vuran kıvrandırıcı ağrı', 'İdrarda kan'], 'Böbrek taşı', 'Zatürre', 'Migren', 'Bademcik iltihabı'],
+  [['Hırıltılı solunum', 'Nefes darlığı', 'Gece öksürüğü', 'Alerji öyküsü'], 'Astım krizi', 'Kalp krizi', 'Apandisit', 'Şeker hastalığı'],
+  [['Sağ alt karında ağrı', 'Hafif ateş', 'İştahsızlık', 'Bastırıp bırakınca artan ağrı'], 'Apandisit', 'Migren', 'Astım krizi', 'Kansızlık'],
+  [['Aşırı susama', 'Sık idrara çıkma', 'Kilo kaybı', 'Yüksek kan şekeri'], 'Şeker hastalığı', 'Böbrek taşı', 'Zatürre', 'Kemik kırığı'],
+  [['Göğüste baskı tarzı ağrı', 'Sol kola yayılan ağrı', 'Soğuk terleme'], 'Kalp krizi', 'Astım krizi', 'Migren', 'Bademcik iltihabı'],
+  [['Halsizlik', 'Solukluk', 'Çabuk yorulma', 'Düşük hemoglobin'], 'Kansızlık', 'Apandisit', 'Kalp krizi', 'Böbrek taşı'],
+  [['Yüksek ateş', 'Balgamlı öksürük', 'Akciğerde hışıltı', 'Göğüs ağrısı'], 'Zatürre', 'Şeker hastalığı', 'Migren', 'Kemik kırığı'],
+  [['Düşme sonrası bilekte şişlik', 'Şekil bozukluğu', 'Hareketle şiddetli ağrı'], 'Kemik kırığı', 'Kansızlık', 'Zatürre', 'Astım krizi']];
+// ---------------- 📰 headlines · summary, [who ×3], [what ×3], [verb ×3] (index 0 is right; shown shuffled)
+const UNI_HEAD = [['Belediye, Liman Caddesi\'ndeki yeni köprüyü planlanandan iki ay önce trafiğe açtı.', ['Belediye', 'Liman Kulübü', 'Valilik'], ['yeni köprüyü iki ay erken', 'eski köprüyü iki ay geç', 'yeni tüneli iki ay erken'], ['trafiğe açtı', 'trafiğe kapattı', 'satışa çıkardı']],
+  ['Vista Bay Lisesi takımı bölge robot yarışmasında birinci oldu.', ['Vista Bay Lisesi', 'Yeşilköy Belediyesi', 'Vista Haber'], ['bölge robot yarışmasında', 'bölge futbol turnuvasında', 'robot fuarında'], ['birinci oldu', 'sonuncu oldu', 'sahneye çıktı']],
+  ['Gönüllüler sahil şeridinden bir günde 2 ton çöp topladı.', ['Gönüllüler', 'Turistler', 'Balıkçılar'], ['sahilden bir günde 2 ton', 'sahile bir günde 2 ton', 'denizden bir yılda 2 ton'], ['çöp topladı', 'kum döktü', 'balık sattı']],
+  ['Karlıtepe\'de yoğun kar yağışı sayesinde kayak sezonu bir hafta erken başladı.', ['Karlıtepe Kayak Merkezi', 'Vista Hava Yolları', 'Hayvanat Bahçesi'], ['yoğun kar sayesinde bir hafta erken', 'kar yetmediği için bir hafta geç', 'yağmur yüzünden bir hafta erken'], ['kayak sezonunu açtı', 'kayak sezonunu kapattı', 'kayak sezonunu erteledi']],
+  ['Vista Hastanesi yeni ambulans filosuyla acil müdahale süresini yarıya indirdi.', ['Vista Hastanesi', 'İtfaiye', 'Belediye otobüsleri'], ['yeni ambulanslarla', 'eski ambulanslarla', 'yeni otobüslerle'], ['müdahale süresini yarıya indirdi', 'müdahale süresini ikiye katladı', 'bekleme süresini sabitledi']],
+  ['Yeşilköy Çilek Festivali 10 bin ziyaretçiyle katılım rekoru kırdı.', ['Yeşilköy Çilek Festivali', 'Vista Sirki', 'Kış Festivali'], ['10 bin ziyaretçiyle', '10 ziyaretçiyle', '10 bin ziyaretçiye rağmen'], ['katılım rekoru kırdı', 'zarar rekoru kırdı', 'iptal edildi']]];
+// ---------------- ✅ fact check · source, claim, answer (0 doğru · 1 yanlış · 2 kaynak yetersiz)
+const UNI_FACT = [['Belediye bülteni: Yeni otobüs hattı 12 durakla pazartesi açılıyor.', 'Yeni hattın 12 durağı var.', 0],
+  ['Belediye bülteni: Yeni otobüs hattı 12 durakla pazartesi açılıyor.', 'Yeni hat ücretsiz olacak.', 2],
+  ['Hastane açıklaması: Acil serviste bu ay 1.240 hasta tedavi edildi, geçen ay 1.100 hastaydı.', 'Acil servisteki hasta sayısı azaldı.', 1],
+  ['Hava raporu: Yarın kıyıda 25 km/s rüzgâr var, yağış beklenmiyor.', 'Yarın kıyıda yağmur yağacak.', 1],
+  ['Hayvanat bahçesi: Zürafa yavrusunun adı halk oylamasıyla Bulut oldu.', 'Yavrunun adını halk seçti.', 0],
+  ['Spor kompleksi: Maraton 7 kontrol noktalı sahil parkurunda koşulacak.', 'Maratonu 500 kişi koşacak.', 2],
+  ['Liman idaresi: Feribot kış boyunca saatte bir kalkacak.', 'Kışın feribot her saat kalkıyor.', 0],
+  ['Müze duyurusu: Hazine sergisi cumartesi açılıyor, giriş 40 dolar.', 'Sergiye giriş ücretsiz.', 1],
+  ['Üniversite: Bu yıl 4 fakültede 3.200 öğrenci okuyor.', 'Üniversitede 5 fakülte var.', 1],
+  ['Polis raporu: Gece yarısı bir kuyumcuda alarm çaldı, olay yerine 3 ekip gitti.', 'Kuyumcudan 1 milyon dolarlık mücevher çalındı.', 2]];
+// ---------------- 🪢 knots · name, use, step arrows (0 ↑ · 1 ↓ · 2 ← · 3 →)
+const UNI_KSTEP = ['Ucu halkanın içinden yukarı çıkar', 'Ucu halkanın içinden aşağı indir', 'Ucu ana halatın arkasından dolandır', 'Ucu ana halatın önünden geçir'];
+const UNI_KAR = ['↑', '↓', '←', '→'];
+const UNI_KNOT = [['Kazık bağı', 'Kaymayan sabit halka · kurtarmada kullanılır', [3, 0, 2, 1]],
+  ['Camadan bağı', 'Aynı kalınlıkta iki halatı ekler', [3, 1, 2, 0]],
+  ['Sekiz bağı', 'Halat ucunun makaradan kaçmasını önler', [3, 2, 0, 1, 3]],
+  ['Volta bağı', 'Halatı iskeledeki babaya bağlar', [2, 3, 2, 3, 1]],
+  ['Balıkçı bağı', 'İki ince misinayı birleştirir', [3, 2, 0, 3, 2, 1]]];
+
+// ---------------- 🏗 campus (lazy MEM2 zone 'uni.campus')
+// buildings: [u, v, w (x), d (z), h, wall, trim, floors]
+const UNI_BLD = {
+  muh: [-29, 2, 14, 22, 9, '#b5643a', '#e8d8c0', 3], tip: [29, 2, 14, 22, 10, '#e8ecee', '#22a39a', 3],
+  ilt: [-25, -29, 18, 12, 8, '#d6cfe4', '#8a5ad8', 2], den: [25, -29, 18, 12, 8, '#eef2f6', '#2a5aa8', 2],
+  lib: [0, -30, 20, 12, 9, '#d8c7a0', '#f4ecd8', 2], caf: [-27, 27, 12, 10, 5, '#e6a24a', '#fff2dc', 1], reg: [27, 27, 12, 10, 6, '#c9c3b5', '#7a5a3a', 1],
+};
+const UNI_SIGNS = ['VİSTA ÜNİVERSİTESİ', 'MÜHENDİSLİK FAKÜLTESİ', 'TIP FAKÜLTESİ', 'İLETİŞİM FAKÜLTESİ', 'DENİZCİLİK VE HAVACILIK', 'KÜTÜPHANE', 'YEMEKHANE', 'ÖĞRENCİ İŞLERİ'];
+function UNI_signTex() {
+  const s = ULQ.on ? 256 : 512;
+  return canvasTex(s, s, (g, w, h) => {
+    const rh = h / 8, cols = ['#1a2a5a', '#b5643a', '#1a8a82', '#6a3ab8', '#1a4a9a', '#6a5a3a', '#c8742a', '#4a4a52'];
+    UNI_SIGNS.forEach((t, i) => {
+      g.fillStyle = cols[i]; g.fillRect(0, i * rh, w, rh); g.fillStyle = '#ffd23a'; g.fillRect(0, i * rh + rh - 3 * w / 512, w, 3 * w / 512);
+      g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      let fs = Math.round(rh * 0.52); g.font = `800 ${fs}px "Barlow Semi Condensed", Arial, sans-serif`;
+      const tw = g.measureText(t).width; if (tw > w * 0.9) { fs = Math.floor(fs * w * 0.9 / tw); g.font = `800 ${fs}px "Barlow Semi Condensed", Arial, sans-serif`; }
+      g.fillText((i ? '' : '🎓 ') + t, w / 2, i * rh + rh * 0.5);
+    });
+  });
+}
+function UNI_build() {
+  const G = [], y0 = UNI.y0 = groundY(UNI_C.x, UNI_C.z), lo = QUALITY === 'low';
+  const B = (u, v, w, d, h, col, y = 0) => G.push(colorize(new THREE.BoxGeometry(w, h, d).translate(UNI_C.x + u, y0 + y + h / 2, UNI_C.z + v), col));
+  const Cy = (u, v, r, h, col, y = 0, seg = 8, r2) => G.push(colorize(new THREE.CylinderGeometry(r2 ?? r, r, h, seg).translate(UNI_C.x + u, y0 + y + h / 2, UNI_C.z + v), col));
+  const solid = (u, v, w, d, h) => { const [x, z] = UNI_W(u, v); addSolidBox(x, z, w, d, y0 + h, 'uni'); };
+  // ground: paving, lawns, paths
+  B(0, 0, 76, 76, 0.04, '#bdb7aa');
+  for (const [u, v, w, d] of [[-9.5, -8, 13, 12], [9.5, -8, 13, 12], [-9.5, 10, 13, 12], [9.5, 10, 13, 12], [-31, 20, 10, 4], [31, 20, 10, 4]]) B(u, v, w, d, 0.07, '#5d8a3e');
+  B(0, 1, 3.4, 52, 0.06, '#d8d0bc'); B(0, 1, 50, 3, 0.06, '#d8d0bc');
+  // hedge with the gate gap (south, facing the city)
+  const hc = '#3f6a32', hh = 0.9;
+  B(0, -37.6, 76, 0.8, hh, hc); B(-37.6, 0, 0.8, 76, hh, hc); B(37.6, 0, 0.8, 76, hh, hc); B(-21.5, 37.6, 33, 0.8, hh, hc); B(21.5, 37.6, 33, 0.8, hh, hc);
+  solid(0, -37.6, 76, 0.8, hh); solid(-37.6, 0, 0.8, 76, hh); solid(37.6, 0, 0.8, 76, hh); solid(-21.5, 37.6, 33, 0.8, hh); solid(21.5, 37.6, 33, 0.8, hh);
+  // gate: pillars + arch (sign row 0)
+  for (const u of [-5, 5]) { B(u, 37.6, 1.3, 1.3, 5, '#e8e0cc'); B(u, 37.6, 1.6, 1.6, 0.35, '#b8a888', 5); solid(u, 37.6, 1.3, 1.3, 5); }
+  B(0, 37.6, 11.6, 0.6, 1.1, '#2a3a6a', 4.2);
+  // buildings
+  const win = '#2a3a52';
+  for (const k in UNI_BLD) {
+    const [u, v, w, d, h, wall, trim, fl] = UNI_BLD[k];
+    B(u, v, w, d, h, wall); B(u, v, w + 0.6, d + 0.6, 0.5, trim, h); B(u, v, w + 0.3, d + 0.3, 0.45, trim);
+    solid(u, v, w, d, h + 0.5);
+    for (let f = 0; f < fl; f++) {
+      const y = 1.3 + f * 3, wh = k === 'caf' ? 2.2 : 1.5;
+      B(u, v - d / 2 - 0.04, w - 2.2, 0.12, wh, win, y); B(u, v + d / 2 + 0.04, w - 2.2, 0.12, wh, win, y);
+      B(u - w / 2 - 0.04, v, 0.12, d - 2.2, wh, win, y); B(u + w / 2 + 0.04, v, 0.12, d - 2.2, wh, win, y);
+      if (!lo) for (let i = -2; i <= 2; i++) { B(u + i * (w - 2.2) / 5, v + d / 2 + 0.1, 0.18, 0.14, wh, trim, y); B(u + i * (w - 2.2) / 5, v - d / 2 - 0.1, 0.18, 0.14, wh, trim, y); }
+    }
+  }
+  // doors + canopies (faculties, library, cafeteria, registrar)
+  const door = (u, v, nx, nz, col) => { const w = nx ? 0.3 : 2.4, d = nx ? 2.4 : 0.3; B(u - nx * 0.05, v - nz * 0.05, w, d, 2.7, '#3a2a20'); B(u + nx * 0.9, v + nz * 0.9, nx ? 2 : 3.4, nx ? 3.4 : 2, 0.18, col, 3.1); };
+  for (const D of UNI_DEP) door(D.door[0] - D.dn[0] * 0.8, D.door[1] - D.dn[1] * 0.8, D.dn[0], D.dn[1], UNI_BLD[D.k][6]);
+  door(0, -23.8, 0, 1, '#f4ecd8'); door(-21, 27, 1, 0, '#fff2dc'); door(21, 27, -1, 0, '#7a5a3a');
+  // library portico, pediment, dome
+  for (let i = 0; i < 6; i++) Cy(-7.5 + i * 3, -23, 0.38, 6.4, '#f4ecd8', 0.4, lo ? 6 : 10);
+  B(0, -23, 17.6, 3.4, 0.6, '#f4ecd8', 6.8);
+  G.push(colorize(new THREE.CylinderGeometry(1.4, 1.4, 17.6, 3).rotateZ(Math.PI / 2).rotateX(Math.PI).scale(1, 0.75, 1.15).translate(UNI_C.x, y0 + 7.75, UNI_C.z - 23.2), '#e8dcc0'));
+  G.push(colorize(new THREE.SphereGeometry(4, lo ? 10 : 16, lo ? 5 : 8, 0, Math.PI * 2, 0, Math.PI / 2).translate(UNI_C.x, y0 + 9.4, UNI_C.z - 31), '#7a9a9a'));
+  Cy(0, -31, 0.25, 1.6, '#ffd23a', 13.2, 6);
+  // engineering: gear; medicine: cross; communication: dish + mast; maritime/aviation: mast + yard
+  { const g = new THREE.CylinderGeometry(1.6, 1.6, 0.3, lo ? 8 : 12).rotateZ(Math.PI / 2); G.push(colorize(g.translate(UNI_C.x - 21.85, y0 + 7.2, UNI_C.z + 2), '#ffd23a'));
+    for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; G.push(colorize(new THREE.BoxGeometry(0.3, 0.6, 0.6).translate(0, Math.cos(a) * 1.8, Math.sin(a) * 1.8).translate(UNI_C.x - 21.85, y0 + 7.2, UNI_C.z + 2), '#ffd23a')); } }
+  B(21.85, 2, 0.3, 0.8, 2.6, '#ff4a4a', 6); B(21.85, 2, 0.3, 2.6, 0.8, '#ff4a4a', 6.9);
+  Cy(-20, -31, 0.12, 5, '#c8c8d0', 8, 6); G.push(colorize(new THREE.SphereGeometry(1.5, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2.4).rotateX(-0.9).translate(UNI_C.x - 28, y0 + 9, UNI_C.z - 29), '#e8e8ee'));
+  Cy(25, -31, 0.16, 9, '#f4f4f4', 8, 6); B(25, -31, 5, 0.2, 0.2, '#f4f4f4', 14.5); B(26.2, -31, 1.6, 0.05, 1, '#ff4a4a', 15.2);
+  // quad: fountain + open-book statue
+  Cy(0, 1, 3.2, 0.55, '#cfc6b0', 0, lo ? 12 : 20); Cy(0, 1, 2.8, 0.05, '#4a8ac8', 0.5, lo ? 12 : 20);
+  B(0, 1, 1.1, 1.1, 1.6, '#b8b0a0', 0.5);
+  G.push(colorize(new THREE.BoxGeometry(1.5, 0.1, 1.1).rotateZ(0.35).translate(-0.68, 0, 0).translate(UNI_C.x, y0 + 2.4, UNI_C.z + 1), '#e0b040'));
+  G.push(colorize(new THREE.BoxGeometry(1.5, 0.1, 1.1).rotateZ(-0.35).translate(0.68, 0, 0).translate(UNI_C.x, y0 + 2.4, UNI_C.z + 1), '#e0b040'));
+  solid(0, 1, 6.4, 6.4, 1.2);
+  // ceremony stage (in front of the library) with lectern + banner poles
+  B(UNI_STAGE[0], UNI_STAGE[1], 10, 4.2, 0.6, '#8a5a3a'); B(UNI_STAGE[0], UNI_STAGE[1] + 2.3, 3, 0.8, 0.3, '#7a4a2a');
+  B(UNI_STAGE[0] + 3.4, UNI_STAGE[1] - 0.6, 0.8, 0.6, 1.2, '#5a3a22', 0.6);
+  for (const u of [-4.6, 4.6]) Cy(u, UNI_STAGE[1] - 1.6, 0.08, 4.2, '#d8d8d8', 0.6, 5);
+  B(0, UNI_STAGE[1] - 1.6, 9.2, 0.05, 1, '#2a3a6a', 3.6);
+  solid(UNI_STAGE[0], UNI_STAGE[1], 10, 4.2, 0.6);
+  // benches, lamps, trees, cafeteria terrace
+  const bench = (u, v, rot) => { const sw = rot ? 0.5 : 1.8, sd = rot ? 1.8 : 0.5; B(u, v, sw, sd, 0.08, '#8a5a3a', 0.42); B(u, v, sw * 0.9, sd * 0.9, 0.42, '#4a4a4a'); };
+  for (const [u, v, r] of [[-6, -14, 0], [6, -14, 0], [-6, 16, 0], [6, 16, 0], [-16, -3, 1], [16, -3, 1], [-16, 5, 1], [16, 5, 1]]) bench(u, v, r);
+  for (const [u, v] of [[-3, 30], [3, 30], [-3, -12], [3, -12], [-15, 1], [15, 1], [-3, 14], [3, 14]]) { Cy(u, v, 0.07, 3.6, '#2a2a30', 0, 5); G.push(colorize(new THREE.SphereGeometry(0.28, 6, 4).translate(UNI_C.x + u, y0 + 3.7, UNI_C.z + v), '#fff4c8')); }
+  const tree = (u, v, s) => { Cy(u, v, 0.18 * s, 2.2 * s, '#5a3a22', 0, 5); G.push(colorize(new THREE.IcosahedronGeometry(1.7 * s, 0).translate(UNI_C.x + u, y0 + 3.1 * s, UNI_C.z + v), '#3f7a34')); };
+  const TR = [[-33, -18, 1.1], [-33, -10, 1], [33, -18, 1.1], [33, -10, 1], [-16, -16, 0.9], [16, -16, 0.9], [-16, 18, 0.9], [16, 18, 0.9], [-12, 33, 1], [12, 33, 1], [-33, 14, 1], [33, 14, 1], [-8, -35, 1], [8, -35, 1], [-35, 33, 1], [35, 33, 1]];
+  for (const [u, v, s] of lo ? TR.filter((t, i) => i % 2 === 0) : TR) tree(u, v, s);
+  for (const [u, v] of [[-17, 24], [-17, 30], [-13, 24], [-13, 30]]) { Cy(u, v, 0.6, 0.06, '#f4f4f4', 0.74, 8); Cy(u, v, 0.06, 0.74, '#5a5a5a', 0, 5); Cy(u, v, 0.04, 2.3, '#e8e8e8', 0, 4); G.push(colorize(new THREE.ConeGeometry(1.3, 0.6, 6).translate(UNI_C.x + u, y0 + 2.5, UNI_C.z + v), '#d84a3a')); }
+  // door rings (glow on the paving): faculties, registrar, library, cafeteria, stage
+  const ringG = [];
+  const ring = (u, v, col) => ringG.push(colorize(new THREE.RingGeometry(1.0, 1.35, 24).rotateX(-Math.PI / 2).translate(UNI_C.x + u, y0 + 0.11, UNI_C.z + v), col));
+  for (const D of UNI_DEP) ring(D.door[0], D.door[1], D.col);
+  ring(UNI_REG[0], UNI_REG[1], '#ffd23a'); ring(UNI_LIB[0], UNI_LIB[1], '#c8a86a'); ring(UNI_CAF[0], UNI_CAF[1], '#ff8a3a');
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0 });
+  const mesh = new THREE.Mesh(merge(G), mat); mesh.receiveShadow = !lo; mesh.castShadow = false; mesh.matrixAutoUpdate = false; mesh.updateMatrix(); mesh.name = 'uniCampus'; scene.add(mesh);
+  const rm = new THREE.Mesh(merge(ringG), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.85, depthWrite: false })); rm.matrixAutoUpdate = false; rm.updateMatrix(); rm.name = 'uniRings'; scene.add(rm);
+  // signs: one atlas, 8 rows
+  const SG = [], sign = (row, u, v, y, w, h, nx, nz) => {
+    const g = new THREE.PlaneGeometry(w, h), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - (row + 1 - uv.getY(i)) / 8);
+    g.rotateY(Math.atan2(nx, nz)); g.translate(UNI_C.x + u, y0 + y, UNI_C.z + v); SG.push(g);
+  };
+  sign(0, 0, 37.95, 4.75, 11, 1.1, 0, 1); sign(0, 0, 37.25, 4.75, 11, 1.1, 0, -1);
+  const fs = { muh: [1, -21.95, 2, 7, 1, 0], tip: [2, 21.95, 2, 8, -1, 0], ilt: [3, -25, -22.95, 6.6, 0, 1], den: [4, 25, -22.95, 6.6, 0, 1], lib: [5, 0, -21.25, 7.15, 0, 1], caf: [6, -20.95, 27, 4.3, 1, 0], reg: [7, 20.95, 27, 4.9, -1, 0] };
+  for (const k in fs) { const [r, u, v, y, nx, nz] = fs[k]; sign(r, u, v, y, k === 'lib' ? 9 : k === 'den' ? 10 : 9, k === 'lib' ? 1.1 : 1.15, nx, nz); }
+  sign(0, 0, UNI_STAGE[1] - 1.55, 4.1, 9, 0.95, 0, 1);
+  const sm = new THREE.Mesh(merge(SG), new THREE.MeshBasicMaterial({ map: UNI_signTex() })); sm.matrixAutoUpdate = false; sm.updateMatrix(); sm.name = 'uniSigns'; scene.add(sm);
+  UNI.built = true;
+}
+function UNI_drop() { UNI.built = false; UNI_studentsFree(); }
+PLUG.build.push(() => {
+  UNI.Z = MEM2.zone('uni.campus', { x0: UNI_C.x - UNI_H, x1: UNI_C.x + UNI_H, z0: UNI_C.z - UNI_H, z1: UNI_C.z + UNI_H }, UNI_build, { free: true, m: 120, keep: () => !!(UNI.mg || UNI.cer), drop: UNI_drop });
+});
+// minimap / big map: campus footprint + POI
+REGIONS.push({ id: 'uni', b: { x0: UNI_C.x, x1: UNI_C.x, z0: UNI_C.z, z1: UNI_C.z },
+  pois: [{ n: 'Vista Üniversitesi', sub: 'Kampüs · 4 fakülte · kütüphane · yemekhane', cat: 'hizmet', ic: '🎓', x: UNI_C.x, z: UNI_C.z + UNI_H }],
+  mapDraw(g, X, Z, k) {
+    const R = (u, v, w, d, c) => { g.fillStyle = c; g.fillRect(X(UNI_C.x + u - w / 2), Z(UNI_C.z + v - d / 2), Math.max(1, w * k), Math.max(1, d * k)); };
+    R(0, 0, 76, 76, '#b8b0a0'); R(0, 1, 26, 30, '#5d8a3e');
+    for (const kk in UNI_BLD) { const b = UNI_BLD[kk]; R(b[0], b[1], b[2], b[3], kk === 'lib' ? '#c8b080' : '#8a8a96'); }
+  } });
+
+// ---------------- 🧑‍🎓 students (built only while you are near, shared human buffers)
+const UNI_RT = [
+  [[0, 34, 4], [0, 12], [-12, 1], [-19.5, 2, 5], [-12, 1], [0, -10], [-7, -19], [0, -21, 6], [7, -19], [12, 1], [19.5, 2, 5], [12, 1], [0, 12]],
+  [[-18.5, 27, 6], [-12, 26], [0, 24], [0, 12], [12, 1], [12, -12], [25, -20.5, 5], [12, -12], [-12, -12], [-25, -20.5, 5], [-12, -12], [-12, 1], [-12, 26]],
+  [[18.5, 27, 5], [12, 26], [0, 24], [0, 12], [-12, 1], [-12, -12], [-7, -19], [0, -21, 4], [7, -19], [12, -12], [12, 1], [12, 26]],
+];
+function UNI_studentsMake() {
+  if (UNI.stOn) return; UNI.stOn = true;
+  const n = ULQ.on ? 4 : QUALITY === 'low' ? 6 : 9;
+  for (let i = 0; i < n; i++) {
+    const h = makeHuman(randLook()); if (h.g.parent !== scene) scene.add(h.g); h.g.visible = true;
+    const chat = i >= n - 2, R = UNI_RT[i % 3], wi = Math.floor((i * 5) % R.length);
+    const s = { h, R, wi, wait: chat ? 1e9 : (i % 3) * 2, chat, sp: 1.15 + (i % 4) * 0.12, u: 0, v: 0, cer: null };
+    if (chat) { s.u = -15 + (i === n - 1 ? 1.1 : 0); s.v = 21.5; } else { s.u = R[wi][0]; s.v = R[wi][1]; }
+    UNI.st.push(s); UNI_stPlace(s, 0);
+    if (chat) s.h.g.rotation.y = i === n - 1 ? -Math.PI / 2 : Math.PI / 2;
+  }
+}
+function UNI_stPlace(s, sp) { const [x, z] = UNI_W(s.u, s.v); s.h.g.position.set(x, UNI.y0 + 0.07, z); }
+function UNI_studentsFree() { for (const s of UNI.st) { try { disposeHuman(s.h); } catch (e) { } } UNI.st.length = 0; UNI.stOn = false; }
+function UNI_studentsTick(dt) {
+  for (const s of UNI.st) {
+    let tu, tv;
+    if (s.cer) { [tu, tv] = s.cer; }
+    else if (s.chat) { animHuman(s.h, 0, dt); s.h.armR.rotation.x = Math.sin(state.now * 2 + s.u) * 0.25 - 0.3; continue; }
+    else { if (s.wait > 0) { s.wait -= dt; animHuman(s.h, 0, dt); continue; } [tu, tv] = s.R[s.wi]; }
+    const du = tu - s.u, dv = tv - s.v, d = Math.hypot(du, dv);
+    if (d < 0.25) {
+      if (s.cer) { animHuman(s.h, 0, dt); s.h.g.rotation.y = Math.PI; continue; }
+      const p = s.R[s.wi]; s.wait = p[2] ? p[2] * (0.6 + Math.random() * 0.8) : 0; s.wi = (s.wi + 1) % s.R.length; continue;
+    }
+    const st = Math.min(d, s.sp * (s.cer ? 1.8 : 1) * dt); s.u += du / d * st; s.v += dv / d * st;
+    s.h.g.rotation.y = Math.atan2(du, dv); UNI_stPlace(s); animHuman(s.h, s.sp * (s.cer ? 1.8 : 1), dt);
+  }
+}
+
+// ---------------- 🎮 class overlay (shared by every minigame)
+function UNI_dom() {
+  if (UNI.el) return;
+  const el = UNI.el = document.createElement('div'); el.id = 'uniMg'; el.innerHTML = '<div class="uniBox"><div class="uniTop"><b class="uniT"></b><span class="uniS"></span><button class="uniX">✕</button></div><div class="uniBar"><i></i></div><div class="uniTxt"></div><div class="uniMain"></div><div class="uniBtns"></div></div>';
+  document.body.appendChild(el);
+  el.querySelector('.uniX').onclick = () => UNI_mgAbort();
+  const r = UNI.res = document.createElement('div'); r.id = 'uniRes'; document.body.appendChild(r);
+  const v = UNI.inv = document.createElement('div'); v.id = 'uniInv'; document.body.appendChild(v);
+}
+const UNI_q = s => UNI.el.querySelector(s);
+function UNI_txt(h) { UNI_q('.uniTxt').innerHTML = h; }
+function UNI_btns(list) {   // [[html, fn, cls]]
+  const b = UNI_q('.uniBtns'); b.innerHTML = '';
+  for (const [h, fn, cls] of list) { const e = document.createElement('button'); e.className = 'uniB ' + (cls || ''); e.innerHTML = h; e.onclick = ev => { ev.stopPropagation(); if (UNI.mg && !UNI.mg.over) fn(e); }; b.appendChild(e); }
+  return b.children;
+}
+function UNI_canvas(M, w, h) {
+  const main = UNI_q('.uniMain'); main.innerHTML = '';
+  const avH = Math.max(150, Math.min(h, innerHeight - (innerHeight < 500 ? 118 : 170))), avW = Math.min(w, innerWidth * 0.94 - 24), k = Math.min(avW / w, avH / h);
+  const cv = document.createElement('canvas'), dpr = Math.min(2, devicePixelRatio || 1);
+  cv.width = Math.round(w * k * dpr); cv.height = Math.round(h * k * dpr); cv.style.width = Math.round(w * k) + 'px'; cv.style.height = Math.round(h * k) + 'px';
+  main.appendChild(cv); const g = cv.getContext('2d'); g.setTransform(k * dpr, 0, 0, k * dpr, 0, 0);
+  const pos = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * w, (e.clientY - r.top) / r.height * h]; };
+  cv.onpointerdown = e => { e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch (x) { } M.pd = pos(e); if (M.G.down && !M.over) M.G.down(M, ...M.pd); };
+  cv.onpointermove = e => { if (!M.pd) return; const p = pos(e); if (M.G.drag && !M.over) M.G.drag(M, p[0] - M.pd[0], p[1] - M.pd[1], ...p); M.pd = p; };
+  cv.onpointerup = cv.onpointercancel = () => { M.pd = null; if (M.G.up && !M.over) M.G.up(M); };
+  M.cv = cv; M.g = g; M.w = w; M.h = h; return g;
+}
+function UNI_mgStart(cid, o = {}) {
+  const C = UNI_CBY[cid] || (cid.startsWith('ex_') ? { k: cid, dep: cid.slice(3), ic: '📝', n: 'Final Sınavı', g: 'exam' } : null); if (!C) return;
+  if (UNI.mg || UNI.cer) return;
+  UNI_dom(); try { document.exitPointerLock && document.exitPointerLock(); } catch (e) { }
+  for (const k in keys) keys[k] = false;
+  const D = UNI_DBY[C.dep], G = UNI_G[C.g], seed = o.seed ?? (Math.random() * 1e9 | 0);
+  const M = UNI.mg = { C, D, G, cid, seed, r: UNI_rng(seed), t: 0, T: G.T, sc: 0, over: false, grp: o.grp || null, aud: !!o.aud, prev: UNI_L().sc[cid] || 0, cur: 0, st: {} };
+  UNI.el.style.setProperty('--uc', D.col); UNI.el.classList.add('on'); document.body.classList.add('uniOn');
+  UNI_q('.uniT').innerHTML = `${C.ic} <span>${C.n}</span> <small>· ${D.ic} <span>${D.s}</span></small>`;
+  UNI_q('.uniTxt').innerHTML = ''; UNI_q('.uniMain').innerHTML = ''; UNI_q('.uniMain').className = 'uniMain'; UNI_q('.uniBtns').innerHTML = ''; M.cv = null;
+  try { G.init(M); } catch (e) { console.error('uni mg', e); UNI_mgEnd(M, true); return; }
+  UNI_mgHud(M);
+  if (!o.grp) UNI_net({ t: 'uni', k: 'cls', c: cid, n: UNI_name() });
+}
+function UNI_mgHud(M) {
+  UNI_q('.uniS').textContent = `⭐ ${Math.round(Math.min(100, M.sc))}`;
+  const left = Math.max(0, M.T - M.t); UNI_q('.uniBar i').style.width = (left / M.T * 100).toFixed(1) + '%'; UNI_q('.uniBar').classList.toggle('lo', left < 10);
+}
+function UNI_mgTick(dt) {
+  const M = UNI.mg; if (!M || M.over) return;
+  M.t += dt; try { if (M.G.tick) M.G.tick(M, dt); } catch (e) { console.error('uni mg tick', e); UNI_mgEnd(M, true); return; }
+  if (M.cv && M.G.draw) { try { M.G.draw(M, M.g); } catch (e) { console.error('uni draw', e); } }
+  if ((M.hudT = (M.hudT || 0) - dt) <= 0) { M.hudT = 0.1; UNI_mgHud(M); }
+  if (M.t >= M.T) UNI_mgEnd(M);
+}
+// finish: bonus for time left when the game ends early (all rounds done)
+function UNI_mgDone(M, bonusMax = 4) { if (M.over) return; M.sc += bonusMax * Math.max(0, (M.T - M.t) / M.T); UNI_mgEnd(M); }
+function UNI_mgAbort() { const M = UNI.mg; if (!M || M.over) return; M.over = true; UNI_close(); floatText('🎓 Dersten çıktın · not verilmedi'); if (M.grp) UNI.grp = null; }
+function UNI_close() { UNI.mg = null; if (UNI.el) UNI.el.classList.remove('on'); document.body.classList.remove('uniOn'); }
+function UNI_mgEnd(M, broken) {
+  if (M.over) return; M.over = true;
+  if (broken) { UNI_close(); return; }
+  const L = UNI_L(), D = M.D, exam = M.C.g === 'exam', enr = !!L.en[D.k] && !M.aud;
+  let s = Math.round(clamp(M.sc, 0, 100)), extra = [];
+  if (enr) {
+    const p = Math.min(3, L.prep[D.k] || 0); if (p) { s = Math.min(100, s + p * 4); extra.push(`📚 <span>hazırlık</span> +${p * 4}`); L.prep[D.k] = 0; }
+    if (UNI.focus > 0) { s = Math.min(100, s + 3); extra.push('☕ <span>odak</span> +3'); UNI.focus = 0; }
+    if (M.grp && M.grp.n > 1) { s = Math.min(100, s + 5); extra.push('👥 <span>grup çalışması</span> +5'); }
+  }
+  M.final = s;
+  const gr = UNI_grade(s), prev = exam ? (L.ex[D.k] || 0) : (L.sc[M.cid] || 0), best = Math.max(prev, s);
+  if (enr) {
+    if (exam) L.ex[D.k] = best; else L.sc[M.cid] = best;
+    L.at[M.cid] = (L.at[M.cid] || 0) + 1; L.cls++; L.hrs += exam ? 3 : 2; if (gr[1] === 'AA') L.aa++; if (M.grp && M.grp.n > 1) L.grp++;
+    try { L7().lessons++; } catch (e) { }
+    if (D.k === 'muh' && s >= 60 && !exam) try { addSkill('rep', 2); } catch (e) { }
+    try { hubEv('uniC'); if (gr[1] === 'AA') hubEv('uniA'); } catch (e) { }
+  }
+  UNI_close();
+  if (M.grp) { UNI_net({ t: 'uni', k: 'sc', g: M.grp.g, s, n: UNI_name() }); M.grp.me = s; }
+  UNI_result(M, s, gr, best, prev, extra, enr);
+  try { saveGame(); } catch (e) { }
+  if (enr && exam && UNI_pass(s) && UNI_canGrad(D.k) && !L.dip[D.k]) setTimeout(() => UNI_graduate(D.k), 400);
+}
+function UNI_result(M, s, gr, best, prev, extra, enr) {
+  const r = UNI.res, exam = M.C.g === 'exam', D = M.D;
+  let h = `<b>${M.C.ic} <span>${M.C.n}</span></b><small>${D.ic} <span>${D.n}</span></small><div class="ug" style="color:${UNI_GRC[gr[1]]}">${gr[1]}</div><div class="usc">${s} <span>/ 100</span></div>`;
+  if (extra.length) h += `<small class="uex">${extra.join(' · ')}</small>`;
+  if (!enr) h += `<small>${M.aud ? '👂 <span>Dinleyici olarak katıldın · not verilmez</span>' : '<span>Bu bölüme kayıtlı değilsin · not verilmez</span>'}</small>`;
+  else {
+    h += `<small>${UNI_pass(s) ? '✅ <span>Geçtin</span>' : '❌ <span>Kaldın · geçer not DD (45)</span>'} · <span>en iyi:</span> ${best} (${UNI_grade(best)[1]})${best > prev && prev ? ' · ⬆ <span>yeni rekor</span>' : ''}</small>`;
+    h += `<small>📖 +${exam ? 3 : 2} <span>ders saati</span> · <span>GANO</span> ${UNI_gano().toFixed(2)}</small>`;
+    if (!exam && UNI_canFinal(D.k) && !UNI_L().dip[D.k] && !(UNI_L().ex[D.k] >= 45)) h += `<small class="rk">📝 <span>Üç dersi de geçtin: final sınavına girebilirsin</span></small>`;
+  }
+  if (M.grp) h += `<div class="ugrp"><div>👥 <span>Sınıf sonuçları</span></div><div class="ugl"></div></div>`;
+  h += `<div><button data-u="ok">Tamam</button>${enr && !exam ? '<button data-u="again">↻ <span>Tekrar</span> $' + UNI_RETAKE + '</button>' : ''}</div>`;
+  r.innerHTML = h; r.classList.remove('dip'); r.classList.add('on'); r.style.setProperty('--uc', D.col);
+  r.querySelector('[data-u=ok]').onclick = () => r.classList.remove('on');
+  const ag = r.querySelector('[data-u=again]'); if (ag) ag.onclick = () => { r.classList.remove('on'); UNI_tryStart(M.cid); };
+  UNI.resT = 30; UNI.resGrp = M.grp; if (M.grp) UNI_grpList();
+  if (s >= 88) { try { AudioSys.success(); } catch (e) { } } else if (!UNI_pass(s)) { try { AudioSys.fail(); } catch (e) { } } else try { AudioSys.tone(784, 0.12, 0.12, 'sine'); } catch (e) { }
+}
+function UNI_grpList() {
+  const G = UNI.resGrp, el = UNI.res && UNI.res.querySelector('.ugl'); if (!G || !el) return;
+  const rows = [[UNI_name(), G.me ?? null, true], ...[...G.sc.entries()].map(([k, v]) => [v.n, v.s, false])].sort((a, b) => (b[1] ?? -1) - (a[1] ?? -1));
+  el.innerHTML = rows.map((r, i) => `<div class="${r[2] ? 'me' : ''}"><i>${r[1] == null ? '⏳' : ['🥇', '🥈', '🥉'][i] || i + 1}</i><b data-noi18n>${esc(r[0])}</b><span>${r[1] == null ? '…' : r[1] + ' · ' + UNI_grade(r[1])[1]}</span></div>`).join('');
+}
+
+// ---------------- 🧩 minigames · each { T seconds, init, tick, draw, down, drag, up, key } · score M.sc 0–100
+const UNI_F = '"Barlow Semi Condensed", Arial, "Noto Emoji", sans-serif';
+// multiple choice inside .uniMain (keys 1–4); opts[0] is right, shown shuffled
+function UNI_mc(M, q, opts, cb, wrap) {
+  const main = wrap || UNI_q('.uniMain'); if (!wrap) main.innerHTML = '';
+  const box = document.createElement('div'); box.className = 'uniMc';
+  if (q) { const h = document.createElement('div'); h.className = 'uniQ'; h.innerHTML = q; box.appendChild(h); }
+  const g = document.createElement('div'); g.className = 'uniOpts'; box.appendChild(g); main.appendChild(box);
+  const order = UNI_shuf(opts.map((o, i) => i), M.r); let done = false;
+  const pickI = i => {
+    if (done || M.over) return; done = true; const ok = order[i] === 0;
+    [...g.children].forEach((b, j) => { if (order[j] === 0) b.classList.add('ok'); else if (j === i) b.classList.add('bad'); });
+    try { if (ok) AudioSys.tone(880, 0.09, 0.1, 'sine'); else AudioSys.fail(); } catch (e) { }
+    M.mcPick = null; setTimeout(() => { if (!M.over) cb(ok); }, ok ? 450 : 900);
+  };
+  order.forEach((oi, j) => { const b = document.createElement('button'); b.className = 'uniO'; b.innerHTML = `<i>${j + 1}</i><span>${opts[oi]}</span>`; b.onclick = () => pickI(j); g.appendChild(b); });
+  M.mcPick = pickI;
+}
+function UNI_mcKey(M, e) { const n = '1234'.indexOf(e.key); if (n >= 0 && M.mcPick) { M.mcPick(n); return true; } return false; }
+const UNI_rr = (g, x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
+
+const UNI_G = {};
+// 🔌 circuit: rotate tiles until the battery lights the lamp (3 boards)
+const UNI_rot = m => ((m << 1) | (m >> 3)) & 15;
+const UNI_DIR = [[1, 0, -1, 4], [2, 1, 0, 8], [4, 0, 1, 1], [8, -1, 0, 2]];   // bit, dx, dy, opposite
+UNI_G.circuit = { T: 100,
+  init(M) { M.st = { rd: 0, cur: [0, 0], fl: 0 }; this.board(M); UNI_txt('<span>Kablolara dokunarak döndür · pilden lambaya kesintisiz yol kur</span> <small>(PC: oklar + BOŞLUK)</small>'); UNI_canvas(M, 560, 300); },
+  board(M) {
+    const S = M.st, r = M.r, [W, H] = [[5, 4], [6, 4], [6, 5]][S.rd], sy = Math.floor(r() * H), ey = Math.floor(r() * H);
+    let path = null;
+    for (let tr = 0; tr < 60 && !path; tr++) {
+      const seen = new Set(), P = [[0, sy]]; seen.add('0,' + sy);
+      const dfs = () => { const [x, y] = P[P.length - 1]; if (x === W - 1 && y === ey) return true; if (P.length > W * H * 0.7) return false;
+        for (const d of UNI_shuf(UNI_DIR, r)) { const nx = x + d[1], ny = y + d[2], k = nx + ',' + ny; if (nx < 0 || ny < 0 || nx >= W || ny >= H || seen.has(k)) continue; seen.add(k); P.push([nx, ny]); if (dfs()) return true; P.pop(); } return false; };
+      if (dfs() && (P.length >= W + 1 || tr > 40)) path = P;
+    }
+    const g = []; for (let y = 0; y < H; y++) { g.push([]); for (let x = 0; x < W; x++) g[y].push(pick([5, 10, 3, 6, 12, 9, 7, 14, 13, 11, 5, 10, 3, 6], r)); }
+    path.forEach(([x, y], i) => { const bit = (a, b) => UNI_DIR.find(d => d[1] === b[0] - a[0] && d[2] === b[1] - a[1])[0];
+      const inn = i === 0 ? 8 : UNI_DIR.find(d => d[0] === bit(path[i - 1], path[i]))[3], out = i === path.length - 1 ? 2 : bit(path[i], path[i + 1]); g[y][x] = inn | out; });
+    const solG = g.map(row => row.slice());
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const n = path.some(p => p[0] === x && p[1] === y) ? 1 + Math.floor(r() * 3) : Math.floor(r() * 4); for (let k = 0; k < n; k++) g[y][x] = UNI_rot(g[y][x]); }
+    Object.assign(S, { W, H, sy, ey, g, ok: false, cur: [0, sy], solG }); this.power(M);
+  },
+  power(M) {
+    const S = M.st, on = S.on = S.g.map(row => row.map(() => false)); if (!(S.g[S.sy][0] & 8)) { S.lit = false; return; }
+    const q = [[0, S.sy]]; on[S.sy][0] = true;
+    while (q.length) { const [x, y] = q.shift(); for (const d of UNI_DIR) { if (!(S.g[y][x] & d[0])) continue; const nx = x + d[1], ny = y + d[2]; if (nx < 0 || ny < 0 || nx >= S.W || ny >= S.H || on[ny][nx] || !(S.g[ny][nx] & d[3])) continue; on[ny][nx] = true; q.push([nx, ny]); } }
+    S.lit = on[S.ey][S.W - 1] && !!(S.g[S.ey][S.W - 1] & 2);
+  },
+  geo(M) { const S = M.st, cs = Math.min(440 / S.W, 280 / S.H); return [cs, (560 - S.W * cs) / 2, (300 - S.H * cs) / 2]; },
+  turn(M, x, y) {
+    const S = M.st; if (S.ok || x < 0 || y < 0 || x >= S.W || y >= S.H) return;
+    S.g[y][x] = UNI_rot(S.g[y][x]); this.power(M); try { AudioSys.tone(520 + S.on.flat().filter(Boolean).length * 30, 0.03, 0.05, 'square'); } catch (e) { }
+    if (S.lit) { S.ok = true; S.fl = 0.9; M.sc += 30; try { AudioSys.success(); } catch (e) { } }
+  },
+  down(M, px, py) { const [cs, ox, oy] = this.geo(M), x = Math.floor((px - ox) / cs), y = Math.floor((py - oy) / cs); M.st.kb = false; this.turn(M, x, y); },
+  key(M, e) { const S = M.st, c = e.code, mv = { ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0], ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1] }[c];
+    if (mv) { S.kb = true; S.cur = [clamp(S.cur[0] + mv[0], 0, S.W - 1), clamp(S.cur[1] + mv[1], 0, S.H - 1)]; return true; }
+    if (c === 'Space' || c === 'Enter') { S.kb = true; this.turn(M, S.cur[0], S.cur[1]); return true; } return false; },
+  tick(M, dt) { const S = M.st; if (S.ok && (S.fl -= dt) <= 0) { if (++S.rd >= 3) { UNI_mgDone(M, 10); return; } this.board(M); } },
+  draw(M, g) {
+    const S = M.st, [cs, ox, oy] = this.geo(M); g.fillStyle = '#0e1424'; g.fillRect(0, 0, 560, 300);
+    g.font = `700 13px ${UNI_F}`; g.textAlign = 'center'; g.fillStyle = '#8a96b8'; g.fillText(`${S.rd + 1}/3`, 530, 18);
+    // battery + lamp
+    const by = oy + (S.sy + 0.5) * cs, ly = oy + (S.ey + 0.5) * cs;
+    g.fillStyle = '#3a8a4a'; g.fillRect(ox - 40, by - 14, 26, 28); g.fillStyle = '#ffd23a'; g.fillRect(ox - 16, by - 5, 6, 10); g.fillStyle = '#fff'; g.fillText('+', ox - 27, by + 5);
+    g.strokeStyle = '#ffd23a'; g.lineWidth = cs * 0.16; g.beginPath(); g.moveTo(ox - 12, by); g.lineTo(ox, by); g.stroke();
+    g.fillStyle = S.lit ? '#fff4a0' : '#3a3f50'; if (S.lit) { g.shadowColor = '#ffd23a'; g.shadowBlur = 25; }
+    g.beginPath(); g.arc(ox + S.W * cs + 26, ly, 15, 0, Math.PI * 2); g.fill(); g.shadowBlur = 0;
+    g.strokeStyle = S.on[S.ey][S.W - 1] ? '#ffd23a' : '#5a6480'; g.beginPath(); g.moveTo(ox + S.W * cs, ly); g.lineTo(ox + S.W * cs + 12, ly); g.stroke();
+    for (let y = 0; y < S.H; y++) for (let x = 0; x < S.W; x++) {
+      const X = ox + x * cs, Y = oy + y * cs, m = S.g[y][x], on = S.on[y][x];
+      g.fillStyle = '#1c2540'; UNI_rr(g, X + 2, Y + 2, cs - 4, cs - 4, 6); g.fill();
+      if (S.kb && S.cur[0] === x && S.cur[1] === y) { g.strokeStyle = '#ffffff'; g.lineWidth = 2; UNI_rr(g, X + 3, Y + 3, cs - 6, cs - 6, 6); g.stroke(); }
+      g.strokeStyle = on ? (S.ok ? '#fff4a0' : '#ffd23a') : '#5a6480'; g.lineWidth = cs * 0.16; g.lineCap = 'round';
+      const cx = X + cs / 2, cy = Y + cs / 2; for (const d of UNI_DIR) if (m & d[0]) { g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + d[1] * cs / 2, cy + d[2] * cs / 2); g.stroke(); }
+      g.fillStyle = g.strokeStyle; g.beginPath(); g.arc(cx, cy, cs * 0.11, 0, Math.PI * 2); g.fill();
+    }
+    if (S.ok) { g.fillStyle = '#7dff9a'; g.font = `800 30px ${UNI_F}`; g.fillText('💡 Lamba yandı!', 280, 34); }
+  } };
+// ⚖ lever: place your weight so both torques are equal (6 rounds)
+UNI_G.lever = { T: 80,
+  init(M) { M.st = { rd: 0, cur: 3, tilt: 0 }; this.round(M); UNI_canvas(M, 560, 260);
+    UNI_txt('<span>Tork = ağırlık × uzaklık.</span> <span>Ağırlığını sağ koldaki doğru deliğe koy.</span> <small>(PC: ← → + BOŞLUK ya da 1–5)</small>'); },
+  round(M) {
+    const r = M.r; let w, p, left;
+    for (;;) {
+      w = 1 + Math.floor(r() * 4); p = 1 + Math.floor(r() * 5); const L = w * p, one = [];
+      for (let a = 1; a <= 6; a++) for (let q = 1; q <= 5; q++) if (a * q === L && !(a === w && q === p)) one.push([a, q]);
+      if (one.length && r() < 0.5) { left = [pick(one, r)]; break; }
+      const two = []; for (let a1 = 1; a1 <= 5; a1++) for (let q1 = 1; q1 <= 5; q1++) { const rem = L - a1 * q1; if (rem <= 0) continue; for (let a2 = 1; a2 <= 5; a2++) for (let q2 = 1; q2 <= 5; q2++) if (q2 !== q1 && a2 * q2 === rem) two.push([[a1, q1], [a2, q2]]); }
+      if (two.length) { left = pick(two, r); break; }
+      if (one.length) { left = [pick(one, r)]; break; }
+    }
+    Object.assign(M.st, { w, p, left, tries: 0, placed: 0, wait: 0, msg: '', next: false });
+  },
+  place(M, pos) {
+    const S = M.st; if (S.wait > 0 || S.placed) return; S.placed = pos;
+    if (S.w * pos === S.w * S.p) { M.sc += S.tries ? 8 : 16; S.msg = '✅ Denge!'; S.wait = 1.1; S.next = true; try { AudioSys.tone(880, 0.1, 0.1, 'sine'); } catch (e) { } }
+    else { S.tries++; try { AudioSys.fail(); } catch (e) { } if (S.tries >= 2) { S.msg = '❌'; S.wait = 1.8; S.next = true; S.show = true; } else { S.msg = '❌ Dengesiz · bir hakkın daha var'; S.wait = 0.9; } }
+  },
+  down(M, x) { if (x > 300) this.place(M, clamp(Math.round((x - 280) / 46), 1, 5)); },
+  key(M, e) { const S = M.st, n = '12345'.indexOf(e.key); if (n >= 0) { this.place(M, n + 1); return true; }
+    if (e.code === 'ArrowLeft' || e.code === 'KeyA') { S.cur = Math.max(1, S.cur - 1); return true; } if (e.code === 'ArrowRight' || e.code === 'KeyD') { S.cur = Math.min(5, S.cur + 1); return true; }
+    if (e.code === 'Space' || e.code === 'Enter') { this.place(M, S.cur); return true; } return false; },
+  tick(M, dt) {
+    const S = M.st, Lt = S.left.reduce((a, [w, q]) => a + w * q, 0), pos = S.show ? S.p : S.placed, Rt = pos ? S.w * pos : 0;
+    S.tilt += (clamp((Lt - Rt) / 14, -0.22, 0.22) - S.tilt) * Math.min(1, dt * 5);
+    if (S.wait > 0 && (S.wait -= dt) <= 0) { if (S.next) { S.show = false; if (++S.rd >= 6) { UNI_mgDone(M, 4); return; } this.round(M); } else { S.placed = 0; S.msg = ''; } }
+  },
+  draw(M, g) {
+    const S = M.st, cx = 280, cy = 150, U = 46; g.fillStyle = '#10182a'; g.fillRect(0, 0, 560, 260);
+    g.fillStyle = '#5a6480'; g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx - 22, cy + 70); g.lineTo(cx + 22, cy + 70); g.fill(); g.fillRect(cx - 60, cy + 70, 120, 8);
+    g.save(); g.translate(cx, cy); g.rotate(-S.tilt);
+    g.fillStyle = '#c8a06a'; g.fillRect(-5.4 * U, -6, 10.8 * U, 12);
+    g.font = `700 12px ${UNI_F}`; g.textAlign = 'center';
+    for (let i = -5; i <= 5; i++) { if (!i) continue; g.fillStyle = i > 0 && !S.placed && S.cur === i ? '#ffd23a' : '#3a2a1a'; g.beginPath(); g.arc(i * U, 0, 4, 0, Math.PI * 2); g.fill(); g.fillStyle = '#8a96b8'; g.fillText(Math.abs(i), i * U, 22); }
+    const wt = (pos, kg, col) => { const s = 18 + kg * 4; g.strokeStyle = '#ccc'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(pos * U, 6); g.lineTo(pos * U, 30); g.stroke(); g.fillStyle = col; g.fillRect(pos * U - s / 2, 30, s, s); g.fillStyle = '#fff'; g.font = `800 13px ${UNI_F}`; g.fillText(`${kg} kg`, pos * U, 30 + s / 2 + 5); };
+    for (const [kg, q] of S.left) wt(-q, kg, '#5a7ad8');
+    const pos = S.show ? S.p : S.placed; if (pos) wt(pos, S.w, S.show ? '#2a9a5a' : '#d8742a');
+    g.restore();
+    g.fillStyle = '#fff'; g.font = `800 15px ${UNI_F}`; g.textAlign = 'left'; g.fillText(`🟧 ${S.w} kg`, 16, 26);
+    g.fillStyle = '#8a96b8'; g.font = `600 12px ${UNI_F}`; g.fillText(`${S.rd + 1}/6`, 16, 46);
+    if (S.msg) { g.textAlign = 'center'; g.font = `800 20px ${UNI_F}`; g.fillStyle = S.next && !S.show ? '#7dff9a' : '#ff7a7a'; g.fillText(S.msg, 280, 34); }
+  } };
+// 💡 logic gates: 12 circuits, answer 0 / 1
+const UNI_OPN = { and: 'VE', or: 'VEYA', xor: 'ÖZEL VEYA', not: 'DEĞİL' };
+const UNI_ev = n => n.v ? n.val : n.op === 'not' ? 1 - UNI_ev(n.a) : n.op === 'and' ? UNI_ev(n.a) & UNI_ev(n.b) : n.op === 'or' ? UNI_ev(n.a) | UNI_ev(n.b) : UNI_ev(n.a) ^ UNI_ev(n.b);
+UNI_G.logic = { T: 70,
+  init(M) { M.st = { rd: 0, wait: 0 }; UNI_canvas(M, 560, 250); this.round(M);
+    UNI_txt('<span>VE: hepsi 1 ise 1 · VEYA: biri 1 ise 1 · ÖZEL VEYA: farklıysa 1 · DEĞİL: tersine çevirir</span>');
+    UNI_btns([['0', () => this.ans(M, 0), 'big'], ['1', () => this.ans(M, 1), 'big']]); },
+  round(M) {
+    const r = M.r, rd = M.st.rd, ops = ['and', 'or', 'xor'], L = k => ({ v: k, val: r() < 0.5 ? 1 : 0 });
+    let t; const A = L('A'), B = L('B'), C = L('C');
+    if (rd < 4) t = r() < 0.2 ? { op: 'not', a: A } : { op: pick(ops, r), a: A, b: B };
+    else if (rd < 8) t = r() < 0.3 ? { op: 'not', a: { op: pick(ops, r), a: A, b: B } } : { op: pick(ops, r), a: { op: pick(ops, r), a: A, b: B }, b: C };
+    else t = { op: pick(ops, r), a: { op: pick(ops, r), a: A, b: B }, b: r() < 0.6 ? { op: 'not', a: C } : { op: pick(ops, r), a: C, b: L('D') } };
+    Object.assign(M.st, { t, res: UNI_ev(t), ans: -1, wait: 0 });
+  },
+  ans(M, v) { const S = M.st; if (S.wait > 0) return; S.ans = v; S.wait = v === S.res ? 0.5 : 1.1; if (v === S.res) { M.sc += 7.7; try { AudioSys.tone(880, 0.08, 0.1, 'sine'); } catch (e) { } } else try { AudioSys.fail(); } catch (e) { } },
+  key(M, e) { if (e.key === '0' || e.code === 'ArrowLeft') { this.ans(M, 0); return true; } if (e.key === '1' || e.code === 'ArrowRight') { this.ans(M, 1); return true; } return false; },
+  tick(M, dt) { const S = M.st; if (S.wait > 0 && (S.wait -= dt) <= 0) { if (++S.rd >= 12) { UNI_mgDone(M, 8); return; } this.round(M); } },
+  draw(M, g) {
+    const S = M.st; g.fillStyle = '#10182a'; g.fillRect(0, 0, 560, 250);
+    const leaves = []; const walk = n => { if (n.v) { leaves.push(n); return; } walk(n.a); if (n.b) walk(n.b); }; walk(S.t);
+    leaves.forEach((n, i) => { n.x = 60; n.y = 250 / (leaves.length + 1) * (i + 1); });
+    const depth = n => n.v ? 0 : 1 + Math.max(depth(n.a), n.b ? depth(n.b) : 0), D = depth(S.t);
+    const lay = n => { if (n.v) return; lay(n.a); if (n.b) lay(n.b); n.y = n.b ? (n.a.y + n.b.y) / 2 : n.a.y; n.x = 60 + depth(n) * (360 / D); };
+    lay(S.t);
+    const wire = (a, b) => { const v = UNI_ev(a); g.strokeStyle = v ? '#ffd23a' : '#4a5470'; g.lineWidth = 4; g.beginPath(); g.moveTo(a.x + (a.v ? 20 : 44), a.y); g.lineTo((a.x + b.x) / 2, a.y); g.lineTo((a.x + b.x) / 2, b.y + (b.b ? (a === b.a ? -10 : 10) : 0)); g.lineTo(b.x - 44, b.y + (b.b ? (a === b.a ? -10 : 10) : 0)); g.stroke(); };
+    const node = n => { if (n.v) return; wire(n.a, n); if (n.b) wire(n.b, n); node(n.a); if (n.b) node(n.b); };
+    node(S.t);
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    for (const n of leaves) { g.fillStyle = n.val ? '#ffd23a' : '#2a3350'; g.beginPath(); g.arc(n.x, n.y, 18, 0, Math.PI * 2); g.fill(); g.fillStyle = n.val ? '#1a1a1a' : '#fff'; g.font = `800 14px ${UNI_F}`; g.fillText(`${n.v}=${n.val}`, n.x, n.y); }
+    const gate = n => { if (n.v) return; gate(n.a); if (n.b) gate(n.b); g.fillStyle = '#2a3a6a'; UNI_rr(g, n.x - 44, n.y - 20, 88, 40, 10); g.fill(); g.strokeStyle = '#8aa0e0'; g.lineWidth = 2; g.stroke(); g.fillStyle = '#fff'; g.font = `800 ${n.op === 'xor' ? 12 : 15}px ${UNI_F}`; g.fillText(UNI_OPN[n.op], n.x, n.y); };
+    gate(S.t);
+    const ox = 500, oy = S.t.y; g.strokeStyle = S.ans >= 0 ? (S.res ? '#ffd23a' : '#4a5470') : '#8a96b8'; g.lineWidth = 4; g.beginPath(); g.moveTo(S.t.x + 44, oy); g.lineTo(ox - 22, oy); g.stroke();
+    g.fillStyle = S.ans < 0 ? '#3a3f50' : S.res ? '#fff4a0' : '#2a2f40'; g.beginPath(); g.arc(ox, oy, 22, 0, Math.PI * 2); g.fill();
+    g.fillStyle = S.ans < 0 ? '#fff' : '#1a1a1a'; g.font = `800 18px ${UNI_F}`; g.fillText(S.ans < 0 ? '?' : String(S.res), ox, oy);
+    g.fillStyle = '#8a96b8'; g.font = `700 12px ${UNI_F}`; g.fillText('ÇIKTI', ox, oy + 36); g.fillText(`${S.rd + 1}/12`, 530, 14);
+    if (S.ans >= 0) { g.font = `800 20px ${UNI_F}`; g.fillStyle = S.ans === S.res ? '#7dff9a' : '#ff7a7a'; g.fillText(S.ans === S.res ? '✅ Doğru' : `❌ ${S.res}`, 280, 20); }
+    g.textBaseline = 'alphabetic';
+  } };
+// 🫀 anatomy: name the marked organ / bone (8 questions)
+UNI_G.anat = { T: 70,
+  init(M) { M.st = { i: 0, q: UNI_shuf(UNI_ANAT, M.r).slice(0, 8) }; UNI_txt('<span>Yanıp sönen noktadaki organ ya da kemik hangisi?</span> <small>(PC: 1–4)</small>');
+    const main = UNI_q('.uniMain'); main.innerHTML = ''; main.classList.add('row'); this.q(M); },
+  q(M) {
+    const S = M.st, main = UNI_q('.uniMain'); main.innerHTML = '';
+    const cvBox = document.createElement('div'); cvBox.className = 'uniFig'; main.appendChild(cvBox);
+    const dpr = Math.min(2, devicePixelRatio || 1), H = Math.max(140, Math.min(250, innerHeight - (innerHeight < 500 ? 125 : 190))), W = H * 0.62;
+    const cv = document.createElement('canvas'); cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + 'px'; cv.style.height = H + 'px'; cvBox.appendChild(cv);
+    M.cv = cv; M.g = cv.getContext('2d'); M.g.setTransform(dpr * H / 230, 0, 0, dpr * H / 230, 0, 0); M.w = 142; M.h = 230;
+    const Q = S.q[S.i], others = UNI_shuf(UNI_ANAT.filter(a => a !== Q), M.r).slice(0, 3);
+    UNI_mc(M, `<small>${S.i + 1}/8</small>`, [Q[0], ...others.map(o => o[0])], ok => { if (ok) M.sc += 12; if (++S.i >= 8) UNI_mgDone(M, 4); else this.q(M); }, main);
+  },
+  key: (M, e) => UNI_mcKey(M, e),
+  draw(M, g) {
+    const S = M.st, Q = S.q[S.i]; if (!Q) return; g.save(); g.translate(21, 4);
+    g.clearRect(-21, -4, 142, 230); g.fillStyle = '#10182a'; g.fillRect(-21, -4, 142, 230);
+    g.strokeStyle = '#e0b896'; g.lineCap = 'round'; g.lineJoin = 'round'; g.fillStyle = '#e0b896';
+    g.beginPath(); g.arc(50, 14, 12, 0, Math.PI * 2); g.fill(); g.fillRect(45, 24, 10, 16);
+    g.beginPath(); g.moveTo(26, 44); g.lineTo(74, 44); g.lineTo(66, 122); g.lineTo(34, 122); g.closePath(); g.fill();
+    g.lineWidth = 10; for (const s of [-1, 1]) { g.beginPath(); g.moveTo(50 + s * 23, 48); g.lineTo(50 + s * 34, 98); g.lineTo(50 + s * 38, 128); g.stroke(); g.beginPath(); g.moveTo(50 + s * 10, 120); g.lineTo(50 + s * 12, 168); g.lineTo(50 + s * 12, 214); g.stroke(); }
+    g.strokeStyle = '#c89a78'; g.lineWidth = 1; for (let i = 0; i < 4; i++) { g.beginPath(); g.moveTo(34, 56 + i * 7); g.lineTo(66, 56 + i * 7); g.stroke(); }
+    const p = 0.5 + 0.5 * Math.sin(M.t * 7); g.fillStyle = `rgba(255,60,60,${0.5 + p * 0.5})`; g.beginPath(); g.arc(Q[1], Q[2], 4 + p * 3, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#ffd23a'; g.lineWidth = 2; g.beginPath(); g.arc(Q[1], Q[2], 9 + p * 4, 0, Math.PI * 2); g.stroke(); g.restore();
+  } };
+// 📈 heart rhythm: tap on every R peak as it crosses the line
+UNI_G.ecg = { T: 48,
+  init(M) {
+    const b = []; let t = 2;
+    while (t < this.T - 1) { b.push({ t, j: -1 }); t += t < 16 ? 60 / 70 : t < 32 ? 60 / 115 : 0.5 + M.r() * 0.65; }
+    M.st = { b, sum: 0, pen: 0, fb: '', fbT: 0 }; UNI_canvas(M, 560, 220);
+    UNI_txt('<span>Her kalp atımı çizgiye geldiğinde dokun</span> <small>(PC: BOŞLUK)</small>'); UNI_btns([['❤ <span>ATIM</span>', () => this.tap(M), 'big wide']]);
+  },
+  tap(M) { const S = M.st; let best = null, bd = 0.15; for (const B of S.b) { if (B.j >= 0) continue; const d = Math.abs(B.t - M.t); if (d < bd) { bd = d; best = B; } }
+    if (best) { best.j = bd <= 0.06 ? 1 : 0.6; S.sum += best.j; S.fb = best.j === 1 ? 'Mükemmel!' : 'İyi'; try { AudioSys.tone(best.j === 1 ? 990 : 760, 0.06, 0.1, 'sine'); } catch (e) { } }
+    else { S.pen++; S.fb = 'Erken!'; try { AudioSys.tone(200, 0.08, 0.08, 'square'); } catch (e) { } }
+    S.fbT = 0.5; this.score(M); },
+  score(M) { const S = M.st; M.sc = Math.max(0, S.sum / S.b.length * 100 - S.pen * 1.5); },
+  down(M) { this.tap(M); },
+  key(M, e) { if (e.code === 'Space' || e.code === 'Enter' || e.code === 'KeyF') { if (!e.repeat) this.tap(M); return true; } return false; },
+  tick(M, dt) { const S = M.st; for (const B of S.b) if (B.j < 0 && B.t < M.t - 0.15) { B.j = 0; S.fb = 'Kaçtı'; S.fbT = 0.5; } S.fbT -= dt; this.score(M); if (S.b.every(B => B.j >= 0)) UNI_mgDone(M, 0); },
+  draw(M, g) {
+    const S = M.st, LX = 130, SP = 150, Y = 130; g.fillStyle = '#04140c'; g.fillRect(0, 0, 560, 220);
+    g.strokeStyle = '#0d3a22'; g.lineWidth = 1; for (let x = 0; x < 560; x += 20) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 220); g.stroke(); } for (let y = 0; y < 220; y += 20) { g.beginPath(); g.moveTo(0, y); g.lineTo(560, y); g.stroke(); }
+    const near = S.b.filter(B => Math.abs(B.t - M.t) < 4.2);
+    const f = t => { let v = 0; for (const B of near) { const d = t - B.t; if (d > -0.22 && d < -0.1) v += Math.sin((d + 0.22) / 0.12 * Math.PI) * 7; else if (d >= -0.03 && d < 0) v += d < -0.015 ? -(d + 0.03) / 0.015 * 12 : -12 + (d + 0.015) / 0.015 * 80; else if (d >= 0 && d < 0.03) v += 68 - d / 0.03 * 90; else if (d > 0.14 && d < 0.3) v += Math.sin((d - 0.14) / 0.16 * Math.PI) * 13; } return v; };
+    g.strokeStyle = '#3aff8a'; g.lineWidth = 2.2; g.beginPath(); for (let x = 0; x <= 560; x += 2) { const y = Y - f(M.t + (x - LX) / SP); if (x) g.lineTo(x, y); else g.moveTo(x, y); } g.stroke();
+    g.strokeStyle = '#ffffffaa'; g.lineWidth = 2; g.setLineDash([6, 5]); g.beginPath(); g.moveTo(LX, 10); g.lineTo(LX, 210); g.stroke(); g.setLineDash([]);
+    for (const B of near) if (B.j >= 0) { const x = LX + (B.t - M.t) * SP; g.fillStyle = B.j === 1 ? '#7dff9a' : B.j > 0 ? '#ffd23a' : '#ff5a5a'; g.beginPath(); g.arc(x, 30, 5, 0, Math.PI * 2); g.fill(); }
+    g.font = `800 14px ${UNI_F}`; g.textAlign = 'right'; g.fillStyle = '#3aff8a';
+    g.fillText(M.t < 16 ? 'Normal ritim · 70/dk' : M.t < 32 ? 'Hızlı ritim · 115/dk' : 'Düzensiz ritim', 548, 22);
+    if (S.fbT > 0) { g.textAlign = 'center'; g.font = `800 22px ${UNI_F}`; g.fillStyle = S.fb === 'Mükemmel!' ? '#7dff9a' : S.fb === 'İyi' ? '#ffd23a' : '#ff7a7a'; g.fillText(S.fb, LX, 200); }
+  } };
+// 🔍 diagnosis: 6 cases
+UNI_G.diag = { T: 90,
+  init(M) { M.st = { i: 0, q: UNI_shuf(UNI_DIAG, M.r).slice(0, 6) }; UNI_txt('<span>Belirtilere bak, teşhisi seç</span> <small>(PC: 1–4)</small>'); this.q(M); },
+  q(M) { const S = M.st, Q = S.q[S.i], age = 18 + Math.floor(M.r() * 58);
+    UNI_mc(M, `<small>${S.i + 1}/6 · 🧑 <span>Hasta</span> · ${age} <span>yaş</span></small><div class="uniChips">${Q[0].map(s => `<span>${s}</span>`).join('')}</div>`, Q.slice(1), ok => { if (ok) M.sc += 16; if (++S.i >= 6) UNI_mgDone(M, 4); else this.q(M); }); },
+  key: (M, e) => UNI_mcKey(M, e) };
+// 📰 headline: pick who / what / did-what that match the summary (5 stories)
+UNI_G.head = { T: 100,
+  init(M) { M.st = { i: 0, q: UNI_shuf(UNI_HEAD, M.r).slice(0, 5) }; UNI_txt('<span>Özeti oku, her sütundan doğru parçayı seç, manşeti gönder</span>'); this.q(M); },
+  q(M) {
+    const S = M.st, Q = S.q[S.i], main = UNI_q('.uniMain'); main.innerHTML = '';
+    const tr = !window.I18N || I18N.lang === 'tr', cols = tr ? [[1, 'Kim?'], [2, 'Ne?'], [3, 'Ne yaptı?']] : [[1, 'Kim?'], [3, 'Ne yaptı?'], [2, 'Ne?']];
+    S.pick = { 1: -1, 2: -1, 3: -1 }; S.ord = {}; S.lock = false;
+    let h = `<div class="uniSum"><small>${S.i + 1}/5 · 📄 <span>Haber özeti</span></small><div>${Q[0]}</div></div><div class="uniCols">`;
+    for (const [c, lab] of cols) { S.ord[c] = UNI_shuf([0, 1, 2], M.r); h += `<div class="uniCol"><small>${lab}</small>${S.ord[c].map(j => `<button class="uniO sm" data-c="${c}" data-j="${j}"><span>${Q[c][j]}</span></button>`).join('')}</div>`; }
+    h += '</div><div class="uniPrev">📰 <b></b></div>';
+    main.innerHTML = h;
+    main.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { if (S.lock || M.over) return; const c = +b.dataset.c; S.pick[c] = +b.dataset.j; main.querySelectorAll(`[data-c="${c}"]`).forEach(x => x.classList.toggle('sel', x === b)); this.prev(M); });
+    this.prev(M);
+    UNI_btns([['📰 <span>Manşeti gönder</span>', () => this.send(M), 'wide']]);
+  },
+  prev(M) { const S = M.st, Q = S.q[S.i], tr = !window.I18N || I18N.lang === 'tr', o = tr ? [1, 2, 3] : [1, 3, 2]; const el = UNI_q('.uniPrev b'); if (!el) return;
+    el.innerHTML = o.map(c => S.pick[c] >= 0 ? `<span>${Q[c][S.pick[c]]}</span>` : '<i>…</i>').join(' '); },
+  send(M) {
+    const S = M.st, Q = S.q[S.i]; if (S.lock) return; if (Object.values(S.pick).some(v => v < 0)) { floatText('📰 Her sütundan bir parça seç'); return; }
+    S.lock = true; const n = [1, 2, 3].filter(c => S.pick[c] === 0).length; M.sc += n * 6.4;
+    UNI_q('.uniMain').querySelectorAll('[data-c]').forEach(b => { if (+b.dataset.j === 0) b.classList.add('ok'); else if (b.classList.contains('sel')) b.classList.add('bad'); });
+    try { if (n === 3) AudioSys.tone(880, 0.1, 0.1, 'sine'); else AudioSys.fail(); } catch (e) { }
+    setTimeout(() => { if (M.over) return; if (++S.i >= 5) UNI_mgDone(M, 4); else this.q(M); }, n === 3 ? 700 : 1500);
+  },
+  key(M, e) { if (e.code === 'Enter') { this.send(M); return true; } return false; } };
+// ✅ fact check: true / false / not enough in the source (8 claims)
+UNI_G.fact = { T: 80,
+  init(M) { M.st = { i: 0, q: UNI_shuf(UNI_FACT, M.r).slice(0, 8) }; UNI_txt('<span>Yalnızca kaynağa güven: iddia doğru mu, yanlış mı, kaynak yetersiz mi?</span> <small>(PC: 1–3)</small>'); this.q(M); },
+  q(M) {
+    const S = M.st, Q = S.q[S.i], main = UNI_q('.uniMain'); main.innerHTML = `<div class="uniSum"><small>${S.i + 1}/8 · 📄 <span>Kaynak</span></small><div>${Q[0]}</div></div><div class="uniSum cl"><small>💬 <span>İddia</span></small><div>${Q[1]}</div></div>`;
+    const lab = ['✔ <span>Doğru</span>', '✖ <span>Yanlış</span>', '❔ <span>Kaynak yetersiz</span>'];
+    const bs = UNI_btns(lab.map((l, k) => [l, () => this.ans(M, k)]));
+    S.bs = bs; S.lock = false;
+  },
+  ans(M, k) { const S = M.st, Q = S.q[S.i]; if (S.lock) return; S.lock = true; const ok = k === Q[2]; if (ok) M.sc += 12;
+    [...S.bs].forEach((b, j) => { if (j === Q[2]) b.classList.add('ok'); else if (j === k) b.classList.add('bad'); });
+    try { if (ok) AudioSys.tone(880, 0.09, 0.1, 'sine'); else AudioSys.fail(); } catch (e) { }
+    setTimeout(() => { if (M.over) return; if (++S.i >= 8) UNI_mgDone(M, 4); else this.q(M); }, ok ? 500 : 1100); },
+  key(M, e) { const n = '123'.indexOf(e.key); if (n >= 0) { this.ans(M, n); return true; } return false; } };
+// 🎥 framing: keep the moving speaker in the middle of the viewfinder
+UNI_G.frame = { T: 40,
+  init(M) { const r = M.r; M.st = { fx: 280, fy: 150, vx: 0, vy: 0, acc: 0, ph: [r() * 6, r() * 6, r() * 6, r() * 6], dart: 5, dx: 0, dy: 0, crowd: Array.from({ length: 14 }, (_, i) => [20 + i * 40 + r() * 16, 250 + r() * 20, ['#c84a5a', '#4a90a8', '#e0c050', '#6a5a9a', '#4a8a5a'][i % 5]]) };
+    UNI_canvas(M, 560, 300); UNI_txt('<span>Vizörü sürükle ya da oklarla oynat: konuşmacı ortadaki halkada kalsın</span>'); },
+  subj(M) { const S = M.st, t = M.t, p = S.ph; return [280 + Math.sin(t * 0.55 + p[0]) * 150 + Math.sin(t * 1.3 + p[1]) * 40 + S.dx, 150 + Math.sin(t * 0.7 + p[2]) * 50 + Math.sin(t * 1.7 + p[3]) * 18 + S.dy]; },
+  drag(M, dx, dy) { const S = M.st; S.fx = clamp(S.fx + dx, 60, 500); S.fy = clamp(S.fy + dy, 50, 250); },
+  tick(M, dt) {
+    const S = M.st, k = UNI.kd, ax = (k.has('ArrowRight') || k.has('KeyD') ? 1 : 0) - (k.has('ArrowLeft') || k.has('KeyA') ? 1 : 0), ay = (k.has('ArrowDown') || k.has('KeyS') ? 1 : 0) - (k.has('ArrowUp') || k.has('KeyW') ? 1 : 0);
+    S.fx = clamp(S.fx + ax * 240 * dt, 60, 500); S.fy = clamp(S.fy + ay * 240 * dt, 50, 250);
+    if ((S.dart -= dt) <= 0) { S.dart = 4 + M.r() * 4; S.tdx = (M.r() - 0.5) * 160; S.tdy = (M.r() - 0.5) * 60; }
+    S.dx += ((S.tdx || 0) - S.dx) * Math.min(1, dt * 2.5); S.dy += ((S.tdy || 0) - S.dy) * Math.min(1, dt * 2.5);
+    const [sx, sy] = this.subj(M), d = Math.hypot(sx - S.fx, sy - (S.fy - 6)); S.q = clamp(1 - (d - 14) / 46, 0, 1); S.acc += S.q * dt; M.sc = S.acc / this.T * 104;
+  },
+  draw(M, g) {
+    const S = M.st, [sx, sy] = this.subj(M);
+    const gr = g.createLinearGradient(0, 0, 0, 300); gr.addColorStop(0, '#2a3a6a'); gr.addColorStop(1, '#141a2c'); g.fillStyle = gr; g.fillRect(0, 0, 560, 300);
+    g.fillStyle = '#5a3a22'; g.fillRect(0, 205, 560, 30); g.fillStyle = '#7a1a2a'; for (let x = 0; x < 560; x += 70) g.fillRect(x, 0, 30, 120);
+    g.fillStyle = '#e0b896'; g.beginPath(); g.arc(sx, sy - 30, 13, 0, Math.PI * 2); g.fill(); g.fillStyle = '#2a4a8a'; UNI_rr(g, sx - 17, sy - 16, 34, 46, 8); g.fill(); g.fillStyle = '#1a1a1a'; g.fillRect(sx + 12, sy - 18, 4, 16);
+    for (const [x, y, c] of S.crowd) { g.fillStyle = '#1a1a22'; g.beginPath(); g.arc(x, y - 18, 11, 0, Math.PI * 2); g.fill(); g.fillStyle = c; UNI_rr(g, x - 16, y - 8, 32, 40, 8); g.fill(); }
+    const fw = 190, fh = 130, x0 = S.fx - fw / 2, y0 = S.fy - fh / 2;
+    g.fillStyle = '#000000a0'; g.fillRect(0, 0, 560, y0); g.fillRect(0, y0 + fh, 560, 300 - y0 - fh); g.fillRect(0, y0, x0, fh); g.fillRect(x0 + fw, y0, 560 - x0 - fw, fh);
+    g.strokeStyle = '#ffffff55'; g.lineWidth = 1; for (let i = 1; i < 3; i++) { g.beginPath(); g.moveTo(x0 + fw * i / 3, y0); g.lineTo(x0 + fw * i / 3, y0 + fh); g.moveTo(x0, y0 + fh * i / 3); g.lineTo(x0 + fw, y0 + fh * i / 3); g.stroke(); }
+    g.strokeStyle = '#fff'; g.lineWidth = 3; const c = 16; for (const [cx, cy, a, b] of [[x0, y0, 1, 1], [x0 + fw, y0, -1, 1], [x0, y0 + fh, 1, -1], [x0 + fw, y0 + fh, -1, -1]]) { g.beginPath(); g.moveTo(cx + a * c, cy); g.lineTo(cx, cy); g.lineTo(cx, cy + b * c); g.stroke(); }
+    g.strokeStyle = S.q > 0.7 ? '#7dff9a' : S.q > 0.2 ? '#ffd23a' : '#ff5a5a'; g.lineWidth = 2; g.beginPath(); g.arc(S.fx, S.fy - 6, 22, 0, Math.PI * 2); g.stroke();
+    g.fillStyle = Math.floor(M.t * 2) % 2 ? '#ff3a3a' : '#7a1a1a'; g.beginPath(); g.arc(x0 + 12, y0 + 14, 5, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#fff'; g.font = `800 12px ${UNI_F}`; g.textAlign = 'left'; g.fillText('CANLI', x0 + 22, y0 + 18);
+  } };
+// 🪢 knots: watch the steps, then repeat them (5 knots)
+UNI_G.knot = { T: 100,
+  init(M) { M.st = { i: 0, q: UNI_shuf(UNI_KNOT, M.r) }; UNI_canvas(M, 560, 200); this.q(M);
+    UNI_btns(UNI_KAR.map((a, k) => [`${a} <small>${['yukarı', 'aşağı', 'arkadan', 'önden'][k]}</small>`, () => this.inp(M, k)])); },
+  q(M) { const S = M.st; Object.assign(S, { K: S.q[S.i], ph: 'show', si: 0, sT: 1.3, n: 0, err: 0, wait: 0 }); this.txt(M); },
+  txt(M) { const S = M.st, K = S.K;
+    UNI_txt(`<b>${S.i + 1}/5 · 🪢 <span>${K[0]}</span></b> <small><span>${K[1]}</span></small><div class="uniStep">${S.ph === 'show' ? `👀 ${UNI_KAR[K[2][S.si]]} <span>${UNI_KSTEP[K[2][S.si]]}</span>` : S.ph === 'in' ? `✋ <span>Sıra sende: adımları aynı sırayla tekrarla</span> (${S.n}/${K[2].length})` : S.ok ? '✅ <span>Düğüm sağlam!</span>' : '❌ <span>Düğüm çözüldü</span>'}</div>`); },
+  inp(M, k) {
+    const S = M.st, K = S.K; if (S.ph !== 'in') return;
+    if (K[2][S.n] === k) { S.n++; try { AudioSys.tone(600 + S.n * 80, 0.07, 0.1, 'sine'); } catch (e) { } if (S.n >= K[2].length) { S.ph = 'end'; S.ok = true; M.sc += Math.max(0, 20 - S.err * 7); S.wait = 0.9; try { AudioSys.success(); } catch (e) { } } }
+    else { S.err++; try { AudioSys.fail(); } catch (e) { } if (S.err >= 2) { S.ph = 'end'; S.ok = false; S.wait = 1.3; } }
+    this.txt(M);
+  },
+  key(M, e) { const k = { ArrowUp: 0, KeyW: 0, ArrowDown: 1, KeyS: 1, ArrowLeft: 2, KeyA: 2, ArrowRight: 3, KeyD: 3 }[e.code]; if (k !== undefined) { this.inp(M, k); return true; } return false; },
+  tick(M, dt) {
+    const S = M.st;
+    if (S.ph === 'show' && (S.sT -= dt) <= 0) { if (++S.si >= S.K[2].length) { S.ph = 'in'; S.n = 0; } else S.sT = 1.15; this.txt(M); }
+    if (S.ph === 'end' && (S.wait -= dt) <= 0) { if (++S.i >= 5) { UNI_mgDone(M, 0); return; } this.q(M); }
+  },
+  draw(M, g) {
+    const S = M.st, K = S.K; g.fillStyle = '#0e2238'; g.fillRect(0, 0, 560, 200);
+    g.fillStyle = '#6a4a2a'; g.fillRect(0, 150, 560, 50); g.fillStyle = '#8a8a90'; UNI_rr(g, 250, 60, 60, 92, 10); g.fill(); g.fillStyle = '#a8a8b0'; g.fillRect(238, 56, 84, 12);
+    const n = S.ph === 'show' ? S.si + 1 : S.ph === 'in' ? S.n : K[2].length;
+    g.strokeStyle = '#e8d8a8'; g.lineWidth = 7; g.lineCap = 'round'; g.lineJoin = 'round'; g.beginPath(); g.moveTo(40, 120); let x = 150, y = 110; g.lineTo(x, y);
+    for (let i = 0; i < n; i++) { const a = K[2][i], cx = x, cy = y;
+      if (a === 0) { y -= 34; g.quadraticCurveTo(cx + 40, cy + 10, x += 22, y); } else if (a === 1) { y += 30; g.quadraticCurveTo(cx + 40, cy - 10, x += 22, y); }
+      else if (a === 2) { g.setLineDash([8, 8]); g.quadraticCurveTo(cx + 30, cy - 60, x += 34, y - 6); y -= 6; g.stroke(); g.setLineDash([]); g.beginPath(); g.moveTo(x, y); }
+      else { g.quadraticCurveTo(cx + 25, cy + 40, x += 34, y + 4); y += 4; }
+      y = clamp(y, 40, 140); }
+    g.stroke();
+    if (S.ph === 'show') { g.fillStyle = '#ffd23a'; g.font = `800 54px ${UNI_F}`; g.textAlign = 'center'; g.fillText(UNI_KAR[K[2][S.si]], 460, 110); }
+    g.fillStyle = '#ffffff'; g.font = `700 13px ${UNI_F}`; g.textAlign = 'left';
+    for (let i = 0; i < K[2].length; i++) { g.fillStyle = i < n ? '#ffd23a' : '#3a4a68'; g.beginPath(); g.arc(20 + i * 18, 18, 6, 0, Math.PI * 2); g.fill(); }
+    if (S.ph === 'in' && S.err) { g.fillStyle = '#ff7a7a'; g.textAlign = 'right'; g.fillText(`❌ ${S.err}/2`, 548, 22); }
+  } };
+// 🧭 route plotting: tap waypoints around the rocks, then read the bearing (3 charts)
+UNI_G.route = { T: 110,
+  init(M) { M.st = { rd: 0 }; UNI_canvas(M, 560, 300); this.round(M); },
+  round(M) {
+    const r = M.r, S = M.st, s = [40 + r() * 50, 235 + r() * 35], d = [470 + r() * 50, 30 + r() * 40], rocks = [];
+    const dirx = d[0] - s[0], diry = d[1] - s[1], L = Math.hypot(dirx, diry), px = -diry / L, pz = dirx / L;
+    rocks.push([s[0] + dirx * 0.5, s[1] + diry * 0.5, 34 + r() * 8]);
+    for (let tr = 0; tr < 60 && rocks.length < 6; tr++) {
+      const t = 0.18 + r() * 0.64, o = (r() - 0.5) * 220, R = 16 + r() * 20, x = s[0] + dirx * t + px * o, y = s[1] + diry * t + pz * o;
+      if (x < 20 || x > 540 || y < 20 || y > 280) continue; if (Math.hypot(x - s[0], y - s[1]) < R + 30 || Math.hypot(x - d[0], y - d[1]) < R + 30) continue;
+      if (rocks.some(k => Math.hypot(k[0] - x, k[1] - y) < k[2] + R + 26)) continue; rocks.push([x, y, R]);
+    }
+    Object.assign(S, { s, d, rocks, wp: [], ph: 'plot', boat: null, msg: '' });
+    UNI_txt('<span>Haritaya dokunarak en fazla 4 dönüş noktası koy, kayalıklara değmeden hedefe git</span>');
+    UNI_btns([['↺ <span>Son noktayı sil</span>', () => { S.wp.pop(); }], ['⛵ <span>Rotayı onayla</span>', () => this.go(M), 'wide']]);
+  },
+  down(M, x, y) { const S = M.st; if (S.ph !== 'plot') return; const i = S.wp.findIndex(p => Math.hypot(p[0] - x, p[1] - y) < 16); if (i >= 0) { S.wp.splice(i, 1); return; } if (S.wp.length < 4) S.wp.push([x, y]); },
+  hit(a, b, k) { const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy || 1, t = clamp(((k[0] - a[0]) * dx + (k[1] - a[1]) * dy) / l2, 0, 1); return Math.hypot(a[0] + dx * t - k[0], a[1] + dy * t - k[1]) < k[2] + 4 ? t : -1; },
+  go(M) {
+    const S = M.st; if (S.ph !== 'plot') return; const P = [S.s, ...S.wp, S.d]; let len = 0, crash = null;
+    for (let i = 0; i < P.length - 1; i++) { if (!crash) for (const k of S.rocks) { const t = this.hit(P[i], P[i + 1], k); if (t >= 0) { crash = [i, Math.max(0, t - 0.04)]; break; } } if (!crash) len += Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]); }
+    const direct = Math.hypot(S.d[0] - S.s[0], S.d[1] - S.s[1]);
+    S.ph = 'sail'; S.boat = { P, i: 0, t: 0, crash }; S.pts = crash ? 0 : 25 * clamp(1 - (len / direct - 1.08) * 0.9, 0.35, 1);
+    UNI_btns([]);
+  },
+  bearing(M) {
+    const S = M.st, b = (Math.atan2(S.d[0] - S.s[0], -(S.d[1] - S.s[1])) * 180 / Math.PI + 360) % 360, c = Math.round(b / 5) * 5 % 360, f = v => String((v % 360 + 360) % 360).padStart(3, '0') + '°';
+    S.ph = 'bear'; UNI_txt(`<span>Pusula kerterizi: limandan hedefe hangi yöne gidilir?</span> <small>(<span>Kuzey yukarıda</span>, PC: 1–4)</small>`);
+    UNI_btns([]); const wrap = UNI_q('.uniBtns'); wrap.innerHTML = '';
+    UNI_mc(M, '', [f(c), f(c + 90), f(c + 180), f(c + (M.r() < 0.5 ? 25 : -25))], ok => { if (ok) M.sc += 8; if (++S.rd >= 3) UNI_mgDone(M, 1); else this.round(M); }, wrap);
+  },
+  key(M, e) { const S = M.st; if (S.ph === 'bear') return UNI_mcKey(M, e); if (e.code === 'Enter') { this.go(M); return true; } if (e.code === 'Backspace') { S.wp.pop(); return true; } return false; },
+  tick(M, dt) {
+    const S = M.st, B = S.boat; if (S.ph !== 'sail' || !B) return;
+    let mv = 220 * dt;
+    while (mv > 0 && B.i < B.P.length - 1) { const a = B.P[B.i], b = B.P[B.i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, end = B.crash && B.crash[0] === B.i ? B.crash[1] : 1;
+      const left = (end - B.t) * l; if (mv < left) { B.t += mv / l; mv = 0; } else { mv -= left; B.t = end; if (end < 1) { B.done = true; break; } B.i++; B.t = 0; } }
+    if (B.i >= B.P.length - 1 || B.done) { if (!S.msg) { S.msg = B.crash ? '💥 Kayalığa çarptın' : `⛵ +${Math.round(S.pts)}`; M.sc += S.pts; try { if (B.crash) AudioSys.fail(); else AudioSys.tone(880, 0.1, 0.1, 'sine'); } catch (e) { } S.mT = 1.1; } if ((S.mT -= dt) <= 0) this.bearing(M); }
+  },
+  draw(M, g) {
+    const S = M.st; g.fillStyle = '#1d5a8a'; g.fillRect(0, 0, 560, 300); g.strokeStyle = '#ffffff18'; g.lineWidth = 1; for (let x = 0; x < 560; x += 40) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 300); g.stroke(); } for (let y = 0; y < 300; y += 40) { g.beginPath(); g.moveTo(0, y); g.lineTo(560, y); g.stroke(); }
+    for (const [x, y, R] of S.rocks) { g.fillStyle = '#ffffff30'; g.beginPath(); g.arc(x, y, R + 5, 0, Math.PI * 2); g.fill(); g.fillStyle = '#7a6a4a'; g.beginPath(); g.arc(x, y, R, 0, Math.PI * 2); g.fill(); g.fillStyle = '#5a8a3a'; g.beginPath(); g.arc(x - R * 0.2, y - R * 0.2, R * 0.55, 0, Math.PI * 2); g.fill(); }
+    g.font = `800 13px ${UNI_F}`; g.textAlign = 'center';
+    g.fillStyle = '#fff'; g.beginPath(); g.arc(S.s[0], S.s[1], 9, 0, Math.PI * 2); g.fill(); g.fillText('⚓ Liman', S.s[0], S.s[1] + 24);
+    g.fillStyle = '#ffd23a'; g.beginPath(); g.arc(S.d[0], S.d[1], 9, 0, Math.PI * 2); g.fill(); g.fillText('🏁 Hedef', S.d[0], S.d[1] + 24);
+    const P = [S.s, ...S.wp, S.d]; g.strokeStyle = '#ffffffcc'; g.lineWidth = 2; g.setLineDash(S.ph === 'plot' ? [7, 6] : []); g.beginPath(); P.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.stroke(); g.setLineDash([]);
+    S.wp.forEach((p, i) => { g.fillStyle = '#ff8a3a'; g.beginPath(); g.arc(p[0], p[1], 8, 0, Math.PI * 2); g.fill(); g.fillStyle = '#fff'; g.fillText(String(i + 1), p[0], p[1] + 4); });
+    if (S.ph === 'bear') { g.strokeStyle = '#ffd23a'; g.lineWidth = 3; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(S.s[0], S.s[1]); g.lineTo(S.d[0], S.d[1]); g.stroke(); g.setLineDash([]); }
+    const B = S.boat; if (B && S.ph !== 'plot') { const a = B.P[Math.min(B.i, B.P.length - 2)], b = B.P[Math.min(B.i + 1, B.P.length - 1)], t = B.i >= B.P.length - 1 ? 1 : B.t, x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t, h = Math.atan2(b[1] - a[1], b[0] - a[0]);
+      g.save(); g.translate(x, y); g.rotate(h); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(12, 0); g.lineTo(-8, -6); g.lineTo(-8, 6); g.closePath(); g.fill(); g.restore(); }
+    g.save(); g.translate(522, 40); g.fillStyle = '#ffffffaa'; g.beginPath(); g.moveTo(0, -24); g.lineTo(7, 0); g.lineTo(-7, 0); g.closePath(); g.fill(); g.fillStyle = '#ffffff55'; g.beginPath(); g.moveTo(0, 24); g.lineTo(7, 0); g.lineTo(-7, 0); g.closePath(); g.fill(); g.fillStyle = '#fff'; g.font = `700 11px ${UNI_F}`; g.fillText('Kuzey', 0, -28); g.restore(); g.font = `800 13px ${UNI_F}`;
+    g.fillStyle = '#fff'; g.textAlign = 'left'; g.fillText(`${S.rd + 1}/3`, 10, 18);
+    if (S.msg) { g.textAlign = 'center'; g.font = `800 24px ${UNI_F}`; g.fillStyle = S.boat && S.boat.crash ? '#ff7a7a' : '#7dff9a'; g.fillText(S.msg, 280, 150); }
+  } };
+// ✈ instrument flight: keep the attitude level in turbulence and fly the asked headings
+UNI_G.att = { T: 50,
+  init(M) { M.st = { roll: 0, pitch: 0, hdg: 0, tr: 0, tp: 0, in: [0, 0], acc: 0, q: 0, hold: new Set() }; UNI_canvas(M, 560, 280);
+    UNI_txt('<span>Kanatları düz, burnu ufukta tut; istenen yöne yatarak dön</span> <small>(PC: oklar / WASD · telefon: düğmeler ya da sürükle)</small>');
+    const S = M.st, bs = UNI_btns([['⬅', null], ['⬆', null], ['⬇', null], ['➡', null]]);
+    [...bs].forEach((b, i) => { const k = ['L', 'U', 'D', 'R'][i]; b.onpointerdown = e => { e.preventDefault(); S.hold.add(k); }; b.onpointerup = b.onpointerleave = b.onpointercancel = () => S.hold.delete(k); b.onclick = null; }); },
+  tgt(M) { return M.t < 14 ? 0 : M.t < 32 ? 90 : 300; },
+  drag(M, dx, dy, x, y) { const S = M.st; if (!M.pd0) M.pd0 = [x - dx, y - dy]; S.in = [clamp((x - M.pd0[0]) / 60, -1, 1), clamp(-(y - M.pd0[1]) / 60, -1, 1)]; },
+  up(M) { M.pd0 = null; M.st.in = [0, 0]; },
+  tick(M, dt) {
+    const S = M.st, k = UNI.kd, h = S.hold, r = M.r;
+    let ir = S.in[0] + ((k.has('ArrowRight') || k.has('KeyD') || h.has('R')) ? 1 : 0) - ((k.has('ArrowLeft') || k.has('KeyA') || h.has('L')) ? 1 : 0);
+    let ip = S.in[1] + ((k.has('ArrowUp') || k.has('KeyW') || h.has('U')) ? 1 : 0) - ((k.has('ArrowDown') || k.has('KeyS') || h.has('D')) ? 1 : 0);
+    ir = clamp(ir, -1, 1); ip = clamp(ip, -1, 1);
+    S.tr += ((r() - 0.5) * 140 - S.tr * 0.9) * dt; S.tp += ((r() - 0.5) * 60 - S.tp * 0.9) * dt;
+    S.roll = clamp(S.roll + (ir * 40 + S.tr) * dt, -60, 60); S.pitch = clamp(S.pitch + (ip * 18 + S.tp) * dt, -25, 25);
+    S.hdg = ((S.hdg + S.roll * 0.75 * dt) % 360 + 360) % 360;
+    let he = Math.abs(S.hdg - this.tgt(M)) % 360; if (he > 180) he = 360 - he; S.he = he;
+    const qp = Math.abs(S.pitch) < 5 ? 1 : clamp(1 - (Math.abs(S.pitch) - 5) / 12, 0, 1), qh = he < 8 ? (Math.abs(S.roll) < 12 ? 1 : 0.7) : clamp(1 - (he - 8) / 60, 0, 1) * (Math.abs(S.roll) > 10 && Math.abs(S.roll) < 40 ? 0.9 : 0.5);
+    S.q = qp * qh; S.acc += S.q * dt; M.sc = S.acc / this.T * 104;
+  },
+  draw(M, g) {
+    const S = M.st, cx = 160, cy = 140, R = 115; g.fillStyle = '#12161e'; g.fillRect(0, 0, 560, 280);
+    g.save(); g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.clip(); g.translate(cx, cy); g.rotate(-S.roll * Math.PI / 180); g.translate(0, S.pitch * 3.2);
+    g.fillStyle = '#3a8ad8'; g.fillRect(-300, -300, 600, 300); g.fillStyle = '#8a5a2a'; g.fillRect(-300, 0, 600, 300);
+    g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.moveTo(-300, 0); g.lineTo(300, 0); g.stroke();
+    g.lineWidth = 1.5; for (let p = -20; p <= 20; p += 5) { if (!p) continue; const w = p % 10 ? 18 : 34; g.beginPath(); g.moveTo(-w, -p * 3.2); g.lineTo(w, -p * 3.2); g.stroke(); }
+    g.restore();
+    g.strokeStyle = '#ffd23a'; g.lineWidth = 5; g.beginPath(); g.moveTo(cx - 70, cy); g.lineTo(cx - 24, cy); g.lineTo(cx - 12, cy + 12); g.moveTo(cx + 70, cy); g.lineTo(cx + 24, cy); g.lineTo(cx + 12, cy + 12); g.stroke();
+    g.fillStyle = '#ffd23a'; g.beginPath(); g.arc(cx, cy, 4, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#555c6a'; g.lineWidth = 6; g.beginPath(); g.arc(cx, cy, R + 2, 0, Math.PI * 2); g.stroke();
+    const tg = this.tgt(M), f3 = v => String(Math.round(v) % 360).padStart(3, '0');
+    g.textAlign = 'left'; g.fillStyle = '#8a96b8'; g.font = `700 13px ${UNI_F}`; g.fillText('PUSULA', 320, 50); g.fillText('İSTENEN YÖN', 320, 120); g.fillText('YATIŞ AÇISI', 320, 190); g.fillText('BURUN AÇISI', 440, 190);
+    g.fillStyle = '#fff'; g.font = `800 34px ${UNI_F}`; g.fillText(`${f3(S.hdg)}°`, 320, 88);
+    g.fillStyle = S.he < 8 ? '#7dff9a' : '#ffd23a'; g.fillText(`${f3(tg)}°`, 320, 158);
+    let d = tg - S.hdg; d = ((d + 540) % 360) - 180; if (S.he >= 8) { g.font = `800 24px ${UNI_F}`; g.fillText(d > 0 ? '➡' : '⬅', 410, 156); }
+    g.font = `800 22px ${UNI_F}`; g.fillStyle = Math.abs(S.roll) < 12 ? '#fff' : '#ffb03a'; g.fillText(`${Math.round(S.roll)}°`, 320, 220); g.fillStyle = Math.abs(S.pitch) < 5 ? '#fff' : '#ff7a7a'; g.fillText(`${Math.round(S.pitch)}°`, 440, 220);
+    g.fillStyle = S.q > 0.8 ? '#7dff9a' : S.q > 0.4 ? '#ffd23a' : '#ff5a5a'; g.fillRect(320, 240, 220 * S.q, 10); g.strokeStyle = '#555c6a'; g.lineWidth = 1; g.strokeRect(320, 240, 220, 10);
+  } };
+// 📝 final exam: 8 questions from the faculty pool
+UNI_G.exam = { T: 100,
+  init(M) { M.st = { i: 0, q: UNI_shuf(UNI_EXQ[M.D.k], M.r).slice(0, 8) }; UNI_txt('<span>Final sınavı · 8 soru · geçer not DD (45)</span> <small>(PC: 1–4)</small>'); this.q(M); },
+  q(M) { const S = M.st, Q = S.q[S.i]; UNI_mc(M, `<small>${S.i + 1}/8</small> <span>${Q[0]}</span>`, Q.slice(1), ok => { if (ok) M.sc += 12; if (++S.i >= 8) UNI_mgDone(M, 4); else this.q(M); }); },
+  key: (M, e) => UNI_mcKey(M, e) };
+
+// ---------------- 📊 grades, GPA, diplomas
+const UNI_has = k => !!(state.life64 && state.life64.dip && state.life64.dip[k]);
+const UNI_canFinal = k => UNI_DBY[k].c.every(C => UNI_pass(UNI_L().sc[C.k] || 0));
+const UNI_canGrad = k => UNI_canFinal(k) && UNI_pass(UNI_L().ex[k] || 0);
+function UNI_depGpa(k) { const L = UNI_L(); let s = 0, c = 0; for (const C of UNI_DBY[k].c) if (L.at[C.k]) { s += UNI_grade(L.sc[C.k] || 0)[2] * 3; c += 3; } if (L.at['ex_' + k]) { s += UNI_grade(L.ex[k] || 0)[2] * 4; c += 4; } return c ? s / c : 0; }
+function UNI_gano() { const L = UNI_L(); let s = 0, c = 0; for (const D of UNI_DEP) { if (!L.en[D.k]) continue; for (const C of D.c) if (L.at[C.k]) { s += UNI_grade(L.sc[C.k] || 0)[2] * 3; c += 3; } if (L.at['ex_' + D.k]) { s += UNI_grade(L.ex[D.k] || 0)[2] * 4; c += 4; } } return c ? s / c : 0; }
+const UNI_gp = v => v.toFixed(2).replace('.', ',');
+// diploma perks: pay multiplier for existing careers (jobMult, patch.py). A function declaration: safe to call before this block runs.
+function UNI_jobMul(k) {
+  const d = state && state.life64 && state.life64.dip; if (!d) return 1;
+  if (d.tip && (k === 'doctor' || k === 'ambulance')) return 1.15;
+  if (d.ilt && k === 'reporter') return 1.1;
+  if (d.muh && (k === 'fire' || k === 'bus')) return 1.1;
+  return 1;
+}
+function UNI_perkOnce(k) {
+  const L = UNI_L(); if (L.perk[k]) return; L.perk[k] = 1;
+  const xp = (j, n) => { state.jobs = state.jobs || {}; state.jobs[j] = state.jobs[j] || { xp: 0, done: 0 }; state.jobs[j].xp += n; };
+  try {
+    if (k === 'muh') addSkill('rep', 15);
+    if (k === 'tip') xp('doctor', 150);
+    if (k === 'ilt') { xp('reporter', 150); if (typeof NEWSR_L === 'function') { const N = NEWSR_L(); N.rep = Math.max(N.rep, 60); } }
+    if (k === 'den') { if (typeof SAIL_L === 'function') SAIL_L().mem = 1; state.docs = state.docs || {}; if (!state.docs.boat) state.docs.boat = true; }
+  } catch (e) { console.warn('uni perk', e); }
+}
+function UNI_enroll(k) {
+  const L = UNI_L(), D = UNI_DBY[k]; L.en[k] = Date.now(); L.tui += D.fee;
+  showBig(`🎓 ${D.n.toLocaleUpperCase('tr')}`, D.col, 3.5, `Kaydın yapıldı · 3 ders + final · fakülte kapısı haritada`);
+  try { AudioSys.success(); } catch (e) { }
+}
+function UNI_tryStart(cid, pay = true) {
+  const L = UNI_L(), C = UNI_CBY[cid], dk = C ? C.dep : cid.slice(3);
+  if (!L.en[dk]) { floatText('🎓 Önce Öğrenci İşleri\'nden bu bölüme kaydol'); return; }
+  if (!UNI_open()) { floatText('🕗 Dersler 07:00–22:00 arası'); return; }
+  if (!UNI.near) { floatText('🎓 Dersler kampüste: fakülte kapısına git'); return; }
+  if (pay && L.at[cid]) { if (state.money < UNI_RETAKE) { floatText('💵 Tekrar ücreti için paran yetmiyor'); try { AudioSys.fail(); } catch (e) { } return; } state.money -= UNI_RETAKE; ledger('🎓 Ders tekrarı', -UNI_RETAKE); }
+  setTimeout(() => UNI_mgStart(cid), 60);
+}
+function UNI_graduate(k) {
+  const L = UNI_L(), D = UNI_DBY[k]; if (L.dip[k]) return;
+  const g = UNI_depGpa(k), hon = g >= 3.5; L.dip[k] = { g: Math.round(g * 100) / 100, t: Date.now(), h: hon ? 1 : 0 };
+  UNI_perkOnce(k);
+  if (hon) { try { earn(Math.round(D.fee / 2), '🎖 Onur bursu (harç iadesi)'); } catch (e) { } }
+  UNI_net({ t: 'uni', k: 'grad', d: k, g: L.dip[k].g, n: UNI_name() });
+  try { if (typeof breakingNews === 'function' && MP.on) breakingNews(`🎓 Vista Üniversitesi: ${UNI_name()} mezun oldu · ${D.n}`); } catch (e) { }
+  try { saveGame(); } catch (e) { }
+  const P = player.pos; if (UNI.built && Math.hypot(P.x - UNI_C.x, P.z - UNI_C.z) < 90 && !state.inCar) UNI_ceremony(k); else UNI_diploma(k);
+}
+
+// ---------------- 🎓 graduation ceremony: stage, students in rows, cap toss
+function UNI_capGeo() {
+  return merge([colorize(new THREE.BoxGeometry(0.44, 0.035, 0.44).translate(0, 0.1, 0), '#14182a'), colorize(new THREE.CylinderGeometry(0.15, 0.16, 0.1, 8).translate(0, 0.05, 0), '#14182a'),
+    colorize(new THREE.BoxGeometry(0.03, 0.14, 0.03).translate(0.19, 0.04, 0.19), '#ffd23a')]);
+}
+function UNI_ceremony(k) {
+  if (UNI.cer || !UNI.built) { UNI_diploma(k); return; }
+  if (!UNI.stOn) UNI_studentsMake();
+  const L = UNI_L(); L.cer++;
+  UNI.st.forEach((s, i) => { s.cer = [-4.5 + (i % 5) * 2.25, -8.4 + Math.floor(i / 5) * 1.8]; s.u = s.cer[0] + (i % 2 ? 1.5 : -1.5); s.v = s.cer[1] + 4; s.chat = false; s.wait = 0; UNI_stPlace(s); });
+  const n = 1 + UNI.st.length + 10, im = new THREE.InstancedMesh(UNI_capGeo(), new THREE.MeshLambertMaterial({ vertexColors: true }), n);
+  im.frustumCulled = false; im.name = 'uniCaps'; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(im);
+  const caps = []; for (let i = 0; i < n; i++) caps.push({ p: new THREE.Vector3(), v: new THREE.Vector3(), r: 0, w: 0, on: i <= UNI.st.length, fly: false });
+  UNI.cer = { k, t: 0, im, caps, ph: 0, m4: new THREE.Matrix4(), q: new THREE.Quaternion(), e: new THREE.Euler(), s1: new THREE.Vector3(1, 1, 1) };
+  if (state.shopOpen) closeShop(); if (state.phoneOpen) try { closePhone(); } catch (e) { }
+  if (UNI.res) UNI.res.classList.remove('on', 'dip');
+}
+function UNI_cerTick(dt) {
+  const C = UNI.cer; if (!C) return; C.t += dt;
+  const [sx, sz] = UNI_W(UNI_STAGE[0], UNI_STAGE[1] + 3.2), y = UNI.y0 + 0.05;   // in front of the stage steps (the stage itself is solid)
+  player.pos.set(sx, y, sz); player.vy = 0; player.speed = 0; player.yaw = 0; for (const k in keys) keys[k] = false;
+  camYaw = UNI_CAMY; camPitch = UNI.cer && UNI.cer.ph >= 3 ? -0.05 : 0.22;
+  const D = UNI_DBY[C.k];
+  if (C.ph === 0 && C.t > 1.2) { C.ph = 1; showBig('🎓 MEZUNİYET TÖRENİ', D.col, 3.5, D.n); UNI_fanfare(); }
+  if (C.ph === 1 && C.t > 4.5) { C.ph = 2; floatText(`📜 Diplomanı aldın · not ortalaması ${UNI_gp(UNI_L().dip[C.k].g)}`); try { AudioSys.success(); } catch (e) { } }
+  if (C.ph === 2 && C.t > 6.8) { C.ph = 3; showBig('🎓 KEPLER HAVAYA!', '#ffd23a', 2.5); UNI_fanfare(1);
+    C.caps.forEach((c, i) => { if (i > UNI.st.length) { const [x, z] = UNI_W((Math.random() < 0.5 ? -1 : 1) * (1.6 + Math.random() * 4.5), -14.6 + Math.random() * 2.4); c.p.set(x, UNI.y0 + 1.7, z); }
+      c.on = true; c.fly = true; c.v.set((Math.random() - 0.5) * 2.2, 4.6 + Math.random() * 2.2, (Math.random() - 0.5) * 2.2); c.w = (Math.random() - 0.5) * 14; }); }
+  // caps: on heads, then flying
+  const hy = UNI_HEADY;
+  C.caps.forEach((c, i) => {
+    if (!c.on) { C.m4.makeScale(0, 0, 0); C.im.setMatrixAt(i, C.m4); return; }
+    if (!c.fly) { const st = i ? UNI.st[i - 1] : null; if (i && !st) { c.on = false; C.m4.makeScale(0, 0, 0); C.im.setMatrixAt(i, C.m4); return; }
+      const p = i === 0 ? player.pos : st.h.g.position; c.p.set(p.x, (i === 0 ? y : p.y) + hy, p.z); C.e.set(0, i === 0 ? player.yaw : st.h.g.rotation.y, 0); }
+    else { c.v.y -= 9.8 * dt; c.p.addScaledVector(c.v, dt); c.r += c.w * dt; const lu = c.p.x - UNI_C.x, lv = c.p.z - UNI_C.z, fl = UNI.y0 + (Math.abs(lu) < 5 && lv > UNI_STAGE[1] - 2.1 && lv < UNI_STAGE[1] + 2.1 ? 0.65 : 0.08); if (c.p.y < fl) { c.p.y = fl; c.v.set(0, 0, 0); c.w = 0; } C.e.set(c.r * 0.6, c.r, c.r * 0.3); }
+    C.q.setFromEuler(C.e); C.m4.compose(c.p, C.q, C.s1); C.im.setMatrixAt(i, C.m4);
+  });
+  C.im.instanceMatrix.needsUpdate = true;
+  if (C.t > 12) UNI_cerEnd();
+}
+function UNI_cerEnd() {
+  const C = UNI.cer; if (!C) return; UNI.cer = null;
+  if (C.im.parent) C.im.parent.remove(C.im); C.im.geometry.dispose(); C.im.material.dispose(); C.im.dispose();
+  for (const s of UNI.st) s.cer = null;
+  camPitch = 0.22; UNI_diploma(C.k);
+}
+function UNI_fanfare(big) { try { [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => AudioSys.tone(f, big ? 0.35 : 0.22, 0.12, 'triangle'), i * (big ? 110 : 170))); } catch (e) { } }
+function UNI_diploma(k) {
+  UNI_dom(); const L = UNI_L(), D = UNI_DBY[k], dp = L.dip[k]; if (!dp) return;
+  const r = UNI.res, dt = new Date(dp.t);
+  r.innerHTML = `<div class="udip"><small>🎓 <span>VİSTA ÜNİVERSİTESİ</span></small><b>📜 <span>DİPLOMA</span></b><div class="unm" data-noi18n>${esc(UNI_name() === 'Sen' ? (MP.name || 'Vista Bay') : UNI_name())}</div>
+    <div>${D.ic} <span>${D.n}</span></div><div><span>Not ortalaması</span> <b class="ugp">${UNI_gp(dp.g)}</b>${dp.h ? ' · 🎖 <span>Onur derecesi</span>' : ''}</div><small>${dt.toLocaleDateString('tr-TR')}</small>
+    <div class="uprk">${D.perk.map(p => `<div>✔ <span>${p}</span></div>`).join('')}</div>${dp.h ? `<small class="rk">🎖 <span>Onur bursu: harcın yarısı iade edildi</span> (+${UNI_fmt(D.fee / 2)})</small>` : ''}
+    <div><button data-u="ok">Tamam</button></div></div>`;
+  r.style.setProperty('--uc', D.col); r.classList.add('on', 'dip'); UNI.resT = 40;
+  r.querySelector('[data-u=ok]').onclick = () => r.classList.remove('on', 'dip');
+}
+const UNI_HEADY = 1.78, UNI_CAMY = 0.6;
+
+// ---------------- 🏛 shops: registrar, faculties, library, cafeteria
+PLUG.shops.uniReg = { title: '🏛 ÖĞRENCİ İŞLERİ', items: () => {
+  const L = UNI_L(), it = [{ sec: `🎓 GANO ${UNI_gp(UNI_gano())} · 📖 ${Math.round(L.hrs)} ders saati · 📜 ${Object.keys(L.dip).length}/4 diploma` }];
+  if (!hasDoc('id')) it.push({ sec: '🪪 Kayıt için kimlik kartı gerekli · 🏛 Nüfus Müdürlüğü' });
+  for (const D of UNI_DEP) it.push({ name: `${D.ic} ${D.n}`, desc: `<span>3 ders + final sınavı</span> · <span>diploma:</span> <span>${D.perk[0]}</span>`, price: L.en[D.k] ? 0 : D.fee,
+    dis: L.dip[D.k] ? 'MEZUN' : L.en[D.k] ? 'KAYITLI' : !hasDoc('id') ? 'ÖNCE KİMLİK' : null, btn: 'KAYDOL', buy: () => UNI_enroll(D.k) });
+  it.push({ sec: '🎖 Not ortalaması 3,50 ve üstüyle mezun olursan harcın yarısı geri ödenir · ilk ders ücretsiz, tekrar $100' });
+  const last = Object.entries(L.dip).sort((a, b) => b[1].t - a[1].t)[0];
+  if (last) it.push({ name: '📜 Diplomalarım', desc: Object.keys(L.dip).map(k => `${UNI_DBY[k].ic} ${UNI_gp(L.dip[k].g)}`).join(' · '), price: 0, btn: 'İNCELE', close: true, buy: () => setTimeout(() => UNI_diploma(last[0]), 60) },
+    { name: '🎓 Mezuniyet töreni', desc: 'Sahnede kep fırlatma töreni yeniden', price: 0, btn: 'TÖREN', close: true, dis: UNI.cer ? '…' : null, buy: () => setTimeout(() => UNI_ceremony(last[0]), 60) });
+  return it;
+} };
+function UNI_facItems(k) {
+  const L = UNI_L(), D = UNI_DBY[k], en = !!L.en[k], open = UNI_open(), p = L.prep[k] || 0, mp = MP.on && MP.remotes && MP.remotes.size > 0;
+  const it = [{ sec: `${D.ic} ${D.s} · 🕗 07:00–22:00 · ${open ? 'şu an açık' : 'şu an kapalı'}${p ? ` · 📚 +${p * 4}` : ''}${UNI.focus > 0 ? ' · ☕ +3' : ''}` }];
+  if (!en) it.push({ sec: '🏛 Bu bölüme kayıtlı değilsin · kayıt: Öğrenci İşleri (kampüs girişinin sağı)' });
+  if (L.dip[k]) it.push({ sec: `🎓 Mezunsun · not ortalaması ${UNI_gp(L.dip[k].g)} · dersleri yine de alıştırma için tekrar edebilirsin` });
+  for (const C of D.c) {
+    const b = L.sc[C.k] || 0, at = L.at[C.k] || 0, gr = at ? UNI_grade(b) : null;
+    it.push({ name: `${C.ic} ${C.n}${gr ? ` · ${gr[1]} ${b}` : ''}`, desc: `<span>${C.d}</span> · 📖 2 <span>ders saati</span>${at ? '' : ' · <span>ilk ders ücretsiz</span>'}`, price: at ? UNI_RETAKE : 0, btn: 'DERSE GİR',
+      dis: !en ? 'KAYIT GEREKLİ' : !open ? 'SAAT DIŞI' : null, close: true, buy: () => setTimeout(() => UNI_mgStart(C.k), 60) });
+    if (mp && en) it.push({ name: `👥 ${C.n} · <span>sınıfla</span>`, desc: 'Odadaki sınıf arkadaşlarını çağır: aynı anda aynı ders, puanlar karşılaştırılır · grup çalışması +5', price: 0, btn: 'ÇAĞIR',
+      dis: !open ? 'SAAT DIŞI' : UNI.grp ? 'BEKLENİYOR' : null, close: true, buy: () => setTimeout(() => UNI_grpHost(C.k), 60) });
+  }
+  const ex = L.ex[k] || 0, exAt = L.at['ex_' + k] || 0;
+  it.push({ name: `📝 Final Sınavı${exAt ? ` · ${UNI_grade(ex)[1]} ${ex}` : ''}`, desc: '<span>8 soru</span> · 📖 3 <span>ders saati</span> · <span>geçersen mezuniyet töreni</span>', price: exAt ? UNI_RETAKE : 0, btn: 'SINAVA GİR',
+    dis: !en ? 'KAYIT GEREKLİ' : !UNI_canFinal(k) ? '3 DERSİ GEÇ' : L.dip[k] ? 'MEZUN' : !open ? 'SAAT DIŞI' : null, close: true, buy: () => setTimeout(() => UNI_mgStart('ex_' + k), 60) });
+  return it;
+}
+for (const D of UNI_DEP) PLUG.shops['uniF_' + D.k] = { title: `${D.ic} ${D.n.toLocaleUpperCase('tr')}`, items: () => UNI_facItems(D.k) };
+PLUG.shops.uniLib = { title: '📚 KÜTÜPHANE', items: () => {
+  const L = UNI_L(), it = [{ sec: '🤫 Sessiz çalışma: burada kal, her 15 sn bir hazırlık puanı (en fazla 3) · sonraki dersine ya da sınavına hazırlık başına +4 puan' }];
+  for (const D of UNI_DEP) if (L.en[D.k] && !L.dip[D.k]) { const p = L.prep[D.k] || 0; it.push({ name: `${D.ic} ${D.s} · ${'▮'.repeat(p)}${'▯'.repeat(3 - p)}`, desc: `<span>Hazırlık</span> ${p}/3 · +${p * 4} <span>puan</span>`, price: 0, btn: 'ÇALIŞ', dis: p >= 3 ? 'HAZIRSIN' : UNI.study ? 'ÇALIŞIYORSUN' : null, close: true, buy: () => UNI_studyStart(D.k) }); }
+  it.push({ name: '📖 Serbest okuma', desc: `<span>Kütüphanede geçirdiğin süre</span>: ${UNI_gp(L.lib)} <span>saat</span>`, price: 0, btn: 'OKU', dis: UNI.study ? 'ÇALIŞIYORSUN' : null, close: true, buy: () => UNI_studyStart(null) });
+  return it;
+} };
+function UNI_studyStart(k) { UNI.study = { k, t: 0, x: player.pos.x, z: player.pos.z }; floatText(k ? `📚 Sessizce çalışıyorsun · ${UNI_DBY[k].s} · burada kal` : '📖 Kitap okuyorsun · burada kal'); }
+function UNI_studyTick(dt) {
+  const S = UNI.study; if (!S) return; const L = UNI_L();
+  if (Math.hypot(player.pos.x - S.x, player.pos.z - S.z) > 3 || state.inCar || UNI.mg || UNI.cer || state.dead) { UNI.study = null; floatText('📚 Çalışmayı bıraktın'); return; }
+  S.t += dt; const n = Math.floor(S.t / 15);
+  if (!state.interact) state.interact = { label: `🤫 ${S.k ? UNI_DBY[S.k].s : 'Okuma'} · ${Math.round((S.t % 15) / 15 * 100)}% · 📚 ${S.k ? (L.prep[S.k] || 0) + '/3' : UNI_gp(L.lib)}`, fn: () => { UNI.study = null; floatText('📚 Çalışmayı bıraktın'); } };
+  if (n > (S.n || 0)) { S.n = n; L.lib += 0.25; L.hrs += 0.25;
+    if (S.k) { L.prep[S.k] = Math.min(3, (L.prep[S.k] || 0) + 1); floatText(`📚 Hazırlık · ${UNI_DBY[S.k].s} ${L.prep[S.k]}/3`); if (L.prep[S.k] >= 3) { UNI.study = null; showBig('📚 HAZIRSIN', '#c8a86a', 2.5, 'Sonraki ders ya da sınavda +12 puan'); } }
+    try { AudioSys.tone(660, 0.05, 0.05, 'sine'); } catch (e) { } }
+}
+PLUG.shops.uniCaf = { title: '🍲 YEMEKHANE', items: () => {
+  const L = UNI_L(), stu = Object.keys(L.en).length > 0, f = (a, w) => { state.food = clamp((state.food ?? 100) + a, 0, 100); state.water = clamp((state.water ?? 100) + w, 0, 100); };
+  return [{ sec: `🍔 ${Math.round(state.food ?? 100)} · 💧 ${Math.round(state.water ?? 100)}${stu ? ' · 🎓 öğrenci menüsü yarı fiyatına' : ''}` },
+    { name: '🍽 Öğrenci menüsü', desc: 'Mercimek çorbası, pilav, kuru fasulye, ayran · 🍔 +55 · 💧 +20', price: stu ? 6 : 12, buy: () => { f(55, 20); floatText('🍽 Afiyet olsun!'); } },
+    { name: '🥪 Kaşarlı tost', desc: '🍔 +25', price: 5, buy: () => { f(25, 0); floatText('🥪 Çıtır tost'); } },
+    { name: '🫖 Çay', desc: '💧 +20', price: 2, buy: () => { f(0, 20); floatText('🫖 Demli çay'); } },
+    { name: '☕ Türk kahvesi', desc: '☕ Odak: sonraki dersinde +3 puan', price: 5, dis: UNI.focus > 0 ? 'ODAKLISIN' : null, buy: () => { f(0, 5); UNI.focus = 1; UNI_L().coffee++; floatText('☕ Odaklandın · sonraki derste +3'); } }];
+} };
+
+// ---------------- 👥 group class (online): invite, join, shared seed + start, scores
+function UNI_grpHost(cid) {
+  if (!MP.on) { UNI_tryStart(cid); return; }
+  const L = UNI_L(); if (L.at[cid]) { if (state.money < UNI_RETAKE) { floatText('💵 Tekrar ücreti için paran yetmiyor'); return; } state.money -= UNI_RETAKE; ledger('🎓 Ders tekrarı', -UNI_RETAKE); }
+  const g = Math.random().toString(36).slice(2, 8), sd = Math.random() * 1e9 | 0, w = 15;
+  UNI.grp = { g, cid, sd, host: true, at: performance.now() + w * 1000, n: 1, mem: new Map(), sc: new Map() };
+  UNI_net({ t: 'uni', k: 'inv', g, c: cid, sd, w, n: UNI_name() });
+  floatText('👥 Sınıf arkadaşların çağrıldı · 15 sn içinde ders başlıyor'); UNI_lobby();
+}
+function UNI_lobby() {
+  UNI_dom(); const G = UNI.grp, el = UNI.inv; if (!G) { el.classList.remove('on'); return; }
+  const C = UNI_CBY[G.cid], left = Math.max(0, Math.ceil((G.at - performance.now()) / 1000));
+  el.innerHTML = `<b>👥 <span>Grup dersi</span></b><div>${C.ic} <span>${C.n}</span> · ⏳ ${left} <span>sn</span></div><small><span>Sınıftakiler:</span> <span data-noi18n>${esc([UNI_name(), ...[...G.mem.values()]].join(', '))}</span></small>
+    <div>${G.host ? '<button data-u="go">▶ <span>Hemen başla</span></button>' : ''}<button data-u="no">✕ <span>Vazgeç</span></button></div>`;
+  el.classList.add('on'); const go = el.querySelector('[data-u=go]'); if (go) go.onclick = () => { G.at = Math.min(G.at, performance.now() + 3000); UNI_net({ t: 'uni', k: 'go', g: G.g, w: 3 }); };
+  el.querySelector('[data-u=no]').onclick = () => { UNI.grp = null; el.classList.remove('on'); };
+}
+function UNI_invite(d) {
+  UNI_dom(); const C = UNI_CBY[d.c]; if (!C) return; const el = UNI.inv, en = !!UNI_L().en[C.dep], until = performance.now() + Math.max(3, Math.min(20, +d.w || 15)) * 1000 - 400;
+  UNI.pend = { g: String(d.g).slice(0, 8), cid: d.c, sd: d.sd | 0, until, n: String(d.n || 'Oyuncu').slice(0, 16), from: String(d.id || d.n || 'h') };
+  el.innerHTML = `<b>👥 <span data-noi18n>${esc(UNI.pend.n)}</span> <span>seni derse çağırıyor</span></b><div>${C.ic} <span>${C.n}</span> · ${UNI_DBY[C.dep].ic} <span>${UNI_DBY[C.dep].s}</span></div>
+    <small>${en ? '<span>Puanın not ortalamana sayılır · grup çalışması +5</span>' : '<span>Bu bölüme kayıtlı değilsin: dinleyici olarak katılırsın</span>'}</small><div><button data-u="yes">✔ <span>Katıl</span></button><button data-u="no">✕ <span>Hayır</span></button></div>`;
+  el.classList.add('on');
+  el.querySelector('[data-u=yes]').onclick = () => { const P = UNI.pend; if (!P || performance.now() > P.until) { el.classList.remove('on'); return; }
+    UNI.grp = { g: P.g, cid: P.cid, sd: P.sd, host: false, at: P.until, n: 2, mem: new Map([[P.from, P.n]]), sc: new Map(), aud: !en }; UNI.pend = null; UNI_net({ t: 'uni', k: 'join', g: P.g, n: UNI_name() }); UNI_lobby(); };
+  el.querySelector('[data-u=no]').onclick = () => { UNI.pend = null; el.classList.remove('on'); };
+}
+function UNI_grpTick() {
+  const G = UNI.grp, now = performance.now();
+  if (UNI.pend && now > UNI.pend.until) { UNI.pend = null; if (!G) UNI.inv && UNI.inv.classList.remove('on'); }
+  if (!G) return;
+  if ((UNI.lobT = (UNI.lobT || 0) + 1) % 15 === 0) UNI_lobby();
+  if (now >= G.at) {
+    UNI.grp = null; if (UNI.inv) UNI.inv.classList.remove('on');
+    if (UNI.mg || UNI.cer) return;
+    G.n = G.mem.size + 1; UNI_mgStart(G.cid, { seed: G.sd, grp: G, aud: G.aud });
+  }
+}
+PLUG.packets.push(d => {
+  if (d.t !== 'uni') return false;
+  const nm = String(d.n || 'Oyuncu').slice(0, 16), from = String(d.id || nm);
+  if (d.k === 'inv' && UNI_CBY[d.c]) { if (!UNI.mg && !UNI.cer && !UNI.grp) UNI_invite(d); }
+  else if (d.k === 'join') { const G = UNI.grp; if (G && G.g === d.g) { G.mem.set(from, nm); G.n = G.mem.size + 1; UNI_lobby(); floatText(`👥 ${nm} derse katıldı`); } else if (UNI.mg && UNI.mg.grp && UNI.mg.grp.g === d.g) UNI.mg.grp.mem.set(from, nm); }
+  else if (d.k === 'go') { const G = UNI.grp; if (G && G.g === d.g) G.at = Math.min(G.at, performance.now() + Math.max(1, Math.min(5, +d.w || 3)) * 1000); }
+  else if (d.k === 'sc' && isFinite(d.s)) {
+    const G = (UNI.mg && UNI.mg.grp && UNI.mg.grp.g === d.g) ? UNI.mg.grp : (UNI.resGrp && UNI.resGrp.g === d.g ? UNI.resGrp : null);
+    if (G) { G.sc.set(from, { n: nm, s: clamp(Math.round(+d.s), 0, 100) }); UNI_grpList(); }
+  }
+  else if (d.k === 'grad' && UNI_DBY[d.d]) { try { mpFeed(`🎓 <b>${esc(nm)}</b> <span>mezun oldu:</span> ${UNI_DBY[d.d].ic} <span>${UNI_DBY[d.d].n}</span>`); } catch (e) { floatText(`🎓 ${nm}: ${UNI_DBY[d.d].n}`); } }
+  else if (d.k === 'cls' && UNI_CBY[d.c] && UNI.near) { try { mpFeed(`🎓 <b>${esc(nm)}</b> <span>derste:</span> ${UNI_CBY[d.c].ic} <span>${UNI_CBY[d.c].n}</span>`); } catch (e) { } }
+  return true;
+});
+
+// ---------------- 🔗 diploma perks wired into existing careers (small wrappers, installed once the world is built)
+function UNI_wrap() {
+  if (UNI.wrapped) return; UNI.wrapped = true;
+  try { if (typeof medPay === 'function') { const o = medPay; medPay = function (base, label, xp, extra = '') { if (UNI_has('tip')) { xp = Math.round(xp * 1.25); extra = (extra || '') + ' · 🎓 Tıp'; } return o.call(this, base, label, xp, extra); }; } } catch (e) { console.warn('uni medPay', e); }
+  try { if (typeof newsrPublish === 'function') { const o = newsrPublish; newsrPublish = function () { const N = NEWSR_L(), n0 = N.n, r = o.apply(this, arguments);
+    if (N.n > n0 && UNI_has('ilt')) { N.rep = clamp(N.rep + 2, 0, 100); setTimeout(() => floatText('🎓 İletişim diploması: güvenilirlik +2'), 1800); } return r; }; } } catch (e) { console.warn('uni newsr', e); }
+  try { if (typeof airlPay === 'function') { const o = airlPay; airlPay = function () { return o.apply(this, arguments) * (UNI_has('den') ? 1.12 : 1); }; } } catch (e) { console.warn('uni airlPay', e); }
+  try { if (typeof airlFinish === 'function') { const o = airlFinish; airlFinish = function () { const A = AIRL_L(), x0 = A.xp, r = o.apply(this, arguments);
+    if (UNI_has('den') && A.xp > x0) { const b = Math.round((A.xp - x0) * 0.15); A.xp += b; setTimeout(() => floatText(`🎓 Havacılık diploması: +${b} XP`), 2500); } return r; }; } } catch (e) { console.warn('uni airl', e); }
+  try { if (typeof SAIL_finishMe === 'function') { const o = SAIL_finishMe; SAIL_finishMe = function () { const m0 = state.money, r = o.apply(this, arguments), dm = state.money - m0;
+    if (UNI_has('den') && dm > 0) { const b = Math.round(dm * 0.15); earn(b, '🎓 Denizcilik bonusu'); setTimeout(() => floatText(`🎓 Denizcilik diploması: regata ödülü +${UNI_fmt(b)}`), 2500); } return r; }; } } catch (e) { console.warn('uni sail', e); }
+  try { const o = shopItems; shopItems = function (type) {
+    const it = o.apply(this, arguments);
+    if (type === 'garage' && UNI_has('muh') && Array.isArray(it) && it.length) {
+      let on = true; for (const x of it) { if (x.sec && /Garajdan/.test(String(x.sec))) on = false; if (on && !x.sec && x.price > 0) { x.price = Math.round(x.price * 0.85 / 5) * 5; x.desc = (x.desc || '') + ' · 🎓 −%15'; } }
+      it.unshift({ sec: '🎓 Mühendislik diploması: servis ve parçalarda %15 indirim' });
+    }
+    return it; }; } catch (e) { console.warn('uni shop', e); }
+  try { const o = walletHtml; walletHtml = function (head) {
+    const h = o.apply(this, arguments), L = UNI_L(), ks = Object.keys(L.dip); if (!ks.length) return h;
+    const cards = ks.map(k => { const D = UNI_DBY[k]; return `<div class="wCard" style="background:${D.col}"><i>🎓</i><div><b>${D.n}</b><small>Vista Üniversitesi · ${UNI_gp(L.dip[k].g)}${L.dip[k].h ? ' · 🎖' : ''}</small></div><span>✔</span></div>`; }).join('');
+    const i = h.indexOf('<div class="phSec">'); return i > 0 ? h.slice(0, i) + cards + h.slice(i) : h + cards; }; } catch (e) { console.warn('uni wallet', e); }
+}
+
+// ---------------- 📱 phone app 🎓 Üniversite
+function UNI_appHtml(head) {
+  const L = UNI_L(), P = player.pos, d = Math.round(Math.hypot(P.x - UNI_C.x, P.z - (UNI_C.z + UNI_H))), nd = Object.keys(L.dip).length;
+  let h = head('🎓 Üniversite', '#3a4ab8') + `<div class="phBody"><div class="phBal"><small>🎓 <span>Vista Üniversitesi</span> · ${d} m</small><b>GANO ${UNI_gp(UNI_gano())}</b><small>📖 ${Math.round(L.hrs)} <span>ders saati</span> · 📚 ${UNI_gp(L.lib)} <span>saat kütüphane</span> · 📜 ${nd}/4 <span>diploma</span></small></div>
+    <button class="phBig" data-unigo="1">📍 <span>Kampüse git</span></button>
+    <p class="phNote">🕗 <span>Dersler 07:00–22:00</span> · ${UNI_open() ? '🟢 <span>şu an açık</span>' : '🔴 <span>şu an kapalı</span>'} · <span>Kayıt: Öğrenci İşleri (🪪 kimlik gerekli) · ilk ders ücretsiz, tekrar $100</span></p>`;
+  for (const D of UNI_DEP) {
+    const en = !!L.en[D.k], dp = L.dip[D.k];
+    h += `<div class="phSec">${D.ic} <span>${D.n}</span></div>`;
+    if (!en) { h += `<div class="phRow"><div><b>${UNI_fmt(D.fee)} <span>harç</span></b><small><span>3 ders + final sınavı</span></small><small>🎓 <span>${D.perk[0]}</span></small></div></div>`; continue; }
+    for (const C of D.c) { const b = L.sc[C.k] || 0, at = L.at[C.k] || 0, g = UNI_grade(b); h += `<div class="phRow"><i class="phIc">${C.ic}</i><div style="flex:1"><b>${C.n}</b><small>${C.d}</small></div><b style="color:${at ? UNI_GRC[g[1]] : '#888'}">${at ? g[1] + ' ' + b : '—'}</b></div>`; }
+    const ex = L.ex[D.k] || 0, exAt = L.at['ex_' + D.k]; h += `<div class="phRow"><i class="phIc">📝</i><div style="flex:1"><b>Final Sınavı</b><small>${UNI_canFinal(D.k) ? '<span>Sınava girebilirsin</span>' : '<span>Önce üç dersi geç (DD ve üstü)</span>'}</small></div><b style="color:${exAt ? UNI_GRC[UNI_grade(ex)[1]] : '#888'}">${exAt ? UNI_grade(ex)[1] + ' ' + ex : '—'}</b></div>`;
+    if (dp) h += `<div class="phRow hubOk"><i class="phIc">📜</i><div><b>🎓 <span>Mezun</span> · ${UNI_gp(dp.g)}${dp.h ? ' · 🎖' : ''}</b>${D.perk.map(p => `<small>✔ <span>${p}</span></small>`).join('')}</div></div>`;
+    else h += `<p class="phNote">🎓 <span>Mezuniyet ödülü:</span> ${D.perk.map(p => `<span>${p}</span>`).join(' · ')}</p>`;
+  }
+  h += `<div class="phSec">👥 <span>Grup dersi</span></div><p class="phNote">Online odadaysan fakülte kapısında "sınıfla" seç: odadaki herkes davet alır, aynı anda aynı dersi yaparsınız, puanlar karşılaştırılır ve herkese +5 grup çalışması puanı.</p>
+    <div class="phSec">📚 <span>İpuçları</span></div><p class="phNote">Kütüphanede çalışmak sonraki dersine +12 puana kadar hazırlık verir · Yemekhanedeki Türk kahvesi +3 odak · Mühendislik dersleri Akademi tamir yeteneğini de artırır.</p></div>`;
+  return h;
+}
+PLUG.apps.uni = { html: UNI_appHtml,
+  click(d) { if (d.unigo) { state.waypoint = { x: UNI_C.x, z: UNI_C.z + UNI_H + 4, label: '🎓 Vista Üniversitesi' }; floatText('📍 Vista Üniversitesi işaretlendi'); closePhone(); return true; } return false; } };
+PLUG.dots.push(dot => dot(UNI_C.x, UNI_C.z, '#7a6aff', 6, !!UNI.cer));
+
+// ---------------- 🗓 Etkinlik Merkezi challenges
+try {
+  HUB_has.uni = () => typeof UNI_L === 'function';
+  HUB_CH.push({ id: 'uniC', g: 'uni', h: 'uni', ic: '🎓', t1: 'Vista Üniversitesi\'nde bir ders bitir', tn: 'Vista Üniversitesi\'nde {n} ders bitir', s: 'Kayıtlı olduğun bir fakültede', ev: 'uniC', nd: 2, nw: 6, m: 220 },
+    { id: 'uniA', g: 'uniA', h: 'uni', ic: '🅰', t1: 'Bir derste ya da sınavda AA al', tn: 'Derslerde {n} kez AA al', s: '88 ve üstü puan · kütüphane hazırlığı yardımcı olur', ev: 'uniA', nd: 1, nw: 3, m: 420 });
+  for (const q of HUB_CH.slice(-2)) HUB_CHBY[q.id] = q;
+} catch (e) { console.warn('uni hub', e); }
+
+// ---------------- build hook: app, achievements, Rehber row, wrappers
+PLUG.build.push(() => {
+  if (!APPS.some(a => a[0] === 'uni')) APPS.splice(Math.max(0, APPS.findIndex(a => a[0] === 'settings')), 0, ['uni', '🎓', 'Üniversite', '#3a4ab8']);
+  try {
+    const nd = () => Object.keys(UNI_L().dip).length;
+    ACHIEVEMENTS.push(
+      { id: 'uni_first', name: 'İlk Ders', desc: 'Vista Üniversitesi\'nde ilk dersini bitir', reward: 300, test: () => UNI_L().cls >= 1 },
+      { id: 'uni_aa', name: 'Tam Not', desc: 'Bir derste AA al', reward: 800, test: () => UNI_L().aa >= 1 },
+      { id: 'uni_grad', name: 'Mezun', desc: 'Bir fakülteden diploma al', reward: 2000, test: () => nd() >= 1 },
+      { id: 'uni_two', name: 'Çift Diploma', desc: 'İki fakülteden mezun ol', reward: 3500, test: () => nd() >= 2 },
+      { id: 'uni_all', name: 'Rektörün Gözdesi', desc: 'Dört fakülteden de mezun ol', reward: 8000, test: () => nd() >= 4 },
+      { id: 'uni_hon', name: 'Onur Listesi', desc: 'Not ortalaması 3,50 ve üstüyle mezun ol', reward: 2500, test: () => Object.values(UNI_L().dip).some(x => x.h) },
+      { id: 'uni_lib', name: 'Kitap Kurdu', desc: 'Kütüphanede 10 saat geçir', reward: 1000, test: () => UNI_L().lib >= 10 },
+      { id: 'uni_grp', name: 'Sınıf Arkadaşları', desc: 'Online bir grup dersine katıl', reward: 700, test: () => UNI_L().grp >= 1 });
+  } catch (e) { }
+  try {
+    if (typeof OBD_F !== 'undefined' && !OBD_F.some(o => o.k === 'uni')) { const o = { k: 'uni', c: 'hayat', ic: '🎓', n: 'Vista Üniversitesi', d: 'Dört fakülte, kısa etkileşimli dersler, final sınavları ve diplomalar. Mezuniyet doktorluk, muhabirlik, itfaiye, otobüs, havayolu ve yelkende avantaj verir.', q: 'Kayıt için 🪪 kimlik · dersler 07:00–22:00', p: () => [[UNI_C.x, UNI_C.z + UNI_H]], r: 40, app: 'uni', u: () => UNI_L().cls > 0 }; OBD_F.push(o); OBD_BY.uni = o; }
+  } catch (e) { }
+  UNI_wrap();
+});
+
+// ---------------- 🎮 keys (minigame owns the keyboard while open)
+UNI.kd = new Set();
+PLUG.keys.push(e => {
+  if (UNI.mg && !UNI.mg.over) {
+    if (/^F\d+$/.test(e.code)) return false;
+    UNI.kd.add(e.code);
+    if (e.code === 'Escape') { UNI_mgAbort(); return true; }
+    try { if (UNI.mg.G.key) UNI.mg.G.key(UNI.mg, e); } catch (x) { console.error('uni key', x); }
+    return true;
+  }
+  if (UNI.cer) return ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyF', 'KeyE'].includes(e.code);
+  if (UNI.res && UNI.res.classList.contains('on') && (e.code === 'Escape' || e.code === 'Enter')) { UNI.res.classList.remove('on', 'dip'); return true; }
+  return false;
+});
+addEventListener('keyup', e => UNI.kd.delete(e.code));
+addEventListener('blur', () => UNI.kd.clear());
+
+// ---------------- per frame
+PLUG.update.push(dt => {
+  const P = state.inCar && state.inCar.group ? state.inCar.group.position : player.pos, dist = Math.hypot(P.x - UNI_C.x, P.z - UNI_C.z);
+  UNI.near = dist < 95;
+  if (UNI.built && dist < 110 && !UNI.stOn) UNI_studentsMake();
+  else if (UNI.stOn && (!UNI.built || dist > 170) && !UNI.cer) UNI_studentsFree();
+  if (UNI.stOn) UNI_studentsTick(Math.min(dt, 0.1));
+  UNI_mgTick(Math.min(dt, 0.1));
+  UNI_cerTick(Math.min(dt, 0.1));
+  UNI_grpTick();
+  if (UNI.built && UNI.near && !UNI.mg && !UNI.cer) {
+    UNI_studyTick(dt);
+    if (!state.inCar && !state.interact && !state.dead && !state.shopOpen && !UNI.study) {
+      const lu = player.pos.x - UNI_C.x, lv = player.pos.z - UNI_C.z, at = (p, r = 1.6) => Math.hypot(lu - p[0], lv - p[1]) < r;
+      for (const D of UNI_DEP) if (at(D.door)) { const L = UNI_L(); state.interact = { label: `${D.ic} ${D.n.toLocaleUpperCase('tr')} · ${L.en[D.k] ? 'dersler' : 'kayıt gerekli'}`, fn: () => openShop('uniF_' + D.k) }; break; }
+      if (!state.interact) {
+        if (at(UNI_REG)) state.interact = { label: '🏛 ÖĞRENCİ İŞLERİ · kayıt, diplomalar', fn: () => openShop('uniReg') };
+        else if (at(UNI_LIB)) state.interact = { label: '📚 KÜTÜPHANE · sessiz çalışma', fn: () => openShop('uniLib') };
+        else if (at(UNI_CAF)) state.interact = { label: '🍲 YEMEKHANE', fn: () => openShop('uniCaf') };
+      }
+    }
+  } else if (UNI.study && !UNI.near) UNI.study = null;
+  if (UNI.resT > 0 && (UNI.resT -= dt) <= 0 && UNI.res) UNI.res.classList.remove('on', 'dip');
+  if (state.phoneOpen && state.phoneApp === 'uni' && (UNI.appT += dt) > 2) { UNI.appT = 0; const sc = $('phScreen'), y = sc ? sc.scrollTop : 0; renderPhone('uni'); if (sc) sc.scrollTop = y; }
+});
 
 function polMapDots(dot) { const E = PCR.call; if (!E || state.interior) return; const w = state.waypoint; if (w && w.pol) dot(w.x, w.z, Math.sin(state.now * 8) > 0 ? '#3a7aff' : '#ff3040', 10, true); }
 // ---------------- station: rank, vehicles by rank, dispatch toggle

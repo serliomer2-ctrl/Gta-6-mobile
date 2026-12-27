@@ -2333,6 +2333,87 @@ Yeni oyun metni eklenmedi. Kullanılan tek uyarı ("📱 Eğim izni verilmedi") 
 - Ağı ıskalayan gülle atışı yine 60 puan ve küçük bir bahşiş alıyor. Bu tasarım tercihi, değiştirilmedi.
 - Online maçta jonglörlük ritmi, iki sekmeli test ortamında kare aksamalarından etkilendi (815 puan). Tek oyunculu testte 1000 puan.
 
+## 🎓 Vista Üniversitesi (kampüs, 4 fakülte, etkileşimli dersler, finaller, not ortalaması, diploma ve kariyer avantajları)
+
+Şehrin kuzeybatı köşesindeki boş çayırda, girişi şehre bakan 76 × 76 m'lik bir kampüs. Haritada mor nokta, Büyük Harita'da "Vista Üniversitesi" yeri, telefonda **🎓 Üniversite** uygulaması (📍 Kampüse git).
+
+### 🏛 Kampüs
+- **Dört fakülte binası**: 🛠 Mühendislik (çatıda dişli), 🩺 Tıp (cephede kırmızı haç), 🎙 İletişim (anten çanağı), ⚓ Denizcilik ve Havacılık (direk ve flama). Her fakültenin kapısında renkli halka ve tabela.
+- **📚 Kütüphane**: sütunlu revak, alınlık ve kubbe. Kapıdaki halkada **sessiz çalışma**: burada kalırsan her 15 sn bir hazırlık puanı (en fazla 3) kazanırsın. Her hazırlık puanı o fakültedeki sonraki dersine ya da sınavına +4 puan ekler. **Serbest okuma** ile yalnızca kütüphane saati toplanır.
+- **🍲 Yemekhane** (terasında şemsiyeli masalar): öğrenci menüsü (kayıtlı öğrenciye yarı fiyat), kaşarlı tost, çay, **☕ Türk kahvesi** (sonraki derste +3 odak). Mevcut açlık / susuzluk sistemine eklenir.
+- **🏛 Öğrenci İşleri**: bölüme kayıt, diplomalar, mezuniyet törenini yeniden izleme.
+- **Ortadaki avlu**: çimler, haç biçimli yollar, açık kitap heykelli havuz, banklar, lambalar, ağaçlar ve kütüphanenin önünde **mezuniyet sahnesi**.
+- **Öğrenciler**: yakındayken (≈110 m) avluda yürüyen, kapılarda bekleyen ve yemekhanenin önünde sohbet eden öğrenciler (mevcut yaya insan modeli). Çok Düşük'te 4, Düşük'te 6, diğerlerinde 9 kişi.
+
+### 📝 Kayıt, dersler ve notlar
+- Kayıt için **🪪 kimlik kartı** gerekir (Nüfus Müdürlüğü). Harçlar: Mühendislik $1.500, Tıp $2.000, İletişim $1.200, Denizcilik ve Havacılık $1.800.
+- Her fakültede **3 ders + final sınavı**. Dersler oyun saatiyle **07:00–22:00** arası açıktır. İlk ders harca dahildir, tekrar $100. Ders **2**, sınav **3 ders saati** sayılır.
+- Bir ders 1–2 dakikalık özgün bir mini oyundur. Dokunmatik, fare ve klavyeyle oynanır. ESC ya da ✕ dersten çıkar, bu durumda not verilmez.
+  - **🛠 Mühendislik**
+    - 🔌 **Devre Kurma**: kablo parçalarını döndürerek pilden lambaya kesintisiz yol kurarsın. Üç pano vardır ve her pano biraz daha büyüktür.
+    - ⚖ **Kaldıraç Dengesi**: tork = ağırlık × uzaklık. Ağırlığını sağ koldaki doğru deliğe koyarsın. 6 tur, her turda iki hak.
+    - 💡 **Mantık Kapıları**: VE, VEYA, ÖZEL VEYA ve DEĞİL kapılarından oluşan 12 devre çizilir, çıkışın 0 mı 1 mi olduğunu bulursun.
+  - **🩺 Tıp**
+    - 🫀 **Anatomi**: figür üzerinde yanıp sönen organı ya da kemiği bilirsin (8 soru).
+    - 📈 **Nabız Ritmi**: kayan EKG'de her R dalgası çizgiye geldiğinde dokunursun. Ritim normalden hızlıya, sonra düzensize geçer.
+    - 🔍 **Teşhis**: belirtileri okuyup teşhisi seçersin (6 vaka).
+  - **🎙 İletişim**
+    - 📰 **Manşet Yazma**: haber özetine uyan "kim / ne / ne yaptı" parçalarını seçip manşeti kurarsın. Türkçe dışında sıra özne + fiil + ayrıntı olur.
+    - ✅ **Doğruluk Kontrolü**: kaynağa göre iddia doğru mu, yanlış mı, yoksa kaynak yetersiz mi?
+    - 🎥 **Kamera Kadrajı**: hareket eden konuşmacıyı vizörün ortasında tutarsın (sürükle ya da oklar).
+  - **⚓ Denizcilik ve Havacılık**
+    - 🪢 **Denizci Düğümleri**: kazık, camadan, sekiz, volta ve balıkçı bağının adımlarını izleyip aynı sırayla tekrarlarsın.
+    - 🧭 **Rota Çizimi**: kayalıkların arasından en fazla 4 dönüş noktasıyla en kısa rotayı çizer, sonra pusula kerterizini bulursun.
+    - ✈ **Aletli Uçuş**: türbülansta yapay ufku dengede tutar, yatarak istenen yönlere (360 → 090 → 300) dönersin.
+- **📝 Final sınavı**: fakültenin 10 soruluk havuzundan 8 soru. Üç ders de geçilince açılır.
+- **Notlar**: puan 0–100 arasıdır ve harf notuna çevrilir: AA ≥88, BA ≥80, BB ≥72, CB ≥65, CC ≥58, DC ≥52, DD ≥45 (geçer not), altı FF. Her dersin en iyi notu saklanır.
+- **GANO**: derslerin kredisi 3, finalin kredisi 4 sayılarak 4,00 üzerinden hesaplanır.
+
+### 🎓 Mezuniyet ve diploma
+- Final geçilince **mezuniyet töreni** başlar. Sahnenin önünde durursun, öğrenciler karşında sıralanır. Fanfar çalar, diplomanı alırsın ve herkes **kepini havaya fırlatır**. Ardından üzerinde adın, fakülten, not ortalaman ve tarihin yazdığı **📜 diploma kartı** gelir. Diploma ayrıca 🪪 Cüzdan'da kart olarak görünür.
+- Not ortalaması 3,50 ve üstüyse **🎖 Onur derecesi** alırsın ve harcın yarısı iade edilir.
+- **Diploma avantajları** mevcut meslekleri küçük sarmalayıcılarla güçlendirir:
+  - 🛠 **Mühendislik**: garajda servis, performans, boya ve tuning %15 indirimli, itfaiyeci ve otobüs şoförü kazancı +%10, Akademi tamir yeteneği bir kez +15. Mühendislik dersleri tamir yeteneğini de artırır.
+  - 🩺 **Tıp**: doktor ve ambulans kazancı +%15, doktorlukta XP +%25, doktor mesleğine bir kez +150 XP.
+  - 🎙 **İletişim**: muhabir kazancı +%10, yayımlanan her haberde güvenilirlik +2. Bir kez güvenilirlik en az 60'a çıkar ve muhabirliğe +150 XP eklenir.
+  - ⚓ **Denizcilik ve Havacılık**: Vista Hava Yolları uçuş kazancı +%12 ve uçuş XP'si +%15, regata ödülleri +%15. Bir kez yelken kulübü üyeliği ve (yoksa) tekne ehliyeti verilir.
+- Her ders Akademi'nin "Akademisyen" başarımı için ders sayacına da eklenir.
+
+### 👥 Online grup dersi
+- Online odadayken fakülte kapısında bir dersi **"sınıfla"** seçersen odadaki herkese davet gider. Davette ders adı, katıl / hayır düğmeleri ve geri sayım bulunur.
+- Katılanlar 15 sn sonra (ya da sahibi "Hemen başla" derse) **aynı tohumla aynı dersi aynı anda** yapar. Devreler, sorular ve rotalar herkeste aynıdır.
+- Puanlar odaya gönderilir ve sonuç kartında sınıf sıralaması görünür. Kayıtlı herkes **+5 grup çalışması puanı** alır. Bölüme kayıtlı olmayanlar dinleyici olarak katılır ve not almaz.
+- Mezuniyetler odanın akışına düşer.
+
+### 🏅 Başarımlar, görevler, Rehber
+- **8 başarım**: İlk Ders, Tam Not, Mezun, Çift Diploma, Rektörün Gözdesi, Onur Listesi, Kitap Kurdu ve Sınıf Arkadaşları.
+- **Etkinlik Merkezi görevleri**: "derslerini bitir" ve "AA al".
+- **Rehber**: Hayat & para kategorisine "Vista Üniversitesi" satırı eklendi (📍 Git ve uygulama).
+
+### 🧠 Bellek ve performans
+- Kampüs tek bir **MEM2 tembel bölgesidir** ('uni.campus'). Oyuncu yaklaşınca kurulur, uzaklaşınca (Çok Düşük'te ≈20 sn sonra) tamamen silinir. Bir ders ya da tören sürerken silinmez.
+- Bölgede yalnızca üç mesh vardır:
+  - birleştirilmiş, köşe renkli bina geometrisi (ağaçlar, banklar ve lambalar dahil),
+  - kapı halkaları,
+  - tabelalar: 8 satırlık tek atlas, 512 px (Çok Düşük'te 256 px).
+- GPU geometrisi ≈ **265 KB** (11.300 köşe). Her bina, çit ve sahne çarpışma kutusudur.
+- Öğrenciler yalnızca 110 m içinde vardır ve 170 m'de silinir. Mezuniyet kepleri törende tek bir InstancedMesh olarak oluşturulur, tören bitince silinir.
+- Dersler DOM ve canvas'tır (3D yok). Ders açıkken ekstra 3D yükü yoktur.
+- **Ölçüm** (Çok Düşük, telefon 844×390, kampüs kapısında içeri bakarken, GC sonrası; eklenti olmadan → eklentiyle):
+  - JS heap: 77,5 → 78,2 MB
+  - Geometri: 1165 → 1201 (36'sı yürüyen öğrenciler)
+  - Doku: 306 → 308
+  - Çizim çağrısı: 88 → 129
+  - Doğuş noktasında fark yok. Uzaklaşınca bölge ve öğrenciler boşaltılır.
+
+### Teknik
+- **Adlandırma ve kayıt**: önek `uni` / `UNI`. Kayıt anahtarı `life64` = { en, sc, at, ex, dip, prep, perk, hrs, lib, cls, aa, grp, tui, cer, coffee }.
+- **Paketler**: `{ t: 'uni', k: 'inv' | 'join' | 'go' | 'sc' | 'grad' | 'cls' }`. Gönderen, host'un eklediği `d.id` ile tanınır.
+- **patch.py** (tek satır): `jobMult` artık diploma çarpanını da uygular (`UNI_jobMul`, function declaration olduğu için önce çağrılsa da güvenli).
+- **Sarmalanan fonksiyonlar** (dünya kurulduktan sonra): `medPay`, `newsrPublish`, `airlPay`, `airlFinish`, `SAIL_finishMe`, `shopItems` (yalnızca garaj) ve `walletHtml`.
+- **Stiller**: style.css'e `patch_css.py` ile eklenir.
+- **Çeviri**: tüm yeni metinler `i18n_en/de/es/fr/ru/pt.json` dosyalarında.
+
 ## 🎨 Görsel iyileştirmeler (3D modeller)
 - 🔫 Silahlar artık sınıfına göre farklı görünüyor: tabanca, UZI tipi hafif makineli, dürbünlü taramalı tüfek, ahşap kundaklı pompalı, omuz roketatarı ve parlayan bobinli lazer — elindeki silah seçtiğin silaha göre anında değişiyor (kaplamalar/altın skin aynen çalışıyor).
 - 🧍 Silah artık eldeki avuca oturuyor ve nişan alırken namlu ileri bakıyor (eskiden hazır karakterlerde kolun içinde kayboluyordu); NPC'ler, polisler ve çeteciler de tabanca/UZI/pompalı taşıyor.
