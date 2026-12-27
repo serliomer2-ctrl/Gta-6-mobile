@@ -3686,6 +3686,7 @@ function exitCar(forced) {
 }
 function updatePlayerFoot(dt) {
   if (typeof HRS !== 'undefined' && HRS.ride) { hrsRideUpdate(dt); return; }   // 🐴 riding (horse module)
+  if (typeof CRC !== 'undefined' && CRC.mode) { CRC_actPlayer(dt); return; }   // 🎪 circus act
   if (!state.hover && (state.swim || shouldSwim())) { if (!state.swim) startSwim(); updateSwim(dt); return; }
   if (!state.hover && baseJumpCheck()) return;
   const ix = input.mx, iy = input.my, mag = Math.min(1, Math.hypot(ix, iy));
@@ -4981,6 +4982,7 @@ function updateSky(dt) {
 // ============================================================ CAMERA
 function updateCamera(dt) {
   if (state.drone && droneCamera(dt)) return;
+  if (typeof CRC !== 'undefined' && CRC.mode && CRC_cam(dt)) return;   // 🎪 circus
   if (state.cabin && cabinCamera(dt)) return;
   if (state.stunt && state.stunt.cam) {
     const sc = state.stunt.car, sp = sc.group.position;
@@ -16818,6 +16820,7 @@ function costumeHatParts(look, C) {
   if (look.hat === 'ffx' && typeof ffxHelmetParts === 'function') return ffxHelmetParts(look, C);
   if (look.hat === 'wfx') return wfxHatParts(look, C);
   if (look.hat === 'st4') return ST4_hatParts(look, C);
+  if (look.hat === 'crc') return CRC_hatParts(look, C);
   if (look.hat === 'cowboy') return [C(new THREE.CylinderGeometry(0.27, 0.27, 0.014, 20).scale(1, 1, 0.85).translate(0, 1.865, -0.005), look.hatColor), C(new THREE.CylinderGeometry(0.1, 0.122, 0.14, 14).translate(0, 1.93, -0.005), look.hatColor), C(new THREE.CylinderGeometry(0.123, 0.123, 0.03, 14).translate(0, 1.875, -0.005), '#2a1a0e')];
   if (look.hat === 'space') return [C(new THREE.SphereGeometry(0.205, 18, 12).translate(0, 1.76, -0.01), look.hatColor), C(new THREE.SphereGeometry(0.17, 16, 10, -Math.PI * 0.32, Math.PI * 0.64, Math.PI * 0.3, Math.PI * 0.32).translate(0, 1.76, 0.05), '#d8a020'), C(new THREE.CylinderGeometry(0.2, 0.22, 0.08, 16).translate(0, 1.56, -0.01), '#c8c8c8')];
   if (look.hat === 'knight') return [C(new THREE.CylinderGeometry(0.145, 0.15, 0.27, 14).translate(0, 1.77, -0.005), look.hatColor), C(new THREE.SphereGeometry(0.146, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 1.9, -0.005), look.hatColor), C(new THREE.BoxGeometry(0.2, 0.025, 0.02).translate(0, 1.8, 0.145), '#101010'), C(new THREE.BoxGeometry(0.04, 0.16, 0.2).translate(0, 2.06, -0.03), '#c81e2a')];
@@ -46026,6 +46029,1136 @@ PLUG.build.push(() => {
 });
 PLUG.update.push(st5Update);
 
+// ============================================================ 🎪 CRC · VİSTA SİRKİ — a travelling circus (prefix crc / CRC · save key life63)
+//   • Moves every in-game week (7 game days = 7 × 16 min of the shared real clock cityNow) between 4 flat, collision-free fields:
+//     Kuzey Çayırı (city NW edge), Batı Kapısı (west desert gate), Yeşilköy Panayır Alanı (south region), Kuzey Kumsalı (north beach).
+//     Same stop for every player (pure function of the clock). One lazy MEM2 zone 'crc.site' whose box is moved to the new stop (old stop freed).
+//   • Big top (striped canvas as vertex colours, inner + outer faces, one merged mesh on M.trim), ring, 2×4-tier stands with an instanced
+//     audience (2 InstancedMeshes, occupancy by hour / shows, bounce with crowd hype), trapeze rigging (crossbeam, 2 swinging bars, platforms,
+//     ladders, tightrope, safety net), ticket booth, popcorn / cotton-candy cart (food + "şeker enerjisi" buff through state.food / state.water),
+//     caravans, entrance arch and a human-cannonball lane outside (cannon + net). One 512×256 sign atlas texture.
+//   • Shows at 11:00, 15:00, 19:00 and 21:30 game time (64 s): ringmaster intro → flying trapeze → juggler → clown car → trampoline → bows.
+//     Performers are makeHuman (shared MEM2 human buffers), built only while a show runs near the player and freed right after.
+//   • Player acts (minigames) from the stage door: 🎪 trapeze (swing, release, catch, optional salto), 🤸 tightrope (balance with joystick /
+//     A-D / phone tilt), 🤹 juggling (left/right rhythm), 💥 human cannonball (angle + oscillating power, wind, land in the net; physics).
+//     Score 0–1000, ⭐ stars, crowd reaction, tips, fame → rank Çırak → Gösterici → Artist → Usta Artist → Sirk Yıldızı, achievements.
+//   • "Sirk Gecesi": a leaderboard per stop (best of each act summed) vs 6 rival artists + online players; prize when the circus moves on.
+//   • Online: pose rides in the 'st' packet (o.crc, see patch.py) so others watch your act live; packets { t: 'crc', k: 'go' | 'sc' | 'req' }.
+//   • Phone app 🎪 Sirk, Etkinlik Merkezi "Bugün" rows + challenges, Rehber row, minimap dot.
+//   Test hooks: CRC, CRC_start(k), CRC_goSite(i), CRC_showAt(), CRC_end(…).
+const CRC = { site: null, si: -1, wk: -1, Z: null, built: false, y0: 0, g: {}, aud: null, pf: null, pfOn: false, mode: null, A: null, hud: null, cv: null, cx: null,
+  btn: {}, hype: 0, audT: 0, hudT: 0, lb: new Map(), rk: Math.random().toString(36).slice(2, 10), pole: null, gyro: { on: false, v: 0, l: null }, hold: false,
+  watch: null, camP: new THREE.Vector3(), camT: new THREE.Vector3(), camOk: false, v: new THREE.Vector3(), mus: { t: 0, i: 0 }, res: null, resT: 0, remP: new Map(),
+  lastShow: -1, near: false, inTent: false, pfK: '', annT: 0, chk: 0 };
+const CRC_WEEK_MS = 7 * 960000;
+// ry is a multiple of 90° so every collider stays an axis-aligned box; local +z = the entrance side
+const CRC_SITES = [
+  { id: 'kuzey', n: 'Kuzey Çayırı', sub: 'Şehrin kuzeybatı ucu', x: -300, z: -440, ry: 0 },
+  { id: 'bati', n: 'Batı Kapısı', sub: 'Çöl yolunun başı', x: -540, z: 300, ry: Math.PI / 2 },
+  { id: 'yesil', n: 'Yeşilköy Panayır Alanı', sub: 'Güney kırsalı', x: -480, z: 1365, ry: Math.PI },
+  { id: 'kumsal', n: 'Kuzey Kumsalı', sub: 'Hayvanat bahçesinin kuzeyindeki sahil', x: 418, z: -905, ry: -Math.PI / 2 },
+];
+const CRC_SHOWS = [11, 15, 19, 21.5];
+const CRC_SHOWSEC = 64, CRC_SHOWH = CRC_SHOWSEC * TIME_SPEED;
+const CRC_ACTS = [
+  { k: 'trapeze', ic: '🎪', n: 'Uçan Trapez', d: 'Salın, doğru anda bırak, karşıdaki yakalayıcının ellerini tut. İstersen havada salto at.', fame: 0 },
+  { k: 'rope', ic: '🤸', n: 'İp Cambazı', d: '6 m yükseklikteki ipte dengede kalarak karşıya yürü. Ortada tek ayak numarası yap.', fame: 0 },
+  { k: 'juggle', ic: '🤹', n: 'Jonglörlük', d: 'Toplar eline düşerken sol / sağ ritmi tuttur. Seri arttıkça top sayısı artar.', fame: 0 },
+  { k: 'cannon', ic: '💥', n: 'İnsan Güllesi', d: 'Topun açısını ve gücünü ayarla, rüzgârı hesaba kat, ağın ortasına düş.', fame: 150 },
+];
+const CRC_RANKS = [[0, 'Çırak', '🎈'], [150, 'Gösterici', '🎭'], [500, 'Artist', '🤹'], [1200, 'Usta Artist', '🎩'], [2500, 'Sirk Yıldızı', '🌟']];
+const CRC_RIVALS = ['Bella Rüzgâr', 'Kaptan Zıpzıp', 'Mira Yıldız', 'Tonton Palyaço', 'Lale Akrobat', 'Demir Bilek'];
+const CRC_lo = () => QUALITY === 'low', CRC_ulq = () => typeof ULQ !== 'undefined' && ULQ.on;
+const CRC_now = () => { try { return cityNow(); } catch (e) { return Date.now(); } };
+const CRC_wkNow = () => Math.floor(CRC_now() / CRC_WEEK_MS);
+const CRC_net = m => { try { if (MP.on) mpSend(m); } catch (e) { } };
+const CRC_name = () => { try { return MP.on && MP.name ? MP.name : 'Sen'; } catch (e) { return 'Sen'; } };
+const CRC_fmt = n => '$' + Math.round(n).toLocaleString('tr-TR');
+PLUG.save.push('life63');
+const CRC_L = () => {
+  const L = state.life63 && typeof state.life63 === 'object' ? state.life63 : (state.life63 = { v: 1 });
+  for (const k of ['fame', 'tot', 'tips', 'shows', 'tix', 'bf', 'bull', 'nightW', 'gyro', 'buy']) if (typeof L[k] !== 'number' || !isFinite(L[k])) L[k] = 0;
+  if (typeof L.wk !== 'number') L.wk = -1;
+  for (const k of ['acts', 'best', 'wb']) if (!Array.isArray(L[k]) || L[k].length !== 4) L[k] = [0, 0, 0, 0];
+  if (!L.seen || typeof L.seen !== 'object') L.seen = {};
+  return L;
+};
+const CRC_rankI = f => { let i = 0; for (let k = 0; k < CRC_RANKS.length; k++) if (f >= CRC_RANKS[k][0]) i = k; return i; };
+const CRC_rank = () => CRC_RANKS[CRC_rankI(CRC_L().fame)];
+const CRC_buff = () => Math.max(0, (CRC_L().bf - Date.now()) / 1000);
+const CRC_hash = n => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+// local (site) ↔ world
+const CRC_W = (lx, lz, S = CRC.site) => { const c = Math.cos(S.ry), s = Math.sin(S.ry); return [S.x + lx * c + lz * s, S.z - lx * s + lz * c]; };
+const CRC_Lc = (wx, wz, S = CRC.site) => { const c = Math.cos(S.ry), s = Math.sin(S.ry), dx = wx - S.x, dz = wz - S.z; return [dx * c - dz * s, dx * s + dz * c]; };
+const CRC_P = (v, lx, ly, lz) => { const [x, z] = CRC_W(lx, lz); return v.set(x, CRC.y0 + ly, z); };
+function CRC_put(h, lx, ly, lz, yaw, pitch = 0, roll = 0) { const [x, z] = CRC_W(lx, lz); h.g.position.set(x, CRC.y0 + ly, z); h.g.rotation.set(pitch, CRC.site.ry + yaw, roll); h.g.visible = true; }
+const CRC_siteOf = wk => CRC_SITES[((wk % CRC_SITES.length) + CRC_SITES.length) % CRC_SITES.length];
+const CRC_left = () => ((CRC_wkNow() + 1) * CRC_WEEK_MS - CRC_now()) / 1000;
+// trapeze rig (local metres above the ring floor)
+const CRC_T = { px: 4.2, py: 9.2, L: 3.4, A1: 0.75, A2: 0.62, T: 2.6, hang: 2.12, Tf: 1.36, rel: 0.12, ropeY: 6.0, ropeX: 6.5, netY: 1.4, R: 15 };
+CRC_T.w = Math.PI * 2 / CRC_T.T;
+// cannon lane (local): cannon pivot, net centre / half sizes
+const CRC_C = { x: -26, z: -20, y: 1.5, nx: -26, nz: 12, ny: 1.6, hx: 2.6, hz: 3.4 };
+
+// ---------------- stops & schedule
+function CRC_siteTick() {
+  const wk = CRC_wkNow();
+  if (wk === CRC.wk && CRC.site) return;
+  if (CRC.mode && CRC.site) return;   // never move the tent under a performer
+  const S = CRC.force != null ? CRC_SITES[CRC.force] : CRC_siteOf(wk), moved = CRC.site && CRC.site !== S;
+  CRC.wk = wk; CRC.si = CRC_SITES.indexOf(S);
+  if (moved && CRC.Z && CRC.Z.built) { try { MEM2_free(CRC.Z); } catch (e) { console.warn('crc free', e); } }
+  CRC.site = S;
+  if (CRC.Z) { CRC.Z.b = CRC_box(S); CRC.Z.farT = 0; }
+  CRC_weekRoll();
+  if (moved) { CRC.lb.clear(); try { hubToast({ ic: '🎪', k: '🎪 Vista Sirki taşındı', n: S.n, w: S.sub, go: { x: S.x, z: S.z, label: '🎪 Vista Sirki' } }); } catch (e) { floatText('🎪 Vista Sirki taşındı: ' + S.n); } }
+}
+function CRC_box(S) { const [ax, az] = CRC_W(-34, -32, S), [bx, bz] = CRC_W(20, 34, S); return { x0: Math.min(ax, bx), x1: Math.max(ax, bx), z0: Math.min(az, bz), z1: Math.max(az, bz) }; }
+// show state from the game clock (synced by the room host): { on, i, t (s since start), next (s until the next start), h }
+function CRC_showAt() {
+  let best = null;
+  for (let i = 0; i < CRC_SHOWS.length; i++) {
+    const h = CRC_SHOWS[i], d0 = ((state.time - h) % 24 + 24) % 24;
+    if (d0 < CRC_SHOWH) return { on: true, i, h, t: d0 / TIME_SPEED, next: 0 };
+    const dn = ((h - state.time) % 24 + 24) % 24 / TIME_SPEED;
+    if (!best || dn < best.next) best = { on: false, i, h, t: 0, next: dn };
+  }
+  return best;
+}
+const CRC_hm = h => `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.round((h % 1) * 60)).padStart(2, '0')}`;
+// crowd: share of the seats taken
+function CRC_occ() {
+  const S = CRC_showAt(), t = state.time;
+  if (S.on || S.next < 25) return 0.96;
+  if (t >= 19 && t < 23.5) return 0.72;
+  if (t >= 10 && t < 19) return 0.46;
+  return 0.16;
+}
+
+// ---------------- 🏗 the big top (lazy MEM2 zone)
+function CRC_quad(P, a, b, c, d, both) { P.push(...a, ...b, ...c, ...a, ...c, ...d); if (both) P.push(...a, ...c, ...b, ...a, ...d, ...c); }
+function CRC_geo(P, col) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals(); return colorize(g, col); }
+// annular sector prism r0..r1, y0..y1, angles a0..a1 (rad, local x = r cos a, z = r sin a)
+function CRC_arc(r0, r1, y0, y1, a0, a1, n, col) {
+  const P = [], p = (r, a, y) => [r * Math.cos(a), y, r * Math.sin(a)];
+  for (let i = 0; i < n; i++) {
+    const u = a0 + (a1 - a0) * i / n, v = a0 + (a1 - a0) * (i + 1) / n;
+    CRC_quad(P, p(r0, u, y1), p(r0, v, y1), p(r1, v, y1), p(r1, u, y1));   // top
+    CRC_quad(P, p(r0, u, y0), p(r0, v, y0), p(r0, v, y1), p(r0, u, y1));   // inner face
+    CRC_quad(P, p(r1, v, y0), p(r1, u, y0), p(r1, u, y1), p(r1, v, y1));   // outer face
+  }
+  CRC_quad(P, p(r1, a0, y0), p(r0, a0, y0), p(r0, a0, y1), p(r1, a0, y1)); CRC_quad(P, p(r0, a1, y0), p(r1, a1, y0), p(r1, a1, y1), p(r0, a1, y1));
+  return CRC_geo(P, col);
+}
+// 512×256 sign atlas: [0] VİSTA SİRKİ (top half), [1] BİLET, [2] MISIR · PAMUK ŞEKER (bottom halves)
+function CRC_signTex() {
+  return canvasTex(512, 256, g => {
+    const band = (x, y, w, h, bg) => { g.fillStyle = bg; g.fillRect(x, y, w, h); g.strokeStyle = '#ffd23a'; g.lineWidth = 6; g.strokeRect(x + 4, y + 4, w - 8, h - 8); for (let i = x + 14; i < x + w - 8; i += 22) { g.fillStyle = '#fff3b0'; g.beginPath(); g.arc(i, y + 10, 3.5, 0, 7); g.arc(i, y + h - 10, 3.5, 0, 7); g.fill(); } };
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    band(0, 0, 512, 128, '#b8122a'); g.fillStyle = '#ffe680'; g.font = '900 62px "Big Shoulders Display",Impact,Arial'; g.fillText('VİSTA SİRKİ', 256, 66);
+    band(0, 128, 256, 128, '#1a3a8a'); g.fillStyle = '#fff'; g.font = '900 50px "Big Shoulders Display",Impact,Arial'; g.fillText('🎟 BİLET', 128, 192);
+    band(256, 128, 256, 128, '#e05a9a'); g.fillStyle = '#fff'; g.font = '900 34px "Big Shoulders Display",Impact,Arial'; g.fillText('🍿 MISIR', 384, 170); g.fillText('🍭 PAMUK ŞEKER', 384, 212);
+  });
+}
+function CRC_sign(tex, u0, v0, u1, v1, w, h) {
+  const g = new THREE.PlaneGeometry(w, h), uv = g.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) ? u1 : u0, uv.getY(i) ? v1 : v0);
+  return g;
+}
+function CRC_build() {
+  const S = CRC.site; if (!S) return;
+  const lo = CRC_lo(), ulq = CRC_ulq(), R = CRC_T.R;
+  // floor height: highest ground under the tent (the region ground below keeps the whole floor at that height)
+  let y0 = -1e9; for (let a = 0; a < 6.3; a += 0.5) for (const r of [0, 6, 12, R]) { const [x, z] = CRC_W(r * Math.cos(a), r * Math.sin(a), S); y0 = Math.max(y0, groundY(x, z)); }
+  CRC.y0 = y0 + 0.02;
+  const gy = (lx, lz) => { const [x, z] = CRC_W(lx, lz, S); return groundY(x, z) - CRC.y0; };
+  const P = [], B = (w, h, d, x, y, z, col, ry = 0) => P.push(colorize(new THREE.BoxGeometry(w, h, d).rotateY(ry).translate(x, y + h / 2, z), col));
+  const Cy = (r0, r1, h, x, y, z, col, n = 8) => P.push(colorize(new THREE.CylinderGeometry(r0, r1, h, n).translate(x, y + h / 2, z), col));
+  const RED = '#d8243a', WHITE = '#f6f0e6', GOLD = '#ffc83a', BLUE = '#1f3f9a';
+  // tent wall + roof: stripes as separate quads (both faces so it reads from inside)
+  const nS = lo ? 24 : 32, aw = Math.PI * 2 / nS, gate = a => Math.abs(((a - Math.PI / 2 + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI) < 0.19;
+  const pr = (r, a, y) => [r * Math.cos(a), y, r * Math.sin(a)];
+  const stripe = [[], []];
+  for (let i = 0; i < nS; i++) {
+    const a = i * aw, b = a + aw, m = a + aw / 2, L = stripe[i & 1];
+    if (!gate(m)) CRC_quad(L, pr(R, b, -0.6), pr(R, a, -0.6), pr(R, a, 4.5), pr(R, b, 4.5), true);
+    CRC_quad(L, pr(R + 0.5, b, 4.3), pr(R + 0.5, a, 4.3), pr(0.4, a, 14), pr(0.4, b, 14), true);
+    if (!(i % 2)) CRC_quad(stripe[0], pr(R + 0.55, b, 3.6), pr(R + 0.55, a, 3.6), pr(R + 0.55, a, 4.3), pr(R + 0.55, b, 4.3), true);   // valance
+  }
+  P.push(CRC_geo(stripe[0], RED), CRC_geo(stripe[1], WHITE));
+  // entrance canopy + side posts, apex pole + pennant
+  B(6.4, 0.25, 3.4, 0, 4.2, R + 1.4, RED); B(6.6, 0.4, 0.2, 0, 3.8, R + 3.05, GOLD);
+  for (const sx of [-3, 3]) Cy(0.12, 0.12, 4.2, sx, 0, R + 2.9, GOLD, 6);
+  Cy(0.1, 0.12, 3, 0, 13.6, 0, '#e8e8e8', 6);
+  P.push(CRC_geo([0, 16.5, 0, 0, 15.7, 0, 1.6, 16.1, 0, 0, 16.5, 0, 1.6, 16.1, 0, 0, 15.7, 0], GOLD));
+  // floor: tent floor + ring (sawdust) + ring curb (red/white)
+  P.push(colorize(new THREE.CircleGeometry(R - 0.1, nS).rotateX(-Math.PI / 2).translate(0, 0.01, 0), '#6a5038'));
+  P.push(colorize(new THREE.CircleGeometry(6.5, 28).rotateX(-Math.PI / 2).translate(0, 0.03, 0), '#d8b878'));
+  for (let i = 0; i < 16; i++) P.push(CRC_arc(6.5, 6.95, 0, 0.45, i * Math.PI / 8, (i + 1) * Math.PI / 8, 2, i & 1 ? WHITE : RED));
+  // stands: 2 sides × 4 tiers
+  CRC.seats = [];
+  const sides = [[-1.13, 1.13], [Math.PI - 1.13, Math.PI + 1.13]];
+  for (const [a0, a1] of sides) for (let k = 0; k < 4; k++) {
+    const r0 = 8.3 + k * 1.15, top = 0.5 + k * 0.55;
+    P.push(CRC_arc(r0, r0 + 1.15, 0, top, a0, a1, lo ? 8 : 12, k & 1 ? '#34488a' : '#2c3e78'));
+    P.push(CRC_arc(r0, r0 + 0.12, top, top + 0.06, a0, a1, lo ? 8 : 12, GOLD));
+    const rs = r0 + 0.62, n = Math.floor((a1 - a0) * rs / 0.78);
+    for (let j = 1; j < n; j++) { if (j === Math.floor(n / 2)) continue; const a = a0 + (a1 - a0) * j / n; CRC.seats.push([rs * Math.cos(a), top, rs * Math.sin(a)]); }
+  }
+  // king poles, crossbeam, platforms, ladders, tightrope, trapeze pivots
+  const T = CRC_T;
+  for (const sx of [-1, 1]) {
+    Cy(0.16, 0.2, 9.8, sx * 7.4, 0, 0, '#c8ccd2', 8);
+    B(1.4, 0.16, 1.4, sx * 7.0, T.ropeY - 0.16, 0, GOLD); B(1.4, 0.7, 0.05, sx * 7.0, T.ropeY, -0.7, '#c8ccd2'); B(1.4, 0.7, 0.05, sx * 7.0, T.ropeY, 0.7, '#c8ccd2');
+    for (const dz of [-0.3, 0.3]) B(0.06, T.ropeY, 0.06, sx * 7.85, 0, dz, '#c8ccd2');
+    for (let y = 0.4; y < T.ropeY; y += 0.4) B(0.05, 0.05, 0.6, sx * 7.85, y, 0, '#c8ccd2');
+    B(0.6, 0.12, 0.25, sx * T.px, T.py, 0, '#2a2d33');
+  }
+  B(15.2, 0.22, 0.22, 0, T.py + 0.11, 0, '#c8ccd2');
+  B(2 * T.ropeX, 0.035, 0.035, 0, T.ropeY - 0.02, 0, '#e8e0c8');
+  // backstage curtain (back wall), stage door
+  P.push(CRC_arc(R - 0.5, R - 0.35, 0, 4.2, -Math.PI / 2 - 0.18, -Math.PI / 2 + 0.18, 4, '#7a0e1e'));
+  B(5.6, 0.3, 0.2, 0, 4.1, -(R - 0.7), GOLD);
+  // ticket booth + food cart (front)
+  const bx = -9, bz = 21, fx = 9, fz = 21;
+  B(2.6, 2.4, 2.2, bx, gy(bx, bz), bz, BLUE); B(2.9, 0.18, 2.6, bx, gy(bx, bz) + 2.4, bz, RED); B(1.2, 0.7, 0.05, bx, gy(bx, bz) + 1.1, bz + 1.11, '#1a1a22');
+  P.push(colorize(new THREE.ConeGeometry(1.9, 0.9, 4).rotateY(Math.PI / 4).translate(bx, gy(bx, bz) + 3.04, bz), GOLD));
+  B(3.0, 1.0, 1.6, fx, gy(fx, fz) + 0.5, fz, WHITE); B(3.1, 0.12, 1.7, fx, gy(fx, fz) + 1.5, fz, '#e05a9a');
+  for (const sx of [-1.3, 1.3]) { Cy(0.05, 0.05, 1.6, fx + sx, gy(fx, fz) + 1.5, fz - 0.6, '#e8e8e8', 5); Cy(0.05, 0.05, 1.6, fx + sx, gy(fx, fz) + 1.5, fz + 0.6, '#e8e8e8', 5); }
+  for (let i = 0; i < 6; i++) B(0.54, 0.1, 1.9, fx - 1.35 + i * 0.54, gy(fx, fz) + 3.1, fz, i & 1 ? WHITE : '#e05a9a');
+  B(0.7, 0.8, 0.6, fx - 0.7, gy(fx, fz) + 1.56, fz, '#ffe680'); P.push(colorize(new THREE.SphereGeometry(0.42, 10, 8).translate(fx + 0.6, gy(fx, fz) + 2.0, fz), '#ffb0d8'));
+  for (const sx of [-1, 1]) P.push(colorize(new THREE.CylinderGeometry(0.4, 0.4, 0.12, 12).rotateZ(Math.PI / 2).translate(fx + sx * 1.0, gy(fx, fz) + 0.4, fz + 0.86), '#2a2d33'));
+  // entrance arch
+  for (const sx of [-3.6, 3.6]) Cy(0.16, 0.16, 5.4, sx, gy(sx, 29), 29, GOLD, 8);
+  B(8, 0.3, 0.3, 0, gy(0, 29) + 5.4, 29, RED);
+  // caravans behind the tent
+  for (const [cx, cz, col] of [[-8, -21.5, '#2a8a6a'], [6, -22.5, '#e0a020']]) {
+    const g0 = gy(cx, cz);
+    B(6, 2.5, 2.4, cx, g0 + 0.6, cz, col); B(6.2, 0.25, 2.6, cx, g0 + 3.1, cz, WHITE); B(1, 1.9, 0.05, cx + 1.5, g0 + 0.7, cz + 1.22, '#4a2a1a');
+    for (const wx of [-1.6, 1.6]) for (const sz of [-1.25, 1.25]) P.push(colorize(new THREE.CylinderGeometry(0.42, 0.42, 0.2, 10).rotateX(Math.PI / 2).translate(cx + wx, g0 + 0.42, cz + sz), '#1a1a1a'));
+    B(0.9, 0.6, 0.05, cx - 1.6, g0 + 1.9, cz + 1.22, '#bfe0ff');
+  }
+  // human cannonball: carriage + net
+  { const g0 = gy(CRC_C.x, CRC_C.z);
+    B(1.6, 0.6, 3.2, CRC_C.x, g0 + 0.3, CRC_C.z, BLUE); B(1.2, 0.5, 1.2, CRC_C.x, g0 + 0.9, CRC_C.z, GOLD);
+    for (const sx of [-1, 1]) P.push(colorize(new THREE.CylinderGeometry(0.75, 0.75, 0.2, 14).rotateZ(Math.PI / 2).translate(CRC_C.x + sx * 0.95, g0 + 0.75, CRC_C.z), RED));
+    const nx = CRC_C.nx, nz = CRC_C.nz, ny = CRC_C.ny + gy(nx, nz), hx = CRC_C.hx, hz = CRC_C.hz; CRC.netY = ny;
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) Cy(0.08, 0.08, ny + 0.4, nx + sx * hx, gy(nx + sx * hx, nz + sz * hz), nz + sz * hz, '#c8ccd2', 5);
+    for (let i = 0; i <= 6; i++) B(0.05, 0.05, 2 * hz, nx - hx + i * hx / 3, ny, nz, '#f2efe6');
+    for (let i = 0; i <= 8; i++) B(2 * hx, 0.05, 0.05, nx, ny, nz - hz + i * hz / 4, '#f2efe6');
+    B(2 * hx + 0.3, 0.12, 0.12, nx, ny, nz - hz, RED); B(2 * hx + 0.3, 0.12, 0.12, nx, ny, nz + hz, RED);
+    P.push(colorize(new THREE.RingGeometry(0.45, 0.62, 16).rotateX(-Math.PI / 2).translate(nx, ny + 0.07, nz), GOLD));
+  }
+  // bunting poles around the front lawn
+  if (!ulq) for (const [x, z] of [[-14, 26], [14, 26], [-20, 18], [20, 12]]) Cy(0.08, 0.1, 5, x, gy(x, z), z, WHITE, 5);
+  const geo = merge(P); geo.rotateY(S.ry); geo.translate(S.x, CRC.y0, S.z);
+  const mesh = new THREE.Mesh(geo, M.trim); mesh.castShadow = !lo; mesh.receiveShadow = true; scene.add(mesh); CRC.g.main = mesh;
+  // signs (one small texture)
+  const tex = CRC_signTex(), sm = new THREE.MeshBasicMaterial({ map: tex });
+  const sg = [CRC_sign(tex, 0, 0.5, 1, 1, 7.6, 1.9).translate(0, 5.1, 29.18), CRC_sign(tex, 0, 0, 0.5, 0.5, 2.2, 1.1).translate(bx, gy(bx, bz) + 1.95, bz + 1.13),
+    CRC_sign(tex, 0.5, 0, 1, 0.5, 2.6, 1.3).translate(fx, gy(fx, fz) + 2.35, fz + 0.9), CRC_sign(tex, 0, 0.5, 1, 1, 5.6, 1.4).translate(0, 4.7, R + 3.17)];
+  const sgeo = merge(sg); sgeo.rotateY(S.ry); sgeo.translate(S.x, CRC.y0, S.z);
+  scene.add(new THREE.Mesh(sgeo, sm));
+  // interaction rings on the ground (booth, cart, stage door, seats, cannon) — one mesh
+  const RG = [[-9, 23.2, '#5ab0ff'], [9, 22.8, '#ff6aa8'], [0, -12.5, '#ffd23a'], [0, 11.5, '#7dff9a'], [CRC_C.x, CRC_C.z + 2.6, '#ff8a3a']].map(([x, z, c]) => colorize(new THREE.RingGeometry(1.0, 1.3, 24).rotateX(-Math.PI / 2).translate(x, (Math.hypot(x, z) < CRC_T.R ? 0 : gy(x, z)) + 0.06, z), c));
+  const rgeo = merge(RG); rgeo.rotateY(S.ry); rgeo.translate(S.x, CRC.y0, S.z);
+  scene.add(new THREE.Mesh(rgeo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.75, depthWrite: false })));
+  // dynamic parts: trapeze bars (pivot groups), safety net, trampoline, clown car, cannon barrel, juggling balls, spot cone, audience
+  const mk = (geo2, mat = M.trim) => { const m = new THREE.Mesh(geo2, mat); return m; };
+  const bar = merge([colorize(new THREE.BoxGeometry(0.03, T.L, 0.03).translate(0, -T.L / 2, -0.32), '#e8e0c8'), colorize(new THREE.BoxGeometry(0.03, T.L, 0.03).translate(0, -T.L / 2, 0.32), '#e8e0c8'),
+    colorize(new THREE.CylinderGeometry(0.035, 0.035, 0.7, 6).rotateX(Math.PI / 2).translate(0, -T.L, 0), '#d0d4da')]);
+  CRC.g.bars = [-1, 1].map(sx => { const gp = new THREE.Group(); gp.rotation.order = 'YXZ'; CRC_P(gp.position, sx * T.px, T.py, 0); gp.rotation.y = S.ry; gp.add(mk(bar)); scene.add(gp); return gp; });
+  const netP = []; for (let i = 0; i <= 10; i++) netP.push(colorize(new THREE.BoxGeometry(0.04, 0.04, 5).translate(-7.5 + i * 1.5, 0, 0), '#f2efe6'));
+  for (let i = 0; i <= 5; i++) netP.push(colorize(new THREE.BoxGeometry(15, 0.04, 0.04).translate(0, 0, -2.5 + i), '#f2efe6'));
+  for (const sx of [-7.5, 7.5]) for (const sz of [-2.5, 2.5]) netP.push(colorize(new THREE.CylinderGeometry(0.05, 0.05, T.netY, 5).translate(sx, -T.netY / 2, sz), '#c8ccd2'));
+  const net = mk(merge(netP)); net.rotation.y = S.ry; CRC_P(net.position, 0, T.netY, 0); net.visible = false; scene.add(net); CRC.g.net = net;
+  const tr = new THREE.Group(); tr.add(mk(merge([CRC_arc(1.35, 1.55, 0, 0.75, 0, Math.PI * 2, 14, BLUE), colorize(new THREE.CircleGeometry(1.36, 14).rotateX(-Math.PI / 2).translate(0, 0.68, 0), '#1a1a1a')])));
+  tr.rotation.y = S.ry; CRC_P(tr.position, 0, 0, 0); tr.visible = false; scene.add(tr); CRC.g.tramp = tr;
+  const car = new THREE.Group(); car.rotation.order = 'YXZ';
+  car.add(mk(merge([colorize(new RoundedBoxGeometry(1.3, 0.7, 2.0, 2, 0.2).translate(0, 0.55, 0), '#ffd23a'), colorize(new THREE.SphereGeometry(0.62, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.9, 1.1).translate(0, 0.9, -0.15), '#ff5a3a'),
+    colorize(new THREE.SphereGeometry(0.14, 8, 6).translate(-0.38, 0.72, 1.0), WHITE), colorize(new THREE.SphereGeometry(0.14, 8, 6).translate(0.38, 0.72, 1.0), WHITE),
+    ...[[-0.62, 0.62], [0.62, 0.62], [-0.62, -0.62], [0.62, -0.62]].map(([x, z]) => colorize(new THREE.CylinderGeometry(0.26, 0.26, 0.16, 10).rotateZ(Math.PI / 2).translate(x, 0.26, z), '#1a1a1a'))])));
+  car.visible = false; scene.add(car); CRC.g.car = car;
+  const brl = new THREE.Group(); brl.rotation.order = 'YXZ';
+  brl.add(mk(merge([colorize(new THREE.CylinderGeometry(0.42, 0.52, 4.2, 14, 1, true).rotateX(Math.PI / 2).translate(0, 0, 1.1), BLUE), colorize(new THREE.TorusGeometry(0.44, 0.07, 6, 14).translate(0, 0, 3.2), GOLD),
+    colorize(new THREE.TorusGeometry(0.5, 0.06, 6, 14).translate(0, 0, 0.2), RED), colorize(new THREE.CircleGeometry(0.5, 12).rotateY(Math.PI).translate(0, 0, -1), '#1a1a22')])));
+  CRC_P(brl.position, CRC_C.x, gy(CRC_C.x, CRC_C.z) + CRC_C.y, CRC_C.z); brl.rotation.set(-0.7, S.ry, 0); scene.add(brl); CRC.g.brl = brl;
+  CRC.cAng = 0.7;
+  const balls = new THREE.InstancedMesh(colorize(new THREE.SphereGeometry(0.085, 8, 6), '#ffffff'), M.trim, 6);
+  const bc = new THREE.Color(); ['#ff3a3a', '#ffd23a', '#3a8aff', '#3adc6a', '#ff8a1a', '#e03ad8'].forEach((c, i) => balls.setColorAt(i, bc.set(c)));
+  balls.count = 0; balls.frustumCulled = false; scene.add(balls); CRC.g.balls = balls;
+  if (!ulq) { const spot = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 2.4, 12, 16, 1, true).translate(0, -6, 0), new THREE.MeshBasicMaterial({ color: 0xfff2c0, transparent: true, opacity: 0.1, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+    spot.visible = false; scene.add(spot); CRC.g.spot = spot; }
+  // audience: bodies + heads (instance colours), seats shuffled so partial crowds spread out
+  const nMax = ulq ? 90 : lo ? 150 : 220, rng = mulberry32(1234);
+  const seats = CRC.seats.slice(); for (let i = seats.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [seats[i], seats[j]] = [seats[j], seats[i]]; }
+  seats.length = Math.min(seats.length, nMax);
+  const body = merge([colorize(new THREE.BoxGeometry(0.4, 0.5, 0.26).translate(0, 0.5, -0.02), '#ffffff'), colorize(new THREE.BoxGeometry(0.36, 0.14, 0.44).translate(0, 0.2, 0.2), '#8a8a8a'),
+    colorize(new THREE.BoxGeometry(0.32, 0.46, 0.12).translate(0, -0.05, 0.42), '#6a6a6a'), colorize(new THREE.BoxGeometry(0.1, 0.42, 0.12).translate(-0.25, 0.48, 0.04), '#ffffff'), colorize(new THREE.BoxGeometry(0.1, 0.42, 0.12).translate(0.25, 0.48, 0.04), '#ffffff')]);
+  const head = merge([colorize(new THREE.SphereGeometry(0.12, 8, 6).translate(0, 0.9, 0), '#ffffff'), colorize(new THREE.SphereGeometry(0.125, 8, 4, 0, Math.PI * 2, 0, Math.PI * 0.45).translate(0, 0.92, -0.01), '#5a4636')]);
+  const ab = new THREE.InstancedMesh(body, M.trim, seats.length), ah = new THREE.InstancedMesh(head, M.trim, seats.length);
+  const SH = ['#c84a5a', '#4a90a8', '#e0c050', '#f4f1ea', '#4a8a5a', '#6a5a9a', '#d8804a', '#4a6fa5', '#e8b4a0', '#3f6e6a', '#b8a27a', '#ff6a8a'], SK = ['#f1c7a5', '#c58c60', '#8d5a3a', '#e0ac80', '#f6d6bd'];
+  const base = []; const q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), sc = new THREE.Vector3(1, 1, 1);
+  seats.forEach((s, i) => {
+    const [x, z] = CRC_W(s[0], s[2]), yaw = Math.atan2(-s[0], -s[2]) + S.ry;
+    base.push([x, CRC.y0 + s[1] + 0.05, z, yaw, rng() * 6.3]);
+    ab.setColorAt(i, bc.set(SH[Math.floor(rng() * SH.length)])); ah.setColorAt(i, bc.set(SK[Math.floor(rng() * SK.length)]));
+  });
+  for (const m of [ab, ah]) { m.frustumCulled = false; m.count = 0; scene.add(m); }
+  CRC.aud = { ab, ah, base, n: 0, q, up, sc, m4: new THREE.Matrix4(), v: new THREE.Vector3(), dirty: true };
+  // colliders: tent wall (entrance open), stands, poles, booth, cart, caravans, cannon, arch posts
+  const sol = (lx0, lx1, lz0, lz1, h) => { const [ax, az] = CRC_W(lx0, lz0), [bx2, bz2] = CRC_W(lx1, lz1); addSolidBox((ax + bx2) / 2, (az + bz2) / 2, Math.abs(bx2 - ax), Math.abs(bz2 - az), CRC.y0 + h, 'crc'); };
+  for (let i = 0; i < nS; i++) {
+    const a = i * aw, b = a + aw; if (gate(a + aw / 2)) continue;
+    const xa = R * Math.cos(a), za = R * Math.sin(a), xb = R * Math.cos(b), zb = R * Math.sin(b);
+    sol(Math.min(xa, xb) - 0.25, Math.max(xa, xb) + 0.25, Math.min(za, zb) - 0.25, Math.max(za, zb) + 0.25, 4.4);
+  }
+  for (const [a0, a1] of sides) for (let i = 0; i < 6; i++) {
+    const a = a0 + (a1 - a0) * i / 6, b = a0 + (a1 - a0) * (i + 1) / 6, xs = [8.5 * Math.cos(a), 12.9 * Math.cos(a), 8.5 * Math.cos(b), 12.9 * Math.cos(b)], zs = [8.5 * Math.sin(a), 12.9 * Math.sin(a), 8.5 * Math.sin(b), 12.9 * Math.sin(b)];
+    sol(Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs), 2.3);
+  }
+  for (const sx of [-7.4, 7.4]) sol(sx - 0.3, sx + 0.3, -0.3, 0.3, 9.8);
+  sol(bx - 1.3, bx + 1.3, bz - 1.1, bz + 1.1, 3.4); sol(fx - 1.6, fx + 1.6, fz - 0.9, fz + 0.9, 3.2);
+  sol(-11, -5, -22.7, -20.3, 3.4); sol(3, 9, -23.7, -21.3, 3.4); sol(CRC_C.x - 1.2, CRC_C.x + 1.2, CRC_C.z - 1.8, CRC_C.z + 1.8, 2.2);
+  for (const sx of [-3.6, 3.6]) sol(sx - 0.2, sx + 0.2, 28.8, 29.2, 5.6);
+  CRC.built = true; CRC.pfK = '';
+}
+function CRC_drop() { CRC.built = false; CRC.g = {}; CRC.aud = null; CRC_pfFree(); CRC_actHuman(false); }
+// tent floor: flat at the built floor height for the current stop (only once the zone is built)
+for (const S0 of CRC_SITES) REGIONS.push({ id: 'crc_' + S0.id, b: { x0: S0.x - 16, x1: S0.x + 16, z0: S0.z - 16, z1: S0.z + 16 }, mode: 'max', ownBanner: true,
+  ground: (x, z) => (CRC.built && CRC.site === S0 && Math.hypot(x - S0.x, z - S0.z) < CRC_T.R - 0.3) ? CRC.y0 : null });
+PLUG.build.push(() => {
+  CRC_L(); CRC_siteTick();
+  CRC.Z = MEM2.zone('crc.site', CRC_box(CRC.site), CRC_build, { free: true, m: 120, keep: () => !!CRC.mode, drop: CRC_drop });
+});
+
+// ---------------- 🎩 hats for the circus looks (costumeHatParts → look.hat === 'crc', see patch.py)
+function CRC_hatParts(look, C) {
+  if (look.crcK === 'top') return [C(new THREE.CylinderGeometry(0.12, 0.12, 0.22, 14).translate(0, 1.98, -0.005), look.hatColor), C(new THREE.CylinderGeometry(0.21, 0.21, 0.015, 18).translate(0, 1.875, -0.005), look.hatColor),
+    C(new THREE.CylinderGeometry(0.122, 0.122, 0.04, 14).translate(0, 1.9, -0.005), '#c0182a')];
+  if (look.crcK === 'clown') { const P = [C(new THREE.SphereGeometry(0.038, 8, 6).translate(0, 1.71, 0.13), '#ff1a1a')];
+    for (let i = 0; i < 7; i++) { const a = -1.3 + i * 0.43; P.push(C(new THREE.SphereGeometry(0.075, 6, 5).translate(Math.sin(a) * 0.13, 1.84 + Math.cos(a) * 0.04, Math.cos(a) * 0.02 - 0.06), look.hatColor)); }
+    P.push(C(new THREE.ConeGeometry(0.07, 0.18, 8).translate(0, 2.0, -0.01), '#3a5aff')); return P; }
+  return [C(new THREE.TorusGeometry(0.118, 0.02, 4, 14).rotateX(Math.PI / 2).translate(0, 1.84, -0.005), look.hatColor)];   // headband
+}
+const CRC_LOOK = {
+  rm: { skin: '#e0ac80', shirt: '#f4f0e8', jacket: '#c0182a', pants: '#1a1a22', hair: '#3a2416', shoes: '#111111', hat: 'crc', crcK: 'top', hatColor: '#141414', glasses: false },
+  a: { skin: '#f1c7a5', shirt: '#ffd23a', stripe: '#e0306a', pants: '#e0306a', hair: '#8a6a3a', shoes: '#f4f4f4', hat: 'crc', crcK: 'band', hatColor: '#ffd23a', longHair: true },
+  b: { skin: '#c58c60', shirt: '#3a7aff', stripe: '#ffd23a', pants: '#1f3f9a', hair: '#101010', shoes: '#f4f4f4', hat: 'crc', crcK: 'band', hatColor: '#ffd23a' },
+  j: { skin: '#8d5a3a', shirt: '#2a9a5a', stripe: '#ffd23a', stripes: 3, pants: '#ffd23a', hair: '#101010', shoes: '#c0182a' },
+  c: { skin: '#f6d6bd', shirt: '#ff8a1a', stripe: '#2a9a3a', stripes: 3, pants: '#3a5aff', hair: '#ff5a1a', shoes: '#c0182a', hat: 'crc', crcK: 'clown', hatColor: '#ff6a1a' },
+};
+
+// ---------------- 🧍 poses (procedural limb pivots; GLB humans copy them)
+function CRC_pose(h, k, t = 0) {
+  h.legL.rotation.set(0, 0, 0); h.legR.rotation.set(0, 0, 0); h.kneeL.rotation.x = h.kneeR.rotation.x = 0.05;
+  h.armL.rotation.set(0, 0, 0.06); h.armR.rotation.set(0, 0, -0.06); h.elbowL.rotation.x = h.elbowR.rotation.x = -0.15;
+  if (k === 'hang' || k === 'super' || k === 'knee') {
+    h.armL.rotation.x = h.armR.rotation.x = -3.05; h.armL.rotation.z = 0.08; h.armR.rotation.z = -0.08; h.elbowL.rotation.x = h.elbowR.rotation.x = 0;
+    if (k === 'knee') h.kneeL.rotation.x = h.kneeR.rotation.x = 1.6;
+    else { h.legL.rotation.x = h.legR.rotation.x = k === 'super' ? 0.1 : 0.12 + Math.sin(t * 2.4) * 0.12; }
+  } else if (k === 'tuck') {
+    h.armL.rotation.x = h.armR.rotation.x = -1.1; h.elbowL.rotation.x = h.elbowR.rotation.x = -1.5; h.legL.rotation.x = h.legR.rotation.x = -1.8; h.kneeL.rotation.x = h.kneeR.rotation.x = 2.3;
+  } else if (k === 'spread' || k === 'one') {
+    h.armL.rotation.z = 1.45; h.armR.rotation.z = -1.45; h.elbowL.rotation.x = h.elbowR.rotation.x = -0.05;
+    if (k === 'one') { h.legR.rotation.x = -1.25; h.kneeR.rotation.x = 0.15; } else { const s = Math.sin(t * 5); h.legL.rotation.x = s * 0.18; h.legR.rotation.x = -s * 0.18; }
+  } else if (k === 'jug') {
+    const s = Math.sin(t); h.armL.rotation.x = -0.45 + s * 0.22; h.armR.rotation.x = -0.45 - s * 0.22; h.elbowL.rotation.x = h.elbowR.rotation.x = -1.25; h.armL.rotation.z = 0.2; h.armR.rotation.z = -0.2;
+  } else if (k === 'wave') {
+    h.armR.rotation.x = -2.7 + Math.sin(t * 9) * 0.25; h.armR.rotation.z = -0.5 + Math.sin(t * 9) * 0.3; h.elbowR.rotation.x = -0.4;
+    h.armL.rotation.x = -0.6; h.elbowL.rotation.x = -1.3;
+  } else if (k === 'cheer') {
+    for (const [a, sg] of [[h.armL, 1], [h.armR, -1]]) { a.rotation.x = -2.9 + Math.sin(t * 9) * 0.2; a.rotation.z = sg * 0.35; }
+    h.elbowL.rotation.x = h.elbowR.rotation.x = -0.2;
+  } else if (k === 'bow') {
+    h.armR.rotation.x = -0.9; h.elbowR.rotation.x = -1.3; h.armL.rotation.z = 0.9; h.armL.rotation.x = 0.3;
+  } else if (k === 'sit') {
+    h.legL.rotation.x = h.legR.rotation.x = -1.5; h.kneeL.rotation.x = h.kneeR.rotation.x = 1.5; h.armL.rotation.x = h.armR.rotation.x = -0.5; h.elbowL.rotation.x = h.elbowR.rotation.x = -0.9;
+  } else if (k === 'fall') {
+    const s = Math.sin(t * 11); h.armL.rotation.z = 1.2 + s * 0.4; h.armR.rotation.z = -1.2 + s * 0.4; h.legL.rotation.x = s * 0.5; h.legR.rotation.x = -s * 0.5;
+  } else if (k === 'run') {
+    const s = Math.sin(t * 11); h.legL.rotation.x = s * 0.9; h.legR.rotation.x = -s * 0.9; h.kneeL.rotation.x = Math.max(0, -Math.cos(t * 11)) * 1.2; h.kneeR.rotation.x = Math.max(0, Math.cos(t * 11)) * 1.2;
+    h.armL.rotation.x = -s * 0.8; h.armR.rotation.x = s * 0.8; h.elbowL.rotation.x = h.elbowR.rotation.x = -0.9;
+  } else if (k === 'cannon') {
+    h.armL.rotation.x = h.armR.rotation.x = -3.05; h.elbowL.rotation.x = h.elbowR.rotation.x = 0;
+  }
+}
+// trapeze kinematics (local): bar position of side sx at angle th, hands = bar (flier) / bar + rope dir × hang (catcher hangs by the knees)
+const CRC_bar = (sx, th) => [sx * CRC_T.px + CRC_T.L * Math.sin(th), CRC_T.py - CRC_T.L * Math.cos(th)];
+const CRC_th1 = t => CRC_T.A1 * Math.sin(CRC_T.w * t);
+// catcher: at its −x peak exactly Tf after the ideal release
+const CRC_tA = CRC_T.T / 4 - CRC_T.rel + CRC_T.Tf;
+const CRC_th2 = t => -CRC_T.A2 * Math.cos(CRC_T.w * (t - CRC_tA));
+const CRC_cHands = t => { const th = CRC_th2(t), [bx, by] = CRC_bar(1, th); return [bx + Math.sin(th) * CRC_T.hang, by - Math.cos(th) * CRC_T.hang, th]; };
+// a hanging body whose hands are at (hx, hy) along rope angle th, facing +x (yaw π/2): feet below the hands
+function CRC_hangAt(h, hx, hy, th, k, t, flip = 0) {
+  const fx = hx + Math.sin(th) * CRC_T.hang, fy = hy - Math.cos(th) * CRC_T.hang;
+  CRC_put(h, fx, fy, 0, Math.PI / 2, -th + flip, 0); CRC_pose(h, k, t);
+}
+function CRC_kneeAt(h, th) {   // catcher: feet hooked at its bar, head down
+  const [bx, by] = CRC_bar(1, th);
+  CRC_put(h, bx + Math.sin(th) * 0.15, by - Math.cos(th) * 0.15, 0, -Math.PI / 2, Math.PI + th, 0); CRC_pose(h, 'knee', 0);
+}
+
+// ---------------- 🎭 the scheduled show (performers only while it runs near the player)
+function CRC_pfMake() {
+  if (CRC.pf) return;
+  const mkH = k => { const h = makeHuman(CRC_LOOK[k]); if (h.g.parent !== scene) scene.add(h.g); h.g.visible = true; return h; };
+  CRC.pf = { rm: mkH('rm'), a: mkH('a'), b: mkH('b'), j: mkH('j'), c1: mkH('c'), c2: CRC_ulq() ? null : mkH('c') };
+}
+function CRC_pfFree() {
+  if (!CRC.pf) return;
+  for (const k in CRC.pf) { const h = CRC.pf[k]; if (h) try { disposeHuman(h); } catch (e) { } }
+  CRC.pf = null;
+  if (CRC.g.balls) CRC.g.balls.count = 0;
+}
+function CRC_ballsAt(n, cx, cy, cz, yaw, t, rate, hScale = 1) {   // cascade between two hands (local), n balls
+  const B = CRC.g.balls; if (!B) return; B.count = n;
+  const m = CRC.aud ? CRC.aud.m4 : new THREE.Matrix4(), v = CRC.v, c = Math.cos(yaw), s = Math.sin(yaw);
+  for (let i = 0; i < n; i++) {
+    const ph = ((t * rate + i / n) % 1 + 1) % 1, side = (Math.floor(t * rate + i / n) + i) & 1 ? 1 : -1;
+    const lx = side * (0.22 - 0.44 * ph), ly = 1.15 + Math.sin(ph * Math.PI) * (0.9 + 0.15 * n) * hScale;
+    CRC_P(v, cx + lx * c, cy + ly, cz - lx * s); m.makeTranslation(v.x, v.y, v.z); B.setMatrixAt(i, m);
+  }
+  B.instanceMatrix.needsUpdate = true;
+}
+function CRC_showTick(dt) {
+  const S = CRC_showAt(), near = CRC.built && Math.hypot(player.pos.x - CRC.site.x, player.pos.z - CRC.site.z) < 90;
+  const busy = CRC.mode && CRC.mode !== 'watch';
+  if (!S.on || !near || busy) { if (CRC.pf) CRC_pfFree(); if (CRC.built && !busy && CRC.pfK !== 'off') { CRC.pfK = 'off'; CRC.g.net.visible = false; CRC.g.tramp.visible = false; CRC.g.car.visible = false; if (CRC.g.spot) CRC.g.spot.visible = false; for (const b of CRC.g.bars) b.rotation.z = 0; } return S; }
+  CRC.pfK = 'on';
+  CRC_pfMake();
+  const P = CRC.pf, t = S.t, T = CRC_T, gc = CRC.g, hide = h => { if (h) h.g.visible = false; }, show = h => { if (h) h.g.visible = true; };
+  for (const k in P) hide(P[k]);
+  gc.net.visible = t >= 6 && t < 22; gc.tramp.visible = t >= 46 && t < 58; gc.car.visible = t >= 32 && t < 47; CRC.g.balls.count = 0;
+  let spotOn = null;
+  // ringmaster
+  if (t < 6) { CRC_put(P.rm, 0, 0, 0, 0); CRC_pose(P.rm, 'wave', t); spotOn = [0, 0]; }
+  else if (t < 58) { CRC_put(P.rm, 0, 0, 5.6, Math.PI); CRC_pose(P.rm, 'stand', t); }
+  // flying trapeze: A swings, releases, is caught by B, swung back, returns
+  const tt = t - 6;
+  if (t >= 6 && t < 22) {
+    const cyc = T.T + 2 * T.Tf, tr = T.T / 4 - T.rel + T.T, u = ((tt - tr) % (3 * T.T) + 3 * T.T) % (3 * T.T);
+    const th1 = CRC_th1(tt), th2 = CRC_th2(tt), bars = gc.bars;
+    bars[0].rotation.z = th1; bars[1].rotation.z = th2;
+    CRC_kneeAt(P.b, th2);
+    if (tt < tr || u >= cyc) { const [bx, by] = CRC_bar(-1, th1); CRC_hangAt(P.a, bx, by, th1, 'hang', tt); }
+    else if (u < T.Tf) {   // out: parabola from the release point to the catcher's hands, with a salto
+      const t0 = tt - u, [rx, ry] = CRC_bar(-1, CRC_th1(t0)), [cx, cy] = CRC_cHands(t0 + T.Tf), k = u / T.Tf;
+      const hx = rx + (cx - rx) * k, hy = ry + (cy - ry) * k + 4 * 1.1 * k * (1 - k);
+      CRC_hangAt(P.a, hx, hy, 0, k > 0.15 && k < 0.8 ? 'tuck' : 'hang', tt, k > 0.1 && k < 0.85 ? -Math.PI * 2 * (k - 0.1) / 0.75 : 0);
+    } else if (u < T.Tf + T.T) { const [cx, cy, th] = CRC_cHands(tt); CRC_hangAt(P.a, cx, cy, th, 'hang', tt); }
+    else {   // back to the own bar
+      const k = (u - T.Tf - T.T) / T.Tf, t0 = tt - (u - T.Tf - T.T), [cx, cy] = CRC_cHands(t0), [bx, by] = CRC_bar(-1, CRC_th1(t0 + T.Tf));
+      CRC_hangAt(P.a, cx + (bx - cx) * k, cy + (by - cy) * k + 4 * 0.9 * k * (1 - k), 0, 'hang', tt);
+    }
+    spotOn = [P.a.g.position, 1];
+  } else {
+    if (CRC.built) { gc.bars[0].rotation.z = damp(gc.bars[0].rotation.z, 0, 2, dt); gc.bars[1].rotation.z = damp(gc.bars[1].rotation.z, 0, 2, dt); }
+    if (t < 6 || t >= 58) { } else { hide(P.a); hide(P.b); }
+  }
+  // juggler
+  if (t >= 22 && t < 34) { const n = t < 26 ? 3 : t < 30 ? 4 : 5; CRC_put(P.j, 0, 0, 0, 0); CRC_pose(P.j, 'jug', t * 9); CRC_ballsAt(n, 0, 0, 0.32, 0, t, 1.3 - n * 0.08); spotOn = [0, 0]; }
+  else if (t < 58) hide(P.j);
+  // clown car: drives in from backstage, clowns keep popping out of it
+  if (t >= 32 && t < 47) {
+    const k = clamp((t - 32) / 3, 0, 1), cz = -13 + 13 * (1 - Math.pow(1 - k, 2)), car = gc.car;
+    CRC_P(car.position, 0, 0, cz); car.rotation.set(0, CRC.site.ry, Math.sin(t * 14) * 0.03 * (k < 1 ? 1 : 0.3));
+    const clowns = [P.c1, P.c2].filter(Boolean);
+    clowns.forEach((h, ci) => {
+      const lt = t - 35 - ci * 1.6, cyc = 3.2;
+      if (lt < 0 || t > 46) { hide(h); return; }
+      const u = (lt % cyc) / cyc, n = Math.floor(lt / cyc), a = u * Math.PI * 1.6 + n * 0.9 + ci;
+      if (u < 0.12) { const s = u / 0.12; CRC_put(h, 0.75, 0.2 + s * 0.4, 0, Math.PI / 2); h.g.scale.setScalar(0.4 + 0.6 * s); CRC_pose(h, 'cheer', t); }
+      else { h.g.scale.setScalar(1); const r = 3.2 + Math.sin(a * 2) * 0.6; CRC_put(h, Math.cos(a) * r, 0, Math.sin(a) * r, Math.PI - a); CRC_pose(h, 'run', t); }
+      show(h);
+    });
+    if (t >= 35 && Math.floor((t - 35) / 1.6) !== CRC.clownN) { CRC.clownN = Math.floor((t - 35) / 1.6); if (CRC.inTent) { try { AudioSys.tone(880, 0.12, 0.08, 'square', 1.6); AudioSys.tone(440, 0.18, 0.08, 'square', 0.5, 0.1); } catch (e) { } CRC.hype = Math.min(1, CRC.hype + 0.2); } }
+    spotOn = [0, 0];
+  } else { if (P.c1) { P.c1.g.scale.setScalar(1); if (t < 58) hide(P.c1); } if (P.c2) { P.c2.g.scale.setScalar(1); if (t < 58) hide(P.c2); } }
+  // trampoline (the flyer comes back for it)
+  if (t >= 46 && t < 58) {
+    const lt = t - 47, per = 1.5, u = ((lt % per) + per) % per / per, hgt = lt < 0 ? 0 : 4 * 4.2 * u * (1 - u), n = Math.floor(lt / per), flip = lt > 0 && n % 2 === 1 && u > 0.18 && u < 0.82 ? -Math.PI * 2 * (u - 0.18) / 0.64 : 0;
+    CRC_put(P.a, 0, 0.7 + hgt, 0, 0, flip, n % 3 === 2 && u > 0.2 && u < 0.8 ? Math.PI * 2 * (u - 0.2) / 0.6 : 0); CRC_pose(P.a, flip ? 'tuck' : 'spread', t); show(P.a);
+    if (u < dt / per * 1.5 && CRC.inTent) try { AudioSys.tone(160, 0.15, 0.12, 'sine', 1.8); } catch (e) { }
+    spotOn = [0, 0];
+  }
+  // finale: everybody bows in a line
+  if (t >= 58) {
+    const L2 = [P.c1, P.j, P.rm, P.a, P.b, P.c2].filter(Boolean);
+    L2.forEach((h, i) => { h.g.scale.setScalar(1); const x = (i - (L2.length - 1) / 2) * 1.3, b = Math.max(0, Math.sin((t - 58) * 2.2)) * 0.55; CRC_put(h, x, 0, 1.5, 0, b, 0); CRC_pose(h, 'bow', t); show(h); });
+    CRC.hype = Math.max(CRC.hype, 0.9); spotOn = [0, 0];
+  }
+  CRC_spot(spotOn);
+  if (S.t > 5 && S.t < 58) CRC.hype = Math.max(CRC.hype, 0.35);
+  return S;
+}
+function CRC_spot(o) {
+  const sp = CRC.g.spot; if (!sp) return;
+  sp.visible = !!o; if (!o) return;
+  if (o[0] && o[0].isVector3) sp.position.set(o[0].x, o[0].y + 13, o[0].z); else CRC_P(sp.position, o[0], 13, o[1]);
+}
+
+// ---------------- 👥 audience (instanced; bounce with hype, only near the tent)
+function CRC_audTick(dt) {
+  const A = CRC.aud; if (!A) return;
+  const n = Math.round(A.base.length * CRC_occ()), vis = Math.hypot(camera.position.x - CRC.site.x, camera.position.z - CRC.site.z) < 26 || CRC.inTent;
+  A.ab.visible = A.ah.visible = vis; if (!vis) return;
+  CRC.audT -= dt; if (CRC.audT > 0 && n === A.n && !A.dirty) return;
+  CRC.audT = 1 / 15;
+  const h = CRC.hype, t = state.now, still = h < 0.03 && n === A.n && !A.dirty;
+  if (still) return;
+  A.dirty = h >= 0.03; A.n = n; A.ab.count = A.ah.count = n;
+  for (let i = 0; i < n; i++) {
+    const [x, y, z, yaw, ph] = A.base[i], b = h * Math.max(0, Math.sin(t * (7 + (i % 5)) + ph)) * (0.1 + 0.22 * h);
+    A.q.setFromAxisAngle(A.up, yaw); A.v.set(x, y + b, z); A.m4.compose(A.v, A.q, A.sc);
+    A.ab.setMatrixAt(i, A.m4); A.ah.setMatrixAt(i, A.m4);
+  }
+  A.ab.instanceMatrix.needsUpdate = A.ah.instanceMatrix.needsUpdate = true;
+}
+function CRC_clap(k = 1) {   // applause: short noise clicks spread over ~1.5 s
+  const A = AudioSys; if (!A || !A.ctx || !A.noise) return;
+  const c = A.ctx, n = Math.round(10 + 26 * k), out = A.master;
+  for (let i = 0; i < n; i++) {
+    const t = c.currentTime + Math.random() * (0.6 + k), s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+    s.buffer = A.noise; f.type = 'bandpass'; f.frequency.value = 1200 + Math.random() * 1600; f.Q.value = 1.4;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.05 + 0.08 * k, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.06);
+    s.connect(f); f.connect(g); g.connect(out); s.start(t, Math.random() * 1.5); s.stop(t + 0.08);
+  }
+}
+const CRC_ooh = () => { try { AudioSys.tone(420, 0.7, 0.06, 'sine', 0.6); AudioSys.tone(330, 0.8, 0.05, 'sine', 0.6, 0.05); } catch (e) { } };
+// calliope waltz near the tent while a show runs or the player performs
+const CRC_TUNE = [67, 0, 71, 74, 0, 71, 72, 0, 76, 79, 0, 76, 74, 0, 71, 67, 0, 69, 71, 0, 72, 74, 0, 0];
+function CRC_music(dt, on) {
+  if (!on || !AudioSys.ctx || state.soundMode === 2) return;
+  const M2 = CRC.mus; M2.t -= dt; if (M2.t > 0) return; M2.t = 0.21;
+  const d = Math.hypot(player.pos.x - CRC.site.x, player.pos.z - CRC.site.z), vol = clamp(1 - d / 60, 0, 1) * 0.05; if (vol <= 0.003) return;
+  const n = CRC_TUNE[M2.i % CRC_TUNE.length], bass = M2.i % 3 === 0; M2.i++;
+  try {
+    if (n) AudioSys.note(440 * Math.pow(2, (n - 69) / 12), 0.2, vol, { type: 'square', det: 3, att: 0.005, cut: 2600, end: 900 });
+    if (bass) AudioSys.note(440 * Math.pow(2, ((M2.i / 3 | 0) % 2 ? 43 : 48) - 69) / 12, 0.18, vol * 0.8, { type: 'triangle', det: 2, att: 0.005, cut: 900, end: 300 });
+  } catch (e) { }
+}
+
+// ---------------- 🎮 player acts
+const CRC_actI = k => CRC_ACTS.findIndex(a => a.k === k);
+function CRC_canAct(k) {
+  const A = CRC_ACTS[CRC_actI(k)]; if (!A) return 'yok';
+  if (CRC_L().fame < A.fame) return `🔒 ${CRC_RANKS[CRC_rankI(A.fame)][1]}`;
+  const S = CRC_showAt(); if (S.on) return 'GÖSTERİ VAR';
+  return null;
+}
+function CRC_start(k) {
+  if (!CRC.built || CRC.mode || state.inCar || state.dead) return false;
+  const why = CRC_canAct(k); if (why) { floatText('🎪 ' + why); return false; }
+  CRC_pfFree();
+  const A = CRC.A = { k, t: 0, sc: 0, ev: [], ph: 'ready', msg: '', w: 1 + (CRC_buff() > 0 ? 0.25 : 0), fall: null, pass: 0 };
+  CRC.mode = k; CRC.hold = false; CRC.press = false; CRC.jhit = null; CRC.hype = 0.25; CRC.camOk = false; player.human.g.visible = true;
+  try { if (state.emote) state.emote = null; } catch (e) { }
+  if (k === 'trapeze') { CRC.g.net.visible = true; CRC_actHuman(true); Object.assign(A, { tt: 0, amp: 0.35, sw: 'swing', cyc: 0, passes: [], salto: 0, rel: 0, hit: null }); }
+  else if (k === 'rope') { CRC.g.net.visible = true; Object.assign(A, { s: 0, phi: 0, om: 0, u: 0, trick: 0, trickT: 0, kick: 2.5, sum: 0, n: 0, tm: 0 }); CRC_poleOn(true); }
+  else if (k === 'juggle') { Object.assign(A, { notes: CRC_jugNotes(), ni: 0, combo: 0, best: 0, miss: 0, balls: 3, hits: 0 }); }
+  else if (k === 'cannon') { Object.assign(A, { ang: 45 * Math.PI / 180, yaw: 0, pw: 0, pT: 0, wind: (CRC_hash(CRC_now() / 60000 | 0) - 0.5) * 5, fly: null }); }
+  document.body.classList.add('crcOn'); document.body.dataset.crc = k;
+  CRC_hudShow(true);
+  showBig(`${CRC_ACTS[CRC_actI(k)].ic} ${CRC_ACTS[CRC_actI(k)].n.toUpperCase()}`, '#ffd23a', 2.5, CRC_hint(k));
+  CRC_net({ t: 'crc', k: 'go', a: k, n: CRC_name(), rk: CRC.rk, w: CRC.wk });
+  try { AudioSys.tone(523, 0.12, 0.1, 'square'); AudioSys.tone(784, 0.2, 0.1, 'square', 1, 0.12); } catch (e) { }
+  return true;
+}
+function CRC_hint(k) {
+  const T = isTouch;
+  if (k === 'trapeze') return T ? 'BIRAK: öne salınırken bırak · TUT: halka kapanınca · uçarken BIRAK = salto' : 'BOŞLUK: bırak / tut · uçarken BOŞLUK = salto';
+  if (k === 'rope') return T ? 'Joystick ileri: yürü · sağ/sol: denge · ortada ⭐ NUMARA' : 'W: yürü · A/D: denge · ortada BOŞLUK: tek ayak numarası';
+  if (k === 'juggle') return T ? 'Top eline düşerken SOL / SAĞ' : 'F / J (ya da ← / →): top eline düşerken';
+  return T ? 'Joystick yukarı/aşağı: açı · sağ/sol: yön · ATEŞ basılı tut, doğru güçte bırak' : 'W/S: açı · A/D: yön · BOŞLUK basılı tut, doğru güçte bırak';
+}
+function CRC_gun(h, vis) { if (!h) return; if (h.mdWpn && h.mdWpn.grp) h.mdWpn.grp.visible = vis; for (const o of h.elbowR.children) if (o.isMesh && (o.material === M.trim || o.material === M.gunSkin) && o !== CRC.pole && o.visible !== vis) o.visible = vis; }
+function CRC_actHuman(on) {   // the catcher on the far bar while the player flies
+  if (on && !CRC.actH) { CRC.actH = makeHuman(CRC_LOOK.b); if (CRC.actH.g.parent !== scene) scene.add(CRC.actH.g); }
+  if (!on && CRC.actH) { try { disposeHuman(CRC.actH); } catch (e) { } CRC.actH = null; }
+}
+function CRC_poleOn(on) {
+  const h = player.human;
+  if (on && !CRC.pole) { CRC.pole = new THREE.Mesh(merge([colorize(new THREE.CylinderGeometry(0.025, 0.025, 3.6, 6).rotateZ(Math.PI / 2), '#e8d8b0'), colorize(new THREE.SphereGeometry(0.06, 6, 4).translate(1.8, 0, 0), '#c0182a'), colorize(new THREE.SphereGeometry(0.06, 6, 4).translate(-1.8, 0, 0), '#c0182a')]), M.trim); CRC.pole.position.set(0, 1.12, 0.32); h.g.add(CRC.pole); }
+  if (!on && CRC.pole) { if (CRC.pole.parent) CRC.pole.parent.remove(CRC.pole); CRC.pole.geometry.dispose(); CRC.pole = null; }
+}
+function CRC_abort(why) { if (!CRC.mode) return; if (CRC.mode === 'watch') { CRC_unwatch(); return; } CRC_end(CRC.A ? Math.round(CRC.A.sc * 0.5) : 0, why || 'Gösteri yarıda kaldı', true); }
+function CRC_end(score, title, aborted) {
+  const k = CRC.mode, A = CRC.A, ai = CRC_actI(k), L = CRC_L(), occ = CRC_occ(), S = CRC_showAt();
+  CRC.mode = null; CRC.A = null; CRC.hold = false; CRC_poleOn(false); CRC_actHuman(false);
+  document.body.classList.remove('crcOn'); delete document.body.dataset.crc; CRC_hudShow(false);
+  if (CRC.g.balls) CRC.g.balls.count = 0; if (CRC.g.net) CRC.g.net.visible = false; if (CRC.g.spot) CRC.g.spot.visible = false;
+  if (CRC.g.bars) for (const b of CRC.g.bars) b.rotation.z = 0;
+  // back on the ring floor, next to the stage door
+  const h = player.human, [wx, wz] = CRC_W(0, -10.5);
+  player.pos.set(wx, CRC.y0 + 0.02, wz); player.vy = 0; player.onGround = true; player.speed = 0; player.yaw = CRC.site.ry;
+  h.g.rotation.set(0, player.yaw, 0); h.g.position.copy(player.pos); h.g.scale.setScalar(1); h.g.visible = true; CRC_gun(h, true); camYaw = CRC.site.ry + Math.PI; camPitch = 0.25;
+  if (ai < 0) return;
+  score = Math.max(0, Math.min(1000, Math.round(score)));
+  const stars = score >= 850 ? 3 : score >= 600 ? 2 : score >= 300 ? 1 : 0;
+  const rk0 = CRC_rankI(L.fame), evening = state.time >= 19 && state.time < 23.5;
+  const tips = aborted ? 0 : Math.round(score * (0.35 + 0.65 * occ) * (evening ? 1.25 : 1) * (1 + 0.1 * rk0) / 5) * 5;
+  const fame = aborted ? 0 : Math.round(score / 25) + stars * 2;
+  L.acts[ai]++; L.tot++; L.best[ai] = Math.max(L.best[ai], score);
+  if (L.wk !== CRC.wk) { L.wk = CRC.wk; L.wb = [0, 0, 0, 0]; }
+  const nb = score > L.wb[ai]; L.wb[ai] = Math.max(L.wb[ai], score);
+  L.fame += fame; L.tips += tips;
+  if (tips > 0) earn(tips, '🎪 Sirk bahşişi');
+  const rk1 = CRC_rankI(L.fame);
+  const crowd = ['😶 Seyirci sessiz…', '👏 Alkış', '👏👏 Coşkulu alkış!', '🙌 AYAKTA ALKIŞ!'][stars];
+  CRC.res = { k, score, stars, tips, fame, crowd, title: title || '', nb, rk: rk1 > rk0 ? CRC_RANKS[rk1] : null }; CRC.resT = 7;
+  if (aborted) { CRC.resT = 0; if (CRC.resEl) CRC.resEl.classList.remove('on'); floatText('🎪 ' + (title || 'Gösteri yarıda kaldı')); } else CRC_resShow();
+  CRC.hype = [0.1, 0.5, 0.8, 1][stars]; if (stars) CRC_clap(stars / 3); else CRC_ooh();
+  if (rk1 > rk0) setTimeout(() => showBig(`${CRC_RANKS[rk1][2]} ${CRC_RANKS[rk1][1].toUpperCase()}`, '#ffd23a', 3.5, 'Sirkte yeni rütbe!'), 2400);
+  if (!aborted) { try { hubEv('crc'); if (score >= 800) hubEv('crc8'); } catch (e) { } }
+  CRC_net({ t: 'crc', k: 'sc', a: k, s: score, tot: CRC_myTot(), n: CRC_name(), rk: CRC.rk, w: CRC.wk });
+  try { saveGame(); } catch (e) { }
+}
+// ---- 🎪 trapeze
+function CRC_trapTick(dt, A) {
+  const T = CRC_T, w = A.w, act = CRC.press; CRC.press = false;
+  A.tt += dt;
+  const th1 = CRC_th1(A.tt) * Math.min(1, A.amp), bars = CRC.g.bars; bars[1].rotation.z = CRC_th2(A.tt); if (CRC.actH) CRC_kneeAt(CRC.actH, CRC_th2(A.tt));
+  A.amp = Math.min(1, A.amp + dt * 0.28);
+  const h = player.human;
+  if (A.sw === 'swing') {
+    bars[0].rotation.z = th1; const [bx, by] = CRC_bar(-1, th1); CRC_hangAt(h, bx, by, th1, 'hang', A.tt);
+    const ph = ((CRC_T.w * A.tt) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2), ideal = Math.PI / 2 - CRC_T.w * T.rel;
+    A.relQ = 1 - Math.min(1, Math.abs(ph - ideal) / 0.9);
+    A.cyc += dt / T.T;
+    if (A.cyc > 6.5) { A.passes.push(0); A.msg = '⏳ Bırakmadın!'; CRC_ooh(); A.cyc = 0; if (A.passes.length >= 3) return CRC_trapDone(A); }
+    if (act && A.amp >= 0.95) {
+      const tRel = A.tt, ideal2 = Math.round((tRel - (T.T / 4 - T.rel)) / T.T) * T.T + (T.T / 4 - T.rel), err = tRel - ideal2;
+      A.sw = 'fly'; A.ft = 0; A.err = err; A.t0 = tRel; A.salto = 0; A.tryT = null; A.cyc = 0;
+      const [rx, ry] = CRC_bar(-1, th1); A.r0 = [rx, ry];
+      // flight target = the catcher's hands at the planned moment, shifted by the release error (early = short, late = long)
+      const [cx, cy] = CRC_cHands(ideal2 + T.Tf); A.tg = [cx + err * 2.6, cy - Math.abs(err) * 1.2];
+      try { AudioSys.tone(600, 0.1, 0.06, 'triangle', 1.4); } catch (e) { }
+    } else if (act) A.msg = '💪 Önce iyice salın…';
+  } else if (A.sw === 'fly') {
+    bars[0].rotation.z = th1;
+    A.ft += dt; const k = A.ft / T.Tf, [rx, ry] = A.r0, [tx, ty] = A.tg;
+    const hx = rx + (tx - rx) * k, hy = ry + (ty - ry) * k + 4 * 1.1 * k * (1 - k);
+    if (act) { if (k < 0.45 && !A.salto) { A.salto = 1; A.msg = '🌀 Salto!'; } else if (A.tryT == null) A.tryT = A.ft; }
+    const flip = A.salto && k > 0.1 && k < 0.85 ? -Math.PI * 2 * (k - 0.1) / 0.75 : 0;
+    CRC_hangAt(h, hx, hy, 0, A.salto && k > 0.15 && k < 0.8 ? 'tuck' : 'hang', A.tt, flip);
+    A.hx = hx; A.hy = hy;
+    const win = (A.salto ? 0.16 : 0.22) * w;
+    if (A.ft >= T.Tf && (A.tryT != null || A.ft >= T.Tf + win)) {
+      const [cx, cy] = CRC_cHands(A.t0 + T.Tf), dist = Math.hypot(cx - tx, cy - ty);
+      const pe = A.tryT == null ? 9 : Math.abs(A.tryT - T.Tf), relQ = clamp(1 - Math.abs(A.err) / 0.3, 0, 1);
+      if (dist < 0.75 * w && pe < win) {
+        const ct = clamp(1 - pe / win, 0, 1), pts = Math.round(40 + 110 * relQ + 110 * ct + (A.salto ? 70 : 0));
+        A.passes.push(pts); A.sc += pts; A.sw = 'held'; A.ht = A.ft - T.Tf; A.msg = `🤝 YAKALANDI! +${pts}${A.salto ? ' · salto' : ''}`;
+        CRC.hype = Math.min(1, CRC.hype + 0.35 + (A.salto ? 0.2 : 0)); CRC_clap(0.5 + relQ * 0.4); haptic(30);
+      } else {
+        A.passes.push(0); A.sw = 'fall'; A.fy = hy; A.fvy = -1; A.fx = hx; A.msg = pe > 5 ? '😱 Tutmadın!' : dist >= 0.75 * w ? (A.err < 0 ? '😱 Erken bıraktın, ulaşamadın' : '😱 Geç bıraktın, fazla uçtun') : '😱 Eller kaçtı!'; CRC_ooh(); CRC.hype *= 0.5; haptic([40, 30, 80]);
+      }
+    }
+  } else if (A.sw === 'held') {
+    bars[0].rotation.z = th1; A.ht += dt; const [cx, cy, th] = CRC_cHands(A.t0 + T.Tf + A.ht); CRC_hangAt(h, cx, cy, th, 'hang', A.tt);
+    if (A.ht >= T.T) { A.sw = 'back'; A.bt = 0; A.b0 = [cx, cy]; }
+  } else if (A.sw === 'back') {
+    A.bt += dt; const k = Math.min(1, A.bt / T.Tf), [cx, cy] = A.b0, tA = A.t0 + T.Tf + T.T + T.Tf, [bx, by] = CRC_bar(-1, CRC_th1(tA));
+    bars[0].rotation.z = th1; CRC_hangAt(h, cx + (bx - cx) * k, cy + (by - cy) * k + 4 * 0.9 * k * (1 - k), 0, 'hang', A.tt);
+    if (k >= 1) { if (A.passes.length >= 3) return CRC_trapDone(A); A.sw = 'swing'; A.tt = tA; A.msg = `Geçiş ${A.passes.length + 1}/3 · tekrar salın`; }
+  } else if (A.sw === 'fall') {
+    bars[0].rotation.z = th1;
+    A.fvy -= 9.8 * dt; A.fy += A.fvy * dt; const feet = A.fy - T.hang;
+    if (feet <= T.netY + 0.25 && A.fvy < 0) { A.fvy = Math.abs(A.fvy) * 0.45; A.fy = T.netY + 0.25 + T.hang; if (A.fvy < 1.2) { A.sw = 'net'; A.nt = 0; } try { AudioSys.tone(140, 0.2, 0.12, 'sine', 1.6); } catch (e) { } }
+    CRC_put(h, A.fx, A.fy - T.hang, 0, Math.PI / 2, 0, 0); h.g.rotation.x = -Math.PI / 2 * clamp(1 - (A.fy - T.hang - T.netY) / 4, 0, 1); CRC_pose(h, 'fall', A.tt);
+  } else if (A.sw === 'net') {
+    A.nt += dt; CRC_put(h, A.fx, T.netY + 0.2, 0, Math.PI / 2, -Math.PI / 2, 0); CRC_pose(h, 'stand');
+    if (A.nt > 1.6) { if (A.passes.length >= 3) return CRC_trapDone(A); A.sw = 'swing'; A.amp = 0.5; A.cyc = 0; A.msg = `Geçiş ${A.passes.length + 1}/3 · yukarı tırmandın`; }
+  }
+  // feet → player position (camera + online pose follow)
+  player.pos.copy(h.g.position);
+  return null;
+}
+function CRC_trapDone(A) { const ok = A.passes.filter(p => p > 0).length; CRC_end(A.sc + (ok === 3 ? 60 : 0), ok === 3 ? '🎪 Üç geçiş de kusursuz!' : `🎪 ${ok}/3 yakalama`); return 'done'; }
+// ---- 🤸 tightrope
+function CRC_ropeTick(dt, A) {
+  const T = CRC_T, h = player.human, act = CRC.press; CRC.press = false;
+  A.tm += dt;
+  if (A.fall) {
+    const F = A.fall; F.vy -= 9.8 * dt; F.y += F.vy * dt; F.r += F.vr * dt;
+    if (F.y <= T.netY + 0.2 && F.vy < 0) { F.vy = Math.abs(F.vy) * 0.4; F.y = T.netY + 0.2; F.vr *= 0.5; F.b++; try { AudioSys.tone(140, 0.2, 0.12, 'sine', 1.6); } catch (e) { } }
+    CRC_put(h, -T.ropeX + A.s, F.y, 0, Math.PI / 2, 0, F.r); CRC_pose(h, 'fall', A.tm); player.pos.copy(h.g.position);
+    if (F.b >= 2 && F.vy < 1.2 && (F.t = (F.t || 0) + dt) > 1) { CRC_end(Math.round(450 * A.s / (2 * T.ropeX) * 0.6 + (A.trick === 2 ? 80 : 0)), '🤸 İpten düştün · ağ seni tuttu'); return 'done'; }
+    return null;
+  }
+  let u = clamp(input.mx, -1, 1); if (CRC.gyro.on && Math.abs(CRC.gyro.v) > Math.abs(u)) u = CRC.gyro.v;
+  const walk = Math.max(0, input.my), v = walk * 1.25 * (A.trick === 1 ? 0 : 1);
+  A.s = Math.min(2 * T.ropeX, A.s + v * dt);
+  const t = A.tm, w = A.w, inst = (A.trick === 1 ? 1.6 : 1) / w;
+  let dist = (0.32 * Math.sin(1.3 * t) + 0.22 * Math.sin(2.9 * t + 1) + v * 0.45 * Math.sin(7.3 * t)) * inst;
+  A.kick -= dt; if (A.kick <= 0) { A.kick = 2.2 + Math.random() * 2.4; A.om += (Math.random() < 0.5 ? -1 : 1) * (0.35 + Math.random() * 0.35) * inst; }
+  A.om += (2.3 * Math.sin(A.phi) + dist - 3.1 * u - 0.95 * A.om) * dt;
+  A.phi += A.om * dt;
+  A.sum += Math.abs(A.phi) * dt; A.n += dt;
+  // trick in the middle
+  const mid = Math.abs(A.s - T.ropeX) < 1.1;
+  if (act) { if (mid && !A.trick) { A.trick = 1; A.trickT = 0; A.msg = '⭐ Tek ayak! Dengeyi koru…'; } else if (!mid && !A.trick) A.msg = '⭐ Numara ipin ortasında yapılır'; }
+  if (A.trick === 1) { A.trickT += dt; if (A.trickT >= 2.5) { A.trick = 2; A.msg = '⭐ Numara tamam! +150'; CRC.hype = Math.min(1, CRC.hype + 0.4); CRC_clap(0.6); } }
+  if (Math.abs(A.phi) > 0.92) {
+    A.fall = { y: T.ropeY, vy: 0.5, r: A.phi, vr: Math.sign(A.phi) * 2.2, b: 0 }; A.msg = '😱 Dengeyi kaybettin!'; CRC_ooh(); CRC.hype *= 0.4; haptic([40, 30, 90]);
+    if (A.trick === 1) A.trick = 0;
+    return null;
+  }
+  CRC.hype = Math.max(CRC.hype, 0.15 + 0.3 * A.s / (2 * T.ropeX));
+  CRC_put(h, -T.ropeX + A.s, T.ropeY, 0, Math.PI / 2, 0, A.phi); CRC_pose(h, A.trick === 1 ? 'one' : 'spread', A.s * 2.5);
+  if (A.trick !== 1 && v > 0.05) { const s = Math.sin(A.s * 4.5); h.legL.rotation.x = s * 0.35; h.legR.rotation.x = -s * 0.35; }
+  player.pos.copy(h.g.position);
+  if (A.s >= 2 * T.ropeX - 0.01) {
+    const tb = Math.max(0, 250 * (1 - (A.tm - 12) / 22)), st = 200 * clamp(1 - (A.sum / Math.max(1, A.n)) / 0.45, 0, 1);
+    CRC_end(450 + tb + st + (A.trick === 2 ? 150 : 0), '🤸 Karşıya ulaştın!'); return 'done';
+  }
+  if (A.tm > 60) { CRC_end(Math.round(450 * A.s / (2 * T.ropeX) * 0.6), '⏳ Süre doldu'); return 'done'; }
+  return null;
+}
+// ---- 🤹 juggling (rhythm): notes [time, hand -1 left / 1 right]
+function CRC_jugNotes() {
+  const N = [], r = mulberry32((Date.now() & 0xffff) + 7); let t = 2.2, bpm = 92, h = -1;
+  while (t < 32) { N.push([t, h]); if (t > 14 && r() < 0.22) N.push([t, -h]); h = r() < 0.82 ? -h : h; bpm = Math.min(156, bpm + 2.1); t += 60 / bpm * (r() < 0.15 && t > 8 ? 0.5 : 1); }
+  return N.map(([t2, hh]) => ({ t: t2, h: hh, r: 0 }));
+}
+function CRC_jugTick(dt, A) {
+  const h = player.human; A.t += dt;
+  const hit = CRC.jhit; CRC.jhit = null;
+  const W1 = 0.075 * A.w, W2 = 0.15 * A.w;
+  if (hit) {
+    let best = null; for (let i = A.ni; i < A.notes.length; i++) { const N = A.notes[i]; if (N.t - A.t > W2) break; if (N.r || N.h !== hit) continue; const d = Math.abs(N.t - A.t); if (d <= W2 && (!best || d < Math.abs(best.t - A.t))) best = N; }
+    if (best) {
+      const d = Math.abs(best.t - A.t), pf = d <= W1; best.r = pf ? 2 : 1; A.combo++; A.best = Math.max(A.best, A.combo); A.hits++;
+      const pts = Math.round((pf ? 9 : 5) * (1 + Math.min(A.combo, 30) / 60)); A.sc += pts; A.msg = pf ? `✨ Kusursuz · seri ${A.combo}` : `👍 İyi · seri ${A.combo}`;
+      CRC.hype = Math.min(1, CRC.hype + (pf ? 0.05 : 0.03)); try { AudioSys.tone(hit < 0 ? 660 : 880, 0.06, 0.05, 'triangle'); } catch (e) { }
+      if (A.combo === 10 || A.combo === 25) { A.balls = Math.min(5, A.balls + 1); A.msg = `🤹 ${A.balls} top! Seri ${A.combo}`; CRC_clap(0.4); }
+    } else { A.combo = 0; A.msg = '❌ Boşa'; }
+  }
+  while (A.ni < A.notes.length && (A.notes[A.ni].r || A.notes[A.ni].t < A.t - W2)) {
+    const N = A.notes[A.ni]; if (!N.r) { N.r = -1; A.miss++; A.combo = 0; A.balls = Math.max(3, A.balls - 1); A.msg = `😬 Top düştü! (${A.miss}/3)`; CRC.hype *= 0.6; try { AudioSys.tone(180, 0.2, 0.08, 'square', 0.6); } catch (e) { } }
+    A.ni++;
+  }
+  CRC_put(h, 0, 0, 0, 0); CRC_pose(h, 'jug', A.t * 9);
+  CRC_ballsAt(A.balls, 0, 0, 0.32, 0, A.t, 1.25 - A.balls * 0.07);
+  player.pos.copy(h.g.position);
+  if (A.miss >= 3) { CRC_end(A.sc, '🤹 Toplar yere düştü'); return 'done'; }
+  if (A.ni >= A.notes.length && A.t > A.notes[A.notes.length - 1].t + 0.5) { CRC_end(A.sc + (A.miss === 0 ? 80 : 0), A.miss === 0 ? '🤹 Hiç top düşürmedin!' : `🤹 En uzun seri ${A.best}`); return 'done'; }
+  return null;
+}
+// ---- 💥 human cannonball (physics)
+function CRC_cannonTick(dt, A) {
+  const h = player.human, C = CRC_C, brl = CRC.g.brl;
+  if (!A.fly) {
+    A.ang = clamp(A.ang + input.my * dt * 0.45, 0.35, 1.13); A.yaw = clamp(A.yaw + input.mx * dt * 0.18, -0.12, 0.12);
+    brl.rotation.set(-A.ang, CRC.site.ry + A.yaw, 0);
+    if (CRC.hold) { A.pT += dt; A.pw = 1 - Math.abs(((A.pT * 0.8) % 2) - 1); }
+    else if (A.pT > 0) {   // released → fire
+      const v0 = 10 + 14 * A.pw, ca = Math.cos(A.ang);
+      const dir = [Math.sin(A.yaw) * ca, Math.sin(A.ang), Math.cos(A.yaw) * ca];
+      const gy0 = brl.position.y - CRC.y0;
+      A.fly = { p: [C.x + dir[0] * 3.2, gy0 + dir[1] * 3.2, C.z + dir[2] * 3.2], v: dir.map(x => x * v0), t: 0, land: null };
+      CRC.hype = Math.min(1, CRC.hype + 0.3);
+      try { AudioSys.boom(); } catch (e) { } haptic([80, 40, 40]); state.shake = Math.max(state.shake || 0, 0.5);
+      try { for (let i = 0; i < 18; i++) { const [px, pz] = CRC_W(A.fly.p[0], A.fly.p[2]); FX.norm.spawn(px, CRC.y0 + A.fly.p[1], pz, MR(-2, 2), MR(1, 4), MR(-2, 2), MR(1.5, 3), MR(1, 2), 6, 0.85, 0.85, 0.85, 0.7, -0.3); } } catch (e) { }
+    }
+    // inside the barrel: hidden, camera shows the lane
+    CRC_put(h, C.x, brl.position.y - CRC.y0 - 0.9, C.z, 0); h.g.visible = false; player.pos.copy(h.g.position);
+    return null;
+  }
+  const F = A.fly; h.g.visible = true;
+  if (!F.land) {
+    F.t += dt;
+    F.v[0] += A.wind * 0.35 * dt; F.v[1] -= 9.81 * dt;
+    for (let i = 0; i < 3; i++) F.p[i] += F.v[i] * dt;
+    const nY = (CRC.netY ?? C.ny) + 0.15;
+    const inNet = Math.abs(F.p[0] - C.nx) < C.hx && Math.abs(F.p[2] - C.nz) < C.hz;
+    const [wx, wz] = CRC_W(F.p[0], F.p[2]), gnd = groundY(wx, wz) - CRC.y0;
+    if (F.v[1] < 0 && inNet && F.p[1] <= nY) {
+      const d = Math.hypot(F.p[0] - C.nx, (F.p[2] - C.nz) * C.hx / C.hz), sc = Math.round(1000 - 620 * clamp(d / C.hx, 0, 1)), bull = d < 0.6;
+      F.land = { net: true, t: 0, sc: sc + (bull ? 100 : 0), bull, vy: Math.min(6, -F.v[1] * 0.55) }; F.p[1] = nY;
+      CRC.hype = 1; CRC_clap(bull ? 1 : 0.7); haptic(40); try { AudioSys.tone(130, 0.3, 0.14, 'sine', 1.8); } catch (e) { }
+      if (bull) { CRC_L().bull++; showBig('🎯 TAM ORTASI!', '#ffd23a', 2.4); }
+    } else if (F.p[1] <= gnd + 0.05 && F.v[1] < 0) {
+      F.land = { net: false, t: 0, sc: 60, vy: 0 }; F.p[1] = gnd;
+      state.health = Math.max(15, state.health - 12); CRC_ooh(); CRC.hype = 0.1; haptic([60, 40, 120]); try { AudioSys.crash(0.6); } catch (e) { }
+      floatText('🤕 Ağı ıskaladın!');
+    }
+    const sp = Math.hypot(F.v[0], F.v[2]), pitch = Math.atan2(sp, F.v[1]);
+    CRC_put(h, F.p[0], F.p[1] - 0.9, F.p[2], Math.atan2(F.v[0], F.v[2]), pitch, 0); CRC_pose(h, 'super');
+  } else {
+    const Ld = F.land; Ld.t += dt;
+    if (Ld.net) { Ld.vy -= 9.81 * dt; F.p[1] += Ld.vy * dt; if (F.p[1] < (CRC.netY ?? C.ny) + 0.15) { F.p[1] = (CRC.netY ?? C.ny) + 0.15; Ld.vy = Math.abs(Ld.vy) * 0.5; } }
+    CRC_put(h, F.p[0], F.p[1] - 0.2, F.p[2], 0, -Math.PI / 2, 0); CRC_pose(h, Ld.net ? 'cheer' : 'fall', Ld.t);
+    if (Ld.t > 2.2) { CRC_end(Ld.sc, Ld.net ? (Ld.bull ? '💥 Tam isabet!' : '💥 Ağa kondun!') : '💥 Ağı ıskaladın'); return 'done'; }
+  }
+  player.pos.copy(h.g.position);
+  return null;
+}
+// called from updatePlayerFoot while CRC.mode is set (patch.py): the act owns the player
+function CRC_actPlayer(dt) {
+  if (!CRC.built) { CRC.mode = null; return; }
+  const A = CRC.A;
+  if (CRC.mode === 'watch') { CRC_watchTick(dt); return; }
+  if (state.dead) { CRC_abort('Gösteri yarıda kaldı'); return; }
+  if (state.phoneOpen) return;
+  A.t += CRC.mode === 'juggle' ? 0 : dt;
+  if (CRC.mode === 'trapeze') CRC_trapTick(dt, A);
+  else if (CRC.mode === 'rope') CRC_ropeTick(dt, A);
+  else if (CRC.mode === 'juggle') CRC_jugTick(dt, A);
+  else if (CRC.mode === 'cannon') CRC_cannonTick(dt, A);
+  if (CRC.mode && CRC.g.spot) { CRC.g.spot.visible = CRC.mode !== 'cannon'; CRC.g.spot.position.set(player.pos.x, player.pos.y + 13, player.pos.z); }
+  player.speed = 0; player.vy = 0; player.onGround = true; if (CRC.mode) { player.yaw = player.human.g.rotation.y; CRC_gun(player.human, false); }
+}
+// ---------------- 🎟 watching a show from the stands
+function CRC_watch() {
+  const L = CRC_L(), S = CRC_showAt();
+  if (!(S.on || S.next < 30)) { floatText(`🎪 Sıradaki gösteri ${CRC_hm(CRC_SHOWS[S.i])}`); return; }
+  if (L.tix <= 0) { floatText('🎟 Önce gişeden bilet al'); return; }
+  L.tix--; CRC.mode = 'watch'; CRC.watch = { t0: S.on ? S.t : 0, seen: S.on ? S.t : -1, i: S.i }; CRC.camOk = false;
+  document.body.classList.add('crcOn'); document.body.dataset.crc = 'watch'; CRC_hudShow(true);
+  floatText('🎪 Koltuğuna oturdun · iyi seyirler!');
+}
+function CRC_unwatch(done) {
+  CRC.mode = null; CRC.watch = null; CRC_gun(player.human, true); player.human.g.visible = true; document.body.classList.remove('crcOn'); delete document.body.dataset.crc; CRC_hudShow(false);
+  const [wx, wz] = CRC_W(0, 10.5); player.pos.set(wx, CRC.y0 + 0.02, wz); player.vy = 0; player.onGround = true; player.human.g.rotation.set(0, player.yaw, 0);
+  if (done) {
+    const L = CRC_L(); L.shows++; state.health = Math.min(100, state.health + 15);
+    showBig('🎪 MUHTEŞEM GÖSTERİ!', '#ffd23a', 3, '❤ +15 · harika bir akşam'); try { hubEv('crcW'); } catch (e) { } try { saveGame(); } catch (e) { }
+  }
+}
+function CRC_watchTick(dt) {
+  const W = CRC.watch, S = CRC_showAt(), h = player.human;
+  CRC_put(h, -9.2, 0.16, 3.2, Math.atan2(9.2, -3.2)); CRC_pose(h, CRC.hype > 0.6 ? 'cheer' : 'sit', state.now); if (CRC.hype > 0.6) { h.legL.rotation.x = h.legR.rotation.x = -1.5; h.kneeL.rotation.x = h.kneeR.rotation.x = 1.5; } player.pos.copy(h.g.position); player.yaw = h.g.rotation.y; h.g.visible = false;
+  if (S.on) { if (W.seen < 0) W.seen = S.t; W.last = S.t; }
+  if (W.last != null && (!S.on || S.t >= CRC_SHOWSEC - 0.5)) { CRC_unwatch(W.seen < 12); return; }
+  if (!S.on && S.next > 40) CRC_unwatch(false);
+}
+// ---------------- 🎥 camera (updateCamera hook, patch.py)
+function CRC_cam(dt) {
+  if (!CRC.built || !CRC.mode) return false;
+  const m = CRC.mode, p = player.pos, A = CRC.A, Pp = CRC.camP, Tt = CRC.camT;
+  if (m === 'watch') { CRC_P(Pp, -9.0, 2.25, 3.15); CRC_P(Tt, 0, 3.2, 0); }
+  else if (m === 'trapeze') { CRC_P(Pp, 0, 6.4, 9.6); Tt.set(p.x, p.y + 1, p.z).lerp(CRC_P(CRC.v, 0, 5.6, 0), 0.55); }
+  else if (m === 'rope') { const [lx] = CRC_Lc(p.x, p.z); CRC_P(Pp, lx * 0.7, 7.4, 6.8); Tt.set(p.x, p.y + 0.9, p.z); }
+  else if (m === 'juggle') { CRC_P(Pp, 0.6, 2.2, 5.2); CRC_P(Tt, 0, 1.5, 0); }
+  else if (m === 'cannon') {
+    const F = A && A.fly;
+    if (!F) { CRC_P(Pp, CRC_C.x + 5.5, 4.6, CRC_C.z - 7); CRC_P(Tt, CRC_C.nx, 3 + A.ang * 3, CRC_C.nz - 6); }
+    else { CRC_P(Pp, F.p[0] + 7, Math.max(2.5, F.p[1] + 2.2), F.p[2] - 5); Tt.set(p.x, p.y + 0.8, p.z); }
+  }
+  const k = CRC.camOk ? 1 - Math.exp(-5 * dt) : 1; CRC.camOk = true;
+  camera.position.lerp(Pp, k);
+  if (!CRC.camL) CRC.camL = Tt.clone(); else CRC.camL.lerp(Tt, k);
+  camera.lookAt(CRC.camL); camera.fov = damp(camera.fov, 58, 3, dt); camera.updateProjectionMatrix();
+  input.lookDX = input.lookDY = 0;
+  return true;
+}
+
+// ---------------- 📊 HUD (canvas meter + text) and touch buttons; static styles in style.css (patch_css.py)
+function CRC_dom() {
+  if (CRC.hud) return;
+  const d = document.createElement('div'); d.id = 'crcHud';
+  d.innerHTML = '<div class="c1"></div><canvas width="300" height="84"></canvas><div class="c2"></div><div class="c3"></div>';
+  ($('hud') || document.body).appendChild(d); CRC.hud = d; CRC.cv = d.querySelector('canvas'); CRC.cx = CRC.cv.getContext('2d');
+  const r = document.createElement('div'); r.id = 'crcRes'; document.body.appendChild(r); CRC.resEl = r;
+  r.addEventListener('click', e => { e.stopPropagation(); const b = e.target.closest('button'); if (!b) return; CRC.resT = 0; r.classList.remove('on'); if (b.dataset.crcre) CRC_start(b.dataset.crcre); });
+  const T = $('touch');
+  if (T) {
+    const o = { passive: false }, mk = (id, html, dn, up) => {
+      const b = document.createElement('div'); b.className = 'btn crcB'; b.id = id; b.innerHTML = html; T.appendChild(b);
+      b.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); b.classList.add('down'); dn(); }, o);
+      const u = e => { e.preventDefault(); b.classList.remove('down'); if (up) up(); }; b.addEventListener('touchend', u, o); b.addEventListener('touchcancel', u, o); return b;
+    };
+    CRC.btn.a = mk('crcA', 'BIRAK!', () => CRC_main(true), () => CRC_main(false));
+    CRC.btn.l = mk('crcL', '◀<br><small>SOL</small>', () => CRC_jug(-1));
+    CRC.btn.r = mk('crcR', '▶<br><small>SAĞ</small>', () => CRC_jug(1));
+    CRC.btn.x = mk('crcX', '✕', () => CRC_abort());
+  }
+}
+try { HUDX_REG.push(hudxR('crcHud', '🎪 Sirk göstergesi', 'hud', 't'), hudxR('crcA', '🎪 Sirk ana düğme', 'touch', 'bmfx', 'c'), hudxR('crcL', '🤹 Sirk sol el', 'touch', 'bmfx', 'c'), hudxR('crcR', '🤹 Sirk sağ el', 'touch', 'bmfx', 'c'));
+  for (const r of HUDX_REG.slice(-4)) HUDX_BY[r.id] = r; } catch (e) { }
+function CRC_main(down) {
+  if (!CRC.mode) return;
+  if (CRC.mode === 'watch') { if (down) CRC_unwatch(false); return; }
+  if (CRC.mode === 'juggle') return;
+  if (down) CRC.press = true;
+  CRC.hold = !!down;
+}
+function CRC_jug(hand) { if (CRC.mode === 'juggle') CRC.jhit = hand; }
+function CRC_hudShow(on) { CRC_dom(); CRC.hud.style.display = on ? 'block' : 'none'; CRC.hud.classList.toggle('w', CRC.mode === 'watch'); CRC.hudKey = ''; }
+function CRC_hudTick() {
+  if (!CRC.mode || !CRC.hud) return;
+  const m = CRC.mode, A = CRC.A, g = CRC.cx, W = 300, H = 84, H2 = CRC.hud;
+  g.clearRect(0, 0, W, H);
+  let c1 = '', c2 = '', c3 = '', btn = '';
+  if (m === 'watch') {
+    const S = CRC_showAt(); c1 = '🎪 Vista Sirki · gösteri';
+    const seg = !S.on ? `⏳ <span>başlamasına</span> ${Math.ceil(S.next)} sn` : S.t < 6 ? '🎩 Sunucu' : S.t < 22 ? '🎪 Uçan trapez' : S.t < 34 ? '🤹 Jonglör' : S.t < 47 ? '🤡 Palyaço arabası' : S.t < 58 ? '🤸 Trambolin' : '🙇 Selam';
+    c2 = seg; c3 = isTouch ? '' : 'BOŞLUK: kalk'; btn = 'KALK';
+    if (S.on) { g.fillStyle = '#ffffff22'; g.fillRect(10, 36, W - 20, 10); g.fillStyle = '#ffd23a'; g.fillRect(10, 36, (W - 20) * S.t / CRC_SHOWSEC, 10); }
+  } else if (m === 'trapeze') {
+    const T = CRC_T; c1 = `🎪 Uçan Trapez · <span>geçiş</span> ${Math.min(3, A.passes.length + 1)}/3 · ${Math.round(A.sc)} <span>puan</span>`;
+    // swing gauge: arc with the bar angle, green release window near the forward peak
+    const cx = 150, cy = 6, r = 70; g.lineWidth = 7; g.strokeStyle = '#ffffff22'; g.beginPath(); g.arc(cx, cy, r, Math.PI / 2 - 0.9, Math.PI / 2 + 0.9); g.stroke();
+    g.strokeStyle = '#3adc6a'; g.beginPath(); g.arc(cx, cy, r, Math.PI / 2 - 0.82, Math.PI / 2 - 0.55); g.stroke();
+    const th = CRC_th1(A.tt) * Math.min(1, A.amp), dir = Math.cos(CRC_T.w * A.tt) > 0, a = Math.PI / 2 - th;
+    g.fillStyle = dir ? '#ffd23a' : '#ffffff99'; g.beginPath(); g.arc(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 7, 0, 7); g.fill();
+    if (A.sw === 'fly') { const k = A.ft / T.Tf, rr = 10 + 26 * Math.max(0, 1 - k); g.strokeStyle = k > 0.8 ? '#3adc6a' : '#ffd23a'; g.lineWidth = 3; g.beginPath(); g.arc(250, 42, rr, 0, 7); g.stroke(); g.strokeStyle = '#ffffff'; g.beginPath(); g.arc(250, 42, 10, 0, 7); g.stroke(); }
+    c2 = A.msg || (A.amp < 0.95 ? '💪 Salınıyorsun…' : '🟢 Öne salınırken yeşil bölgede BIRAK');
+    btn = A.sw === 'fly' ? (A.salto || A.ft / T.Tf > 0.45 ? 'TUT!' : 'SALTO') : 'BIRAK!';
+    c3 = isTouch ? '' : 'BOŞLUK: bırak · uçarken: salto / tut · ESC: çık';
+  } else if (m === 'rope') {
+    const T = CRC_T; c1 = `🤸 İp Cambazı · ${Math.round(A.s / (2 * T.ropeX) * 100)}% · ${Math.round(A.tm)} <span>sn</span>`;
+    g.fillStyle = '#ffffff1a'; g.fillRect(10, 10, W - 20, 22);
+    g.fillStyle = '#e0402a66'; g.fillRect(10, 10, 40, 22); g.fillRect(W - 50, 10, 40, 22); g.fillStyle = '#3adc6a55'; g.fillRect(W / 2 - 30, 10, 60, 22);
+    const x = W / 2 + clamp(A.fall ? A.fall.r : A.phi, -0.95, 0.95) / 0.95 * (W / 2 - 14); g.fillStyle = Math.abs(A.phi) > 0.6 ? '#ff4a3a' : '#ffd23a'; g.fillRect(x - 3, 6, 6, 30);
+    g.fillStyle = '#ffffff22'; g.fillRect(10, 52, W - 20, 8); g.fillStyle = '#9ad8ff'; g.fillRect(10, 52, (W - 20) * A.s / (2 * T.ropeX), 8);
+    g.fillStyle = '#ffd23a'; g.fillRect(10 + (W - 20) * (0.5 - 1.1 / (2 * T.ropeX)), 62, (W - 20) * 2.2 / (2 * T.ropeX), 4);
+    c2 = A.msg || (A.phi > 0.3 ? '↩ Sola yaslan!' : A.phi < -0.3 ? '↪ Sağa yaslan!' : '🚶 İleri yürü'); btn = '⭐ NUMARA';
+    c3 = isTouch ? (CRC.gyro.on ? '📱 Eğim açık' : '') : 'W: yürü · A/D: denge · BOŞLUK: numara · ESC: çık';
+  } else if (m === 'juggle') {
+    c1 = `🤹 Jonglörlük · <b>${Math.round(A.sc)}</b> <span>puan</span> · <span>seri</span> ${A.combo} · ${'🔴'.repeat(A.balls)}`;
+    const hx = 46, span = 1.6;
+    g.fillStyle = '#ffffff14'; g.fillRect(0, 8, W, 30); g.fillRect(0, 46, W, 30);
+    g.fillStyle = '#ffd23a'; g.fillRect(hx - 2, 4, 4, 76);
+    for (let i = A.ni; i < A.notes.length; i++) { const N = A.notes[i], d = N.t - A.t; if (d > span) break; if (N.r) continue; const x = hx + d / span * (W - hx); g.fillStyle = N.h < 0 ? '#ff6a5a' : '#5ab0ff'; g.beginPath(); g.arc(x, N.h < 0 ? 23 : 61, 9, 0, 7); g.fill(); }
+    g.fillStyle = '#fff'; g.font = 'bold 13px Arial'; g.fillText('L', 8, 28); g.fillText('R', 8, 66);
+    c2 = A.msg || '🎵 Top çizgiye gelince bas'; c3 = isTouch ? '' : 'F / ← : sol el · J / → : sağ el · ESC: çık';
+  } else if (m === 'cannon') {
+    const deg = Math.round(A.ang * 180 / Math.PI), ws = A.wind;
+    c1 = `💥 İnsan Güllesi · <span>açı</span> ${deg}° · <span>rüzgâr</span> ${ws > 0 ? '→' : '←'} ${Math.abs(ws).toFixed(1)} m/s`;
+    g.fillStyle = '#ffffff1a'; g.fillRect(10, 14, W - 20, 22);
+    const grd = g.createLinearGradient(10, 0, W - 10, 0); grd.addColorStop(0, '#3adc6a'); grd.addColorStop(0.6, '#ffd23a'); grd.addColorStop(1, '#ff4a3a'); g.fillStyle = grd; g.fillRect(10, 14, (W - 20) * A.pw, 22);
+    g.strokeStyle = '#fff'; g.lineWidth = 2; g.strokeRect(10, 14, W - 20, 22);
+    g.save(); g.translate(40, 70); g.rotate(-A.ang); g.fillStyle = '#9ad8ff'; g.fillRect(0, -3, 34, 6); g.restore();
+    c2 = A.fly ? (A.fly.land ? '' : '🚀 Uçuyorsun!') : CRC.hold ? '⚡ Güç dolup boşalıyor · doğru anda bırak' : '🎯 Açıyı ayarla, sonra basılı tut'; btn = 'ATEŞ';
+    c3 = isTouch ? '' : 'W/S: açı · A/D: yön · BOŞLUK basılı tut / bırak · ESC: çık';
+  }
+  const key = c1 + '|' + c2 + '|' + c3;
+  if (key !== CRC.hudKey) { CRC.hudKey = key; H2.children[0].innerHTML = c1; H2.children[2].innerHTML = c2; H2.children[3].innerHTML = c3; }
+  if (CRC.btn.a && btn && CRC.btn.a.dataset.t !== btn) { CRC.btn.a.dataset.t = btn; CRC.btn.a.textContent = btn; }
+}
+function CRC_resShow() {
+  const R = CRC.res, el = CRC.resEl; if (!R || !el) return;
+  const A = CRC_ACTS[CRC_actI(R.k)];
+  el.innerHTML = `<b>${A.ic} ${A.n}</b><div class="st"><i>${'★'.repeat(R.stars)}</i>${'★'.repeat(3 - R.stars)}</div><div class="sc">${R.score} <span>puan</span>${R.nb ? ' · <i>🏆 Bu duraktaki rekorun</i>' : ''}</div>
+    <small>${R.title}</small><small>${R.crowd}</small><small>💵 <span>Bahşiş</span> ${CRC_fmt(R.tips)} · 🌟 +${R.fame} <span>ün</span></small>${R.rk ? `<small class="rk">${R.rk[2]} <span>Yeni rütbe:</span> ${R.rk[1]}</small>` : ''}
+    <div><button data-crcre="${R.k}">🔁 <span>Tekrar</span></button><button>✓ <span>Tamam</span></button></div>`;
+  el.classList.add('on');
+}
+
+// ---------------- 🏆 Sirk Gecesi leaderboard (per stop)
+const CRC_myTot = () => { const L = CRC_L(); return L.wk === CRC.wk ? L.wb.reduce((a, b) => a + b, 0) : 0; };
+function CRC_rivals(wk, prog = null) {
+  const p = prog == null ? clamp(1 - CRC_left() / (CRC_WEEK_MS / 1000), 0, 1) : prog;
+  return CRC_RIVALS.map((n, i) => ({ n, s: Math.round((900 + CRC_hash(wk * 13 + i) * 1900) * (0.35 + 0.65 * p) / 5) * 5, ai: 1 }));
+}
+function CRC_board() {
+  const out = CRC_rivals(CRC.wk);
+  for (const e of CRC.lb.values()) if (e.w === CRC.wk && e.s > 0) out.push({ n: e.n, s: e.s, on: 1 });
+  const me = CRC_myTot(); if (me > 0) out.push({ n: CRC_name(), s: me, me: 1 });
+  return out.sort((a, b) => b.s - a.s);
+}
+function CRC_weekRoll() {
+  const L = CRC_L();
+  if (L.wk < 0 || L.wk === CRC.wk) return;
+  const tot = L.wb.reduce((a, b) => a + b, 0);
+  if (tot > 0) {
+    const others = CRC_rivals(L.wk, 1).map(r => r.s).concat(Object.values(L.seen || {}).map(Number).filter(isFinite));
+    const place = 1 + others.filter(s => s > tot).length, prize = [0, 5000, 2500, 1200][place] || 0;
+    if (prize) { earn(prize, '🎪 Sirk Gecesi ödülü'); if (place === 1) L.nightW++; setTimeout(() => showBig(`🏆 SİRK GECESİ · ${place}.`, '#ffd23a', 4, `Geçen duraktaki sıralaman · +${CRC_fmt(prize)}`), 3000); }
+  }
+  L.wk = CRC.wk; L.wb = [0, 0, 0, 0]; L.seen = {};
+}
+PLUG.packets.push(d => {
+  if (d.t !== 'crc') return false;
+  const nm = String(d.n || 'Oyuncu').slice(0, 14);
+  if (d.k === 'go') {
+    const A = CRC_ACTS[CRC_actI(d.a)];
+    if (A && d.w === CRC.wk) { try { mpFeed(`🎪 <b>${esc(nm)}</b> <span>şimdi sahnede:</span> ${A.ic} ${A.n}`); } catch (e) { floatText(`🎪 ${nm}: ${A.n}`); } }
+  } else if (d.k === 'sc' && d.w === CRC.wk && isFinite(d.tot)) {
+    CRC.lb.set(String(d.rk || nm), { n: nm, s: Math.max(0, Math.min(4000, +d.tot)), w: d.w });
+    const L = CRC_L(); L.seen[String(d.rk || nm).slice(0, 12)] = Math.max(0, Math.min(4000, +d.tot));
+    const A = CRC_ACTS[CRC_actI(d.a)]; if (A && isFinite(d.s)) try { mpFeed(`🎪 <b>${esc(nm)}</b> ${A.ic} ${A.n}: ${Math.round(d.s)} <span>puan</span>`); } catch (e) { }
+  } else if (d.k === 'req' && d.w === CRC.wk) { const t = CRC_myTot(); if (t > 0) CRC_net({ t: 'crc', k: 'sc', tot: t, n: CRC_name(), rk: CRC.rk, w: CRC.wk }); }
+  return true;
+});
+// pose in the 'st' packet (patch.py): [mode 1 trapeze / 2 rope / 3 juggle / 4 cannon / 5 watch, pitch×100, roll×100, pose code, phase×10]
+const CRC_PK = ['hang', 'tuck', 'spread', 'one', 'jug', 'super', 'fall', 'cheer', 'sit', 'stand'];
+function CRC_pk() {
+  if (!CRC.mode) return null;
+  const h = player.human, m = { trapeze: 1, rope: 2, juggle: 3, cannon: 4, watch: 5 }[CRC.mode] || 0, A = CRC.A;
+  let pose = 'stand';
+  if (CRC.mode === 'trapeze') pose = A.sw === 'fall' ? 'fall' : A.sw === 'net' ? 'stand' : A.salto && A.sw === 'fly' && A.ft / CRC_T.Tf > 0.15 && A.ft / CRC_T.Tf < 0.8 ? 'tuck' : 'hang';
+  else if (CRC.mode === 'rope') pose = A.fall ? 'fall' : A.trick === 1 ? 'one' : 'spread';
+  else if (CRC.mode === 'juggle') pose = 'jug';
+  else if (CRC.mode === 'cannon') pose = A.fly ? (A.fly.land ? 'cheer' : 'super') : 'stand';
+  else pose = 'sit';
+  return [m, Math.round(h.g.rotation.x * 100), Math.round(h.g.rotation.z * 100), CRC_PK.indexOf(pose), Math.round((A ? A.t : 0) * 10) % 10000, m === 4 && A && !A.fly ? 1 : 0];
+}
+function CRC_remotes() {
+  if (!MP.on || !MP.remotes) return;
+  for (const [id, r] of MP.remotes) {
+    const sn = r.snaps && r.snaps[r.snaps.length - 1], q = sn && !sn.v && Array.isArray(sn.crc) ? sn.crc : null, h = r.human;
+    if (!q || !h) { if (CRC.remP.has(id)) { CRC.remP.delete(id); if (h) { h.g.rotation.x = h.g.rotation.z = 0; CRC_gun(h, true); } } continue; }
+    CRC.remP.set(id, 1); CRC_gun(h, false);
+    if (q[5]) { h.g.visible = false; continue; }   // inside the cannon
+    h.g.rotation.set((q[1] || 0) / 100, r.r, (q[2] || 0) / 100);
+    CRC_pose(h, CRC_PK[q[3]] || 'stand', (q[4] || 0) / 10 * (q[0] === 3 ? 9 : 1));
+  }
+}
+
+// ---------------- 🛒 booth, food cart, stage door
+PLUG.shops.crcTix = { title: '🎟 VİSTA SİRKİ GİŞESİ', items: () => {
+  const L = CRC_L(), S = CRC_showAt(), it = [{ sec: `🎟 Biletin: ${L.tix} · ${S.on ? '🔴 Gösteri şu an sürüyor' : `⏳ Sıradaki gösteri ${CRC_hm(CRC_SHOWS[S.i])}`}` }];
+  it.push({ name: '🎟 Gösteri bileti', desc: 'Tribünde bir koltuk · sunucu, uçan trapez, jonglör, palyaço arabası, trambolin', price: 25, dis: L.tix >= 5 ? 'EN FAZLA 5' : null, buy: () => { L.tix++; L.buy++; floatText('🎟 Bilet alındı · içeri gir, koltuk halkasına dokun'); } });
+  it.push({ sec: '📅 Gösteri saatleri' });
+  for (const h of CRC_SHOWS) it.push({ name: `🎪 ${CRC_hm(h)}${h === 21.5 ? ' · Sirk Gecesi' : ''}`, desc: '64 saniyelik gösteri (oyun saatiyle 1,6 saat)', price: 0, dis: '—', buy: () => { } });
+  return it;
+} };
+PLUG.shops.crcFood = { title: '🍿 SİRK BÜFESİ', items: () => {
+  const L = CRC_L(), b = CRC_buff(), food = (f, w) => { state.food = clamp((state.food ?? 100) + f, 0, 100); state.water = clamp((state.water ?? 100) + w, 0, 100); };
+  return [{ sec: `🍔 ${Math.round(state.food ?? 100)} · 💧 ${Math.round(state.water ?? 100)}${b > 0 ? ` · 🍭 Şeker enerjisi: ${Math.ceil(b / 60)} dk` : ''}` },
+    { name: '🍿 Patlamış mısır', desc: '🍔 +20', price: 8, buy: () => { food(20, -3); floatText('🍿 Çıtır çıtır!'); } },
+    { name: '🍭 Pamuk şeker', desc: '🍔 +10 · 🍭 Şeker enerjisi 4 dk: gösterilerde zamanlama aralığı %25 geniş', price: 10, buy: () => { food(10, -2); L.bf = Math.max(Date.now(), L.bf) + 240000; L.bf = Math.min(L.bf, Date.now() + 600000); floatText('🍭 Şeker enerjisi!'); } },
+    { name: '🍎 Elma şekeri', desc: '🍔 +15', price: 9, buy: () => { food(15, 0); floatText('🍎 Kıtır elma şekeri'); } },
+    { name: '🍋 Limonata', desc: '💧 +30', price: 6, buy: () => { food(0, 30); floatText('🍋 Buz gibi limonata'); } }];
+} };
+PLUG.shops.crcAct = { title: '🎪 SAHNE KAPISI', items: () => {
+  const L = CRC_L(), R = CRC_rank(), ri = CRC_rankI(L.fame), nx = CRC_RANKS[ri + 1], S = CRC_showAt();
+  const it = [{ sec: `${R[2]} ${R[1]} · 🌟 ${L.fame}${nx ? ` / ${nx[0]}` : ''} ün${CRC_buff() > 0 ? ' · 🍭' : ''}` }];
+  if (S.on) it.push({ sec: '🔴 Gösteri sürüyor · bitince sahne senin' });
+  CRC_ACTS.forEach((A, i) => { const why = CRC_canAct(A.k); it.push({ name: `${A.ic} ${A.n}`, desc: `<span>${A.d}</span> · <span>En iyi:</span> ${L.best[i]} · <span>bu durak:</span> ${L.wk === CRC.wk ? L.wb[i] : 0}`, price: 0, btn: 'SAHNEYE ÇIK', dis: why, close: true, buy: () => setTimeout(() => CRC_start(A.k), 50) }); });
+  return it;
+} };
+
+// ---------------- 🎮 keys
+PLUG.keys.push(e => {
+  if (!CRC.mode || state.shopOpen || state.phoneOpen) return false;
+  const c = e.code;
+  if (c === 'Escape' || (c === 'KeyX' && CRC.mode !== 'cannon')) { CRC_abort(); return true; }
+  if (CRC.mode === 'watch') { if (c === 'Space' || c === 'KeyE' || c === 'Enter') { CRC_unwatch(false); return true; } return c === 'KeyW' || c === 'KeyA' || c === 'KeyS' || c === 'KeyD'; }
+  if (CRC.mode === 'juggle') { if (c === 'KeyF' || c === 'ArrowLeft' || c === 'KeyA') { CRC_jug(-1); return true; } if (c === 'KeyJ' || c === 'ArrowRight' || c === 'KeyD') { CRC_jug(1); return true; } return c === 'Space'; }
+  if (c === 'Space' || c === 'Enter') { if (!e.repeat) CRC_main(true); return true; }
+  return c === 'KeyE' || c === 'KeyF';
+});
+addEventListener('keyup', e => { if ((e.code === 'Space' || e.code === 'Enter') && CRC.mode && CRC.mode !== 'juggle') CRC_main(false); });
+// optional phone tilt for the tightrope
+function CRC_gyroSet(on) {
+  const L = CRC_L();
+  const lis = CRC.gyro.l || (CRC.gyro.l = e => { const ang = (screen.orientation && screen.orientation.angle) || window.orientation || 0; let t = ang === 90 ? e.beta : (ang === -90 || ang === 270) ? -e.beta : e.gamma; CRC.gyro.v = clamp((t || 0) / 22, -1, 1); });
+  if (on) {
+    const go = () => { addEventListener('deviceorientation', lis); CRC.gyro.on = true; L.gyro = 1; };
+    try { if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) DeviceOrientationEvent.requestPermission().then(r => { if (r === 'granted') go(); else floatText('📱 Eğim izni verilmedi'); }).catch(() => { }); else go(); } catch (e) { }
+  } else { removeEventListener('deviceorientation', lis); CRC.gyro.on = false; CRC.gyro.v = 0; L.gyro = 0; }
+}
+
+// ---------------- 📱 phone app 🎪 Sirk
+function CRC_appHtml(head) {
+  const L = CRC_L(), S = CRC.site, Sh = CRC_showAt(), R = CRC_rank(), ri = CRC_rankI(L.fame), nx = CRC_RANKS[ri + 1], d = S ? Math.round(Math.hypot(player.pos.x - S.x, player.pos.z - S.z)) : 0, left = CRC_left();
+  const nxt = CRC_siteOf(CRC.wk + 1), pct = nx ? Math.round((L.fame - CRC_RANKS[ri][0]) / (nx[0] - CRC_RANKS[ri][0]) * 100) : 100;
+  let h = head('🎪 Sirk', '#b8122a') + `<div class="phBody"><div class="phBal"><small>📍 <span>Bu hafta</span> · <span>${S.sub}</span></small><b>${S.n}</b><small>${d} m · <span>taşınmasına</span> <span>${hubDur(left)}</span> · <span>sonraki durak:</span> <span>${nxt.n}</span></small></div>
+    <button class="phBig" data-crcgo="1">📍 <span>Sirke git</span></button>
+    <div class="phSec">📅 <span>Gösteriler</span></div><div class="phRow"><i class="phIc">🎪</i><div><b>${Sh.on ? '🔴 <span>Gösteri sürüyor</span>' : `⏳ ${CRC_hm(CRC_SHOWS[Sh.i])}`}</b><small>${CRC_SHOWS.map(CRC_hm).join(' · ')} · <span>bilet $25 (gişe)</span></small><small>🎟 <span>Biletin:</span> ${L.tix} · <span>izlenen gösteri:</span> ${L.shows}</small></div></div>
+    <div class="phSec">${R[2]} <span>Sirk kariyeri</span></div><div class="phRow"><div style="flex:1"><b>${R[1]}</b><small>🌟 ${L.fame} <span>ün</span>${nx ? ` · <span>sonraki rütbe:</span> <span>${nx[2]} ${nx[1]}</span> (${nx[0]})` : ''}</small><div class="hubBar"><i style="width:${pct}%"></i></div><small>🎭 ${L.tot} <span>kez sahneye çıktın</span> · 💵 ${CRC_fmt(L.tips)} <span>bahşiş topladın</span> · 🏆 ${L.nightW} <span>Sirk Gecesi birinciliği</span></small></div></div>`;
+  CRC_ACTS.forEach((A, i) => { h += `<div class="phRow"><i class="phIc">${A.ic}</i><div><b>${A.n}</b><small>${A.d}</small><small><span>En iyi:</span> ${L.best[i]} · <span>bu durak:</span> ${L.wk === CRC.wk ? L.wb[i] : 0} · ${L.acts[i]}×${L.fame < A.fame ? ` · 🔒 ${CRC_RANKS[CRC_rankI(A.fame)][1]}` : ''}</small></div></div>`; });
+  const B = CRC_board(); h += `<div class="phSec">🏆 <span>Sirk Gecesi</span> · ${S.n}</div><p class="phNote">Her gösterinin bu duraktaki en iyi puanı toplanır. Sirk taşınınca ilk üç ödül alır: $5.000 · $2.500 · $1.200.</p>`;
+  B.slice(0, 10).forEach((e, i) => { h += `<div class="phRow ${e.me ? 'hubOk' : ''}"><i class="phIc">${['🥇', '🥈', '🥉'][i] || i + 1}</i><div style="flex:1"><b data-noi18n>${esc(e.n)}</b><small>${e.me ? '<span>sen</span>' : e.on ? '🌐 <span>online</span>' : '🎭 <span>sirk artisti</span>'}</small></div><b>${e.s}</b></div>`; });
+  if (MP.on) h += '<button class="phBtn" data-crcreq="1">🌐 <span>Odadaki puanları yenile</span></button>';
+  h += `<div class="phSec">⚙ <span>Ayarlar</span></div><div class="phRow"><div><b>📱 <span>İp cambazında telefon eğimi</span></b><small>Telefonu sağa sola eğerek dengede kal</small></div><button class="phBtn ${CRC.gyro.on ? '' : 'off'}" data-crcgyro="1">${CRC.gyro.on ? 'AÇIK' : 'KAPALI'}</button></div>
+    <p class="phNote">Sahne Kapısı çadırın arkasında, gişe ve büfe girişte. İnsan güllesi çadırın yanında (Gösterici rütbesi).</p></div>`;
+  return h;
+}
+PLUG.apps.crc = {
+  html: CRC_appHtml,
+  click(d) {
+    if (d.crcgo) { const S = CRC.site; state.waypoint = { x: CRC_W(0, 22)[0], z: CRC_W(0, 22)[1], label: '🎪 Vista Sirki' }; floatText('📍 Vista Sirki işaretlendi'); closePhone(); return true; }
+    if (d.crcgyro) { CRC_gyroSet(!CRC.gyro.on); renderPhone('crc'); return true; }
+    if (d.crcreq) { CRC_net({ t: 'crc', k: 'req', w: CRC.wk }); floatText('🌐 Puanlar istendi'); setTimeout(() => { if (state.phoneOpen && state.phoneApp === 'crc') renderPhone('crc'); }, 1500); return true; }
+    return false;
+  }
+};
+PLUG.dots.push(dot => { if (!CRC.site) return; const S = CRC_showAt(); dot(CRC.site.x, CRC.site.z, '#ff3a5a', 7, S.on); });
+
+// ---------------- 🗓 Etkinlik Merkezi: "Bugün" rows, challenges, Rehber row
+try {
+  HUB_has.crc = () => typeof CRC_L === 'function';
+  HUB_CH.push({ id: 'crcA', g: 'crc', h: 'crc', ic: '🎪', t1: 'Sirkte bir gösteri yap', tn: 'Sirkte {n} gösteri yap', s: 'Vista Sirki · Sahne Kapısı', ev: 'crc', nd: 2, nw: 6, m: 200 },
+    { id: 'crc8', g: 'crc', h: 'crc', ic: '⭐', t1: 'Sirkte 800+ puanlık bir gösteri yap', tn: 'Sirkte {n} kez 800+ puan al', s: 'Trapez, ip, jonglörlük ya da insan güllesi', ev: 'crc8', nd: 1, nw: 3, m: 450 },
+    { id: 'crcW', g: 'crcW', h: 'crc', ic: '🎟', t1: 'Bir sirk gösterisini baştan sona izle', tn: '{n} sirk gösterisini baştan sona izle', s: 'Gişeden bilet · saatler Bugün sekmesinde', ev: 'crcW', nd: 1, nw: 2, m: 300 });
+  for (const q of HUB_CH.slice(-3)) HUB_CHBY[q.id] = q;
+  hubEvents = (f => function () {
+    const out = f.apply(this, arguments);
+    try {
+      if (CRC.site) {
+        const S = CRC.site, [ex, ez] = CRC_W(0, 22), Sh = CRC_showAt();
+        for (let i = 0; i < CRC_SHOWS.length; i++) {
+          const h = CRC_SHOWS[i], d0 = ((state.time - h) % 24 + 24) % 24, on = d0 < CRC_SHOWH, s = (((h - state.time) % 24 + 24) % 24) / TIME_SPEED;
+          out.push({ k: 'crc' + i, ic: '🎪', n: h === 21.5 ? 'Sirk Gecesi gösterisi' : 'Sirk gösterisi', w: `Vista Sirki · ${S.n}`, on, s: on ? 0 : s, e: on ? (CRC_SHOWH - d0) / TIME_SPEED : 0, x: ex, z: ez, r: 320, st: on ? 'left' : 'start', app: 'crc', sub: 'Trapez · jonglör · palyaço arabası · trambolin' });
+        }
+        out.push({ k: 'crcwk', ic: '🎪', n: `Vista Sirki: ${S.n}`, w: `Sirk Gecesi sıralaması · sonraki durak ${CRC_siteOf(CRC.wk + 1).n}`, on: true, s: 0, e: CRC_left(), x: ex, z: ez, r: 0, st: 'end', app: 'crc', sub: Sh.on ? 'Şu an gösteri var' : '' });
+        out.sort((a, b) => (b.on - a.on) || (a.on ? a.e - b.e : a.s - b.s));
+      }
+    } catch (e) { }
+    return out;
+  })(hubEvents);
+} catch (e) { console.warn('crc hub', e); }
+
+// ---------------- build hook: app, achievements, guide row, gyro
+PLUG.build.push(() => {
+  if (!APPS.some(a => a[0] === 'crc')) APPS.splice(Math.max(0, APPS.findIndex(a => a[0] === 'settings')), 0, ['crc', '🎪', 'Sirk', '#b8122a']);
+  try {
+    ACHIEVEMENTS.push(
+      { id: 'crc_first', name: 'Sirke Hoş Geldin', desc: 'Vista Sirki\'nde ilk gösterini yap', reward: 400, test: () => CRC_L().tot >= 1 },
+      { id: 'crc_all', name: 'Çok Yönlü Artist', desc: 'Dört sirk gösterisinin hepsini yap', reward: 1500, test: () => CRC_L().acts.every(n => n > 0) },
+      { id: 'crc_900', name: 'Kusursuz Gösteri', desc: 'Bir sirk gösterisinde 900+ puan al', reward: 2500, test: () => CRC_L().best.some(s => s >= 900) },
+      { id: 'crc_bull', name: 'Tam Ortası', desc: 'İnsan güllesiyle ağın tam ortasına düş', reward: 2000, test: () => CRC_L().bull >= 1 },
+      { id: 'crc_watch', name: 'Sadık Seyirci', desc: '3 sirk gösterisini baştan sona izle', reward: 800, test: () => CRC_L().shows >= 3 },
+      { id: 'crc_night', name: 'Sirk Gecesi Birincisi', desc: 'Bir durakta Sirk Gecesi sıralamasında birinci ol', reward: 5000, test: () => CRC_L().nightW >= 1 },
+      { id: 'crc_star', name: 'Sirk Yıldızı', desc: 'Sirkte en üst rütbeye yüksel', reward: 6000, test: () => CRC_L().fame >= CRC_RANKS[4][0] });
+  } catch (e) { }
+  try {
+    if (typeof OBD_F !== 'undefined' && !OBD_F.some(o => o.k === 'crc')) { const o = { k: 'crc', c: 'eglence', ic: '🎪', n: 'Vista Sirki', d: 'Gezici sirk her hafta başka bir alanda: gösteri izle, trapez, ip cambazlığı, jonglörlük ve insan güllesiyle sahneye çık.', q: 'Hep açık · yeri her hafta değişir', p: () => CRC.site ? [CRC_W(0, 22)] : [], r: 30, app: 'crc', u: () => CRC_L().tot > 0 || CRC_L().shows > 0 }; OBD_F.push(o); OBD_BY.crc = o; }
+  } catch (e) { }
+  if (CRC_L().gyro && isTouch) CRC.gyro.on = false;   // tilt needs a fresh tap (permission) after a reload
+  CRC_dom();
+});
+
+// ---------------- per frame
+PLUG.update.push(dt => {
+  if ((CRC.chk -= dt) <= 0) { CRC.chk = 2; CRC_siteTick(); }
+  if (!CRC.site) return;
+  const S = CRC.site, d = Math.hypot(player.pos.x - S.x, player.pos.z - S.z);
+  CRC.near = CRC.built && d < 70;
+  CRC.inTent = CRC.built && d < CRC_T.R + 0.5;
+  const Sh = CRC_showTick(dt);
+  if (CRC.built) {
+    CRC.hype = Math.max(0, CRC.hype - dt * 0.12);
+    CRC_audTick(dt);
+    CRC_music(dt, CRC.near && (Sh.on || (CRC.mode && CRC.mode !== 'watch')));
+    if (CRC.mode === 'watch' && Sh.on && Sh.t > 57.5 && !CRC.watch.clap) { CRC.watch.clap = 1; CRC_clap(1); }
+    if (Sh.on && Sh.i !== CRC.lastShow && CRC.near) { CRC.lastShow = Sh.i; if (Sh.t < 8) { floatText('🎪 Gösteri başladı!'); CRC_clap(0.6); } }
+    if (!Sh.on) CRC.lastShow = -1;
+    // interactions (on foot, nothing else going on)
+    if (!CRC.mode && !state.inCar && !state.interact && !state.dead && CRC.near) {
+      const [lx, lz] = CRC_Lc(player.pos.x, player.pos.z), at = (x, z, r) => Math.hypot(lx - x, lz - z) < r;
+      if (at(-9, 23.2, 1.8)) state.interact = { label: '🎟 GİŞE · bilet', fn: () => openShop('crcTix') };
+      else if (at(9, 22.8, 1.9)) state.interact = { label: '🍿 SİRK BÜFESİ', fn: () => openShop('crcFood') };
+      else if (at(0, -12.5, 2.2)) state.interact = { label: '🎪 SAHNE KAPISI · gösteri yap', fn: () => openShop('crcAct') };
+      else if (at(CRC_C.x, CRC_C.z + 2.6, 1.8)) state.interact = { label: CRC_canAct('cannon') ? `💥 İNSAN GÜLLESİ · ${CRC_canAct('cannon')}` : '💥 İNSAN GÜLLESİ · topa gir', fn: () => CRC_start('cannon') };
+      else if (at(0, 11.5, 2.4)) { const S2 = CRC_showAt(); state.interact = { label: S2.on || S2.next < 30 ? `🎪 GÖSTERİYİ İZLE · 🎟 ${CRC_L().tix}` : `🎪 Sıradaki gösteri ${CRC_hm(CRC_SHOWS[S2.i])}`, fn: () => CRC_watch() }; }
+    }
+    if (CRC.mode && !CRC.near && CRC.mode !== 'watch') CRC_abort();
+  }
+  CRC_remotes();
+  CRC.hudT -= dt; if (CRC.hudT <= 0) { CRC.hudT = CRC.mode === 'juggle' ? 0 : 0.05; CRC_hudTick(); }
+  if (CRC.resT > 0) { CRC.resT -= dt; if (CRC.resT <= 0 && CRC.resEl) CRC.resEl.classList.remove('on'); }
+  if (state.phoneOpen && state.phoneApp === 'crc' && (CRC.appT = (CRC.appT || 0) + dt) > 2) { CRC.appT = 0; const sc = $('phScreen'), y = sc ? sc.scrollTop : 0; renderPhone('crc'); if (sc) sc.scrollTop = y; }
+});
+const CRC_goSite = i => { CRC.force = i; CRC.wk = -9; CRC_siteTick(); };
+
 function polMapDots(dot) { const E = PCR.call; if (!E || state.interior) return; const w = state.waypoint; if (w && w.pol) dot(w.x, w.z, Math.sin(state.now * 8) > 0 ? '#3a7aff' : '#ff3040', 10, true); }
 // ---------------- station: rank, vehicles by rank, dispatch toggle
 { const _si = stationItems;
@@ -47764,6 +48897,7 @@ function myState() {
   const o = { t: 'st', x: f2(p.x), y: f2(c ? c.y : player.pos.y), z: f2(p.z), r: Math.round((c ? c.h : player.yaw) * 1000) / 1000, sp: f2(c ? carFwd(c) : player.speed), hp: Math.max(0, Math.round(state.health)), wn: state.wanted, w: state.weapon, aim: player.aimT > 0 ? 1 : 0, dead: state.dead ? 1 : 0 };
   if (state.passenger) o.pas = state.passenger;
   if ((SKI.on || SKI.ride) && !c) o.sk = SKI_pk();
+  if (!c && typeof CRC_pk === 'function') { const q = CRC_pk(); if (q) o.crc = q; }   // 🎪 circus pose
   if (c && c.up) { if (c.up.neon) o.ug = c.up.neon; if (c.up.rim) o.rm = c.up.rim; if (c.up.kit) o.kt = c.up.kit; if (c.nitroOn) o.nt = 1; }
   if (c) { o.v = c.kind; o.vc = '#' + c.paintM.color.getHexString(THREE.SRGBColorSpace); o.px = f2(c.group.rotation.x); o.rz = f2(c.group.rotation.z); o.st = f2(c.steer); if (c.spec.plane) o.gr = c.gear ? 1 : 0; }
   if (state.cabin && !state.cabin.jumped) { const F = state.cabin; Object.assign(o, { v: 'airliner', vc: '#f4f4f2', x: f2(F.x), y: f2(F.y), z: f2(F.z), r: Math.round(F.h * 1000) / 1000, px: f2(-F.pitch), rz: f2(F.roll), sp: f2(F.speed) }); }

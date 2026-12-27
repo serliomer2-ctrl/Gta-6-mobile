@@ -2167,6 +2167,50 @@ Sarmalayıcıların kare başına yükü ihmal edilebilir.
 - Arsa Nöbeti (bölüm 6) tekrar denemesinde oyuncu hâlâ Defne'nin arabasındaysa ikinci bir araba çıkıyor. Eski araba 120 m uzaklaşınca siliniyor.
 - 8. bölümde pilot lisanslı uçuş (kendin uçurma) ve ev kurulmuş arsada nöbet yalnızca kod okumasıyla kontrol edildi. Oynanarak test edilen yol Pilot Aylin ile uçuştu.
 
+## 🎪 Vista Sirki (gezici sirk: gösteriler, trapez, ip cambazlığı, jonglörlük, insan güllesi, Sirk Gecesi)
+
+Kırmızı-beyaz çizgili büyük çadırıyla gezici bir sirk her **oyun haftası** (7 oyun günü ≈ 112 dk gerçek süre) başka bir boş alana kurulur. Durak, sunucuyla düzeltilmiş ortak saatten (cityNow) hesaplanır: online ya da değil, herkes sirki aynı yerde bulur.
+
+- **4 durak** (sırayla): **Kuzey Çayırı** (şehrin kuzeybatı ucu, Doğa Parkı tepesinin eteği) → **Batı Kapısı** (çöl yolunun başı) → **Yeşilköy Panayır Alanı** (güney kırsalı) → **Kuzey Kumsalı** (hayvanat bahçesinin kuzeyindeki sahil). Alanlar düz, yol / tren hattı / ağaç / başka modül alanlarından uzak seçildi; çadır zemini o durakta düz tutulur.
+- Sirk taşınınca üstte kısa bir bildirim çıkar; telefonda 🎪 **Sirk** uygulaması bu haftaki ve sonraki durağı, taşınmaya kalan süreyi gösterir, 📍 ile yol tarifi verir. Haritada kırmızı nokta (gösteri sırasında yanıp söner).
+
+### 🎪 Alan
+- **Büyük çadır**: çizgili branda (içeriden de görünür), arena halkası, 2 × 4 sıra tribün ve dolu **seyirci** (saate göre doluluk: gündüz yarı, akşam ve gösteride dolu; coşkuya göre zıplayıp alkışlarlar), trapez iskelesi (ana direkler, kiriş, iki salınan trapez çubuğu, platformlar, merdivenler), 6 m yükseklikte **ip**, güvenlik ağı, kulis perdesi ve **Sahne Kapısı**.
+- Girişte **🎟 Gişe** (gösteri bileti $25, en fazla 5), **🍿 Sirk Büfesi** (patlamış mısır, pamuk şeker, elma şekeri, limonata — mevcut açlık / susuzluk sistemine eklenir; **pamuk şeker** 4 dk "🍭 Şeker enerjisi" verir: gösterilerde zamanlama aralığı %25 geniş), giriş takı, karavanlar ve çadırın yanında **insan güllesi topu + ağ**.
+- Uzakta çadır görünmez: alan **MEM2 tembel bölgesi** ('crc.site') olarak oyuncu yaklaşınca kurulur, uzaklaşınca silinir; sirk taşınınca bölge yeni durağa kayar.
+
+### 🎭 Gösteriler (11:00 · 15:00 · 19:00 · 21:30 "Sirk Gecesi", oyun saatiyle)
+64 saniyelik program: 🎩 sunucu → 🎪 uçan trapez (gerçek sarkaç zamanlamasıyla bırakma, salto, yakalayıcı) → 🤹 jonglör (3 → 5 top) → 🤡 palyaço arabası (küçücük arabadan palyaçolar çıkmaya devam eder) → 🤸 trambolin (takla, burgu) → 🙇 hep birlikte selam. Kalliyope müziği, alkış ve "ooo" sesleri.
+- Gişeden bilet al, çadırda koltuk halkasına dokun → tribünden izle. Baştan sona izlersen ❤ +15 ve sayaç. Saatler Etkinlik Merkezi'nin **📅 Bugün** sekmesinde geri sayımla.
+
+### 🤸 Sahneye çık (Sahne Kapısı · çadırın arkası)
+Gösteri yokken istediğin numarayı yap; puan 0–1000, ⭐ (300 / 600 / 850), seyirci tepkisi, **bahşiş** (puan × doluluk, akşam ve rütbe bonusu) ve **ün**.
+- **🎪 Uçan Trapez** (3 geçiş): salın, öne salınırken yeşil bölgede **BIRAK**, uçarken halka kapanınca **TUT**. Erken bırakırsan kısa, geç bırakırsan uzun uçarsın; kaçırırsan ağa düşer, geri tırmanırsın. Uçuşun başında bir daha basarsan **salto** (+puan, daha dar yakalama aralığı).
+- **🤸 İp Cambazı**: ileri yürü, sağa / sola yaslanarak dengede kal (rüzgâr, sarsıntı, yürüme hızı dengeyi bozar). Ortada **⭐ tek ayak numarası**. Telefonda istersen **eğimle denge** (🎪 Sirk → Ayarlar).
+- **🤹 Jonglörlük**: notalar soldan / sağdan gelir, top eline düşerken SOL / SAĞ. Kusursuz / iyi, seri; seri 10 ve 25'te top sayısı artar, 3 top düşerse biter.
+- **💥 İnsan Güllesi** (Gösterici rütbesinden): topun açısını ve yönünü ayarla, basılı tut — güç dolup boşalır — doğru anda bırak. Gerçek balistik + rüzgâr; ağın ortasına yakınlık puandır, **🎯 tam ortası** bonus.
+- Rütbeler (ün): 🎈 Çırak → 🎭 Gösterici (150) → 🤹 Artist (500) → 🎩 Usta Artist (1200) → 🌟 **Sirk Yıldızı** (2500).
+- Kontroller — PC: BOŞLUK ana hareket (bırak / tut / numara / ateş), W/S/A/D yürüme, denge, açı; F / J (← / →) jonglör elleri; ESC çık. Telefon: büyük 🎪 düğmesi, joystick, SOL / SAĞ düğmeleri, ✕.
+
+### 🏆 Sirk Gecesi
+Her durakta bir sıralama: dört numaranın o duraktaki en iyi puanları toplanır. 6 sirk artistiyle (puanları hafta ilerledikçe artar) ve odadaki online oyuncularla yarışırsın. Sirk taşınınca ilk üç ödül alır: **$5.000 · $2.500 · $1.200**.
+
+### 🌐 Online
+- Sahneye çıkınca odaya "şimdi sahnede" duyurusu gider; **duruşun normal durum paketinde** taşınır, böylece çadırdaki diğer oyuncular trapezde uçuşunu, ipteki dengeni, jonglörlüğünü ve gülle uçuşunu **canlı izler**.
+- Puanlar odaya yayınlanır, Sirk Gecesi tablosuna eklenir; uygulamadaki düğmeyle odadaki puanlar yeniden istenir.
+
+### 🏅 Başarımlar ve görevler
+Sirke Hoş Geldin, Çok Yönlü Artist, Kusursuz Gösteri (900+), Tam Ortası, Sadık Seyirci (3 gösteri), Sirk Gecesi Birincisi, Sirk Yıldızı. Etkinlik Merkezi'ne günlük / haftalık sirk görevleri (gösteri yap, 800+ puan al, gösteri izle) ve Rehber'e "Vista Sirki" satırı eklendi.
+
+### 🧠 Bellek ve performans
+- Tüm alan tek birleştirilmiş mesh (M.trim, köşe renkleri — branda çizgileri dahil) + 1 adet 512×256 tabela dokusu; seyirci 2 InstancedMesh (Çok Düşük 90, Düşük 150, diğer 220 koltuk); sirkin GPU geometrisi ≈ **400 KB**.
+- Sanatçılar (makeHuman, paylaşılan insan tamponları) yalnızca gösteri sırasında oyuncu yakındayken kurulur, bitince silinir; Çok Düşük'te ikinci palyaço ve ışık konisi yok.
+- Ölçüm (Çok Düşük, telefon 844×390): çadır içinde gösteri sırasında 142 çizim çağrısı; alandan uzaklaşınca bölge silinir.
+
+### Teknik
+- Önek `crc` / `CRC`, kayıt anahtarı `life63`, paket `{ t: 'crc', k: 'go' | 'sc' | 'req' }` (kendi anahtarı `rk`), durum paketinde `o.crc`.
+- patch.py: updatePlayerFoot (numara oyuncuyu yönetir), updateCamera (gösteri kameraları), myState (canlı duruş), costumeHatParts (silindir şapka, palyaço burnu / peruk, akrobat bandı). Stiller style.css'e (patch_css.py).
+
 ## 🎨 Görsel iyileştirmeler (3D modeller)
 - 🔫 Silahlar artık sınıfına göre farklı görünüyor: tabanca, UZI tipi hafif makineli, dürbünlü taramalı tüfek, ahşap kundaklı pompalı, omuz roketatarı ve parlayan bobinli lazer — elindeki silah seçtiğin silaha göre anında değişiyor (kaplamalar/altın skin aynen çalışıyor).
 - 🧍 Silah artık eldeki avuca oturuyor ve nişan alırken namlu ileri bakıyor (eskiden hazır karakterlerde kolun içinde kayboluyordu); NPC'ler, polisler ve çeteciler de tabanca/UZI/pompalı taşıyor.

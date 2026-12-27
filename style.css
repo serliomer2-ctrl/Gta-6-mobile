@@ -948,3 +948,23 @@ body.karOn #agHud,body.karOn #revHud,body.karOn #polHud,body.karOn #gwHud,body.k
 /* 📰 Körfez Dosyası letter badge: in the karaoke top bar instead of over the incoming notes; compact on landscape phones */
 body.karOn #st5KarB{top:6px!important;right:72px!important}
 @media (max-height:500px){body.karOn #st5KarB{padding:2px 10px!important;font-size:15px!important;border-radius:10px!important}body.karOn #st5KarB>div{font-size:9px!important}}
+/* 🎪 CRC · Vista Sirki */
+#crcHud{position:fixed;left:50%;transform:translateX(-50%);top:calc(70px + env(safe-area-inset-top,0px));z-index:12;display:none;width:min(330px,80vw);box-sizing:border-box;padding:6px 10px 7px;border-radius:14px;background:#2a0a14d9;border:1px solid #ffd23a88;color:#fff;font:600 13px/1.3 'Barlow Semi Condensed',Barlow,Arial,'Noto Emoji',sans-serif;text-align:center;pointer-events:none;text-shadow:0 1px 2px #000}
+#crcHud.w{width:min(230px,60vw);padding:3px 8px 4px}#crcHud.w canvas{height:8px;margin:2px 0}#crcHud .c1{font-size:15px;color:#ffe680;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#crcHud canvas{display:block;width:100%;height:auto;margin:3px 0}#crcHud .c2{color:#fff;min-height:17px}#crcHud .c3{color:#e8c8d0;font-size:11px;opacity:.85}
+#crcRes{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%) scale(.8);z-index:40;opacity:0;pointer-events:none;transition:opacity .3s,transform .3s;min-width:250px;max-width:86vw;padding:12px 16px;border-radius:16px;background:#2a0a14f0;border:2px solid #ffd23a;color:#fff;font:600 14px/1.35 'Barlow Semi Condensed',Barlow,Arial,'Noto Emoji',sans-serif;text-align:center;box-shadow:0 8px 30px #000a}
+#crcRes.on{opacity:1;transform:translate(-50%,-50%) scale(1);pointer-events:auto}
+#crcRes b{display:block;font:400 26px 'Big Shoulders Display',Impact,sans-serif;color:#ffe680;letter-spacing:.5px}#crcRes .st{font-size:28px;letter-spacing:4px;color:#ffffff40}#crcRes .st i{font-style:normal;color:#ffd23a}#crcRes .sc{font-size:22px;font-weight:800}#crcRes .sc i{font-style:normal;font-size:13px;color:#7dff9a}
+#crcRes small{display:block;opacity:.9}#crcRes .rk{color:#ffd23a;font-weight:800;opacity:1}
+#crcRes button{margin:8px 4px 0;min-width:90px;min-height:36px;border:0;border-radius:10px;background:#b8122a;color:#fff;font:700 14px 'Barlow Semi Condensed',Arial,sans-serif;cursor:pointer;touch-action:manipulation}#crcRes button+button{background:#5a5f6a}
+.btn.crcB{display:none;font-size:15px;line-height:1.05;text-align:center;flex-direction:column}
+#crcA{right:calc(40px + var(--sr,0px));bottom:40px;width:96px;height:96px;font-size:17px;background:#b8122a99;border-color:#ffd23a}
+#crcL{left:calc(60px + var(--sl,0px));bottom:40px;width:104px;height:104px;font-size:28px;background:#ff6a5a66;border-color:#ffb0a8}
+#crcR{right:calc(60px + var(--sr,0px));bottom:40px;width:104px;height:104px;font-size:28px;background:#5ab0ff66;border-color:#b0d8ff}
+#crcL small,#crcR small{font-size:12px}
+#crcX{right:calc(16px + var(--sr,0px));top:calc(120px + env(safe-area-inset-top,0px));width:44px;height:44px;font-size:18px;background:#14161bcc}
+body.crcOn .btn.crcB#crcX,body.crcOn:not([data-crc=juggle]) .btn.crcB#crcA,body.crcOn[data-crc=juggle] .btn.crcB#crcL,body.crcOn[data-crc=juggle] .btn.crcB#crcR{display:flex}
+body.crcOn[data-crc=juggle] #joy,body.crcOn[data-crc=juggle] #joyHint,body.crcOn[data-crc=watch] #joy,body.crcOn[data-crc=watch] #joyHint{display:none!important}
+body.crcOn #cmpHud,body.crcOn #bFire,body.crcOn #bEnter,body.crcOn #bWeapon,body.crcOn #bSnow,body.crcOn #bPass,body.crcOn #bAct,body.crcOn #bJump,body.crcOn #bHover,body.crcOn #bDive,body.crcOn #bFw{display:none!important}
+@media (max-height:500px){#crcHud{top:calc(6px + env(safe-area-inset-top,0px));left:calc(176px + env(safe-area-inset-left,0px));transform:none;padding:3px 7px 4px;font-size:11.5px;width:min(236px,34vw)}#crcHud.w{width:min(200px,30vw)}#crcHud .c1{font-size:13px}#crcHud .c3{display:none}
+#crcA{width:84px;height:84px;bottom:22px;right:calc(28px + var(--sr,0px))}#crcL,#crcR{width:92px;height:92px;bottom:22px}#crcX{top:calc(64px + env(safe-area-inset-top,0px))}}
+@media (orientation:portrait){#crcHud{top:calc(150px + env(safe-area-inset-top,0px));width:min(330px,92vw)}}
