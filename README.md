@@ -2471,6 +2471,128 @@ Bu turda Vista Üniversitesi baştan sona gerçek girdiyle oynandı: dokunmatikt
 - `patch_css.py` yalnızca yeni kurallar ekler: `body.uniOn` / `:has(#uniRes.on)` / `:has(#uniInv.on)` için `#obdTut` gizlenir ve `max-height:340px` için diploma kartı sıkılaştırılır.
 - Yeni görünür metin eklenmedi, bu yüzden çeviri dosyası değişmedi. Bellek değişmedi (yeni geometri ya da doku yok).
 
+## 🌊 Derin Mavi · Denizaltı keşfi (mini denizaltı, deniz tabanı, batık, kristal mağara, numuneler, sonar görevleri, online 2. koltuk)
+
+Marinanın kuzeyinde, sahilden yürüme yoluyla çıkılan kazıklı bir platformun üstünde küçük bir araştırma istasyonu var: beyaz-mavi laboratuvar binası, radar kubbesi, sarı A-çerçeve vinç ve yüzer iskele. İskelede 2 kişilik sarı bir mini denizaltı bağlı. Bayın açığındaki **Derin Mavi Çukuru**'nda (x 1190…1480, z −280…40) deniz tabanı artık 40 m'den 110 m'ye kadar iniyor. Önek `SUB` / `SUB_`, kayıt anahtarı `state.life65`.
+
+- **Nereden:** Haritada camgöbeği nokta (istasyon) ve sarı nokta (dalış şamandırası), Vista Haritalar'da "Derin Mavi Araştırma İstasyonu", "Derin Mavi Çukuru" ve "Derin Mavi dalış şamandırası", telefonda yeni **🌊 Derin Mavi** uygulaması, Rehber satırı. İstasyon masası mağazaların halka sistemiyle açılır (**E** / eylem düğmesi).
+- **Kiralama ($150):** İskeledeki denizaltının kilidi açılır, batarya dolu. Tekne ehliyeti gerekmez (sahil güvenlik sormaz). İstasyon iskelesinde inince denizaltı teslim edilir. Gövde hasarlıysa onarım ücreti kesilir (%1 hasar = $4). Denizaltı dışarıda bırakılıp 150 m'den uzaklaşınca 1 dakika sonra istasyona çekilir.
+- **🚤 Destek teknesi ($40):** Masadan seçince denizaltınla birlikte çukurun üstündeki dalış şamandırasına bırakılırsın (yaklaşık 800 m açık deniz). İstersen kendin de sürebilirsin: yüzeyde ~18 knot.
+
+### 🎮 Sürüş (3 boyutlu)
+- **İtki ve dönüş:** joystick / W-S-A-D. Yön pervaneleri sayesinde denizaltı yerinde de yavaşça döner.
+- **Balast:** ▼ DAL (PC: C / Shift) tankları doldurur, ▲ YÜKSEL (PC: BOŞLUK) basınçlı havayla boşaltır. Bırakınca trim pompası derinliği sabit tutar. Hareket ederken dalış dümenleri ayrıca burnu aşağı / yukarı çevirir. Denizaltı dikey hıza göre burnunu eğer, dönüşlerde yatar.
+- **Kaldırma kuvveti:** İçinde kimse yokken denizaltı pozitif yüzer ve kendiliğinden yüzeye çıkar. Yüzeyde dalgalarla sallanır.
+- **Çarpışma:** Deniz tabanı, batık gövdesi ve üst yapısı, saçılmış konteynerler, mağara kayaları ve sıcak su bacaları gerçek engel. Sert çarpma gövdeye hasar verir. Yüzeye yakınken iskeleler, adalar ve yat da engel.
+- **⚡ Batarya:** Su altında motor, farlar ve pompalarla azalır. Yüzeyde şnorkelle yavaşça, istasyon iskelesinde hızla dolar. Biterse **acil durum:** balast tankları boşaltılır, denizaltı kendiliğinden yüzeye çıkar.
+- **🛡 Gövde basınç sınırı:** Standart gövde 70 m. Daha derinde gövde gıcırdar, ekran sarsılır, gövde dayanımı düşer. %0'da acil yüzeye çıkış olur. Gövde çok hasarlıysa (%8'in altı) artık dalamazsın.
+- **💡 Farlar** (PC: V): Su altında iki ışık konisi yanar ve önündeki her şeyi aydınlatır.
+- **📡 Sonar** (PC: G): Altta ortada yön-yukarı radar: batık 🚢, mağara 💎, kelp 🌿, bacalar 🌋, toplanmamış numuneler (sarı), görev noktaları (camgöbeği), şamandıra ve istasyon, arkadaşların denizaltıları (yeşil). Sonar atınca halka yayılır, ping sesi gelir. Canlılar 5 sn boyunca kırmızı nokta olarak görünür. Menzil 120 m'dir. Çukurdan uzaktayken kenarda çukurun yönünü gösteren bir işaret çıkar.
+- **Göstergede** derinlik / sınır, batarya %, gövde %, balast (▼ ▲ ◆), knot, farlar, ikinci koltuk ve uyarılar var. Telefonda GAZ / FREN / el freni / hız göstergesi yerine **▲ YÜKSEL, ▼ DAL, 📡 SONAR, 💡** düğmeleri çıkıyor. Hepsi Arayüz Düzenleyici'ye kayıtlı.
+- Su altında araçtan inilemez (önce yüzeye çık).
+
+### 🌑 Derinlikle karanlık
+- Mevcut su altı efekti genişletildi. Sis rengi yüzeyin turkuazından 90 m'de neredeyse siyaha iner, görüş 95 m'den 48 m'ye düşer (farlar açıkken biraz uzar). Güneş ve gökyüzü ışığı derinlikle azalır. Gökyüzü, bulutlar ve yıldızlar su altında gizlenir, arka plan suyun rengini alır. Kenarlarda derinlikle koyulaşan bir vinyet var. Gece daha karanlık.
+
+### 🗺 Derin Mavi Çukuru
+- **Deniz tabanı:** Herkes için aynı olan deterministik bir yükseklik alanı. Plato yaklaşık 50–66 m derinlikte, 40 m'deki kelp şelfi, kuzey-güney uzanan ve 105–112 m'ye inen bir çukur var. Kenarlarda körfezin −28 m kumuna yumuşakça bağlanır. `REGIONS`'a `mode: 'set'` olarak kayıtlı, bu yüzden `groundY`, çarpışma, mini harita (havza + çukur çizgisi) ve bölge karşılama yazısı kendiliğinden çalışıyor.
+- **🚢 Batık kargo gemisi:** 62 m'lik yan yatmış gemi (`mdSeaHull` büyütülerek). Köprü üstü, baca, ambar kapakları (biri gövdeden kaymış), vinç direkleri, güvertede konteynerler, gövdede yırtık ve deniz canlıları var. Yanına 9 konteyner saçılmış.
+- **💎 Kristal mağara:** Kaya bloklarından oluşan 40 m'lik bir kemer tünel. İçinde camgöbeği, mor ve yeşil parlayan kristaller var, girişlerde de kristaller duruyor.
+- **🌿 Kelp ormanı:** 260 adet (Düşük 130, Çok Düşük 90) instanced kelp. 9–20 m boylarında, yapraklı, vertex shader ile dalgalanıyor. Çevrede kayalar ve renkli süngerler var.
+- **🌋 Sıcak su bacaları:** Çukur dibinde 3 baca. Ağızları turuncu parlar, kırmızı uçlu tüp kurtları var, baloncuklar yükselir.
+- **🐟 Canlılar:** Hepsi instanced. Yüzme hareketini GPU hesaplıyor (hayvanat bahçesi akvaryumunun geometrileri ve yörünge formülü yeniden kullanıldı).
+  - Kelpte gümüş sardalya sürüleri, batığın çevresinde turuncu kaya balıkları
+  - Benekli vatozlar ve yeşil deniz kaplumbağaları
+  - Mağara girişinde parlayan ay denizanaları
+  - Çukurda ışıklı yemi yanıp sönen fener balıkları
+  - Çukur boyunca süzülen bir **dev mürekkep balığı** (nadiren görünür)
+  - 5 dakikada bir çukurun üstünden geçen bir **kambur balina** (şarkı söyler)
+  - Mürekkep balığı ve balina gerçek saate bağlı, online'da herkes onları aynı yerde görür.
+
+### 🧪 12 araştırma numunesi (🦾 kıskaç kolu)
+- **Konumlar:**
+  - Kelp ormanında 2 numune: kelp yaprağı ve kök tortusu
+  - Batıkta 3 numune: mercan, pas bakterisi ve konteyner suyu
+  - Mağarada 3 numune: mavi kristal, mor kristal ve sünger
+  - Çukur dibinde 2 numune: çamur karotu ve manganez yumrusu (100 m+)
+  - Bacalarda 2 numune: tüp kurdu ve sülfür (100 m+)
+- **Toplama:** Numuneler hafifçe parlar. Yaklaşınca göstergede ve eylem düğmesinde (PC: E) "🦾 NUMUNEYİ AL" çıkar. Kıskaç kolu uzanıp numuneyi alır.
+- **Ödül:** Numune başına $150–480. 12'si tamamlanınca **+$3.000** kazanırsın.
+
+### 📡 3 sonar haritalama görevi (masadan ya da uygulamadan)
+1. **Kelp Ormanı Haritası** (5 nokta, $600)
+2. **Batık Taraması** (pruva, kıç ve iki yan, 6 nokta, $900)
+3. **Çukur Derinlik Haritası** (çukur boyunca 100 m civarında 6 nokta, $1.500, titanyum gövde gerekir)
+- Ölçüm noktaları sonarda, haritada ve su altında camgöbeği halka olarak görünür. Noktaya 30 m'den yakınken sonar atınca nokta haritalanır.
+- Görevler tekrar yapılabilir, tekrarda %30 ödül verilir.
+
+### 🛠 Yükseltmeler (kalıcı, istasyon masası)
+- **Titanyum gövde ($2.500):** Basınç sınırı 70 m'den 120 m'ye çıkar.
+- **Lityum batarya ($1.500):** Su altında iki kat uzun dayanır.
+- **Uzun menzilli sonar ($900):** Sonar menzili 120 m'den 220 m'ye çıkar.
+
+### 📱 Telefon uygulaması 🌊 Derin Mavi
+- İstasyon ve şamandıra (📍 GPS işaretleme)
+- **📊 Derinlik günlüğü:** Dalış sayısı, en derin nokta, toplam su altı süresi, kazanç ve son 10 dalış (derinlik, süre, toplanan numune, arkadaşla mı).
+- **🗺 Sonar haritası:** 32×32 hücre. Sonar attığın yerler derinliğe göre renklenir, açılan oran % olarak görünür. Batık, mağara, kelp, bacalar, görev noktaları ve konumun haritada işaretli.
+- **🐟 Tür günlüğü (8 tür):** Görmediğin türler "???" ve ipucuyla görünür. Bir tür yeterince yakından görüldüğünde kaydedilir, farlar açıkken menzil artar.
+- **🧪 Numuneler**, **📡 görevler**, yükseltmeler ve kullanım bilgisi.
+- Doğa Fotoğrafçılığı albümü 16 türlük kendi yaşam alanı ve yarışma sistemine bağlı olduğu için deniz türleri ayrı bir günlükte tutuluyor.
+
+### 🌐 Online · ikinci koltuk
+- Denizaltın normal online durum paketinde araç olarak (`dsub`) gider. Diğer oyuncular denizaltıyı, derinliğini, eğimini, pervanesini, farlarını, kıskacını ve ikinci koltuktaki kişiyi görür (`o.dsb`).
+- **İkinci koltuk:** Arkadaşın, iskelede ya da yüzeyde denizaltının yanına gelip **bin** (E / 🚗) derse mevcut yolcu sistemiyle 2. koltuğa oturur. Kubbenin içinde ikinci mürettebat belirir. Üçüncü kişi gelirse "iki koltuk da dolu" mesajıyla indirilir (`{ t: 'dsub', k: 'full' }`).
+- Yolcunun kamerası denizaltıyı izler. Yolcu aynı deterministik deniz tabanını, batığı ve canlıları görür. Göstergede derinlik, batarya, gövde ve sonar çalışır.
+- Yolcu sonar atabilir, ping iki koltukta da görünür (`k: 'png'`).
+- Pilotun kıskaçla aldığı numune yolcuya da yazılır ve ödenir (`k: 'smp'`).
+- Tür ve derinlik günlükleri yolcu için de tutulur.
+- Su altında yolcu inemez. Pilotun bağlantısı koparsa yolcu yüzeye çıkarılır.
+- İki oyuncunun da istasyonda kendi kiralık denizaltısı var. Arkadaşının denizaltısı iskelendeyken senin bağlı kopyan gizlenir, yani üst üste iki denizaltı görünmez.
+
+### 🏅 Başarımlar, görevler, Rehber
+- **Başarımlar:**
+  - İlk Dalış (10 m)
+  - Derin Mavi (100 m)
+  - Deniz Araştırmacısı (12 numune)
+  - Deniz Biyoloğu (8 tür)
+  - Sonar Haritacısı (3 görev)
+  - Çift Kişilik Dalış (arkadaşla 20 m+)
+- **Etkinlik Merkezi'nde yeni görev:** "Denizaltıyla 30 m'den derine dal" (günlük 1, haftalık 3).
+- **Rehber'de** "Derin Mavi · denizaltı" satırı var.
+
+### 🧠 Bellek ve performans
+- **İstasyon:** Ertelenen bir MEM2 bölgesi (`sub.st`). Bina, platform, yürüme yolu ve iskele tek bir birleştirilmiş mesh. Denizaltı yaklaşık 220 KB geometri.
+- **Dalış şamandırası:** Uzaklaşınca boşaltılan küçük bir bölge (`sub.buoy`).
+- **Derin içerik yalnızca su altındayken kuruluyor:** Kamera çukura 140 m'den yakın ve 3 m'den derindeyse kuruluyor. Yüzeyde 15 sn kalınca ya da 230 m'den uzaklaşınca bütün geometri, malzeme ve instanced mesh'ler boşaltılıyor.
+  - Deniz tabanı 3 m'lik ızgara (Düşük 5 m, Çok Düşük 6 m). Normaller 8 bit, renkler 8 bit.
+  - Batık, konteynerler, mağara ve bacalar tek bir mesh, kristaller ve parlayan ağızlar ikinci bir mesh.
+  - Canlılar, kelp, baloncuklar, numuneler ve görev halkaları instanced.
+  - Orta kalitede yaklaşık 45 bin köşe / **1,2 MB**, Çok Düşük'te yaklaşık 20 bin köşe / **0,5 MB**.
+  - Kurulum yaklaşık 80 ms (Çok Düşük) / 250 ms (Orta, SwiftShader).
+  - Hepsi tek bir gölgelendirici kaynağıyla çiziliyor: derinlikle azalan ortam ışığı, denizaltının far konisi ve kendi sisi. Bu yüzden çukurdayken yalnızca birkaç ek GPU programı var ve yüzeye çıkınca bunlar bırakılıyor.
+- **Ölçüm** (Çok Düşük, 844×390 dokunmatik, Chromium + SwiftShader, GC sonrası JS heap):
+
+  | Durum | Önce | Sonra |
+  |---|---|---|
+  | Doğuşta | 69,4 MB | 70,0 MB |
+  | Marina istasyonu görüş alanında | 70,7 MB | 71,7 MB |
+  | Çukurda, derin içerik kurulu | — | 72,6 MB |
+  | Yüzeye çıkıp 20 sn sonra | — | 73,2 MB (derin içerik boşaltıldı) |
+
+  - Çukurda çizim çağrısı yaklaşık 60–90.
+
+### Teknik
+- **Denizaltı aracı:** `CAR_SPECS.dsub` (`boat` + `sub`). Bu araç için `boatPhysics` → `SUB_phys` kullanılıyor. Diğer oyuncuların denizaltısı için `vehVisual` → `SUB_netVis` kullanılıyor.
+- **Modülden sarılan fonksiyonlar:**
+  - `exitCar` (su altında inilmez, istasyonda teslim)
+  - `exitPassenger` (su altında yolcu inemez)
+  - `myState` (`o.dsb`)
+  - `underwaterFx` (derinlikle karanlık, far uniform'ları)
+- **`patch.py`:** Tek kanca: sahil güvenlik kiralık araştırma denizaltısından ehliyet sormaz.
+- **`patch_css.py`:** Gösterge, vinyet ve dokunmatik düğmeleri ekler.
+- **Paketler:** `{ t: 'dsub', k: 'full' | 'smp' | 'png' }`. Bunlara ek olarak mevcut `pas` (yolcu) paketi izleniyor.
+- **Test kancaları:** `SUB`, `SUB_L()`, `SUB_floor(x, z)`, `SUB_rent()`, `SUB_tow()`, `SUB_ping()`, `SUB_mis(k)`, `SUB_deepBuild()`, `SUB_deepFree()`.
+
 ## 🎨 Görsel iyileştirmeler (3D modeller)
 - 🔫 Silahlar artık sınıfına göre farklı görünüyor: tabanca, UZI tipi hafif makineli, dürbünlü taramalı tüfek, ahşap kundaklı pompalı, omuz roketatarı ve parlayan bobinli lazer — elindeki silah seçtiğin silaha göre anında değişiyor (kaplamalar/altın skin aynen çalışıyor).
 - 🧍 Silah artık eldeki avuca oturuyor ve nişan alırken namlu ileri bakıyor (eskiden hazır karakterlerde kolun içinde kayboluyordu); NPC'ler, polisler ve çeteciler de tabanca/UZI/pompalı taşıyor.

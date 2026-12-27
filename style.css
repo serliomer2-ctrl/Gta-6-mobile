@@ -1026,3 +1026,26 @@ body.uniOn #joy,body.uniOn #joyHint{display:none!important}
 body.uniOn #obdTut,body:has(#uniRes.on) #obdTut,body:has(#uniInv.on) #obdTut{display:none!important}
 @media (max-height:340px){#uniRes.dip{line-height:1.2;padding:6px 12px}#uniRes.dip .udip>b{font-size:22px}#uniRes.dip .unm{font-size:19px;margin:2px 0}
 #uniRes.dip .uprk{margin:3px 0;font-size:12px}#uniRes.dip button{margin-top:4px;min-height:32px}}
+/* 🌊 SUB · Derin Mavi */
+#subHud{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:12;display:none;align-items:center;gap:8px;background:#031a24d9;border:1px solid #2ad0ff88;border-radius:14px;padding:5px 10px 5px 5px;color:#eaf6ff;font:600 13px/1.35 'Barlow Semi Condensed',Barlow,Arial,'Noto Emoji',sans-serif;pointer-events:none;max-width:min(560px,60vw);text-shadow:0 1px 2px #000}
+#subCv{width:112px;height:112px;flex:none}
+#subTx{min-width:0}#subTx>div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#subTx .s1 b{font-size:18px}#subTx .s1 small{opacity:.75}#subTx .s2{color:#ffd23a;font-weight:700;white-space:normal}#subTx .s3{color:#9ab4c8;font-size:11px}
+#subVig{position:fixed;inset:0;pointer-events:none;z-index:1;opacity:0;background:radial-gradient(ellipse at 50% 55%,rgba(0,0,0,0) 22%,rgba(0,4,10,.75) 62%,rgba(0,2,6,.97) 100%)}
+body.online.subOn #mpPill,body.online.subPas #mpPill{bottom:146px}
+body.subOn #speedo,body.subOn #bGas,body.subOn #bBrake,body.subOn #bHand,body.subOn #bNitro{display:none!important}
+.btn.subB{display:none;font-size:13px;line-height:1.1;text-align:center}
+body.subOn .btn.subB,body.subPas #subPing{display:flex}
+#subDn{right:calc(136px + var(--sr,0px));bottom:26px;background:#c8283a44;border-color:#ff8a8a}
+#subUp{right:calc(126px + var(--sr,0px));bottom:110px;background:#2e9e5255;border-color:#7dff9a}
+#subPing{right:calc(210px + var(--sr,0px));bottom:20px;background:#2ad0ff44;border-color:#8ae8ff}
+#subLt{right:calc(136px + var(--sr,0px));bottom:170px;font-size:20px;background:#ffd23a33;border-color:#ffe48a}
+@media (orientation:landscape) and (max-height:500px){#subHud{bottom:calc(6px + env(safe-area-inset-bottom,0px));padding:3px 8px 3px 3px;font-size:11.5px;line-height:1.25;max-width:min(430px,calc(100vw - 430px - var(--sr,0px) - var(--sl,0px)));gap:5px;left:auto;right:calc(250px + var(--sr,0px));transform:none}#subCv{width:80px;height:80px}#subTx .s1 b{font-size:15px}#subTx .s3{display:none}
+#subDn{right:calc(110px + var(--sr));bottom:calc(12px + var(--sb));width:60px;height:60px}
+#subPing{right:calc(180px + var(--sr));bottom:calc(10px + var(--sb));width:58px;height:58px}
+#subUp{right:calc(108px + var(--sr));bottom:calc(84px + var(--sb));width:56px;height:56px}
+#subLt{right:calc(164px + var(--sr));bottom:calc(150px + var(--sb));width:54px;height:54px}}
+@media (orientation:portrait) and (max-width:500px){#subHud{bottom:auto;top:calc(316px + env(safe-area-inset-top,0px));max-width:94vw}
+#subDn{right:calc(128px + var(--sr));bottom:calc(22px + var(--sb));width:66px;height:66px}
+#subUp{right:calc(131px + var(--sr));bottom:calc(96px + var(--sb));width:60px;height:60px}
+#subPing{right:calc(200px + var(--sr));bottom:calc(22px + var(--sb));width:60px;height:60px}
+#subLt{right:calc(38px + var(--sr));bottom:calc(266px + var(--sb));width:54px;height:54px}}

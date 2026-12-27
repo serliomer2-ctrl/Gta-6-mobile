@@ -13846,7 +13846,7 @@ function updateTrafficStops(dt) {
     AudioSys.tone(700, 0.2, 0.15, 'square'); AudioSys.tone(500, 0.2, 0.15, 'square', 1, 0.22);
   };
   if (c.spec.boat) {
-    if (hasDoc('boat') || c.spec.big || c.spec.sail) return;
+    if (hasDoc('boat') || c.spec.big || c.spec.sail || c.spec.sub) return;
     if (M33.guardT <= 0) { M33.guardT = 90; if (c.group.position.x > WATERLINE + 40 && carSpeed(c) > 4 && Math.random() < 0.45) fine('⚓ Sahil Güvenlik: tekne ehliyeti yok', 300); }
     return;
   }
@@ -48324,6 +48324,1109 @@ PLUG.update.push(dt => {
   } else if (UNI.study && !UNI.near) UNI.study = null;
   if (UNI.resT > 0 && (UNI.resT -= dt) <= 0 && UNI.res) UNI.res.classList.remove('on', 'dip');
   if (state.phoneOpen && state.phoneApp === 'uni' && (UNI.appT += dt) > 2) { UNI.appT = 0; const sc = $('phScreen'), y = sc ? sc.scrollTop : 0; renderPhone('uni'); if (sc) sc.scrollTop = y; }
+});
+
+// ============================================================ 🌊 SUB · DERİN MAVİ — submarine exploration (prefix SUB / SUB_ · save key life65 · packets { t: 'dsub' })
+//   • Research station (lazy MEM2 zone 'sub.st'): a small marine lab on stilts over the water north of the marina / sailing club, walkway from the
+//     beach, a pontoon with the rental mini submarine 'dsub' (2 seats, porthole windows, ducted propeller, headlights, claw arm). The desk is the
+//     usual makeZone / openShop ring: rent ($150), tow to the dive site ($40), upgrades (hull 70 → 120 m, battery ×2, long-range sonar), missions.
+//   • The sub is a real vehicle on the boat plumbing (baseVehicle / initCar / cars[], spec.boat + spec.sub): boatPhysics hands it to SUB_phys
+//     (wrapped below). 3D motion: thrust + yaw (vectored thrusters turn slowly in place), ballast (dive / rise; released → trim pump holds depth;
+//     nobody aboard → positive buoyancy, it floats up), dive planes, pitch / roll, floor + obstacle collisions, battery (drains under water,
+//     snorkel-charges at the surface, fast charge at the pontoon), hull pressure limit by depth (creaks, damage, emergency blow at 0).
+//   • Deep zone "Derin Mavi Çukuru" (x 1190…1480, z −280…40) off the bay: REGIONS entry (mode 'set') → groundY / collisions / map follow a
+//     procedural seabed (value noise + a trench to ≈ −110 m + a kelp shelf at ≈ −40 m). The heavy content (heightfield, sunken cargo ship +
+//     spilled containers, crystal cave, hydrothermal vents, instanced kelp forest with shader sway, fish schools, rays, turtles, jellyfish,
+//     anglerfish with glowing lures, a giant squid and a passing humpback whale) is ONLY built while the camera is submerged near the zone and is
+//     freed again after surfacing / leaving. One shared depth-lit ShaderMaterial source (ambient light fades with depth, headlight cone from the
+//     sub, own fog) → ~3 GPU programs for everything; swimmers move in the vertex shader (zoo aquarium formula, CPU mirror for the species log).
+//   • Darkness with depth: the existing underwaterFx is wrapped: fog colour / distance, sun + hemisphere light, sky hidden, vignette.
+//   • 12 research samples (claw arm: E / action button), 8 species (logged when seen), 3 sonar-mapping missions (ping 📡 near survey points),
+//     sonar HUD (heading-up radar: samples, landmarks, mission points, creatures after a ping, friends), sonar coverage map + depth log + species
+//     log in the phone app '🌊 Derin Mavi'.
+//   • Online: the sub travels in the normal 'st' packet as vehicle 'dsub' (vehVisual → SUB_netVis) with o.dsb = [lights, battery, hull, claw,
+//     2nd seat, depth]; a friend takes the second seat with the existing passenger system (E next to the sub), seat limit + shared samples /
+//     sonar pings via { t: 'dsub', k: 'full' | 'smp' | 'png' }. The seabed is deterministic, so both see the same sea floor.
+//   Test hooks: SUB, SUB_L(), SUB_floor(x, z), SUB_rent(), SUB_tow(), SUB_ping(), SUB_mis(k), SUB_deepBuild(), SUB_deepFree().
+const SUB = { built: false, sub: null, rent: false, deep: null, deepT: 0, deepRes: null, U: null, lay: null, hud: null, cv: null, cx: null, tx: null, hudKey: '', hudT: 0,
+  btn: {}, vig: null, pasId: null, ride: null, dive: null, mis: null, png: null, blips: [], skyOff: null, desk: null, buoy: null, awayT: 0, spT: 0, warnT: 0,
+  smpIM: null, smpB: null, misIM: null, squid: null, whale: null, ang: null, lureIM: null, near: -1, tmpV: new THREE.Vector3(), tmpP: new THREE.Vector3(),
+  tmpQ: new THREE.Quaternion(), tmpM: new THREE.Matrix4(), tmpE: new THREE.Euler(0, 0, 0, 'YXZ'), creakT: 0, songT: 0, lastC: null, moorHide: false, hint: 0 };
+const SUB_ST = { x: 500, z: -103, desk: [499, -96.4] };
+const SUB_PLAT = { x0: 492, x1: 514, z0: -112, z1: -94, y: 1.25 };
+const SUB_WALK = { x0: 464, x1: 492, z: -103, w: 2.4 };
+const SUB_PON = { x0: 514, x1: 534, z: -103, w: 2.6, y: 0.7 };
+const SUB_MOOR = [526, -106.4, Math.PI / 2];
+const SUB_ZB = { x0: 455, x1: 545, z0: -125, z1: -82 };
+const SUB_D = { x0: 1190, x1: 1480, z0: -280, z1: 40, cx: 1335, cz: -120 };
+const SUB_BUOY = [1232, -112];
+const SUB_KELP = { x: 1240, z: -62, R: 50 };
+const SUB_WRK = { x: 1352, z: -30, yaw: 0.55, roll: 0.2, pitch: -0.03 };
+const SUB_CAVE = { x0: 1246, x1: 1287, z: -212 };
+const SUB_VENTZ = [-152, -176, -198];
+CAR_SPECS.dsub = { W: 1.6, wr: 0.3, max: 9, acc: 3, boat: true, sub: true, cr: 1.6, co: 1.2, camD: 11 };
+PLUG.save.push('life65');
+const SUB_L = () => {
+  const L = state.life65 || (state.life65 = { v: 1 });
+  for (const k of ['dives', 'maxD', 'time', 'rent', 'earn', 'duo', 'tows', 'pings']) if (typeof L[k] !== 'number') L[k] = 0;
+  if (!Array.isArray(L.smp) || L.smp.length !== 12) L.smp = new Array(12).fill(0);
+  if (!Array.isArray(L.mis) || L.mis.length !== 3) L.mis = [0, 0, 0];
+  if (!Array.isArray(L.cov) || L.cov.length !== 32) L.cov = new Array(32).fill(0);
+  if (!Array.isArray(L.log)) L.log = [];
+  if (!L.sp || typeof L.sp !== 'object') L.sp = {};
+  if (!L.up || typeof L.up !== 'object') L.up = {};
+  return L;
+};
+const SUB_maxD = () => SUB_L().up.hull ? 120 : 70;
+const SUB_sonR = () => SUB_L().up.son ? 220 : 120;
+const SUB_net = m => { try { if (MP.on) mpSend(m); } catch (e) { } };
+const SUB_now = () => (typeof cityNow === 'function' ? cityNow() : Date.now()) + (SUB.tOff || 0);   // tOff: test hook only
+const SUB_lo = () => QUALITY === 'low';
+const SUB_me = () => (typeof myNetId === 'function' ? myNetId() : MP.host ? 'h' : MP.myId);
+const SUB_nSmp = () => SUB_L().smp.reduce((a, b) => a + (b ? 1 : 0), 0);
+const SUB_nSp = () => SUB_SP.filter(S => SUB_L().sp[S.id]).length;
+const SUB_nMis = () => SUB_L().mis.filter(Boolean).length;
+const SUB_fmtT = s => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? `${h} sa ${m} dk` : `${m} dk ${s % 60} sn`; };
+
+// ---------------- 🌊 seabed: deterministic value noise (same for every player), a trench and the kelp shelf
+function SUB_h2(i, j) { let h = (i * 374761393 + j * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16; return (h >>> 0) / 4294967296; }
+function SUB_vn(x, z) {
+  const i = Math.floor(x), j = Math.floor(z), fx = x - i, fz = z - j, u = fx * fx * (3 - 2 * fx), v = fz * fz * (3 - 2 * fz);
+  const a = SUB_h2(i, j), b = SUB_h2(i + 1, j), c = SUB_h2(i, j + 1), d = SUB_h2(i + 1, j + 1);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+const SUB_tx = z => 1402 + 16 * Math.sin(z * 0.016 + 0.6);   // trench axis (x at a given z)
+function SUB_floor(x, z) {
+  const D = SUB_D, e = Math.min(x - D.x0, D.x1 - x, z - D.z0, D.z1 - z); if (e <= 0) return -28;
+  const w = smooth(0, 50, e), n = SUB_vn(x * 0.025, z * 0.025) * 0.65 + SUB_vn(x * 0.09 + 31, z * 0.09) * 0.25 + SUB_vn(x * 0.3, z * 0.3) * 0.06;
+  let y = -28 - w * (22 + 16 * n);                                                                     // plateau ≈ −50…−66 m
+  const dx = x - SUB_tx(z); y -= w * 46 * Math.exp(-dx * dx / 520) * (0.85 + 0.3 * SUB_vn(z * 0.04, 7));   // trench ≈ −105…−112 m
+  const kx = x - SUB_KELP.x, kz = z - SUB_KELP.z; y += w * 16 * Math.exp(-(kx * kx + kz * kz) / 3600);      // kelp shelf ≈ −40 m
+  return y;
+}
+const SUB_inD = (x, z, m = 0) => x > SUB_D.x0 - m && x < SUB_D.x1 + m && z > SUB_D.z0 - m && z < SUB_D.z1 + m;
+const SUB_onSt = (x, z) => (x >= SUB_PLAT.x0 && x <= SUB_PLAT.x1 && z >= SUB_PLAT.z0 && z <= SUB_PLAT.z1) ? SUB_PLAT.y
+  : (x >= SUB_WALK.x0 && x <= SUB_WALK.x1 && Math.abs(z - SUB_WALK.z) <= SUB_WALK.w / 2) ? Math.max(0.05, SUB_PLAT.y * clamp((x - SUB_WALK.x0) / (SUB_WALK.x1 - SUB_WALK.x0), 0, 1))
+    : (x >= SUB_PON.x0 && x <= SUB_PON.x1 && Math.abs(z - SUB_PON.z) <= SUB_PON.w / 2) ? SUB_PON.y : null;
+
+// ---------------- 🗺 regions: station deck (walkable, no banner) + the deep zone (sea floor, minimap, Vista Haritalar)
+REGIONS.push({ id: 'subst', b: { x0: SUB_WALK.x0, x1: SUB_PON.x1, z0: SUB_PLAT.z0, z1: SUB_PLAT.z1 }, mode: 'max', ground: SUB_onSt,
+  mapDraw: (g, X, Z) => { g.fillStyle = '#e8e4da'; g.fillRect(X(SUB_PLAT.x0), Z(SUB_PLAT.z0), X(SUB_PLAT.x1) - X(SUB_PLAT.x0), Z(SUB_PLAT.z1) - Z(SUB_PLAT.z0)); g.fillStyle = '#b89868'; g.fillRect(X(SUB_WALK.x0), Z(SUB_WALK.z - 1.2), X(SUB_WALK.x1) - X(SUB_WALK.x0), Math.max(1, Z(SUB_WALK.z + 1.2) - Z(SUB_WALK.z - 1.2))); g.fillRect(X(SUB_PON.x0), Z(SUB_PON.z - 1.3), X(SUB_PON.x1) - X(SUB_PON.x0), Math.max(1, Z(SUB_PON.z + 1.3) - Z(SUB_PON.z - 1.3))); },
+  pois: [{ n: 'Derin Mavi Araştırma İstasyonu', sub: '🚤 2 kişilik mini denizaltı kirala · dalış görevleri', cat: 'eglence', ic: '🌊', x: SUB_ST.desk[0], z: SUB_ST.desk[1] }] });
+REGIONS.push({ id: 'subD', name: 'Derin Mavi Çukuru', b: { x0: SUB_D.x0, x1: SUB_D.x1, z0: SUB_D.z0, z1: SUB_D.z1 }, mode: 'set', ground: SUB_floor,
+  label: [SUB_D.cx, SUB_D.cz],
+  mapDraw: (g, X, Z) => {
+    const cx = X(SUB_D.cx), cz = Z(SUB_D.cz), rx = Math.abs(X(SUB_D.x1) - X(SUB_D.x0)) / 2, rz = Math.abs(Z(SUB_D.z1) - Z(SUB_D.z0)) / 2;
+    g.fillStyle = 'rgba(6,40,80,0.45)'; g.beginPath(); g.ellipse(cx, cz, rx, rz, 0, 0, 7); g.fill();
+    g.strokeStyle = 'rgba(2,16,40,0.75)'; g.lineWidth = Math.max(2, rx * 0.12); g.beginPath();
+    for (let z = SUB_D.z0 + 20; z <= SUB_D.z1 - 20; z += 20) { const px = X(SUB_tx(z)), pz = Z(z); if (z === SUB_D.z0 + 20) g.moveTo(px, pz); else g.lineTo(px, pz); } g.stroke();
+    g.fillStyle = 'rgba(70,140,60,0.55)'; g.beginPath(); g.arc(X(SUB_KELP.x), Z(SUB_KELP.z), Math.abs(X(SUB_KELP.x + 40) - X(SUB_KELP.x)), 0, 7); g.fill();
+  },
+  pois: [{ n: 'Derin Mavi Çukuru', sub: '🚢 batık kargo gemisi · 💎 kristal mağara · 🌿 kelp ormanı · 🌋 sıcak su bacaları', cat: 'eglence', ic: '🐋', x: SUB_D.cx, z: SUB_D.cz },
+    { n: 'Derin Mavi dalış şamandırası', sub: 'Denizaltıyla dalış noktası · istasyondan çekilerek gelinir', cat: 'eglence', ic: '🟡', x: SUB_BUOY[0], z: SUB_BUOY[1] }] });
+
+// ---------------- 📐 layout (computed once): wreck transform, samples, obstacles, mission survey points
+const SUB_SMP = [
+  { n: 'Dev kelp yaprağı', ic: '🌿', h: 'Kelp ormanı · sığ şelf', pay: 150 }, { n: 'Kelp kökü tortusu', ic: '🪸', h: 'Kelp ormanı · dip', pay: 180 },
+  { n: 'Batık mercanı', ic: '🪸', h: 'Batık kargo gemisinin güvertesi', pay: 260 }, { n: 'Pas bakterisi örneği', ic: '🧫', h: 'Batığın gövdesi · yan taraf', pay: 240 },
+  { n: 'Konteyner su örneği', ic: '🧪', h: 'Batığın yanına saçılmış konteynerler', pay: 220 },
+  { n: 'Mavi kristal parçası', ic: '💎', h: 'Kristal mağara · içeride', pay: 320 }, { n: 'Mor kristal parçası', ic: '💎', h: 'Kristal mağara · tavan', pay: 340 },
+  { n: 'Mağara süngeri', ic: '🧽', h: 'Kristal mağara · dip', pay: 300 },
+  { n: 'Derin çamur karotu', ic: '🟤', h: 'Çukurun dibi · kuzey (100 m+)', pay: 400 }, { n: 'Manganez yumrusu', ic: '⚫', h: 'Çukurun dibi · güney (100 m+)', pay: 420 },
+  { n: 'Tüp kurdu kolonisi', ic: '🪱', h: 'Sıcak su bacaları (100 m+)', pay: 460 }, { n: 'Sülfür bacası parçası', ic: '🌋', h: 'Sıcak su bacaları (100 m+)', pay: 480 },
+];
+const SUB_SP = [
+  { id: 'sard', n: 'Gümüş Sardalya', ic: '🐟', h: 'Kelp ormanında sürüler halinde', r: 16 },
+  { id: 'kaya', n: 'Turuncu Kaya Balığı', ic: '🐠', h: 'Batık kargo gemisinin çevresi', r: 16 },
+  { id: 'vatoz', n: 'Benekli Vatoz', ic: '🛸', h: 'Düzlükte dibe yakın süzülür', r: 18 },
+  { id: 'kapl', n: 'Yeşil Deniz Kaplumbağası', ic: '🐢', h: 'Kelp ormanının üstünde', r: 16 },
+  { id: 'jel', n: 'Ay Denizanası', ic: '🪼', h: 'Kristal mağaranın girişinde parlar', r: 14 },
+  { id: 'fener', n: 'Fener Balığı', ic: '🎣', h: 'Çukurun karanlık dibinde · ışığı yanıp söner', r: 14 },
+  { id: 'murek', n: 'Dev Mürekkep Balığı', ic: '🦑', h: 'Çukurda · nadiren görünür', r: 34 },
+  { id: 'balina', n: 'Kambur Balina', ic: '🐋', h: 'Birkaç dakikada bir çukurun üstünden geçer', r: 50 },
+];
+const SUB_MIS = [
+  { n: 'Kelp Ormanı Haritası', ic: '🌿', d: 'Kelp ormanının çevresindeki 5 ölçüm noktasında sonar at', pay: 600 },
+  { n: 'Batık Taraması', ic: '🚢', d: 'Batık kargo gemisinin pruva, kıç ve iki yanındaki 6 noktada sonar at', pay: 900 },
+  { n: 'Çukur Derinlik Haritası', ic: '🕳', d: 'Çukur boyunca 100 m civarındaki 6 noktada sonar at · 🛡 titanyum gövde gerekir', pay: 1500, hull: 1 },
+];
+function SUB_layout() {
+  if (SUB.lay) return SUB.lay;
+  const W = SUB_WRK, y0 = SUB_floor(W.x, W.z) + 0.9;
+  const M = new THREE.Matrix4().compose(new THREE.Vector3(W.x, y0, W.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(W.pitch, W.yaw, W.roll, 'YXZ')), new THREE.Vector3(1, 1, 1));
+  const wl = (x, y, z) => new THREE.Vector3(x, y, z).applyMatrix4(M);
+  const box = (m, cx, cy, cz, hx, hy, hz) => { const mm = m.clone().multiply(new THREE.Matrix4().makeTranslation(cx, cy, cz)); return { m: mm, mi: mm.clone().invert(), h: [hx, hy, hz], c: new THREE.Vector3().setFromMatrixPosition(mm) }; };
+  const obs = [box(M, 0, 3.6, 1, 7.2, 5.4, 31.5), box(M, 0, 12.2, -22, 6, 3.6, 3.8)], sph = [];
+  // spilled containers on the sea floor next to the wreck (deterministic)
+  const cont = [];
+  for (let k = 0; k < 9; k++) {
+    const a = W.yaw + Math.PI / 2 + (SUB_h2(k, 3) - 0.5) * 1.4, d = 13 + SUB_h2(k, 4) * 16, along = (SUB_h2(k, 5) - 0.5) * 40;
+    const x = W.x + Math.sin(a) * d + Math.sin(W.yaw) * along, z = W.z + Math.cos(a) * d + Math.cos(W.yaw) * along, yaw = SUB_h2(k, 6) * 6.28, tilt = (SUB_h2(k, 7) - 0.5) * 0.5;
+    const m = new THREE.Matrix4().compose(new THREE.Vector3(x, SUB_floor(x, z) + 1.0, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(tilt * 0.3, yaw, tilt, 'YXZ')), new THREE.Vector3(1, 1, 1));
+    cont.push({ m, col: ['#b83a2a', '#2a5a9a', '#3a7a3a', '#c8782a', '#6a6a72'][k % 5] }); obs.push(box(m, 0, 0.3, 0, 1.25, 1.35, 3.05));
+  }
+  // crystal cave: an arch of boulders along x
+  const rocks = [], cave = SUB_CAVE;
+  for (let x = cave.x0; x <= cave.x1; x += 4.5) {
+    const fy = SUB_floor(x, cave.z) + 1.5;
+    for (const th of [0.17, 0.87, 1.57, 2.27, 2.97]) {
+      const r = 3.6 + SUB_h2(Math.round(x), Math.round(th * 10)) * 0.8, s = { x: x + (SUB_h2(Math.round(x), 9) - 0.5) * 1.2, y: fy + Math.sin(th) * 8, z: cave.z + Math.cos(th) * 8, r };
+      rocks.push(s); sph.push({ x: s.x, y: s.y, z: s.z, r: s.r * 0.92 });
+    }
+  }
+  for (const [x, dz] of [[cave.x0 - 6, 9], [cave.x0 - 8, -10], [cave.x1 + 6, 10], [cave.x1 + 7, -9]]) { const s = { x, y: SUB_floor(x, cave.z + dz) + 1.2, z: cave.z + dz, r: 4.2 }; rocks.push(s); sph.push({ x: s.x, y: s.y, z: s.z, r: 3.9 }); }
+  // hydrothermal vents on the trench floor
+  const vents = SUB_VENTZ.map((z, i) => { const x = SUB_tx(z) + (i - 1) * 3, y = SUB_floor(x, z); sph.push({ x, y: y + 3, z, r: 1.9 }); return { x, y, z }; });
+  // research samples (y = sea floor + 0.45 unless on the wreck)
+  const fl = (x, z, up = 0.45) => [x, SUB_floor(x, z) + up, z];
+  const c4 = cont[2].m, cp = new THREE.Vector3(0, 2.0, 2.2).applyMatrix4(c4);
+  const smp = [fl(1226, -50), fl(1257, -80), wl(2.5, 9.0, 14).toArray(), wl(7.9, 4.0, -4).toArray(), [cp.x, cp.y, cp.z],
+    [1259, SUB_floor(1259, cave.z) + 1.0, cave.z - 3.2], [1275, SUB_floor(1275, cave.z) + 1.5 + 5.0, cave.z + 1.5], fl(1267, cave.z + 2.5, 0.5),
+    fl(SUB_tx(-60), -60), fl(SUB_tx(-232), -232), [vents[0].x + 2.4, vents[0].y + 0.5, vents[0].z + 1.5], [vents[2].x - 2.2, vents[2].y + 0.6, vents[2].z - 1.4]];
+  // sonar survey points of the 3 missions
+  const mis = [
+    [0, 1, 2, 3, 4].map(k => { const a = k / 5 * Math.PI * 2 + 0.4, x = SUB_KELP.x + Math.cos(a) * 30, z = SUB_KELP.z + Math.sin(a) * 30; return [x, SUB_floor(x, z) + 9, z]; }),
+    [[0, 12, 38], [0, 14, -36], [17, 6, 14], [-17, 6, 14], [17, 6, -16], [-17, 6, -16]].map(([x, y, z]) => wl(x, y, z).toArray()),
+    [-252, -206, -160, -114, -68, -22].map(z => { const x = SUB_tx(z); return [x, SUB_floor(x, z) + 7, z]; }),
+  ];
+  return SUB.lay = { M, wl, obs, sph, cont, rocks, vents, smp, mis };
+}
+// sphere (the sub) against boxes / boulders; returns the pushed position (in place) and the impact speed along the normal
+function SUB_collide(p, v, r) {
+  if (!SUB_inD(p.x, p.z, 10)) return 0;
+  const L = SUB_layout(); let hit = 0;
+  for (const s of L.sph) {
+    const dx = p.x - s.x, dy = p.y - s.y, dz = p.z - s.z, rr = s.r + r; if (Math.abs(dx) > rr || Math.abs(dz) > rr || Math.abs(dy) > rr) continue;
+    const d = Math.hypot(dx, dy, dz); if (d >= rr || d < 1e-4) continue;
+    const nx = dx / d, ny = dy / d, nz = dz / d, vn = v.x * nx + v.y * ny + v.z * nz; p.x = s.x + nx * rr; p.y = s.y + ny * rr; p.z = s.z + nz * rr;
+    if (vn < 0) { hit = Math.max(hit, -vn); v.x -= vn * nx * 1.3; v.y -= vn * ny * 1.3; v.z -= vn * nz * 1.3; }
+  }
+  const q = SUB.tmpP;
+  for (const b of L.obs) {
+    if (p.distanceToSquared(b.c) > (b.h[2] + r + 2) ** 2 + 60) continue;
+    q.copy(p).applyMatrix4(b.mi);
+    const cx = clamp(q.x, -b.h[0], b.h[0]), cy = clamp(q.y, -b.h[1], b.h[1]), cz = clamp(q.z, -b.h[2], b.h[2]);
+    let dx = q.x - cx, dy = q.y - cy, dz = q.z - cz, d = Math.hypot(dx, dy, dz);
+    if (d >= r) continue;
+    if (d < 1e-4) {   // centre inside the box: out along the shallowest face
+      const px = b.h[0] - Math.abs(q.x), py = b.h[1] - Math.abs(q.y), pz = b.h[2] - Math.abs(q.z);
+      if (px <= py && px <= pz) { dx = Math.sign(q.x) || 1; dy = dz = 0; q.x = Math.sign(dx) * (b.h[0] + r); }
+      else if (py <= pz) { dy = Math.sign(q.y) || 1; dx = dz = 0; q.y = Math.sign(dy) * (b.h[1] + r); }
+      else { dz = Math.sign(q.z) || 1; dx = dy = 0; q.z = Math.sign(dz) * (b.h[2] + r); }
+    } else { dx /= d; dy /= d; dz /= d; q.x = cx + dx * r; q.y = cy + dy * r; q.z = cz + dz * r; }
+    q.applyMatrix4(b.m);
+    const n = SUB.tmpV.set(dx, dy, dz).transformDirection(b.m), vn = v.x * n.x + v.y * n.y + v.z * n.z;
+    p.copy(q); if (vn < 0) { hit = Math.max(hit, -vn); v.x -= vn * n.x * 1.3; v.y -= vn * n.y * 1.3; v.z -= vn * n.z * 1.3; }
+  }
+  return hit;
+}
+
+// ---------------- 🚤 the mini submarine (built on the boat plumbing)
+function SUB_mats() {
+  if (SUB.mT) return;
+  SUB.mT = new THREE.MeshLambertMaterial({ vertexColors: true });
+  SUB.mGlass = new THREE.MeshLambertMaterial({ color: 0x9ad8ff, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide });
+  SUB.mWin = new THREE.MeshBasicMaterial({ color: 0xffcf70, toneMapped: false });   // warm cabin light behind the portholes
+  SUB.mLens = new THREE.MeshBasicMaterial({ color: 0xfff4d0, toneMapped: false });
+  SUB.mCone = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false, toneMapped: false });
+}
+function SUB_create(color, x, z, h, o = {}) {
+  SUB_mats();
+  const s = CAR_SPECS.dsub, group = new THREE.Group(); group.rotation.order = 'YXZ';
+  const inner = new THREE.Group(); group.add(inner);
+  const lo = SUB_lo(), seg = lo ? 10 : 14;
+  const paintM = new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide });
+  // pressure hull: open cylinder (the front is the acrylic dome), tapered tail cone, conning tower
+  const paint = new THREE.Mesh(merge([
+    new THREE.CylinderGeometry(1, 1, 3, seg, 1, true).rotateX(Math.PI / 2),
+    new THREE.CylinderGeometry(0.28, 1, 1.5, seg, 1, true).rotateX(-Math.PI / 2).translate(0, 0, -2.25),
+    new RoundedBoxGeometry(0.9, 0.75, 1.7, 2, 0.2).translate(0, 1.05, -0.35)].map(g => { const q = g.index ? g.toNonIndexed() : g; q.deleteAttribute('uv'); return q; })), paintM);
+  const C = (g, col) => { const q = colorize(g, col); q.deleteAttribute('uv'); return q; };
+  const P = [
+    C(new THREE.CircleGeometry(0.98, seg).translate(0, 0, -0.2).rotateY(Math.PI), '#3a4048'),                                      // rear bulkhead (inside)
+    C(new THREE.BoxGeometry(1.7, 0.08, 1.9).translate(0, -0.72, 0.5), '#4a5058'),                                                  // cabin floor
+    C(new THREE.CylinderGeometry(0.22, 0.22, 0.12, 10).translate(0, 1.47, -0.5), '#f2f0ea'), C(new THREE.CylinderGeometry(0.03, 0.03, 0.7, 5).translate(0.25, 1.75, -0.9), '#c8ccd2'),   // hatch, mast
+    C(new THREE.BoxGeometry(0.5, 0.04, 0.04).translate(0.25, 2.05, -0.9), '#c8ccd2'), C(new THREE.SphereGeometry(0.06, 6, 4).translate(0.25, 2.1, -0.9), '#ff3020'),
+    C(new THREE.BoxGeometry(0.06, 0.1, 3.2).translate(0.75, 0.68, -0.2), '#2a2d33'), C(new THREE.BoxGeometry(0.06, 0.1, 3.2).translate(-0.75, 0.68, -0.2), '#2a2d33'),   // grab rails
+    C(new THREE.TorusGeometry(1.0, 0.05, 5, seg * 2).translate(0, 0, 1.5), '#2a2d33'), C(new THREE.TorusGeometry(1.0, 0.04, 5, seg * 2).translate(0, 0, -1.5), '#2a2d33'),   // hull rings
+    C(new THREE.CylinderGeometry(0.26, 0.2, 0.3, 8).rotateX(Math.PI / 2).translate(0, 0, -3.0), '#2a2d33'),                       // tail hub
+    C(new THREE.TorusGeometry(0.62, 0.08, 6, lo ? 14 : 20).translate(0, 0, -3.15), '#f2f0ea'),                                     // prop duct
+    C(new THREE.BoxGeometry(0.06, 1.7, 0.6).translate(0, 0, -2.55), '#f2f0ea'), C(new THREE.BoxGeometry(1.7, 0.06, 0.6).translate(0, 0, -2.55), '#f2f0ea'),   // cross fins
+    C(new THREE.BoxGeometry(0.6, 0.06, 0.4).translate(0.95, -0.1, 0.9), '#f2f0ea'), C(new THREE.BoxGeometry(0.6, 0.06, 0.4).translate(-0.95, -0.1, 0.9), '#f2f0ea'),   // dive planes
+    C(new THREE.CylinderGeometry(0.07, 0.07, 4.4, 6).rotateX(Math.PI / 2).translate(0.62, -1.1, 0.1), '#30343a'), C(new THREE.CylinderGeometry(0.07, 0.07, 4.4, 6).rotateX(Math.PI / 2).translate(-0.62, -1.1, 0.1), '#30343a'),   // skids
+    ...[-1.2, 1.2].flatMap(zz => [0.55, -0.55].map(xx => C(new THREE.BoxGeometry(0.06, 0.4, 0.06).translate(xx, -0.92, zz), '#30343a'))),
+    ...[0.55, -0.55].map(xx => C(new THREE.CylinderGeometry(0.16, 0.18, 0.3, 10).rotateX(Math.PI / 2).translate(xx, -0.62, 1.55), '#2a2d33')),   // lamp housings
+    C(new THREE.BoxGeometry(0.5, 0.3, 0.5).translate(0, -0.85, -0.6), '#e8a020'),                                                // battery pod
+    C(new THREE.BoxGeometry(2.04, 0.16, 0.02).translate(0, 0.35, 0.9).rotateY(0), '#0a4a8a'),
+  ];
+  // two seats facing the dome + the pilot (the passenger appears when the 2nd seat is taken)
+  for (const sx of [0.38, -0.38]) P.push(C(new THREE.BoxGeometry(0.5, 0.12, 0.5).translate(sx, -0.55, 0.2), '#1a2a3a'), C(new THREE.BoxGeometry(0.5, 0.6, 0.1).translate(sx, -0.25, -0.05), '#1a2a3a'));
+  P.push(C(new THREE.BoxGeometry(1.2, 0.3, 0.25).rotateX(-0.5).translate(0, -0.45, 1.25), '#22262c'));   // console
+  const trim = new THREE.Mesh(merge(P), SUB.mT);
+  // portholes (glow when the cabin lights are on), dome, lamp lenses
+  const win = []; for (const sd of [-1, 1]) for (const zz of [-1.05, -0.4]) win.push(new THREE.CircleGeometry(0.16, 10).rotateY(sd * Math.PI / 2).translate(sd * 1.005, 0.2, zz));
+  win.push(new THREE.CircleGeometry(0.11, 8).rotateY(Math.PI / 2).translate(0.455, 1.12, -0.2), new THREE.CircleGeometry(0.11, 8).rotateY(-Math.PI / 2).translate(-0.455, 1.12, -0.2));
+  const wins = new THREE.Mesh(merge(win.map(g => { const q = g.index ? g.toNonIndexed() : g; q.deleteAttribute('uv'); return q; })), SUB.mWin);
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(1.02, seg, lo ? 6 : 8, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2).translate(0, 0, 1.5), SUB.mGlass);
+  dome.renderOrder = 2;
+  const lens = new THREE.Mesh(merge([0.55, -0.55].map(xx => { const q = new THREE.CircleGeometry(0.13, 10).translate(xx, -0.62, 1.71); q.deleteAttribute('uv'); return q; })), SUB.mLens);
+  inner.add(paint, trim, wins, dome, lens);
+  // crew (SAIL's seated sailor figure): pilot right, passenger left
+  const crew = new THREE.Mesh(SAIL_crewGeo(o.crew || '#ff8a1a'), SUB.mT); crew.position.set(0.38, -0.68, 0.1); inner.add(crew);
+  const crew2 = new THREE.Mesh(SAIL_crewGeo('#2ad0ff'), SUB.mT); crew2.position.set(-0.38, -0.68, 0.1); crew2.visible = false; inner.add(crew2);
+  // propeller (spins; also a remote "spinner")
+  const prop = new THREE.Group(); prop.position.set(0, 0, -3.15); inner.add(prop);
+  prop.add(new THREE.Mesh(merge([0, 1, 2].map(k => C(new THREE.BoxGeometry(0.13, 0.52, 0.035).translate(0, 0.28, 0).rotateY(0.45).rotateZ(k * Math.PI * 2 / 3), '#d8b040'))), SUB.mT));
+  // claw arm under the bow: shoulder pivot → forearm → two fingers
+  const arm = new THREE.Group(); arm.position.set(0, -0.95, 1.0); inner.add(arm);
+  arm.add(new THREE.Mesh(C(new THREE.BoxGeometry(0.12, 0.12, 1.0).translate(0, 0, 0.5), '#9aa0a8'), SUB.mT));
+  const fore = new THREE.Group(); fore.position.set(0, 0, 1.0); arm.add(fore);
+  fore.add(new THREE.Mesh(C(new THREE.BoxGeometry(0.1, 0.1, 0.8).translate(0, 0, 0.4), '#9aa0a8'), SUB.mT));
+  const fA = new THREE.Group(), fB = new THREE.Group(); fA.position.set(0.06, 0, 0.8); fB.position.set(-0.06, 0, 0.8); fore.add(fA, fB);
+  fA.add(new THREE.Mesh(C(new THREE.BoxGeometry(0.04, 0.08, 0.32).translate(0, 0, 0.16), '#e8a020'), SUB.mT)); fB.add(new THREE.Mesh(C(new THREE.BoxGeometry(0.04, 0.08, 0.32).translate(0, 0, 0.16), '#e8a020'), SUB.mT));
+  // headlight beams (additive cones, only under water with the lights on)
+  const cg = new THREE.ConeGeometry(4.2, 17, lo ? 10 : 16, 1, true).rotateX(-Math.PI / 2).translate(0, 0, 8.5);
+  { const n = cg.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const k = 0.16 * (1 - clamp(cg.attributes.position.getZ(i) / 17, 0, 1)); a[i * 3] = k; a[i * 3 + 1] = k * 0.96; a[i * 3 + 2] = k * 0.85; } cg.setAttribute('color', new THREE.BufferAttribute(a, 3)); cg.deleteAttribute('uv'); }
+  const cone = new THREE.Mesh(cg, SUB.mCone); cone.position.set(0, -0.6, 1.7); cone.rotation.x = 0.12; cone.visible = false; cone.renderOrder = 3; inner.add(cone);
+  group.position.set(x, -0.45, z); group.rotation.y = h; scene.add(group);
+  const c = baseVehicle(group, inner, paint, paintM, 'dsub', s, h, { home: o.noList ? null : [x, z, h] });
+  c.spinners.push(prop);
+  c.dsb = { bat: 100, hull: 100, bal: 0, vy: 0, pitch: 0, lt: 1, claw: 0, clawA: 0, clawT: 0, clawI: -1, em: 0, prop: 0, crew, crew2, propG: prop, arm, fore, fA, fB, cone, wins, col: new THREE.Color(color), pas: 0 };
+  initCar(c); c.health = c.maxHealth = 400;
+  if (!o.noList) cars.push(c);
+  return c;
+}
+function SUB_netVis(color) { const c = SUB_create(color, 0, -9999, 0, { noList: true }); c.remote = true; return c; }
+// visual state: beams, porthole glow, claw arm, 2nd crew member
+function SUB_vis(c, dt) {
+  const S = c.dsb, under = c.y < waterY(c.group.position.x, c.group.position.z) - 0.7;
+  S.cone.visible = !!S.lt && under;
+  S.clawA = damp(S.clawA, S.clawT > 0 ? 1 : 0, 6, dt);
+  const a = S.clawA; S.arm.rotation.x = lerp(1.25, 0.35, a); S.fore.rotation.x = lerp(-2.3, 0.15, a);
+  const open = S.clawT > 0.75 ? 0.5 : S.clawT > 0 ? 0.05 : 0.2; S.fA.rotation.y = damp(S.fA.rotation.y, open, 10, dt); S.fB.rotation.y = -S.fA.rotation.y;
+  S.crew2.visible = !!S.pas;
+}
+
+// ---------------- ⚙ physics: thrust, yaw, ballast, dive planes, buoyancy, collisions, battery, hull pressure
+function SUB_phys(c, dt, thr, steer) {
+  const S = c.dsb, me = c.mode === 'player' && state.inCar === c, p = c.group.position, L = SUB_L();
+  let rise = 0, dive = 0;
+  if (me) { rise = input.up ? 1 : 0; dive = input.down ? 1 : 0; } else { thr = 0; steer = 0; }
+  if (me && S.hull < 8 && dive && !S.em) { dive = 0; if (state.now - SUB.warnT > 3) { SUB.warnT = state.now; floatText('🛡 Gövde çok hasarlı · dalamazsın, istasyona dön'); } }
+  if (S.em) { rise = 1; dive = 0; thr *= 0.35; }
+  const wy = waveH(p.x, p.z), top = wy - 0.45, depth0 = Math.max(0, top - c.y);
+  if (me && S.bat <= 0 && depth0 > 0.5) thr = 0;
+  if (dive || rise) S.bal = clamp(S.bal + (dive - rise) * 1.1 * dt, -1, 1);
+  else S.bal = me ? damp(S.bal, 0, 1.6, dt) : damp(S.bal, -0.7, 0.6, dt);   // trim pump holds depth · nobody aboard → floats up
+  const sin = Math.sin(c.h), cos = Math.cos(c.h);
+  let vF = c.vx * sin + c.vz * cos, vL = c.vx * -cos + c.vz * sin;
+  const surf = depth0 < 0.2, maxF = surf ? 9.5 : 6.5;
+  if (!c.dead) vF += thr * (thr > 0 ? 2.8 * (1 - Math.max(0, vF) / maxF) : 2.4) * dt;
+  vF *= Math.exp(-0.42 * dt); vF = clamp(vF, -3, maxF + 0.5);
+  vL *= Math.exp(-3 * dt);
+  c.steer = damp(c.steer, steer, 3, dt);
+  c.h += -c.steer * (0.42 + 0.38 * clamp(Math.abs(vF) / 4, 0, 1)) * dt;
+  const planes = (rise - dive) * clamp(Math.abs(vF) / 4, 0, 1) * 1.1;
+  S.vy += (-S.bal * 3.0 + planes) * dt; S.vy *= Math.exp(-1.0 * dt); S.vy = clamp(S.vy, -3.6, 3.6);
+  const s2 = Math.sin(c.h), c2 = Math.cos(c.h); c.vx = s2 * vF - c2 * vL; c.vz = c2 * vF + s2 * vL;
+  const np = (SUB.np || (SUB.np = new THREE.Vector3())).set(p.x + c.vx * dt, c.y + S.vy * dt, p.z + c.vz * dt);
+  if (np.x < WATERLINE + 3.5) { np.x = WATERLINE + 3.5; c.vx = Math.abs(c.vx) * 0.2; }
+  np.x = Math.min(np.x, SHORE_X + 1450); np.z = clamp(np.z, -2800, 2800);
+  for (const I of ISLES) { const dx = np.x - I.x, dz = np.z - I.z, dd = Math.hypot(dx, dz); if (dd < I.R + 3) { np.x = I.x + dx / dd * (I.R + 3); np.z = I.z + dz / dd * (I.R + 3); c.vx *= 0.5; c.vz *= 0.5; } }
+  if (np.y > -2.5) {   // things at the surface: islands' shallows, piers, pontoons, the yacht
+    try { const q = ISL_boatHit(np.x, np.z, c); if (q) { np.x = q[0]; np.z = q[1]; } } catch (e) { }
+    if (onYacht(np.x, np.z, 2.5)) { np.x = YACHT.x + Math.sign(np.x - YACHT.x || 1) * (YACHT.hx + 2.5); c.vx *= 0.3; c.vz *= 0.6; }
+    for (const D of [{ x0: DOCK.x0, x1: DOCK.x1, z: DOCK.z, w: DOCK.w }, SAIL_PON, SUB_PON]) if (np.x < D.x1 + 1.5 && np.x > D.x0 && Math.abs(np.z - D.z) < D.w / 2 + 1.4) { const sd = np.z >= D.z ? 1 : -1; if (np.x > D.x1 - 0.5) np.x = D.x1 + 1.5; else np.z = D.z + sd * (D.w / 2 + 1.4); c.vz *= -0.3; }
+  }
+  // obstacles (wreck, containers, cave boulders, vents) + the sea floor
+  const vel = SUB.tmpV2 || (SUB.tmpV2 = new THREE.Vector3()); vel.set(c.vx, S.vy, c.vz);
+  let hit = SUB_collide(np, vel, 1.35); c.vx = vel.x; c.vz = vel.z; S.vy = vel.y;
+  const g = groundY(np.x, np.z) + 1.2;
+  if (np.y < g) { if (S.vy < -1.6) hit = Math.max(hit, -S.vy); np.y = g; S.vy = Math.max(0, S.vy); c.vx *= 0.96; c.vz *= 0.96; }
+  if (np.y >= top) { np.y = c.y >= top - 0.6 && S.vy <= 0.6 ? damp(c.y, top, 5, dt) : top; if (S.vy > 0) S.vy = 0; }
+  if (hit > 2.0 && me) { const dmg = (hit - 1.6) * 6; S.hull = Math.max(0, S.hull - dmg); state.shake = Math.max(state.shake, Math.min(0.6, hit / 8)); try { AudioSys.crash(Math.min(0.6, hit / 8)); } catch (e) { } haptic(40); if (state.now - SUB.warnT > 1.5) { SUB.warnT = state.now; floatText(`💥 Çarpma! Gövde %${Math.round(S.hull)}`); } }
+  p.set(np.x, np.y, np.z); c.y = np.y;
+  const depth = Math.max(0, top - c.y);
+  // attitude: pitch from vertical speed + planes, roll into turns, bob at the surface
+  S.pitch = damp(S.pitch, clamp(S.vy * 0.11 + (rise - dive) * 0.12 * clamp(Math.abs(vF) / 3, 0.3, 1), -0.42, 0.42), 2.5, dt);
+  c.group.rotation.y = c.h; c.group.rotation.x = -S.pitch;
+  c.group.rotation.z = damp(c.group.rotation.z, -c.steer * clamp(vF / 6, -1, 1) * 0.14 + (depth < 0.3 ? Math.sin(state.now * 1.3 + p.x) * 0.04 : 0), 3, dt);
+  // propeller, bubbles, surface wake
+  S.prop += (vF * 3 + thr * 9) * dt; S.propG.rotation.z = S.prop;
+  if (depth > 1 && Math.abs(thr) > 0.1 && Math.random() < 0.5) { const bx = p.x - s2 * 3.3, bz = p.z - c2 * 3.3; FX.norm.spawn(bx + MR(-0.3, 0.3), c.y + MR(-0.3, 0.3), bz + MR(-0.3, 0.3), -s2 * 1.5 + MR(-0.4, 0.4), MR(0.4, 1.2), -c2 * 1.5 + MR(-0.4, 0.4), 1.3, 0.16, 0.4, 0.85, 0.95, 1, 0.5, -2.5); }
+  if (depth < 0.3 && Math.abs(vF) > 3 && Math.random() < 0.6) { const bx = p.x - s2 * 3, bz = p.z - c2 * 3; FX.norm.spawn(bx + MR(-0.5, 0.5), top + 0.5, bz + MR(-0.5, 0.5), -s2 * 2 + MR(-1, 1), MR(0.8, 2), -c2 * 2 + MR(-1, 1), 1.0, 0.5, 1.8, 0.92, 0.95, 1, 0.5, 6); }
+  if (!me) { SUB_vis(c, dt); return; }
+  // battery: drains under water (motor, lights, pumps), snorkel-charges at the surface, fast charge at the station pontoon
+  const bk = L.up.bat ? 0.5 : 1;
+  if (depth > 1.2) S.bat -= (0.06 + 0.22 * Math.abs(thr) + (S.lt ? 0.035 : 0) + (dive || rise ? 0.03 : 0)) * dt * bk;
+  else S.bat += (Math.hypot(p.x - SUB_MOOR[0], p.z - SUB_MOOR[1]) < 16 ? 9 : 0.35) * dt;
+  S.bat = clamp(S.bat, 0, 100);
+  if (S.bat <= 0 && depth > 1.2 && !S.em) { S.em = 1; showBig('🔋 BATARYA BİTTİ', '#ff7a3a', 3.5, 'Acil durum: balast tankları basınçlı havayla boşaltılıyor'); try { AudioSys.fail(); } catch (e) { } }
+  // hull pressure: below the rated depth the hull creaks and takes damage
+  const lim = SUB_maxD();
+  if (depth > lim) {
+    S.hull = Math.max(0, S.hull - ((depth - lim) * 0.45 + 0.8) * dt);
+    if ((SUB.creakT -= dt) <= 0) { SUB.creakT = MR(0.8, 2); try { AudioSys.burst(0.5, 160 + Math.random() * 80, 0.25, 'lowpass', 3); } catch (e) { } state.shake = Math.max(state.shake, 0.18); haptic(30); }
+  }
+  if (S.hull <= 0 && !S.em) { S.em = 2; showBig('🛡 GÖVDE ÇATLADI', '#ff4a4a', 3.5, 'Acil yüzeye çıkış · onarım istasyonda'); try { AudioSys.fail(); } catch (e) { } }
+  if (S.em && depth < 0.5) { const w = S.em; S.em = 0; S.bal = -0.2; floatText(w === 1 ? '🔋 Yüzeydesin · batarya şnorkelle şarj oluyor' : '🛡 Yüzeydesin · gövde onarımı için istasyona dön'); }
+  if (S.clawT > 0) { const t0 = S.clawT; S.clawT -= dt; if (t0 > 0.55 && S.clawT <= 0.55 && S.clawI >= 0) SUB_take(S.clawI); }
+  SUB_vis(c, dt);
+}
+{ const f0 = boatPhysics; boatPhysics = function (c, dt, thr, steer) { if (c.spec.sub) return SUB_phys(c, dt, thr, steer); return f0(c, dt, thr, steer); }; }
+// other players' subs (normal vehicle visual path)
+{ const f0 = vehVisual; vehVisual = function (kind, color) { if (kind === 'dsub') return SUB_netVis(color); return f0(kind, color); }; }
+// exits: not under water; at the station pontoon the rental ends there
+{ const f0 = exitCar; exitCar = function (forced) {
+  const c = state.inCar;
+  if (c && c.dsb && !forced) { const d = waterY(c.group.position.x, c.group.position.z) - 0.45 - c.y; if (d > 1.5) { floatText(isTouch ? '🌊 Önce yüzeye çık (▲ YÜKSEL)' : '🌊 Önce yüzeye çık (BOŞLUK)'); try { AudioSys.fail(); } catch (e) { } return; } }
+  const r = f0(forced);
+  if (c && c.dsb && !state.inCar) SUB_afterExit(c);
+  return r; }; }
+{ const f0 = exitPassenger; exitPassenger = function (reason) {
+  const r = MP.remotes.get(state.passenger), sub = (r && r.veh && r.veh.kind === 'dsub') || !!SUB.ride;
+  if (sub && r && !reason && r.y < waterY(r.x, r.z) - 2) { floatText('🌊 Denizaltı su altında · önce pilot yüzeye çıkmalı'); return; }
+  const out = f0(reason);
+  if (sub && !state.passenger) { if (player.pos.y < WATER_Y - 1.6) { player.pos.y = WATER_Y - 1.3; try { startSwim(); } catch (e) { } } SUB.ride = null; }
+  return out; }; }
+// the sub's 'st' packet extras: lights, battery, hull, claw, 2nd seat, depth
+{ const f0 = myState; myState = function () { const o = f0(); const c = state.inCar; if (c && c.dsb) { const S = c.dsb; o.dsb = [S.lt ? 1 : 0, Math.round(S.bat), Math.round(S.hull), S.clawT > 0 ? 1 : 0, SUB.pasId ? 1 : 0, Math.round(Math.max(0, -c.y))]; } return o; }; }
+
+// ---------------- 🏠 research station (lazy MEM2 zone): lab on stilts, walkway, pontoon, A-frame davit, the rental sub, the desk
+function SUB_buildSt() {
+  const lo = SUB_lo(), P = [], Y = SUB_PLAT.y, X0 = SUB_PLAT.x0, X1 = SUB_PLAT.x1, Z0 = SUB_PLAT.z0, Z1 = SUB_PLAT.z1, cx = (X0 + X1) / 2, cz = (Z0 + Z1) / 2;
+  const B = (w, h, d, x, y, z, col) => P.push(colorize(new THREE.BoxGeometry(w, h, d).translate(x, y, z), col));
+  B(X1 - X0, 0.3, Z1 - Z0, cx, Y - 0.15, cz, '#9a8a72');                                                       // deck
+  for (let x = X0 + 1; x < X1; x += 5.2) for (const z of [Z0 + 1, cz, Z1 - 1]) P.push(colorize(new THREE.CylinderGeometry(0.22, 0.25, 4, 6).translate(x, Y - 2.2, z), '#5a5a4a'));   // stilts
+  // lab: white box with a blue band, window strip, door facing the walkway, flat roof, radar dome + antenna
+  const lx = 503, lz = -106, lw = 13, ld = 9;
+  B(lw, 3.4, ld, lx, Y + 1.7, lz, '#f4f2ec'); B(lw + 0.05, 0.5, ld + 0.05, lx, Y + 0.45, lz, '#0a4a8a');
+  B(lw + 0.04, 0.9, 0.05, lx, Y + 2.2, lz + ld / 2 + 0.01, '#1c2a38'); B(0.05, 0.9, ld - 2, lx - lw / 2 - 0.01, Y + 2.2, lz, '#1c2a38');
+  B(1.4, 2.3, 0.06, lx - 4, Y + 1.15, lz + ld / 2 + 0.03, '#2a6aa8');
+  B(lw + 0.6, 0.25, ld + 0.6, lx, Y + 3.5, lz, '#d8d4ca');
+  P.push(colorize(new THREE.SphereGeometry(0.9, lo ? 8 : 12, 6, 0, Math.PI * 2, 0, Math.PI / 2).translate(lx + 3.5, Y + 3.62, lz - 2), '#f4f4f0'));
+  P.push(colorize(new THREE.CylinderGeometry(0.05, 0.06, 4, 5).translate(lx - 4.5, Y + 5.6, lz - 3), '#c8ccd2'), colorize(new THREE.BoxGeometry(1.4, 0.05, 0.05).translate(lx - 4.5, Y + 7.2, lz - 3), '#c8ccd2'));
+  // railings around the deck (open on the walkway side and at the pontoon)
+  for (const [x0, x1, z] of [[X0, X1, Z0 + 0.1], [X0 + 4, X1, Z1 - 0.1]]) { B(x1 - x0, 0.06, 0.06, (x0 + x1) / 2, Y + 1.0, z, '#e8e8e2'); for (let x = x0; x <= x1; x += 2.2) B(0.06, 1.0, 0.06, x, Y + 0.5, z, '#e8e8e2'); }
+  // walkway from the sand (slopes up to the deck) + posts
+  { const W = SUB_WALK, len = W.x1 - W.x0, a = Math.atan2(Y - 0.05, len); P.push(colorize(new THREE.BoxGeometry(Math.hypot(len, Y), 0.14, W.w).rotateZ(a).translate((W.x0 + W.x1) / 2, (Y + 0.05) / 2 - 0.07, W.z), '#b89868'));
+    for (let x = W.x0 + 4; x < W.x1; x += 4) for (const sd of [-1, 1]) { const yy = Y * (x - W.x0) / len; B(0.08, 0.9, 0.08, x, yy + 0.45, W.z + sd * (W.w / 2 - 0.05), '#e8e8e2'); } }
+  // pontoon + floats + cleats; A-frame davit at the deck edge
+  { const pw = SUB_PON, len = pw.x1 - pw.x0, cxx = (pw.x0 + pw.x1) / 2; B(len, 0.16, pw.w, cxx, pw.y - 0.08, pw.z, '#c8a878');
+    for (let x = pw.x0 + 2; x < pw.x1; x += 4) { B(1.6, 0.45, pw.w - 0.2, x, pw.y - 0.42, pw.z, '#f0c020'); for (const sd of [-1, 1]) P.push(colorize(new THREE.CylinderGeometry(0.11, 0.11, 2.4, 6).translate(x, pw.y - 0.5, pw.z + sd * (pw.w / 2 + 0.1)), '#6a5a42')); }
+    B(SUB_PLAT.y - pw.y + 0.6, 0.1, pw.w, pw.x0 - 0.3, (SUB_PLAT.y + pw.y) / 2 - 0.05, pw.z, '#b89868'); }
+  for (const sd of [-1, 1]) P.push(colorize(mdSeaTube([X1 - 0.4, Y, -103 + sd * 3.2], [X1 + 2.2, Y + 5.2, -103 + sd * 1.0], 0.13, 6), '#f0c020'));
+  B(0.25, 0.25, 2.4, X1 + 2.2, Y + 5.2, -103, '#f0c020');
+  P.push(colorize(new THREE.CylinderGeometry(0.02, 0.02, 3.6, 4).translate(X1 + 2.2, Y + 3.4, -103), '#2a2d33'));
+  // equipment: crates, gas bottles, a spare propeller
+  for (let k = 0; k < 4; k++) B(0.9, 0.7, 0.9, X0 + 2 + k * 1.1, Y + 0.35, Z0 + 1.4, ['#e8a020', '#3a6a9a', '#e8a020', '#8a8a8a'][k]);
+  for (let k = 0; k < 3; k++) P.push(colorize(new THREE.CylinderGeometry(0.16, 0.16, 1.3, 8).translate(X1 - 1.4 - k * 0.4, Y + 0.65, Z0 + 1.1), '#e8e8e2'));
+  const mesh = new THREE.Mesh(merge(P), M.trim); mesh.castShadow = !lo; mesh.receiveShadow = true; scene.add(mesh);
+  addSolidBox(lx, lz, lw, ld, Y + 3.7, 'sub');
+  // sign board on the roof edge (canvas)
+  const tx = canvasTex(512, 96, g => { g.fillStyle = '#0a3a6a'; g.fillRect(0, 0, 512, 96); g.fillStyle = '#ffffff'; g.font = 'bold 44px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('🌊 DERİN MAVİ', 256, 36); g.font = 'bold 22px Arial'; g.fillStyle = '#9ad8ff'; g.fillText('ARAŞTIRMA İSTASYONU', 256, 74); });
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(6, 1.1), new THREE.MeshBasicMaterial({ map: tx })); sign.position.set(lx, Y + 4.3, lz + ld / 2 + 0.05); scene.add(sign);
+  const z = makeZone('sub', SUB_ST.desk[0], SUB_ST.desk[1] - 2.2, 'DERİN MAVİ', '🌊', '#0a3a6a', '#ffffff', 0x2ad0ff, { glow: false, canopy: true, label: '🌊 DERİN MAVİ İSTASYONU', ringOff: 2.2, signY: -50 });
+  z.ring.position.y = z.disc.position.y = Y + 0.04; z.sp.visible = true; SUB.desk = z;
+  // the rental sub on its mooring
+  SUB.sub = SUB_create('#ffc21a', SUB_MOOR[0], SUB_MOOR[1], SUB_MOOR[2]); SUB.sub.subStation = true; SUB_moor(SUB.sub);
+  SUB.built = true;
+}
+PLUG.build.push(() => MEM2.zone('sub.st', SUB_ZB, SUB_buildSt, { m: 140 }));
+// dive buoy at the deep zone (small, freed when far)
+function SUB_buildBuoy() {
+  const P = [colorize(new THREE.CylinderGeometry(0.5, 0.7, 2.2, 10).translate(0, 0.6, 0), '#ffd23a'), colorize(new THREE.CylinderGeometry(0.75, 0.75, 0.3, 10).translate(0, -0.4, 0), '#2a2d33'),
+    colorize(new THREE.CylinderGeometry(0.05, 0.05, 2.4, 5).translate(0, 2.8, 0), '#2a2d33'), colorize(new THREE.BoxGeometry(0.03, 0.6, 1.0).translate(0, 3.6, 0.5), '#0a4a8a'), colorize(new THREE.SphereGeometry(0.12, 6, 4).translate(0, 4.05, 0), '#ff4020')];
+  const g = new THREE.Mesh(merge(P), M.trim); g.position.set(SUB_BUOY[0], 0, SUB_BUOY[1]); scene.add(g); SUB.buoy = g;
+}
+PLUG.build.push(() => MEM2.zone('sub.buoy', { x0: SUB_BUOY[0] - 5, x1: SUB_BUOY[0] + 5, z0: SUB_BUOY[1] - 5, z1: SUB_BUOY[1] + 5 }, SUB_buildBuoy, { m: 60, free: true, drop: () => { SUB.buoy = null; } }));
+function SUB_moor(c) {
+  const [x, z, h] = SUB_MOOR; c.group.position.set(x, waveH(x, z) - 0.45, z); c.y = c.group.position.y; c.h = h; c.vx = c.vz = 0; c.steer = 0; c.dead = false; c.mode = 'free';
+  Object.assign(c.dsb, { bat: 100, hull: 100, bal: 0, vy: 0, pitch: 0, em: 0, clawT: 0, clawA: 0 });
+  c.group.rotation.set(0, h, 0);
+}
+function SUB_lock() { const c = SUB.sub; if (c) c.locked = !SUB.rent && c !== state.inCar; }
+function SUB_rent() {
+  const L = SUB_L();
+  if (!SUB.built) MEM2.need('sub.st');
+  if (SUB.rent) { floatText('🚤 Denizaltı zaten sende'); return false; }
+  SUB.rent = true; L.rent++; SUB_moor(SUB.sub); SUB_lock();
+  showBig('🚤 DENİZALTI KİRALANDI', '#2ad0ff', 3.5, isTouch ? 'İskeledeki sarı denizaltıya bin · ▼ DAL / ▲ YÜKSEL · 📡 sonar · 💡 ışık' : 'İskeledeki sarı denizaltıya bin (F) · C dal / BOŞLUK yüksel · G sonar · V ışık · E kıskaç');
+  return true;
+}
+function SUB_endRent(msg) {
+  const c = SUB.sub; if (!c || !SUB.rent) return;
+  const S = c.dsb, fee = Math.min(Math.max(0, state.money), Math.round(Math.max(0, 100 - S.hull) * 4));
+  if (fee > 0) { state.money -= fee; ledger('🛠 Denizaltı onarımı', -fee); }
+  SUB.rent = false; SUB.mis = null; SUB_moor(c); SUB_lock(); SUB_misShow();
+  floatText(`${msg || '🚤 Denizaltı istasyona teslim edildi'}${fee ? ` · onarım −$${fee}` : ''}`);
+}
+function SUB_afterExit(c) {
+  if (c !== SUB.sub) return;
+  const p = c.group.position;
+  if (Math.hypot(p.x - SUB_MOOR[0], p.z - SUB_MOOR[1]) < 16) {   // stepped off at the station: onto the pontoon, rental ends
+    if (state.swim) try { endSwim(); } catch (e) { }
+    player.pos.set(clamp(p.x, SUB_PON.x0 + 1, SUB_PON.x1 - 1), SUB_PON.y + 0.02, SUB_PON.z); player.vy = 0; player.onGround = true;
+    SUB_endRent();
+  }
+}
+function SUB_tow() {
+  const L = SUB_L(), c = SUB.sub;
+  if (!SUB.rent || !c) { floatText('🚤 Önce denizaltı kirala'); return false; }
+  if (state.inCar && state.inCar !== c) { floatText('🚤 Önce araçtan in'); return false; }
+  const x = SUB_BUOY[0] + 9, z = SUB_BUOY[1];
+  c.group.position.set(x, waveH(x, z) - 0.45, z); c.y = c.group.position.y; c.h = Math.PI / 2; c.vx = c.vz = 0; c.dsb.vy = 0; c.group.rotation.set(0, c.h, 0);
+  if (!state.inCar) { player.pos.set(x, c.y, z); enterCar(); }
+  else player.pos.copy(c.group.position);
+  L.tows++;
+  showBig('🚤 DALIŞ NOKTASI', '#ffd23a', 3, 'Destek teknesi seni Derin Mavi şamandırasına bıraktı · dalmak için ' + (isTouch ? '▼ DAL' : 'C / Shift'));
+  return true;
+}
+
+// ---------------- 🎨 depth-lit shader (one source for the sea floor, props, kelp, swimmers, bubbles, glowing things)
+const SUB_VS = `attribute vec4 iSw;
+uniform float uT, uKind;
+varying vec3 vW; varying vec3 vN; varying vec3 vC;
+vec3 sRot(vec3 p, vec2 v) { return vec3(p.x * v.y + p.z * v.x, p.y, -p.x * v.x + p.z * v.y); }
+void main() {
+  vec3 p = position; vec3 n = normal; int k = int(uKind + 0.5);
+  vC = vec3(1.0);
+#ifdef USE_COLOR
+  vC = color.rgb;
+#endif
+#ifdef USE_INSTANCING_COLOR
+  vC *= instanceColor;
+#endif
+  if (k >= 2 && k <= 4) {
+    float a = uT * iSw.z + iSw.w;
+    if (k == 4) { float pu = sin(uT * 2.0 + iSw.w); p.xz *= 1.0 + 0.16 * pu * step(-0.05, p.y); p.y += sin(uT * 0.45 * iSw.z + iSw.w) * iSw.x; }
+    else {
+      if (k == 2) p.x += sin(uT * 9.0 + iSw.w * 5.0 - p.z * 6.0) * 0.07 * clamp(0.2 - p.z, 0.0, 1.0);
+      else p.y += sin(uT * 2.2 + iSw.w - abs(p.x) * 1.8) * 0.2 * abs(p.x);
+      vec2 v = vec2(-sin(a) * iSw.x, cos(a) * iSw.y) * sign(iSw.z); float l = length(v); v = l > 1e-4 ? v / l : vec2(0.0, 1.0);
+      p = sRot(p, v); n = sRot(n, v);
+      p += vec3(cos(a) * iSw.x, sin(uT * 0.6 + iSw.w * 3.0) * 0.25, sin(a) * iSw.y);
+    }
+  } else if (k == 5) { float t = max(0.0, -p.z - 0.6); p.x += sin(uT * 1.6 + p.z * 0.9 + p.x * 3.0) * 0.18 * t; p.y += cos(uT * 1.3 + p.z * 0.7) * 0.12 * t; }
+  else if (k == 6) { float t = max(0.0, -p.z - 3.0); p.y += sin(uT * 1.1 - p.z * 0.22) * 0.05 * t * t; }
+  vec4 wp;
+#ifdef USE_INSTANCING
+  wp = modelMatrix * instanceMatrix * vec4(p, 1.0); n = mat3(modelMatrix) * mat3(instanceMatrix) * n;
+  float ph = instanceMatrix[3].x * 0.13 + instanceMatrix[3].z * 0.07;
+#else
+  wp = modelMatrix * vec4(p, 1.0); n = mat3(modelMatrix) * n;
+  float ph = 0.0;
+#endif
+  if (k == 1) { float h = p.y * p.y * 0.0051; wp.x += sin(uT * 0.7 + ph + p.y * 2.5) * h * 1.6; wp.z += cos(uT * 0.55 + ph * 1.3 + p.y * 2.0) * h * 1.1; }
+  else if (k == 7) { wp.y += mod(uT * iSw.y + iSw.w, iSw.x); wp.x += sin(uT * 3.0 + iSw.w * 4.0) * iSw.z; }
+  vW = wp.xyz; vN = n;
+  gl_Position = projectionMatrix * viewMatrix * wp;
+}`;
+const SUB_FS = `uniform vec3 uSP, uSD, uFogC; uniform float uLt, uFogF, uDay, uEm, uT, uA;
+varying vec3 vW; varying vec3 vN; varying vec3 vC;
+void main() {
+  vec3 n = normalize(vN); if (!gl_FrontFacing) n = -n;
+  float dep = max(0.0, -vW.y);
+  float amb = uDay * (0.16 + 0.9 * exp(-dep / 30.0)) + 0.05;
+  vec3 L = vW - uSP; float dl = max(length(L), 0.001); vec3 ld = L / dl;
+  float cone = smoothstep(0.8, 0.95, dot(ld, uSD)) * uLt;
+  float hl = cone * 2.6 / (1.0 + dl * dl * 0.004) + uLt * 0.45 / (1.0 + dl * dl * 0.05);
+  float lam = 0.3 + 0.7 * max(dot(n, -ld), 0.0), top = 0.45 + 0.55 * max(n.y, 0.0);
+  vec3 c = vC * (amb * top * vec3(0.45, 0.72, 0.95) + hl * lam * vec3(1.0, 0.95, 0.82));
+  c += vC * uEm * (0.8 + 0.2 * sin(uT * 2.6 + vW.x * 0.4 + vW.z * 0.3));
+  float f = smoothstep(uFogF * 0.12, uFogF, length(cameraPosition - vW)); if (uEm > 0.0) f *= 0.7;
+  gl_FragColor = uA < 0.99 ? vec4(c * (1.0 - f), uA) : vec4(mix(c, uFogC, f), 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`;
+function SUB_U() {
+  if (SUB.U) return SUB.U;
+  return SUB.U = { uT: { value: 0 }, uSP: { value: new THREE.Vector3(0, -9999, 0) }, uSD: { value: new THREE.Vector3(0, 0, 1) }, uLt: { value: 0 }, uFogC: { value: new THREE.Color(0.02, 0.1, 0.16) }, uFogF: { value: 50 }, uDay: { value: 1 } };
+}
+function SUB_mk(kind, o = {}) {
+  const U = SUB_U();
+  const m = new THREE.ShaderMaterial({ uniforms: { uT: U.uT, uSP: U.uSP, uSD: U.uSD, uLt: U.uLt, uFogC: U.uFogC, uFogF: U.uFogF, uDay: U.uDay, uKind: { value: kind }, uEm: { value: o.em || 0 }, uA: { value: o.add ? 0.7 : 1 } },
+    vertexShader: SUB_VS, fragmentShader: SUB_FS, vertexColors: true, side: o.side || THREE.FrontSide, transparent: !!o.add, blending: o.add ? THREE.AdditiveBlending : THREE.NormalBlending, depthWrite: !o.add, fog: false });
+  SUB.deepRes.push(m); return m;
+}
+
+// ---------------- 🌊 deep content: built only while submerged near the zone, freed after surfacing / leaving
+function SUB_seabedGeo(cs) {
+  const D = SUB_D, nx = Math.ceil((D.x1 - D.x0) / cs) + 1, nz = Math.ceil((D.z1 - D.z0) / cs) + 1, N = nx * nz;
+  const pos = new Float32Array(N * 3), col = new Uint8Array(N * 3), nor = new Int8Array(N * 3), H = new Float32Array(N);
+  const X = i => Math.min(D.x1, D.x0 + i * cs), Z = j => Math.min(D.z1, D.z0 + j * cs);
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i, x = X(i), z = Z(j), y = SUB_floor(x, z); H[k] = y; pos[k * 3] = x; pos[k * 3 + 1] = y; pos[k * 3 + 2] = z; }
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    const k = j * nx + i, x = X(i), z = Z(j), y = H[k];
+    const hx = (H[j * nx + Math.min(nx - 1, i + 1)] - H[j * nx + Math.max(0, i - 1)]) / (2 * cs), hz = (H[Math.min(nz - 1, j + 1) * nx + i] - H[Math.max(0, j - 1) * nx + i]) / (2 * cs);
+    const l = Math.hypot(hx, 1, hz), ny = 1 / l; nor[k * 3] = Math.round(-hx / l * 127); nor[k * 3 + 1] = Math.round(ny * 127); nor[k * 3 + 2] = Math.round(-hz / l * 127);
+    const dk = smooth(45, 100, -y), rk = smooth(0.82, 0.62, ny), kk = Math.exp(-((x - SUB_KELP.x) ** 2 + (z - SUB_KELP.z) ** 2) / 2500), sp = 0.88 + 0.24 * SUB_vn(x * 0.7, z * 0.7);
+    let r = lerp(0.62, 0.38, dk), g = lerp(0.57, 0.37, dk), b = lerp(0.42, 0.36, dk);
+    r = lerp(r, 0.34, rk); g = lerp(g, 0.33, rk); b = lerp(b, 0.31, rk);
+    r = lerp(r, 0.42, kk * 0.6); g = lerp(g, 0.5, kk * 0.6); b = lerp(b, 0.3, kk * 0.6);
+    col[k * 3] = clamp(r * sp * 255, 0, 255); col[k * 3 + 1] = clamp(g * sp * 255, 0, 255); col[k * 3 + 2] = clamp(b * sp * 255, 0, 255);
+  }
+  const idx = new Uint16Array((nx - 1) * (nz - 1) * 6); let o = 0;
+  for (let j = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++) { const a = j * nx + i, b = a + 1, c = a + nx, d = c + 1; idx[o++] = a; idx[o++] = c; idx[o++] = b; idx[o++] = b; idx[o++] = c; idx[o++] = d; }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3, true));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3, true)); g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeBoundingSphere();
+  return g;
+}
+const SUB_C = (g, col) => { const q = colorize(g, col); q.deleteAttribute('uv'); return q; };
+function SUB_propsGeo(lo) {
+  const L = SUB_layout(), P = [], E = [];
+  // ---- sunken cargo ship (mdSeaHull scaled up) + deck gear, in the wreck's local frame, then baked to world
+  const HP = { z0: -30, z1: 32, B: 7, ys: 8.6, yc: 2.0, yk: -1.6, rise: 1.4, tw: 0.9, full: 0.65, rake: 3.0, fine: 0.62, flare: 0.92, gun: 0.3, n: lo ? 7 : 11 };
+  const H = mdSeaHull(HP), W = [];
+  W.push(SUB_C(H.top, '#8a5a3a'), SUB_C(H.bot, '#6a4434'), SUB_C(H.transom, '#8a5a3a'), SUB_C(H.cap, '#5a5a52'), SUB_C(mdSeaDeck(HP, 0.03, 0.96, 0.25, 0.4), '#6a6a5a'));
+  W.push(SUB_C(new THREE.BoxGeometry(12, 7, 7).translate(0, HP.ys + 3.5, -22), '#c8c0b0'), SUB_C(new THREE.BoxGeometry(12.06, 0.9, 7.06).translate(0, HP.ys + 5.2, -22), '#1a1c1e'),
+    SUB_C(new THREE.BoxGeometry(15, 0.3, 2.4).translate(0, HP.ys + 6.4, -19.8), '#b8b0a0'), SUB_C(new THREE.CylinderGeometry(1.3, 1.5, 4.5, 10).translate(0, HP.ys + 9.2, -25), '#8a2a22'),
+    SUB_C(new THREE.CylinderGeometry(1.32, 1.32, 0.6, 10).translate(0, HP.ys + 10.6, -25), '#1a1a1a'));
+  for (const z of [-8, 2, 12, 22]) W.push(SUB_C(new THREE.BoxGeometry(10, 0.9, 7).translate(0, HP.ys + 0.3, z), z === 12 ? '#3a4a3a' : '#5a5a4e'));
+  W.push(SUB_C(new THREE.BoxGeometry(10, 0.9, 7).rotateZ(0.5).translate(9.5, HP.ys - 4, 12), '#5a5a4e'));       // a hatch cover slid off the side
+  for (const z of [-3, 17]) { W.push(SUB_C(new THREE.CylinderGeometry(0.35, 0.45, 9, 8).translate(0, HP.ys + 4.5, z), '#9a7a2a'), SUB_C(mdSeaTube([0, HP.ys + 1.5, z], [4.5, HP.ys + 8, z + 6], 0.22, 5), '#9a7a2a')); }
+  W.push(SUB_C(mdSeaTube([0, HP.ys, 28], [1.5, HP.ys + 7, 31], 0.25, 5), '#6a6a62'));                         // bent foremast
+  for (let k = 0; k < 6; k++) W.push(SUB_C(new THREE.BoxGeometry(2.5, 2.6, 6).translate(k % 2 ? 2.8 : -2.8, HP.ys + 2.1 + Math.floor(k / 4) * 2.6, k < 4 ? 7 : -3), ['#b83a2a', '#2a5a9a', '#3a7a3a', '#c8782a', '#6a6a72', '#2a5a9a'][k]));
+  { const q = H.sec(0.42), hole = new THREE.CircleGeometry(2.4, 9); const pp = hole.attributes.position; for (let i = 1; i < pp.count; i++) { const k = 0.6 + SUB_h2(i, 77) * 0.5; pp.setXY(i, pp.getX(i) * k * 1.6, pp.getY(i) * k); } W.push(SUB_C(hole.rotateY(Math.PI / 2).translate(q.hb + 0.06, (q.ys + q.yc) / 2, q.zs), '#0a0806')); }
+  if (!lo) for (let k = 0; k < 18; k++) { const z = -26 + k * 3.2, x = (SUB_h2(k, 11) - 0.5) * 12; W.push(SUB_C(new THREE.DodecahedronGeometry(0.5 + SUB_h2(k, 12) * 0.6, 0).scale(1, 0.4, 1).translate(x, HP.ys + 0.9, z), k % 3 ? '#5a6a3a' : '#7a5a8a')); }   // growth
+  for (const g of W) g.applyMatrix4(L.M); P.push(...W);
+  // spilled containers
+  for (const c of L.cont) { const g = SUB_C(new THREE.BoxGeometry(2.5, 2.7, 6.1).translate(0, 0.3, 0), c.col); g.applyMatrix4(c.m); P.push(g); const d = SUB_C(new THREE.BoxGeometry(2.3, 2.3, 0.04).translate(0, 0.3, 3.07), '#2a2622'); d.applyMatrix4(c.m); P.push(d); }
+  // ---- crystal cave: boulders (jagged icosahedra) + crystals (glowing, separate list)
+  for (const s of L.rocks) {
+    const g = new THREE.IcosahedronGeometry(1, lo ? 0 : 1); const pp = g.attributes.position;
+    for (let i = 0; i < pp.count; i++) { const x = pp.getX(i), y = pp.getY(i), z = pp.getZ(i), k = 0.78 + 0.4 * SUB_h2(Math.round(x * 50 + s.x * 7), Math.round(y * 50 + z * 31 + s.z)); pp.setXYZ(i, x * k, y * k, z * k); }
+    g.computeVertexNormals(); g.scale(s.r * 1.05, s.r * 0.95, s.r).translate(s.x, s.y, s.z); P.push(SUB_C(g, SUB_h2(Math.round(s.x), Math.round(s.z)) > 0.5 ? '#4a4a50' : '#5a5650'));
+  }
+  const cave = SUB_CAVE, cc = ['#5af0ff', '#c070ff', '#7affc0', '#5a9aff'];
+  for (let k = 0; k < (lo ? 22 : 40); k++) {
+    const x = cave.x0 + 2 + SUB_h2(k, 21) * (cave.x1 - cave.x0 - 4), th = [0.35, 2.8, 1.57, 0.7, 2.45][k % 5] + (SUB_h2(k, 22) - 0.5) * 0.3, fy = SUB_floor(x, cave.z) + 1.5;
+    const r0 = 4.6, px = x, py = fy + Math.sin(th) * r0, pz = cave.z + Math.cos(th) * r0, len = 0.6 + SUB_h2(k, 23) * 1.4, rad = 0.12 + SUB_h2(k, 24) * 0.18;
+    const g = new THREE.CylinderGeometry(0.02, rad, len, 6).translate(0, len / 2, 0);
+    const dir = new THREE.Vector3(0, fy + 1 - py, cave.z - pz).normalize().add(new THREE.Vector3((SUB_h2(k, 25) - 0.5) * 0.6, 0, 0)).normalize();
+    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir)).translate(px, py, pz); E.push(SUB_C(g, cc[k % 4]));
+  }
+  // crystals on the sea floor outside the entrances (lead you in)
+  for (let k = 0; k < 8; k++) { const x = (k < 4 ? cave.x0 - 4 : cave.x1 + 4) + (SUB_h2(k, 31) - 0.5) * 6, z = cave.z + (SUB_h2(k, 32) - 0.5) * 8, len = 0.8 + SUB_h2(k, 33); E.push(SUB_C(new THREE.CylinderGeometry(0.02, 0.2, len, 6).translate(0, len / 2, 0).rotateZ((SUB_h2(k, 34) - 0.5) * 0.8).translate(x, SUB_floor(x, z), z), cc[k % 4])); }
+  // ---- hydrothermal vents: chimneys with a glowing mouth
+  for (const v of L.vents) {
+    P.push(SUB_C(new THREE.CylinderGeometry(0.55, 1.4, 6, lo ? 6 : 9).translate(v.x, v.y + 3, v.z), '#2e2824'), SUB_C(new THREE.DodecahedronGeometry(1.2, 0).scale(1.3, 0.6, 1.1).translate(v.x + 1, v.y + 0.4, v.z - 0.6), '#3a3028'),
+      SUB_C(new THREE.CylinderGeometry(0.3, 0.6, 2.2, 6).translate(v.x - 1.3, v.y + 1.1, v.z + 0.8), '#3a2e26'));
+    E.push(SUB_C(new THREE.TorusGeometry(0.5, 0.12, 4, 10).rotateX(Math.PI / 2).translate(v.x, v.y + 6, v.z), '#ff6a1a'));
+    for (let k = 0; k < 6; k++) { const a = k * 1.05; E.push(SUB_C(new THREE.CylinderGeometry(0.03, 0.05, 0.6, 4).translate(v.x + 1.8 * Math.cos(a), v.y + 0.3, v.z + 1.8 * Math.sin(a)), '#ff4a4a')); }   // tube worms (red tips)
+  }
+  // ---- rocks + sponges around the kelp shelf and the plateau (no collision)
+  for (let k = 0; k < (lo ? 18 : 40); k++) { const a = SUB_h2(k, 41) * 6.28, d = 10 + SUB_h2(k, 42) * 140, x = SUB_D.cx + Math.cos(a) * d * 1.0 - 40, z = SUB_D.cz + Math.sin(a) * d; if (!SUB_inD(x, z, -8)) continue; const s = 0.6 + SUB_h2(k, 43) * 1.6; P.push(SUB_C(new THREE.DodecahedronGeometry(s, 0).scale(1, 0.6, 1.2).translate(x, SUB_floor(x, z) + s * 0.25, z), k % 4 ? '#5a5650' : '#8a6a5a')); }
+  for (let k = 0; k < (lo ? 10 : 24); k++) { const x = SUB_KELP.x + (SUB_h2(k, 51) - 0.5) * 80, z = SUB_KELP.z + (SUB_h2(k, 52) - 0.5) * 80; const h = 0.5 + SUB_h2(k, 53); P.push(SUB_C(new THREE.CylinderGeometry(0.25, 0.4, h, 6).translate(x, SUB_floor(x, z) + h / 2, z), ['#d86a3a', '#e8c040', '#a04a8a'][k % 3])); }
+  return [merge(P), E.length ? merge(E) : null];
+}
+function SUB_kelpGeo() {   // 14 m tall stalk (instances scale it uniformly); the shader sways by (y / 14)²
+  const P = [], segs = 8, H = 14;
+  const s = new THREE.PlaneGeometry(0.3, H, 1, segs).translate(0, H / 2, 0); P.push(SUB_C(s, '#5a7a26'), SUB_C(s.clone().rotateY(Math.PI / 2), '#5a7a26'));
+  for (let k = 0; k < 9; k++) { const y = 2.5 + k * 1.3, sd = k % 2 ? 1 : -1; P.push(SUB_C(new THREE.PlaneGeometry(0.34, 1.6, 1, 2).translate(0, 0.8, 0).rotateZ(-sd * 0.75).translate(sd * 0.1, y, 0).rotateY(k * 1.3), k % 3 ? '#8aa83a' : '#a8b448')); }
+  P.push(SUB_C(new THREE.SphereGeometry(0.22, 6, 4).translate(0, H, 0), '#b8a040'));
+  return merge(P);
+}
+function SUB_iSw(n) { return new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); }
+function SUB_swimMesh(geo, mat, list, grp) {   // list: { x, y, z, rx, rz, sp, ph, sc, c? }
+  const n = list.length, iw = SUB_iSw(n); geo.setAttribute('iSw', iw);
+  const m = new THREE.InstancedMesh(geo, mat, n); m.frustumCulled = false; const M4 = SUB.tmpM;
+  list.forEach((s, i) => { M4.makeScale(s.sc, s.sc, s.sc).setPosition(s.x, s.y, s.z); m.setMatrixAt(i, M4); iw.setXYZW(i, s.rx, s.rz, s.sp, s.ph); if (s.c) m.setColorAt(i, new THREE.Color(s.c)); });
+  if (m.instanceColor) m.instanceColor.needsUpdate = true;
+  SUB.deepRes.push(geo); grp.add(m); return m;
+}
+function SUB_deepBuild() {
+  if (SUB.deep) return;
+  const t0 = performance.now(), lo = SUB_lo(), ulq = !!(typeof ULQ !== 'undefined' && ULQ.on), L = SUB_layout();
+  SUB.deepRes = []; const G = new THREE.Group(); G.name = 'subDeep'; SUB.deep = G;
+  const add = (geo, mat) => { SUB.deepRes.push(geo); const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; G.add(m); return m; };
+  const lit = SUB_mk(0), em = SUB_mk(0, { em: 1.1 });
+  // sea floor, props, glowing crystals / vents
+  add(SUB_seabedGeo(ulq ? 6 : lo ? 5 : 3), lit);
+  const [pg, eg] = SUB_propsGeo(lo); add(pg, SUB_mk(0, { side: THREE.DoubleSide })); if (eg) add(eg, em);
+  // kelp forest (instanced, shader sway)
+  { const n = ulq ? 90 : lo ? 130 : 260, kg = SUB_kelpGeo(), km = new THREE.InstancedMesh(kg, SUB_mk(1, { side: THREE.DoubleSide }), n); km.frustumCulled = false; SUB.deepRes.push(kg);
+    const M4 = SUB.tmpM, q = SUB.tmpQ; let i = 0;
+    for (let k = 0; i < n && k < n * 3; k++) {
+      const a = SUB_h2(k, 61) * 6.28, d = Math.sqrt(SUB_h2(k, 62)) * SUB_KELP.R, x = SUB_KELP.x + Math.cos(a) * d * 1.15, z = SUB_KELP.z + Math.sin(a) * d;
+      const y = SUB_floor(x, z); if (y < -50) continue; const h = 9 + SUB_h2(k, 63) * 11;
+      M4.compose(SUB.tmpP.set(x, y - 0.2, z), q.setFromAxisAngle(SUB.tmpV.set(0, 1, 0), SUB_h2(k, 64) * 6.28), SUB.tmpV.setScalar(h / 14)); km.setMatrixAt(i++, M4);
+    }
+    km.count = i; G.add(km); }
+  // swimmers: sardine schools (kelp) + rockfish (wreck) share one instanced fish
+  { const fish = [], per = ulq ? 12 : lo ? 16 : 28;
+    [[SUB_KELP.x - 10, -30, SUB_KELP.z + 5, 14, 9, 0.24], [SUB_KELP.x + 18, -26, SUB_KELP.z - 14, 10, 12, -0.3], [SUB_KELP.x - 4, -34, SUB_KELP.z - 22, 16, 10, 0.2]].forEach(([x, y, z, rx, rz, sp], si) => {
+      for (let i = 0; i < per; i++) { const j = k => SUB_h2(si * 100 + i, k) - 0.5; fish.push({ x: x + j(1) * 4, y: y + j(2) * 4, z: z + j(3) * 4, rx: rx + j(4) * 2, rz: rz + j(5) * 2, sp: sp * (1 + j(6) * 0.08), ph: j(7) * 0.6 + si, sc: 1.5 + j(8) * 0.3, c: '#c8d6e6' }); } });
+    const wp = L.wl(0, 13, 0);
+    for (let i = 0; i < (ulq ? 8 : lo ? 10 : 18); i++) { const j = k => SUB_h2(500 + i, k) - 0.5; fish.push({ x: wp.x + j(1) * 6, y: wp.y + j(2) * 5, z: wp.z + j(3) * 6, rx: 12 + j(4) * 4, rz: 20 + j(5) * 6, sp: 0.09 * (1 + j(6) * 0.2) * (i % 2 ? 1 : -1), ph: j(7) * 6.28, sc: 2.2 + j(8) * 0.5, c: '#ff8a3a' }); }
+    const g = zooGeoFish(); SUB.fish = { m: SUB_swimMesh(g, SUB_mk(2), fish, G), list: fish }; }
+  { const rays = [[1300, -150, 16, 10, 0.07], [1270, -40, 14, 9, -0.08], [1330, -230, 18, 11, 0.06]].map(([x, z, rx, rz, sp], i) => ({ x, y: SUB_floor(x, z) + 2.2, z, rx, rz, sp, ph: i * 2.1, sc: 1.6 }));
+    SUB.rays = { m: SUB_swimMesh(zooGeoRay(), SUB_mk(3), rays, G), list: rays };
+    const tur = [[SUB_KELP.x + 5, -24, SUB_KELP.z + 2, 18, 14, -0.06], [SUB_KELP.x - 12, -28, SUB_KELP.z - 10, 12, 16, 0.07]].map(([x, y, z, rx, rz, sp], i) => ({ x, y, z, rx, rz, sp, ph: i * 3, sc: 1.6 }));
+    SUB.turt = { m: SUB_swimMesh(zooGeoTurtle(), SUB_mk(3), tur, G), list: tur }; }
+  { const jel = [], jc = ['#ff7ad8', '#7ae0ff', '#c89aff', '#9affd0'];
+    for (let i = 0; i < (lo ? 6 : 12); i++) { const j = k => SUB_h2(700 + i, k); const x = (i % 2 ? SUB_CAVE.x0 - 6 : SUB_CAVE.x1 + 6) + (j(1) - 0.5) * 10, z = SUB_CAVE.z + (j(2) - 0.5) * 14; jel.push({ x, y: SUB_floor(x, z) + 5 + j(3) * 6, z, rx: 0.9, rz: 0, sp: 1 + j(4), ph: j(5) * 6.28, sc: 1.5 + j(6) * 0.8, c: jc[i % 4] }); }
+    const jg = SUB_C(zooGeoJelly(), '#ffffff'); SUB.jel = { m: SUB_swimMesh(jg, SUB_mk(4, { add: true, em: 1.4 }), jel, G), list: jel }; }
+  // anglerfish: body + glowing lure (same swim attributes → move together)
+  { const ang = []; for (let i = 0; i < (lo ? 4 : 6); i++) { const z = -250 + i * 46 + SUB_h2(i, 81) * 10, x = SUB_tx(z) + (SUB_h2(i, 82) - 0.5) * 10; ang.push({ x, y: SUB_floor(x, z) + 3 + SUB_h2(i, 83) * 3, z, rx: 3 + SUB_h2(i, 84) * 3, rz: 4 + SUB_h2(i, 85) * 3, sp: (i % 2 ? 1 : -1) * 0.12, ph: i * 1.7, sc: 1.3 }); }
+    const B = [SUB_C(new THREE.DodecahedronGeometry(0.6, lo ? 0 : 1).scale(1, 0.85, 1.25), '#3a2e2a'), SUB_C(new THREE.BoxGeometry(0.9, 0.25, 0.5).translate(0, -0.35, 0.6), '#2a201c'),
+      SUB_C(new THREE.BoxGeometry(0.04, 0.5, 0.4).translate(0, 0, -0.9), '#3a2e2a'), SUB_C(new THREE.CylinderGeometry(0.015, 0.02, 0.9, 4).rotateX(0.7).translate(0, 0.75, 0.75), '#4a3a30')];
+    for (let k = 0; k < 6; k++) B.push(SUB_C(new THREE.ConeGeometry(0.03, 0.12, 4).rotateX(Math.PI).translate(-0.3 + k * 0.12, -0.2, 0.83), '#f0f0e0'));
+    const bm = SUB_swimMesh(merge(B), SUB_mk(2), ang, G), lg = SUB_C(new THREE.SphereGeometry(0.11, 6, 4).translate(0, 1.08, 1.12), '#7affe0');
+    SUB.ang = { m: bm, list: ang }; SUB.lureIM = SUB_swimMesh(lg, SUB_mk(2, { em: 2.2 }), ang, G); }
+  // giant squid + humpback whale: single meshes moved on the CPU (shared clock → everybody sees them at the same place)
+  { const S = [SUB_C(new THREE.ConeGeometry(1.1, 5, 10).rotateX(Math.PI / 2).translate(0, 0, 2.6), '#a8383a'), SUB_C(new THREE.SphereGeometry(0.9, 8, 6).scale(1, 0.9, 1.1).translate(0, 0, -0.2), '#b04040'),
+      SUB_C(new THREE.SphereGeometry(0.22, 6, 4).translate(0.75, 0.2, -0.2), '#e8e0c0'), SUB_C(new THREE.SphereGeometry(0.22, 6, 4).translate(-0.75, 0.2, -0.2), '#e8e0c0'), SUB_C(new THREE.BoxGeometry(2.6, 0.08, 1.2).translate(0, 0, 4.4), '#5a1a1a')];
+    for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2; S.push(SUB_C(new THREE.BoxGeometry(0.16, 0.16, 4.5).translate(Math.cos(a) * 0.45, Math.sin(a) * 0.45, -3.2), '#a03434')); }
+    for (const sd of [-1, 1]) S.push(SUB_C(new THREE.BoxGeometry(0.1, 0.1, 9).translate(sd * 0.3, 0, -5.5), '#902e2e'), SUB_C(new THREE.BoxGeometry(0.35, 0.12, 1.2).translate(sd * 0.3, 0, -10.2), '#902e2e'));
+    const sg = merge(S); SUB.deepRes.push(sg); SUB.squid = new THREE.Mesh(sg, SUB_mk(5, { em: 0.22 })); SUB.squid.scale.setScalar(1.6); SUB.squid.frustumCulled = false; G.add(SUB.squid);
+    const Wh = [SUB_C(new THREE.SphereGeometry(1, lo ? 10 : 14, lo ? 8 : 10).scale(2.2, 2.0, 7.5), '#2e3a48'), SUB_C(new THREE.SphereGeometry(1, 10, 6, 0, Math.PI * 2, Math.PI * 0.55, Math.PI * 0.45).scale(2.05, 1.9, 6.6).translate(0, -0.05, 0.6), '#c8ccd0'),
+      SUB_C(new THREE.BoxGeometry(5.2, 0.18, 1.2).rotateZ(-0.35).rotateY(-0.3).translate(3.6, -1.0, 2.4), '#2e3a48'), SUB_C(new THREE.BoxGeometry(5.2, 0.18, 1.2).rotateZ(0.35).rotateY(0.3).translate(-3.6, -1.0, 2.4), '#2e3a48'),
+      SUB_C(new THREE.ConeGeometry(1.0, 4, 8).rotateX(-Math.PI / 2).translate(0, 0, -8.6), '#2e3a48'), SUB_C(new THREE.BoxGeometry(6.5, 0.22, 1.6).translate(0, 0, -11), '#26303c')];
+    const wg = merge(Wh); SUB.deepRes.push(wg); SUB.whale = new THREE.Mesh(wg, SUB_mk(6)); SUB.whale.frustumCulled = false; SUB.whale.visible = false; G.add(SUB.whale); }
+  // bubbles from the vents
+  { const bl = []; for (const v of L.vents) for (let i = 0; i < (lo ? 6 : 12); i++) bl.push({ x: v.x + (SUB_h2(i, 91) - 0.5) * 0.8, y: v.y + 6, z: v.z + (SUB_h2(i, 92) - 0.5) * 0.8, rx: 26, rz: 0.25, sp: 1.4 + SUB_h2(i, 93), ph: SUB_h2(i, 94) * 26, sc: 0.5 + SUB_h2(i, 95) * 0.7 });
+    const bg = SUB_C(new THREE.OctahedronGeometry(0.14, 0), '#c8e8ff'), bm = SUB_mk(7, { em: 0.5 }); const m = SUB_swimMesh(bg, bm, bl, G);
+    const iw = bg.attributes.iSw; bl.forEach((b, i) => iw.setXYZW(i, b.rx, b.sp, b.rz, b.ph)); }   // bubbles read iSw as (height, speed, wobble, phase)
+  // research samples (lit body + glowing beacon), mission survey markers
+  { const n = 12, sg = merge([SUB_C(new THREE.DodecahedronGeometry(0.4, 0).scale(1, 0.7, 1), '#ffffff'), SUB_C(new THREE.CylinderGeometry(0.02, 0.02, 0.9, 4).translate(0, 0.5, 0), '#2a2d33')]);
+    const bg = SUB_C(new THREE.SphereGeometry(0.16, 6, 4).translate(0, 1.0, 0), '#ffb020');
+    SUB.smpIM = new THREE.InstancedMesh(sg, SUB_mk(0), n); SUB.smpB = new THREE.InstancedMesh(bg, SUB_mk(0, { em: 2.0 }), n); SUB.deepRes.push(sg, bg);
+    const cols = ['#6a9a3a', '#7a5a3a', '#e86a8a', '#b86a3a', '#6aa0c8', '#5af0ff', '#c070ff', '#e8c040', '#5a4030', '#2a2a2a', '#ff5a5a', '#e8d040'];
+    for (let i = 0; i < n; i++) SUB.smpIM.setColorAt(i, new THREE.Color(cols[i]));
+    for (const m of [SUB.smpIM, SUB.smpB]) { m.frustumCulled = false; G.add(m); }
+    SUB_smpShow();
+    const mg = SUB_C(new THREE.TorusGeometry(2.2, 0.16, 5, lo ? 16 : 24), '#2ad0ff'); SUB.misIM = new THREE.InstancedMesh(mg, SUB_mk(0, { em: 1.6 }), 6); SUB.deepRes.push(mg); SUB.misIM.frustumCulled = false; G.add(SUB.misIM); SUB_misShow(); }
+  scene.add(G);
+  try { PERF_scanGeo(); } catch (e) { }
+  try { MEM2.log.push(`sub.deep +${Math.round(performance.now() - t0)}ms`); } catch (e) { }
+}
+function SUB_deepFree() {
+  const G = SUB.deep; if (!G) return;
+  scene.remove(G);
+  G.traverse(o => { if (o.isInstancedMesh) o.dispose(); });
+  for (const r of SUB.deepRes) try { r.dispose(); } catch (e) { }
+  SUB.deep = null; SUB.deepRes = null; SUB.fish = SUB.rays = SUB.turt = SUB.jel = SUB.ang = SUB.lureIM = SUB.squid = SUB.whale = SUB.smpIM = SUB.smpB = SUB.misIM = null; SUB.deepT = 0;
+  try { MEM2.log.push('sub.deep -'); } catch (e) { }
+}
+function SUB_smpShow() {
+  if (!SUB.smpIM) return; const L = SUB_L(), lay = SUB_layout(), M4 = SUB.tmpM;
+  for (let i = 0; i < 12; i++) { const p = lay.smp[i]; if (L.smp[i] && !(SUB.sub && SUB.sub.dsb.clawI === i && SUB.sub.dsb.clawT > 0)) M4.makeScale(0, 0, 0); else M4.makeTranslation(p[0], p[1], p[2]); SUB.smpIM.setMatrixAt(i, M4); SUB.smpB.setMatrixAt(i, M4); }
+  SUB.smpIM.instanceMatrix.needsUpdate = SUB.smpB.instanceMatrix.needsUpdate = true;
+}
+function SUB_misShow() {
+  const m = SUB.misIM; if (!m) return; const M4 = SUB.tmpM, R = SUB.mis; let n = 0;
+  if (R) R.pts.forEach(p => { if (p.done) return; M4.makeRotationY(state.now * 0.6 + n).setPosition(p.x, p.y, p.z); m.setMatrixAt(n++, M4); });
+  m.count = n; m.instanceMatrix.needsUpdate = true;
+}
+// CPU positions of the swimmers (mirror of the vertex shader) for the species log / sonar
+function SUB_swimPos(s, t, out) { const a = t * s.sp + s.ph; out.x = s.x + Math.cos(a) * s.rx * s.sc; out.z = s.z + Math.sin(a) * s.rz * s.sc; out.y = s.y + Math.sin(t * 0.6 + s.ph * 3) * 0.25 * s.sc; return out; }
+function SUB_whalePos(ms) {   // passes over the zone for 170 s every 300 s
+  const T = ms / 1000, cyc = Math.floor(T / 300), t = T - cyc * 300; if (t > 170) return null;
+  const u = t / 170, za = SUB_D.z0 + 40 + SUB_h2(cyc, 1) * 200, zb = SUB_D.z0 + 40 + SUB_h2(cyc, 2) * 200, flip = SUB_h2(cyc, 3) < 0.5;
+  const xa = flip ? SUB_D.x1 + 60 : SUB_D.x0 - 60, xb = flip ? SUB_D.x0 - 60 : SUB_D.x1 + 60;
+  return { x: lerp(xa, xb, u), z: lerp(za, zb, u), y: -32 + 5 * Math.sin(u * Math.PI * 3), h: Math.atan2(xb - xa, zb - za) };
+}
+function SUB_squidPos(ms) {   // drifts along the trench floor, hidden part of the time (rare)
+  const T = ms / 1000, cyc = Math.floor(T / 420), t = T - cyc * 420; if (t > 250) return null;
+  const u = t / 250, dir = cyc % 2 ? 1 : -1, z = dir > 0 ? lerp(-255, 15, u) : lerp(15, -255, u), x = SUB_tx(z) + 6 * Math.sin(u * 9);
+  return { x, z, y: SUB_floor(x, z) + 7 + 2 * Math.sin(u * 13), h: dir > 0 ? 0 : Math.PI };
+}
+function SUB_deepTick(dt) {
+  const C = camera.position, d = Math.hypot(Math.max(0, SUB_D.x0 - C.x, C.x - SUB_D.x1), Math.max(0, SUB_D.z0 - C.z, C.z - SUB_D.z1));
+  SUB.dChk = (SUB.dChk || 0) + dt;
+  if (SUB.dChk > 0.5) {
+    const k = SUB.dChk; SUB.dChk = 0;
+    if (!SUB.deep) { if (C.y < -3 && d < 140) SUB_deepBuild(); }
+    else { const surf = C.y > -0.6, away = d > 230; SUB.deepT = surf || away ? SUB.deepT + k : 0; if (SUB.deepT > (away ? 5 : 15)) SUB_deepFree(); }
+  }
+  const G = SUB.deep; if (!G) return;
+  G.visible = !!underwaterFx.on;
+  const ms = SUB_now();
+  if (SUB.whale) { const w = SUB_whalePos(ms); SUB.whale.visible = !!w; if (w) { SUB.whale.position.set(w.x, w.y, w.z); SUB.whale.rotation.set(0, w.h, 0); } SUB.whaleP = w; }
+  if (SUB.squid) { const q = SUB_squidPos(ms); SUB.squid.visible = !!q; if (q) { SUB.squid.position.set(q.x, q.y, q.z); SUB.squid.rotation.set(0.1 * Math.sin(state.now * 0.4), q.h, 0); } SUB.squidP = q; }
+  if (SUB.mis && SUB.misIM && (SUB.fr & 3) === 0) SUB_misShow();
+}
+
+// ---------------- 🦾 claw arm + research samples
+function SUB_nearSmp(c) {
+  if (!c || !SUB.deep) return -1; const L = SUB_L(), lay = SUB_layout(), p = c.group.position;
+  if (!SUB_inD(p.x, p.z, 10)) return -1;
+  let best = -1, bd = 4.8;
+  for (let i = 0; i < 12; i++) { if (L.smp[i]) continue; const s = lay.smp[i], dd = Math.hypot(s[0] - p.x, s[1] - (p.y - 0.9), s[2] - p.z); if (dd < bd) { bd = dd; best = i; } }
+  return best;
+}
+function SUB_claw() {
+  const c = state.inCar; if (!c || !c.dsb || c.dsb.clawT > 0) return;
+  const i = SUB_nearSmp(c); if (i < 0) { floatText('🦾 Yakında numune yok · sonarda sarı noktalar'); return; }
+  c.dsb.clawT = 1.3; c.dsb.clawI = i; try { AudioSys.tone(260, 0.25, 0.05, 'square', 1.4); } catch (e) { }
+}
+function SUB_take(i, shared) {
+  const L = SUB_L(); if (i < 0 || i > 11 || L.smp[i]) return;
+  L.smp[i] = Date.now(); const D = SUB_SMP[i], pay = D.pay;
+  earn(pay, '🧪 Derin Mavi numunesi'); L.earn += pay;
+  try { AudioSys.pickup(); } catch (e) { } haptic([30, 30, 60]);
+  const n = SUB_nSmp();
+  showBig(`${D.ic} NUMUNE ${n}/12`, '#7dffd0', 3, `${D.n} · +$${pay}${shared ? ' · pilotun kıskacından' : ''}`);
+  if (n === 12) { earn(3000, '🧪 Derin Mavi koleksiyonu'); L.earn += 3000; setTimeout(() => showBig('🧪 12 NUMUNENİN HEPSİ', '#ffd23a', 4, 'Araştırma koleksiyonu tamam · +$3.000'), 3200); }
+  if (!shared && SUB.pasId) SUB_net({ t: 'dsub', k: 'smp', i, to: SUB.pasId });
+  SUB_smpShow();
+  try { saveGame(); } catch (e) { }
+}
+
+// ---------------- 📡 sonar: ping (ring + blips), mission survey points, coverage map
+function SUB_myPos() {   // the sub I am in (driver or passenger) → { p, h, c }
+  const c = state.inCar; if (c && c.dsb) return { p: c.group.position, h: c.h, c, own: true };
+  const r = SUB.ride; if (r && r.veh) return { p: r.veh.group.position, h: r.r, c: r.veh, own: false };
+  return null;
+}
+function SUB_ping(remote) {
+  const me = SUB_myPos(); if (!me) return;
+  if (!remote && SUB.png && state.now - SUB.png.t0 < 1.2) return;
+  const L = SUB_L(), p = me.p, R = SUB_sonR();
+  SUB.png = { t0: state.now };
+  try { AudioSys.tone(1250, 0.35, remote ? 0.04 : 0.07, 'sine'); AudioSys.tone(1250, 0.3, 0.025, 'sine', 0, 0.5); } catch (e) { }
+  // creatures show up after a ping (fade out on the HUD)
+  const bl = [], t = SUB.U ? SUB.U.uT.value : state.now, o = { x: 0, y: 0, z: 0 };
+  const push = (x, z, col) => { if (Math.hypot(x - p.x, z - p.z) < R) bl.push({ x, z, col }); };
+  for (const S of [SUB.fish, SUB.rays, SUB.turt, SUB.jel, SUB.ang]) if (S) for (let i = 0; i < S.list.length; i += S === SUB.fish ? 7 : 1) { const q = S === SUB.jel ? S.list[i] : SUB_swimPos(S.list[i], t, o); push(q.x, q.z, '#ff6a5a'); }
+  if (SUB.whaleP) push(SUB.whaleP.x, SUB.whaleP.z, '#ff9a5a'); if (SUB.squidP) push(SUB.squidP.x, SUB.squidP.z, '#ff4a8a');
+  SUB.blips = bl;
+  if (remote) return;
+  L.pings++;
+  // coverage map: cells within half the sonar range
+  if (SUB_inD(p.x, p.z, 60)) { const cw = (SUB_D.x1 - SUB_D.x0) / 32, ch = (SUB_D.z1 - SUB_D.z0) / 32, rr = R * 0.5;
+    for (let j = 0; j < 32; j++) for (let i = 0; i < 32; i++) { const x = SUB_D.x0 + (i + 0.5) * cw, z = SUB_D.z0 + (j + 0.5) * ch; if (Math.hypot(x - p.x, z - p.z) < rr) L.cov[j] |= (1 << i); } }
+  // mission survey points
+  const M = SUB.mis;
+  if (M && me.own) {
+    let got = 0; for (const q of M.pts) if (!q.done && Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) < 30) { q.done = 1; got++; }
+    if (got) { const n = M.pts.filter(q => q.done).length; floatText(`📡 Ölçüm noktası ${n}/${M.pts.length} haritalandı`); try { AudioSys.tone(1660, 0.2, 0.06, 'triangle', 0, 0.15); } catch (e) { } SUB_misShow(); if (n === M.pts.length) SUB_misDone(); }
+  }
+  // share the ping with the other seat
+  if (me.own && SUB.pasId) SUB_net({ t: 'dsub', k: 'png', to: SUB.pasId }); else if (!me.own && state.passenger) SUB_net({ t: 'dsub', k: 'png', to: state.passenger });
+}
+function SUB_covPct() { const L = SUB_L(); let n = 0; for (const r of L.cov) { let v = r >>> 0; while (v) { n += v & 1; v >>>= 1; } } return Math.round(n / 1024 * 100); }
+function SUB_mis(k) {
+  const L = SUB_L(), D = SUB_MIS[k]; if (!D) return false;
+  if (!SUB.rent) { floatText('🚤 Önce denizaltı kirala'); return false; }
+  if (D.hull && !L.up.hull) { floatText('🛡 Bu görev için titanyum gövde gerekir (istasyon)'); return false; }
+  const lay = SUB_layout();
+  SUB.mis = { k, pts: lay.mis[k].map(([x, y, z]) => ({ x, y, z, done: 0 })), t0: state.now };
+  SUB_misShow();
+  showBig(`📡 ${D.n}`, '#2ad0ff', 3.5, `${D.d} · camgöbeği halkalar sonarda ve haritada`);
+  return true;
+}
+function SUB_misDone() {
+  const M = SUB.mis; if (!M) return; const L = SUB_L(), D = SUB_MIS[M.k], first = !L.mis[M.k], pay = first ? D.pay : Math.round(D.pay * 0.3);
+  L.mis[M.k] = Math.max(1, (L.mis[M.k] || 0) + 1); earn(pay, '📡 Sonar haritalama'); L.earn += pay; SUB.mis = null; SUB_misShow();
+  showBig(`📡 ${D.n.toUpperCase()} TAMAM`, '#7dffd0', 4, `${first ? 'İlk haritalama' : 'Tekrar ölçüm'} · +$${pay}`);
+  try { AudioSys.success(); } catch (e) { }
+  try { saveGame(); } catch (e) { }
+}
+
+// ---------------- 🐟 species log
+function SUB_spTick() {
+  const me = SUB_myPos(); if (!me || !SUB.deep || !underwaterFx.on) return;
+  const L = SUB_L(), p = me.p, t = SUB.U.uT.value, o = { x: 0, y: 0, z: 0 }, lit = me.c && me.c.dsb && me.c.dsb.lt;
+  const seen = (id, x, y, z) => { if (L.sp[id]) return; const S = SUB_SP.find(s => s.id === id); if (Math.hypot(x - p.x, y - p.y, z - p.z) > S.r * (lit ? 1.6 : 1)) return;
+    L.sp[id] = Date.now(); const n = SUB_nSp(); showBig(`${S.ic} YENİ TÜR ${n}/8`, '#9ad8ff', 3, `${S.n} · Derin Mavi tür günlüğüne eklendi`); try { AudioSys.tone(880, 0.18, 0.06, 'triangle'); AudioSys.tone(1320, 0.25, 0.05, 'triangle', 0, 0.16); } catch (e) { } };
+  const chk = (S, id, from = 0, to) => { if (!S) return; for (let i = from; i < (to ?? S.list.length); i += 2) { const q = S === SUB.jel ? S.list[i] : SUB_swimPos(S.list[i], t, o); seen(id, q.x, q.y, q.z); } };
+  const nf = SUB.fish ? SUB.fish.list.filter(f => f.c === '#c8d6e6').length : 0;
+  chk(SUB.fish, 'sard', 0, nf); chk(SUB.fish, 'kaya', nf); chk(SUB.rays, 'vatoz'); chk(SUB.turt, 'kapl'); chk(SUB.jel, 'jel'); chk(SUB.ang, 'fener');
+  if (SUB.squidP) seen('murek', SUB.squidP.x, SUB.squidP.y, SUB.squidP.z);
+  if (SUB.whaleP) { seen('balina', SUB.whaleP.x, SUB.whaleP.y, SUB.whaleP.z); if (Math.hypot(SUB.whaleP.x - p.x, SUB.whaleP.z - p.z) < 160 && (SUB.songT -= 0.5) <= 0) { SUB.songT = MR(6, 12); try { const f = MR(120, 200); AudioSys.tone(f, 2.2, 0.05, 'sine', 1.6); AudioSys.tone(f * 1.5, 1.6, 0.025, 'sine', 0.7, 1.2); } catch (e) { } } }
+}
+
+// ---------------- 📊 depth log (also as a passenger)
+function SUB_logTick(dt) {
+  const me = SUB_myPos(), L = SUB_L();
+  const depth = me ? Math.max(0, waterY(me.p.x, me.p.z) - 0.45 - me.p.y) : 0;
+  let D = SUB.dive;
+  if (me && depth > 3 && !D) { D = SUB.dive = { t0: state.now, max: depth, smp: SUB_nSmp(), duo: !!(SUB.pasId || !me.own), d30: false, sh: 0 }; }
+  if (!D) return;
+  if (me && depth > 0.8) { D.sh = 0; D.max = Math.max(D.max, depth); L.time += dt; if (depth > L.maxD) L.maxD = depth; if (SUB.pasId || !me.own) D.duo = true;
+    if (depth > 30 && !D.d30) { D.d30 = true; try { hubEv('subD'); } catch (e) { } } return; }
+  if ((D.sh += dt) < 2 && me) return;
+  SUB.dive = null; const dur = state.now - D.t0; if (dur < 10) return;
+  L.dives++; if (D.duo && D.max > 20) L.duo++;
+  L.log.unshift({ d: Date.now(), m: Math.round(D.max), s: Math.round(dur), n: SUB_nSmp() - D.smp, p: D.duo ? 1 : 0 }); if (L.log.length > 10) L.log.length = 10;
+  floatText(`📊 Dalış kaydedildi · ${Math.round(D.max)} m · ${SUB_fmtT(dur)}`);
+}
+
+// ---------------- 🌑 darkness with depth (wraps the existing underwater effect) + headlight uniforms
+function SUB_fx() {
+  const U = SUB_U(), cam = camera.position, under = !!underwaterFx.on && !state.interior;
+  U.uT.value = state.now; U.uDay.value = 1 - (typeof nightF === 'number' ? nightF : 0);
+  // headlight source: my sub, the sub I ride in, else the nearest friend's sub with lights on
+  let src = null, lt = 0;
+  const c = state.inCar;
+  if (c && c.dsb) { src = c.group; lt = c.dsb.lt; }
+  else if (SUB.ride && SUB.ride.veh) { src = SUB.ride.veh.group; lt = SUB.ride.veh.dsb ? SUB.ride.veh.dsb.lt : 0; }
+  else if (MP.on) { let bd = 70; for (const r of MP.remotes.values()) if (r.veh && r.veh.dsb && r.veh.dsb.lt) { const d = Math.hypot(r.x - cam.x, r.z - cam.z); if (d < bd) { bd = d; src = r.veh.group; lt = 1; } } }
+  if (src && src.position.y < waterY(src.position.x, src.position.z) - 0.7) {
+    SUB.tmpE.copy(src.rotation); U.uSP.value.set(0, -0.55, 1.9).applyEuler(SUB.tmpE).add(src.position); U.uSD.value.set(0, -0.14, 1).normalize().applyEuler(SUB.tmpE); U.uLt.value = lt ? 1 : 0;
+  } else U.uLt.value = 0;
+  const depth = under ? Math.max(0, waterY(cam.x, cam.z) - cam.y) : 0, deep = under && (depth > 12 || !!SUB.deep || !!(c && c.dsb) || !!SUB.ride);
+  if (deep) {
+    const k = smooth(2, 95, depth), day = 0.25 + 0.75 * U.uDay.value, fc = scene.fog.color;
+    fc.setRGB(lerp(0.03 * day, 0.002, k), lerp(0.17 * day, 0.008, k), lerp(0.24 * day, 0.018, k));
+    scene.fog.near = 0; scene.fog.far = lerp(95, 48, k) * (U.uLt.value ? 1.15 : 1);
+    U.uFogC.value.copy(fc); U.uFogF.value = scene.fog.far;
+    const f = 0.1 + 0.9 * Math.exp(-depth / 25); sunLight.intensity *= f; hemi.intensity *= f; if (typeof ULQ !== 'undefined' && ULQ.amb) ULQ.amb.intensity *= f;
+  } else if (under) { U.uFogC.value.copy(scene.fog.color); U.uFogF.value = scene.fog.far; }
+  // sky / clouds / stars hidden below the surface, background = water colour
+  const hide = under && depth > 2.5;
+  if (hide && !SUB.skyOff) { SUB.skyOff = { s: sky.visible, c: clouds ? clouds.visible : null, st: stars ? stars.visible : null, bg: scene.background }; sky.visible = false; if (clouds) clouds.visible = false; if (stars) stars.visible = false; SUB.bgC = SUB.bgC || new THREE.Color(); scene.background = SUB.bgC; }
+  if (SUB.skyOff) {
+    if (hide) SUB.bgC.copy(scene.fog.color);
+    else { const o = SUB.skyOff; SUB.skyOff = null; sky.visible = o.s; if (clouds && o.c !== null) clouds.visible = o.c; if (stars && o.st !== null) stars.visible = o.st; if (scene.background === SUB.bgC) scene.background = o.bg; }
+  }
+  // the subs themselves stay readable in the dark: a little self-light on hull and trim (scaled with depth)
+  if (SUB.mT) { const kd = under ? smooth(4, 60, depth) : 0; if (Math.abs(kd - (SUB.kd || 0)) > 0.01) { SUB.kd = kd; SUB.mT.emissive.setScalar(0.09 * kd); } const subs = [SUB.sub]; if (MP.on) for (const r of MP.remotes.values()) if (r.veh && r.veh.dsb) subs.push(r.veh); for (const c of subs) if (c && c.paintM && c.paintM.emissive) c.paintM.emissive.copy(c.paintM.color).multiplyScalar(0.22 * SUB.kd); }
+  if (SUB.vig) { const v = under ? smooth(6, 90, depth) * 0.85 : 0; if (Math.abs(v - (SUB.vigV || 0)) > 0.01) { SUB.vigV = v; SUB.vig.style.opacity = v.toFixed(2); } }
+}
+{ const f0 = underwaterFx; underwaterFx = function () { f0(); try { SUB_fx(); } catch (e) { if (!SUB.fxErr) { SUB.fxErr = 1; console.error('sub fx', e); } } }; }
+
+// ---------------- 🧭 HUD: sonar (heading-up radar) + depth, battery, hull, ballast, warnings; touch buttons
+function SUB_dom() {
+  if (SUB.hud) return;
+  const h = document.createElement('div'); h.id = 'subHud';
+  h.innerHTML = '<canvas id="subCv" width="120" height="120"></canvas><div id="subTx"></div>';
+  (($('hud')) || document.body).appendChild(h); SUB.hud = h; SUB.cv = h.querySelector('canvas'); SUB.cx = SUB.cv.getContext('2d'); SUB.tx = h.querySelector('#subTx');
+  const v = document.createElement('div'); v.id = 'subVig'; document.body.appendChild(v); SUB.vig = v;
+  const T = $('touch'); if (!T) return;
+  const o = { passive: false };
+  for (const [id, html, key, fn] of [['subUp', '▲<br><small>YÜKSEL</small>', 'TUp'], ['subDn', '▼<br><small>DAL</small>', 'TDown'], ['subPing', '📡<br><small>SONAR</small>', null, () => SUB_ping()], ['subLt', '💡', null, SUB_light]]) {
+    const b = document.createElement('div'); b.className = 'btn subB'; b.id = id; b.innerHTML = html; T.appendChild(b); SUB.btn[id] = b;
+    b.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); b.classList.add('down'); if (key) keys[key] = true; if (fn) fn(); }, o);
+    const up = e => { e.preventDefault(); b.classList.remove('down'); if (key) keys[key] = false; }; b.addEventListener('touchend', up, o); b.addEventListener('touchcancel', up, o);
+  }
+}
+try { HUDX_REG.push(hudxR('subHud', '🌊 Denizaltı göstergesi', 'hud', 't'), hudxR('subUp', '▲ Denizaltı yüksel', 'touch', 'bmfx', 'c'), hudxR('subDn', '▼ Denizaltı dal', 'touch', 'bmfx', 'c'), hudxR('subPing', '📡 Sonar', 'touch', 'bmfx', 'c'), hudxR('subLt', '💡 Denizaltı ışığı', 'touch', 'bmfx', 'c'));
+  for (const r of HUDX_REG.slice(-5)) HUDX_BY[r.id] = r; } catch (e) { console.error('sub hudx', e); }
+function SUB_light() { const c = state.inCar; if (!c || !c.dsb) return; c.dsb.lt = c.dsb.lt ? 0 : 1; floatText(c.dsb.lt ? '💡 Farlar açık' : '💡 Farlar kapalı'); try { AudioSys.tone(c.dsb.lt ? 900 : 600, 0.06, 0.04, 'square'); } catch (e) { } }
+function SUB_draw(me) {
+  const g = SUB.cx, W = 120, C = 60, R0 = 54; if (!g) return;
+  g.clearRect(0, 0, W, W);
+  g.fillStyle = 'rgba(2,24,20,0.85)'; g.beginPath(); g.arc(C, C, R0 + 4, 0, 7); g.fill();
+  g.strokeStyle = 'rgba(80,255,180,0.25)'; g.lineWidth = 1; for (const r of [R0 / 3, R0 * 2 / 3, R0]) { g.beginPath(); g.arc(C, C, r, 0, 7); g.stroke(); }
+  g.beginPath(); g.moveTo(C, C - R0); g.lineTo(C, C + R0); g.moveTo(C - R0, C); g.lineTo(C + R0, C); g.stroke();
+  const p = me.p, h = me.h, R = SUB_sonR(), L = SUB_L();
+  const at = (x, z) => { const d = Math.hypot(x - p.x, z - p.z); if (d > R) return null; const a = wrapA(h - Math.atan2(x - p.x, z - p.z)), r = d / R * R0; return [C + Math.sin(a) * r, C - Math.cos(a) * r]; };
+  const dot = (x, z, col, s = 3, lbl) => { const q = at(x, z); if (!q) return; g.fillStyle = col; g.beginPath(); g.arc(q[0], q[1], s, 0, 7); g.fill(); if (lbl) { g.font = 'bold 9px Arial'; g.fillText(lbl, q[0] + 5, q[1] + 3); } };
+  // ping sweep
+  if (SUB.png) { const t = state.now - SUB.png.t0; if (t < 1.6) { g.strokeStyle = `rgba(120,255,200,${(1 - t / 1.6).toFixed(2)})`; g.lineWidth = 2; g.beginPath(); g.arc(C, C, t / 1.6 * R0, 0, 7); g.stroke(); } }
+  else { const a = state.now * 2.2; g.strokeStyle = 'rgba(120,255,200,0.35)'; g.lineWidth = 2; g.beginPath(); g.moveTo(C, C); g.lineTo(C + Math.sin(a) * R0, C - Math.cos(a) * R0); g.stroke(); }
+  const lay = SUB_layout();
+  if (SUB_inD(p.x, p.z, R)) {
+    g.fillStyle = '#cfe'; const W0 = lay.wl(0, 0, 0); dot(W0.x, W0.z, '#9ab8c8', 4, '🚢'); dot((SUB_CAVE.x0 + SUB_CAVE.x1) / 2, SUB_CAVE.z, '#b08aff', 4, '💎'); dot(SUB_KELP.x, SUB_KELP.z, '#6ac85a', 4, '🌿'); dot(lay.vents[1].x, lay.vents[1].z, '#ff7a3a', 4, '🌋');
+    for (let i = 0; i < 12; i++) if (!L.smp[i]) { const s = lay.smp[i]; dot(s[0], s[2], '#ffd23a', 2.6); }
+  }
+  dot(SUB_BUOY[0], SUB_BUOY[1], '#ffffff', 2.5); dot(SUB_ST.x, SUB_ST.z, '#2ad0ff', 3);
+  if (SUB.mis) for (const q of SUB.mis.pts) if (!q.done) dot(q.x, q.z, '#2ad0ff', 3.5);
+  if (SUB.png && state.now - SUB.png.t0 < 5) { const a = 1 - (state.now - SUB.png.t0) / 5; g.globalAlpha = a; for (const b of SUB.blips) dot(b.x, b.z, b.col, 2.2); g.globalAlpha = 1; }
+  if (MP.on) for (const r of MP.remotes.values()) if (r.veh && r.veh.kind === 'dsub' && r.veh !== me.c) dot(r.x, r.z, '#7dff7d', 3.5);
+  // own sub (bow up) + out-of-range arrow to the dive zone
+  g.fillStyle = '#ffd23a'; g.beginPath(); g.moveTo(C, C - 7); g.lineTo(C + 4, C + 5); g.lineTo(C - 4, C + 5); g.closePath(); g.fill();
+  if (!SUB_inD(p.x, p.z, 40)) { const a = wrapA(h - Math.atan2(SUB_D.cx - p.x, SUB_D.cz - p.z)); g.fillStyle = '#2ad0ff'; const x = C + Math.sin(a) * (R0 - 4), y = C - Math.cos(a) * (R0 - 4); g.beginPath(); g.arc(x, y, 4, 0, 7); g.fill(); }
+}
+function SUB_hudTick() {
+  const c = state.inCar, own = !!(c && c.dsb), r = state.passenger ? MP.remotes.get(state.passenger) : null, ride = r && r.veh && r.veh.kind === 'dsub' ? r : null;
+  SUB.ride = ride;
+  document.body.classList.toggle('subOn', own); document.body.classList.toggle('subPas', !!ride);
+  if (!SUB.hud) return;
+  if (!own && !ride) { if (SUB.hud.style.display !== 'none') SUB.hud.style.display = 'none'; SUB.near = -1; return; }
+  SUB.hud.style.display = 'flex';
+  const me = SUB_myPos(); SUB_draw(me);
+  let S, depth, info = '';
+  if (own) { S = c.dsb; depth = Math.max(0, waterY(c.group.position.x, c.group.position.z) - 0.45 - c.y); }
+  else { const sn = r.snaps && r.snaps[r.snaps.length - 1], q = sn && Array.isArray(sn.dsb) ? sn.dsb : [1, 100, 100, 0, 1, 0]; S = { lt: q[0], bat: q[1], hull: q[2], bal: 0, em: 0 }; depth = Math.max(0, waterY(r.x, r.z) - 0.45 - r.y); info = `👥 Yolcu koltuğundasın · pilot: ${esc(r.info.name)}`; }
+  const lim = SUB_maxD(), dc = depth > lim ? '#ff5a5a' : depth > lim * 0.85 ? '#ffb030' : '#ffffff', sp = own ? Math.abs(carFwd(c)) * 1.944 : 0;
+  const bal = own ? (S.bal > 0.15 ? '▼'.repeat(1 + (S.bal > 0.6)) : S.bal < -0.15 ? '▲'.repeat(1 + (S.bal < -0.6)) : '◆') : '';
+  const bc = S.bat < 20 ? '#ff6a5a' : S.bat < 40 ? '#ffd23a' : '#7dffb0', hc = S.hull < 30 ? '#ff6a5a' : S.hull < 70 ? '#ffd23a' : '#7dffb0';
+  let warn = '';
+  if (own) {
+    if (S.em === 1) warn = '🔋 Batarya bitti · acil yüzeye çıkış'; else if (S.em === 2) warn = '🛡 Gövde çatladı · acil yüzeye çıkış';
+    else if (depth > lim) warn = `⚠ Basınç sınırı ${lim} m! Yüksel`; else if (S.bat < 15 && depth > 1) warn = '🔋 Batarya azaldı · yüzeye çık';
+    else if (S.hull < 30) warn = '🛡 Gövde hasarlı';
+  }
+  const n = own ? SUB_nearSmp(c) : -1; SUB.near = n;
+  const mis = SUB.mis ? `📡 ${SUB_MIS[SUB.mis.k].n}: ${SUB.mis.pts.filter(q => q.done).length}/${SUB.mis.pts.length}` : '';
+  const h = `<div class="s1"><b style="color:${dc}">🌊 ${Math.round(depth)} m</b> <small>/ ${lim} m</small> · <span style="color:${bc}">🔋 %${Math.round(S.bat)}</span> · <span style="color:${hc}">🛡 %${Math.round(S.hull)}</span></div>`
+    + (own ? `<div>↕ balast ${bal} · ${sp.toFixed(1)} kn · ${S.lt ? '💡 açık' : '💡 kapalı'}${SUB.pasId ? ' · 👥 2/2' : ''}</div>` : `<div>${info}</div>`)
+    + (warn ? `<div class="s2" style="color:#ff8a6a">${warn}</div>` : n >= 0 ? `<div class="s2">🦾 ${SUB_SMP[n].ic} ${SUB_SMP[n].n} · ${isTouch ? 'eylem düğmesi' : 'E'}</div>` : mis ? `<div class="s2">${mis}</div>` : '')
+    + (!isTouch && own && SUB.hint < 30 ? '<div class="s3">W/S itki · A/D dönüş · C/Shift dal · BOŞLUK yüksel · G sonar · V ışık · E kıskaç</div>' : '');
+  if (h !== SUB.hudKey) { SUB.hudKey = h; SUB.tx.innerHTML = h; }
+  if (own) SUB.hint += 0.1;
+}
+
+// ---------------- 🛎 station desk (shop menu)
+function SUB_deskItems() {
+  const L = SUB_L(), c = SUB.sub, it = [], inSub = !!(state.inCar && state.inCar === c);
+  it.push({ sec: `🌊 Derin Mavi · 🧪 ${SUB_nSmp()}/12 numune · 🐟 ${SUB_nSp()}/8 tür · 📡 ${SUB_nMis()}/3 görev · en derin ${Math.round(L.maxD)} m` });
+  if (!SUB.rent) it.push({ name: '🚤 Mini denizaltı kirala', desc: '2 kişilik · dolu batarya · iskeledeki sarı denizaltı · iskelede inince teslim edilir', price: 150, close: true, buy: () => { if (!SUB_rent()) state.money += 150; } });
+  else {
+    const S = c.dsb;
+    it.push({ sec: `🚤 Kiralık denizaltın · 🔋 %${Math.round(S.bat)} · 🛡 %${Math.round(S.hull)}` });
+    it.push({ name: '🚤 Destek teknesiyle dalış noktasına çekil', desc: 'Derin Mavi şamandırasına bırakılırsın (yaklaşık 800 m açık deniz)', price: 40, close: true, dis: state.inCar && !inSub ? 'ARAÇTAN İN' : null, buy: () => { if (!SUB_tow()) state.money += 40; } });
+    it.push({ name: '⚓ Denizaltıyı istasyona getir ve teslim et', desc: `Dışarıda kalan denizaltı iskeleye çekilir${S.hull < 100 ? ` · onarım $${Math.round((100 - S.hull) * 4)}` : ''}`, price: 0, btn: 'TESLİM', dis: inSub ? 'İÇİNDESİN' : null, close: true, buy: () => SUB_endRent() });
+  }
+  it.push({ sec: '📡 Sonar haritalama görevleri' });
+  SUB_MIS.forEach((D, k) => it.push({ name: `${L.mis[k] ? '✅' : D.ic} ${D.n}`, desc: `${D.d} · ${L.mis[k] ? 'tekrar: %30 ödül' : `ödül $${D.pay}`}`, price: 0, btn: SUB.mis && SUB.mis.k === k ? 'SÜRÜYOR' : 'BAŞLA',
+    dis: !SUB.rent ? 'ÖNCE KİRALA' : D.hull && !L.up.hull ? 'TİTANYUM GÖVDE' : SUB.mis ? (SUB.mis.k === k ? 'SÜRÜYOR' : 'MEŞGULSÜN') : null, close: true, buy: () => SUB_mis(k) }));
+  if (SUB.mis) it.push({ name: '✕ Görevi bırak', desc: SUB_MIS[SUB.mis.k].n, price: 0, btn: 'BIRAK', buy: () => { SUB.mis = null; SUB_misShow(); floatText('📡 Görev bırakıldı'); } });
+  it.push({ sec: '🛠 Yükseltmeler (kalıcı)' });
+  const up = (k, n, d, price) => it.push({ name: `${L.up[k] ? '✅' : '🛠'} ${n}`, desc: d, price: L.up[k] ? 0 : price, dis: L.up[k] ? 'TAKILI' : null, buy: () => { L.up[k] = 1; showBig('🛠 YÜKSELTME TAKILDI', '#2ad0ff', 2.5, n); try { saveGame(); } catch (e) { } } });
+  up('hull', 'Titanyum gövde', 'Basınç sınırı 70 m → 120 m · çukur ve sıcak su bacaları', 2500);
+  up('bat', 'Lityum batarya', 'Su altında iki kat uzun dayanır', 1500);
+  up('son', 'Uzun menzilli sonar', 'Sonar menzili 120 m → 220 m', 900);
+  it.push({ sec: '🎮 Kullanım' });
+  it.push({ name: isTouch ? '▼ DAL · ▲ YÜKSEL · 📡 SONAR · 💡' : 'C/Shift dal · BOŞLUK yüksel · G sonar · V ışık', desc: 'Joystick/WASD: itki ve dönüş · numunenin yanında eylem düğmesi/E: 🦾 kıskaç · arkadaşın yanına gelip binerse 2. koltuğa oturur', price: 0, btn: 'TAMAM', buy: () => { } });
+  return it;
+}
+PLUG.shops.sub = { title: '🌊 DERİN MAVİ İSTASYONU', items: SUB_deskItems };
+
+// ---------------- 📱 phone app 🌊 Derin Mavi
+function SUB_appHtml(head) {
+  const L = SUB_L(), c = SUB.sub;
+  let s = head('🌊 Derin Mavi', '#0a4a8a') + '<div class="phBody">';
+  const st = SUB.rent && c ? `🚤 kiralık · 🔋 %${Math.round(c.dsb.bat)} · 🛡 %${Math.round(c.dsb.hull)}` : '🚤 kiralama $150 · 2 kişilik';
+  s += `<div class="phRow"><i class="phIc">🌊</i><div><b>Derin Mavi Araştırma İstasyonu</b><small>${st} · ${Math.round(Math.hypot(SUB_ST.x - player.pos.x, SUB_ST.z - player.pos.z))} m</small></div><button class="phBtn" data-subgps="st">📍</button></div>`;
+  s += `<div class="phRow"><i class="phIc">🟡</i><div><b>Dalış şamandırası · Derin Mavi Çukuru</b><small>Batık, kristal mağara, kelp ormanı, sıcak su bacaları</small></div><button class="phBtn" data-subgps="b">📍</button></div>`;
+  s += `<div class="phSec">📊 Derinlik günlüğü</div><div class="phStats"><div><small>Dalış</small><b>${L.dives}</b></div><div><small>En derin</small><b>${Math.round(L.maxD)} m</b></div><div><small>Su altında</small><b>${SUB_fmtT(L.time)}</b></div><div><small>Kazanç</small><b>$${L.earn}</b></div></div>`;
+  if (L.log.length) s += L.log.map(e => `<div class="phRow"><i class="phIc">${e.p ? '👥' : '🤿'}</i><div><b>${e.m} m · ${SUB_fmtT(e.s)}</b><small>${new Date(e.d).toLocaleDateString()} ${new Date(e.d).toLocaleTimeString().slice(0, 5)}${e.n ? ` · 🧪 +${e.n} numune` : ''}${e.p ? ' · arkadaşla' : ''}</small></div></div>`).join('');
+  else s += '<div class="phRow"><div><small>Henüz dalış yok · istasyondan denizaltı kirala, 3 m\'den derine dal.</small></div></div>';
+  s += `<div class="phSec">🗺 Sonar haritası · %${SUB_covPct()}</div><div class="phRow" style="justify-content:center"><canvas id="subMap" width="232" height="232" style="width:232px;height:232px;max-width:100%;border-radius:10px"></canvas></div>`;
+  s += `<div class="phSec">🐟 Tür günlüğü · ${SUB_nSp()}/8</div>` + SUB_SP.map(S => L.sp[S.id] ? `<div class="phRow"><i class="phIc">${S.ic}</i><div><b>${S.n}</b><small>${S.h}</small></div></div>` : `<div class="phRow"><i class="phIc">❔</i><div><b>???</b><small>${S.h}</small></div></div>`).join('');
+  s += `<div class="phSec">🧪 Araştırma numuneleri · ${SUB_nSmp()}/12</div>` + SUB_SMP.map((D, i) => `<div class="phRow"><i class="phIc">${L.smp[i] ? D.ic : '⬜'}</i><div><b>${L.smp[i] ? D.n : '???'}</b><small>${D.h} · $${D.pay}</small></div>${L.smp[i] ? '<small>✅</small>' : ''}</div>`).join('');
+  s += '<div class="phSec">📡 Sonar haritalama görevleri</div>' + SUB_MIS.map((D, k) => `<div class="phRow"><i class="phIc">${L.mis[k] ? '✅' : D.ic}</i><div><b>${D.n}</b><small>${D.d} · $${D.pay}</small></div>${SUB.rent && !SUB.mis && !(D.hull && !L.up.hull) ? `<button class="phBtn" data-submis="${k}">BAŞLA</button>` : SUB.mis && SUB.mis.k === k ? '<small>▶</small>' : ''}</div>`).join('');
+  s += `<div class="phSec">🛠 Yükseltmeler</div><div class="phRow"><div><small>${L.up.hull ? '✅' : '⬜'} Titanyum gövde (120 m) · ${L.up.bat ? '✅' : '⬜'} Lityum batarya (×2) · ${L.up.son ? '✅' : '⬜'} Uzun menzilli sonar (220 m) · istasyon masasından</small></div></div>`;
+  s += `<div class="phSec">🎮 Nasıl?</div><div class="phRow"><div><small>${isTouch ? 'Joystick: itki ve dönüş · ▼ DAL / ▲ YÜKSEL balast tanklarını doldurur / boşaltır, bırakınca derinlik sabit kalır · 📡 SONAR yakındaki her şeyi gösterir · 💡 farlar · numunenin yanında eylem düğmesi: 🦾 kıskaç.' : 'W/S itki · A/D dönüş · C/Shift dal · BOŞLUK yüksel (bırakınca derinlik sabit kalır) · G sonar · V farlar · E kıskaç.'} Derine indikçe karanlık artar. Gövdenin basınç sınırını aşma, batarya biterse denizaltı kendiliğinden yüzeye çıkar. Online'da arkadaşın denizaltının yanına gelip binince 2. koltuğa oturur ve aynı deniz tabanını görür.</small></div></div></div>`;
+  setTimeout(SUB_mapDraw, 0);
+  return s;
+}
+function SUB_mapDraw() {
+  const cv = document.getElementById('subMap'); if (!cv) return;
+  const g = cv.getContext('2d'), W = cv.width, L = SUB_L(), D = SUB_D, sx = W / (D.x1 - D.x0), sz = W / (D.z1 - D.z0);
+  g.fillStyle = '#04101c'; g.fillRect(0, 0, W, W);
+  const cw = W / 32;
+  for (let j = 0; j < 32; j++) for (let i = 0; i < 32; i++) {
+    const x = D.x0 + (i + 0.5) * (D.x1 - D.x0) / 32, z = D.z0 + (j + 0.5) * (D.z1 - D.z0) / 32;
+    if (!((L.cov[j] >>> i) & 1)) { g.fillStyle = (i + j) % 2 ? '#081a2a' : '#0a1e30'; g.fillRect(i * cw, j * cw, cw + 0.5, cw + 0.5); continue; }
+    const k = clamp((-SUB_floor(x, z) - 28) / 85, 0, 1); g.fillStyle = `rgb(${Math.round(lerp(90, 10, k))},${Math.round(lerp(200, 40, k))},${Math.round(lerp(220, 110, k))})`; g.fillRect(i * cw, j * cw, cw + 0.5, cw + 0.5);
+  }
+  const P = (x, z) => [(x - D.x0) * sx, (z - D.z0) * sz], lay = SUB_layout();
+  g.font = '13px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  const W0 = lay.wl(0, 0, 0);
+  for (const [x, z, ic] of [[W0.x, W0.z, '🚢'], [(SUB_CAVE.x0 + SUB_CAVE.x1) / 2, SUB_CAVE.z, '💎'], [SUB_KELP.x, SUB_KELP.z, '🌿'], [lay.vents[1].x, lay.vents[1].z, '🌋'], [SUB_BUOY[0], SUB_BUOY[1], '🟡']]) { const [px, pz] = P(x, z); g.fillText(ic, px, pz); }
+  if (SUB.mis) for (const q of SUB.mis.pts) { const [px, pz] = P(q.x, q.z); g.strokeStyle = q.done ? '#7dffd0' : '#2ad0ff'; g.lineWidth = 2; g.beginPath(); g.arc(px, pz, 5, 0, 7); g.stroke(); }
+  const me = SUB_myPos(), pp = me ? me.p : player.pos;
+  if (SUB_inD(pp.x, pp.z)) { const [px, pz] = P(pp.x, pp.z); g.fillStyle = '#ffd23a'; g.beginPath(); g.arc(px, pz, 4, 0, 7); g.fill(); }
+  g.fillStyle = '#9ab'; g.font = '10px Arial'; g.textAlign = 'left'; g.fillText('K ↑', 4, 10);
+}
+PLUG.apps.sub = {
+  html: SUB_appHtml,
+  click: d => {
+    if (d.subgps) { const [x, z, lb] = d.subgps === 'st' ? [SUB_ST.desk[0], SUB_ST.desk[1], '🌊 Derin Mavi İstasyonu'] : [SUB_BUOY[0], SUB_BUOY[1], '🟡 Derin Mavi şamandırası']; state.waypoint = { x, z, label: lb }; floatText(`📍 ${lb} işaretlendi`); closePhone(); return true; }
+    if (d.submis !== undefined) { closePhone(); SUB_mis(+d.submis); return true; }
+    return false;
+  },
+};
+
+// ---------------- ⌨ keys (PC) in the sub: G sonar, V lights (E = claw through the normal interact prompt)
+PLUG.keys.push(e => {
+  const c = state.inCar, own = !!(c && c.dsb), ride = !!SUB.ride; if ((!own && !ride) || state.phoneOpen || state.shopOpen) return false;
+  if (e.code === 'KeyG') { if (!e.repeat) SUB_ping(); return true; }
+  if (e.code === 'KeyV' && own) { if (!e.repeat) SUB_light(); return true; }
+  return false;
+});
+// ---------------- 🗺 map dots
+PLUG.dots.push(dot => {
+  if (state.interior) return;
+  dot(SUB_ST.desk[0], SUB_ST.desk[1], '#2ad0ff', 5, false);
+  dot(SUB_BUOY[0], SUB_BUOY[1], '#ffd23a', 4, false);
+  if (SUB.mis) for (const q of SUB.mis.pts) if (!q.done) dot(q.x, q.z, '#2ad0ff', 6, true);
+  if (SUB.rent && SUB.sub && state.inCar !== SUB.sub) dot(SUB.sub.group.position.x, SUB.sub.group.position.z, '#ffc21a', 5, true);
+});
+// ---------------- 🌐 packets: 2nd seat limit, shared samples, shared pings
+PLUG.packets.push(d => {
+  if (d.t === 'pas') {   // the core handler shows the message (return false)
+    const c = state.inCar; if (!c || !c.dsb || (d.to && d.to !== SUB_me())) return false;
+    if (d.on) { if (SUB.pasId && SUB.pasId !== d.id && MP.remotes.has(SUB.pasId)) SUB_net({ t: 'dsub', k: 'full', to: d.id }); else { SUB.pasId = d.id; c.dsb.pas = 1; } }
+    else if (SUB.pasId === d.id) { SUB.pasId = null; c.dsb.pas = 0; }
+    return false;
+  }
+  if (d.t !== 'dsub') return false;
+  if (d.to && d.to !== SUB_me()) return true;
+  if (d.k === 'full') { if (state.passenger === d.id) exitPassenger('🚤 Denizaltı 2 kişilik · iki koltuk da dolu'); return true; }
+  if (d.k === 'smp') { if (state.passenger === d.id && SUB.ride) SUB_take(+d.i, true); return true; }
+  if (d.k === 'png') { if (state.passenger === d.id || SUB.pasId === d.id) SUB_ping(true); return true; }
+  return true;
+});
+// remote subs: lights, claw, 2nd crew member from the state packet
+function SUB_remotes(dt) {
+  if (!MP.on) return;
+  for (const r of MP.remotes.values()) {
+    const c = r.veh; if (!c || !c.dsb || !c.group.visible) continue;
+    const sn = r.snaps && r.snaps[r.snaps.length - 1], q = sn && Array.isArray(sn.dsb) ? sn.dsb : null;
+    if (q) { c.dsb.lt = q[0]; c.dsb.clawT = q[3] ? 0.8 : 0; c.dsb.pas = q[4] || (state.passenger === r.id ? 1 : 0); }
+    c.y = r.y; SUB_vis(c, dt);
+  }
+}
+
+// ---------------- build hooks: HUD, app, achievements, Rehber row, Etkinlik Merkezi
+PLUG.build.push(() => {
+  SUB_dom();
+  if (!APPS.some(a => a[0] === 'sub')) APPS.splice(Math.max(0, APPS.findIndex(a => a[0] === 'settings')), 0, ['sub', '🌊', 'Derin Mavi', '#0a4a8a']);
+  try {
+    ACHIEVEMENTS.push(
+      { id: 'sub_first', name: 'İlk Dalış', desc: 'Denizaltıyla 10 m\'den derine dal', reward: 300, test: () => SUB_L().maxD >= 10 },
+      { id: 'sub_100', name: 'Derin Mavi', desc: 'Denizaltıyla 100 m derinliğe in', reward: 2500, test: () => SUB_L().maxD >= 100 },
+      { id: 'sub_smp', name: 'Deniz Araştırmacısı', desc: '12 araştırma numunesinin hepsini topla', reward: 4000, test: () => SUB_nSmp() >= 12 },
+      { id: 'sub_sp', name: 'Deniz Biyoloğu', desc: 'Tür günlüğündeki 8 türün hepsini gör', reward: 3000, test: () => SUB_nSp() >= 8 },
+      { id: 'sub_map', name: 'Sonar Haritacısı', desc: '3 sonar haritalama görevini bitir', reward: 2500, test: () => SUB_nMis() >= 3 },
+      { id: 'sub_duo', name: 'Çift Kişilik Dalış', desc: 'Bir arkadaşınla aynı denizaltıda 20 m\'den derine dal', reward: 1200, test: () => SUB_L().duo >= 1 });
+  } catch (e) { }
+  try {
+    if (typeof OBD_F !== 'undefined' && !OBD_F.some(o => o.k === 'sub')) { const o = { k: 'sub', c: 'eglence', ic: '🌊', n: 'Derin Mavi · denizaltı', d: 'Marinanın kuzeyindeki araştırma istasyonundan 2 kişilik mini denizaltı kirala: batık kargo gemisi, kristal mağara, kelp ormanı, 12 numune, 8 tür ve 3 sonar görevi.', q: 'İstasyon masası · kiralama $150', p: () => [[SUB_ST.desk[0], SUB_ST.desk[1]]], r: 20, app: 'sub', u: () => SUB_L().rent > 0 }; OBD_F.push(o); OBD_BY.sub = o; }
+  } catch (e) { }
+});
+try { HUB_has.sub = () => typeof SUB_L === 'function'; HUB_CH.push({ id: 'subD', g: 'sub', h: 'sub', ic: '🌊', t1: 'Denizaltıyla 30 m\'den derine dal', tn: 'Denizaltıyla {n} kez 30 m\'den derine dal', s: 'Derin Mavi Araştırma İstasyonu · marinanın kuzeyi', ev: 'subD', nd: 1, nw: 3, m: 300 }); if (typeof HUB_CHBY !== 'undefined') HUB_CHBY.subD = HUB_CH[HUB_CH.length - 1]; } catch (e) { }
+
+// ---------------- per frame
+PLUG.update.push(dt => {
+  SUB.fr++;
+  const c = state.inCar, own = !!(c && c.dsb);
+  SUB_deepTick(dt);
+  // rental sub: lock state, abandoned → back to the station, hide our moored copy while a friend's sub sits on it
+  if (SUB.built && SUB.sub) {
+    const s = SUB.sub; SUB_lock();
+    if ((SUB.fr & 15) === 0) {
+      if (SUB.rent && s !== state.inCar && !(state.passenger)) {
+        const far = Math.hypot(s.group.position.x - player.pos.x, s.group.position.z - player.pos.z) > 150;
+        SUB.awayT = far ? SUB.awayT + dt * 16 : 0;
+        if (SUB.awayT > 60) { SUB.awayT = 0; SUB_endRent('⚓ Denizaltı istasyona çekildi · kiralama bitti'); }
+      } else SUB.awayT = 0;
+      let hide = false;
+      if (MP.on && !SUB.rent && s !== state.inCar) for (const r of MP.remotes.values()) if (r.veh && r.veh.kind === 'dsub' && Math.hypot(r.x - s.group.position.x, r.z - s.group.position.z) < 8) { hide = true; break; }
+      if (hide !== SUB.moorHide) { SUB.moorHide = hide; s.active = !hide; s.group.visible = !hide; }
+    }
+    if (!s.locked || state.inCar || state.interact || state.dead) { } else if (Math.hypot(s.group.position.x - player.pos.x, s.group.position.z - player.pos.z) < 4.5 && !SUB.moorHide)
+      state.interact = { label: '🚤 Derin Mavi denizaltısı · önce istasyondan kirala', fn: () => { if (SUB.desk) openShop('sub', SUB.desk); } };
+    if (!own && s.group.visible) SUB_vis(s, dt);
+  }
+  // in my sub: claw prompt (E / action button), passenger seat bookkeeping
+  if (own) {
+    if (!SUB.pasId) c.dsb.pas = 0; else if (!MP.on || !MP.remotes.has(SUB.pasId)) { SUB.pasId = null; c.dsb.pas = 0; }
+    const n = SUB.near; if (n >= 0 && !state.interact && !c.dsb.clawT) state.interact = { label: `🦾 NUMUNEYİ AL · ${SUB_SMP[n].n}`, fn: SUB_claw };
+  } else if (SUB.lastC && SUB.lastC.dsb) { SUB.pasId = null; SUB.lastC.dsb.pas = 0; }
+  SUB.lastC = own ? c : null;
+  SUB_remotes(dt);
+  SUB_logTick(dt);
+  if ((SUB.spT += dt) > 0.5) { SUB.spT = 0; SUB_spTick(); }
+  SUB.hudT -= dt; if (SUB.hudT <= 0) { SUB.hudT = 0.1; SUB_hudTick(); if (state.phoneOpen && state.phoneApp === 'sub' && (SUB.mapT = (SUB.mapT || 0) + 1) % 10 === 0) SUB_mapDraw(); }
+  if (SUB.buoy) SUB.buoy.position.y = waveH(SUB_BUOY[0], SUB_BUOY[1]) + 0.2;
 });
 
 function polMapDots(dot) { const E = PCR.call; if (!E || state.interior) return; const w = state.waypoint; if (w && w.pol) dot(w.x, w.z, Math.sin(state.now * 8) > 0 ? '#3a7aff' : '#ff3040', 10, true); }
