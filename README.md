@@ -1899,6 +1899,97 @@ Marina iskelesinin hemen güneyinde, kumsalda yeni bir yelken kulübü var: mavi
 - `boatPhysics` → `SAIL_phys` (`spec.sail`). `vehVisual` → `SAIL_netVis` (diğer oyuncuların yelkenlileri). Sahil güvenlik kulüp yelkenlilerinden ehliyet sormaz (patch.py).
 - Paketler: `sail_inv`, `sail_join`, `sail_quit`, `sail_x`, `sail_go`, `sail_pr`. Yarışçılar sekme başına rastgele `rk` anahtarıyla tanınır, `id` kullanılmaz.
 
+## 🧪 Kalite kontrol 8
+
+Bu turda üç yeni sistem ve birbirleriyle etkileşimleri test edildi: 🏥 Vista Hastanesi doktorluğu (MED), 📰 Vista Haber muhabirliği (NEWSR) ve ⛵ Vista Yelken Kulübü (SAIL). Testler Chromium + SwiftShader'da yapıldı:
+
+- 1000×600 masaüstü (Düşük),
+- 844×390 yatay telefon (Düşük),
+- 658×320 küçük telefon (🪶 Çok Düşük),
+- 390×844 dikey telefon (Düşük).
+
+Online testler iki sayfayla, yerel bir PeerServer üzerinden yapıldı (`?peerhost=…&peerport=…`). 30 senaryo düzeltmeden önce ve sonra çalıştırıldı. Düzeltmeler iki dosyada:
+
+- `patch.py`: main.js'te 17 tam metin değişikliği,
+- `patch_css.py`: style.css'te 4 kural.
+
+Yeni oyun metni eklenmedi. "Bayıldın" sözcüğünün çevirisi zaten vardı. Çeviri dosyalarına yalnızca GPS'in eksik "Hedef sağında / solunda" çevirisi eklendi.
+
+### Bulunan ve düzeltilen hatalar
+
+- **⛵ Online regatada diskalifiye olan oyuncu yarışta takılı kalıyordu.** Diskalifiye sebepleri: tekneden 25 sn'den uzun süre inmek, parkurdan 1,4 km uzaklaşmak ya da 15 dakikayı aşmak. Diskalifiye kodu her karede yeniden çalışıyordu. Bunun sonucunda:
+  - her karede bir `sail_pr` paketi gönderiliyor ve "DİSKALİFİYE" yazısı yeniden çıkıyordu,
+  - yarışı bitiren online bölüme hiç ulaşılmıyordu, yani `SAIL.race` sonsuza kadar açık kalıyordu,
+  - sayfa yenilenene kadar yeni ders ya da regataya girilemiyordu ("Zaten bir etkinliktesin"),
+  - ödünç tekne geri dönmüyordu.
+
+  Ayrıca online yarışı **bitirip** diğerlerini beklerken iskeleye ya da adaya çıkan oyuncu 25 sn sonra diskalifiye oluyor ve ödülünü kaybediyordu. Artık diskalifiye bir kez oluyor ve bitişten sonra hiç olmuyor. Diskalifiye olan oyuncu yarıştan hemen çıkıyor: şamandıralar ve hedef işareti kalkıyor, ödünç tekne geri gidiyor. Diğer oyunculara diskalifiye paketi eskisi gibi gidiyor.
+- **⛵ Regatada ya da derste bayılmak.** Yeniden doğduktan sonra yarış 25 sn daha sürüyordu: rakipler yarışmaya devam ediyor, GPS seni şehrin öbür ucundan start hattına yönlendiriyordu. Artık yarış ya da ders hemen bitiyor ("Bayıldın").
+- **🥼 Doktor önlüğü ile başka kıyafetler.** Bazı sıralamalarda oyuncu kalıcı olarak yanlış kıyafette kalıyordu, çünkü her kıyafet diğerinin kıyafetini "kendi kıyafetin" olarak geri giydiriyordu:
+  - ⚓ Fener Kaptanı → mesai → kaptanı çıkar → mesai biter: oyuncu kaptan kıyafetinde kalıyordu.
+  - Mesai → kaptan → mesai biter → kaptanı çıkar: oyuncu doktor önlüğünde kalıyordu.
+  - 👙 Mayo → mesai → mayoyu çıkar → mesai biter: oyuncu mayoyla kalıyordu.
+
+  Artık önlük giyilmeden önce kaptan kıyafeti ve mayo çıkarılıyor (itfaiyeci kıyafeti için bu zaten yapılıyordu). Önlüğün üstüne kaptan ya da itfaiyeci kıyafeti giyilmişse, önlük çıkarken o kıyafete gerçek kendi kıyafetin kaydediliyor.
+- **📞 Mini oyun ve canlı yayın sırasında telefon çalıyordu.** Rastgele aramalar şu durumlarda da geliyordu:
+  - 🩺 süreli muayene mini oyunlarında,
+  - 🔴 canlı yayın sorularında (soru başına 7–10 sn),
+  - ⛵ regata ve yelken derslerinde.
+
+  Telefonda arama kartı mini oyun kutusunun altında ya da üstünde kalıyordu. Artık bu durumlarda aramalar bekliyor, karaoke ve inşa modundaki gibi.
+- **📰 Bitmiş olayın fotoğrafı tam puan alıyordu.** Yangın başka bir oyuncu ya da itfaiye tarafından söndürüldükten sonra basın kamerası hâlâ "🔥 Alevler" hedefi gösteriyordu. Boş yerin fotoğrafı hareket puanıyla birlikte 60 puan alıyordu. Artık sönen yangının hedefi kalkıyor. Biten her olay (fırtına, gösteri, kovalamaca) sakin bir sahne sayılıyor (hareket ≤ 0,2). "📍 Olay yeri" hedefi kalıyor.
+- **⌨ I tuşu kayak alanının yakınında çalışmıyordu.** 🎿 kayak tuşu I'yı araç içindeyken de alıyordu, oysa araçtayken kayak giyilemez. Bu yüzden basın minibüsündeki muhabir, HUD "📤 I: yayınla" dediği hâlde haberi yayınlayamıyordu. Kayak artık I'yı yalnızca yürürken alıyor.
+- **🚤 Motorlu tekneler ve jet ski yeni kulüp iskelesinin içinden geçiyordu.** Bu iskeleyi yalnızca yelkenliler tanıyordu. Artık marina iskelesiyle aynı sınır uygulanıyor.
+- **"F — Araca bin" kilitli araçların yanında görünüyordu.** Örnek: üye olmadan kulüp teknesinin yanında. F orada hiçbir şey yapmıyordu. Artık kilitli araçlar için bu ipucu çıkmıyor.
+- **🗓 Online regata görevde sayılmıyordu.** "Bir yelken regatasını bitir" günlük ve haftalık görevinde yalnızca çevrimdışı regatalar sayılıyordu. Artık online regatayı bitirmek de sayılıyor.
+- **⛵ Yelken göstergesi telefonda düğmelerin altında kalıyordu.**
+  - 844×390'da panel ISKOTA BOŞ düğmesinin altına 21 px giriyordu.
+  - 658×320'de her iki ISKOTA düğmesinin altına giriyordu ve yarış satırı görünmüyordu.
+
+  Artık panel yelken düğmelerinin solunda bitiyor. 390×844 dikeyde panel can çubuklarını, 🍔 düğmesini ve GPS panelini kapatıyordu. Artık onların altında duruyor.
+- **🏥 Acil servis paneli telefonda başka öğeleri kapatıyordu.** 390×844 dikeyde silah satırını ve 🍔 düğmesini kapatıyordu, artık görev satırının altında. 658×320'de alt kenarı araç düğmesine biniyordu.
+- **🌐 GPS ipucunun çevirisi yarımdı.** "Hedef sağında / solunda" 6 dilde yarı Türkçe çıkıyordu (ör. "Destination sağında"). Bu ipucu her GPS rotasında görünüyor. Çeviri eklendi.
+
+### Önce / sonra
+
+| # | Senaryo | Önce | Sonra |
+|---|---|---|---|
+| 1 | Online regata: tekneyi 25 sn'den uzun süre terk et (2 sayfa) | Yarış hiç bitmiyor, 3 sn'de 27 `sail_pr` paketi gidiyor, sonra ders başlatılamıyor | Yarış hemen bitiyor, 1 paket gidiyor, ders başlatılabiliyor |
+| 2 | Online regatayı bitir, sonra tekneden in | 25 sn sonra diskalifiye, ödül yok | Bitiş geçerli |
+| 3 | Regatada bayıl | 25 sn daha yarış, GPS start hattını gösteriyor | Yarış hemen bitiyor ("Bayıldın") |
+| 4 | Kaptan → doktor → kaptanı çıkar → mesai biter | Kaptan kıyafetinde kalıyor | Kendi kıyafeti |
+| 5 | Doktor → kaptan → mesai biter → kaptanı çıkar | Önlükte kalıyor | Kendi kıyafeti |
+| 6 | Mayo → doktor → mayoyu çıkar → mesai biter | Mayoyla kalıyor | Kendi kıyafeti |
+| 7 | Doktor → mayo → mesai biter → mayoyu çıkar | Kendi kıyafeti | Kendi kıyafeti |
+| 8 | İtfaiye → doktor → itfaiye → bitir | Önlük kalkıyor, itfaiyeci kıyafeti elle çıkarılıyor (tasarım gereği) | Aynı |
+| 9 | Doktor → muhabir → otobüs | Eski HUD, araç ya da düğme kalmıyor | Aynı |
+| 10 | Triyaj mini oyununda rastgele arama | Çalıyor | Bekliyor |
+| 11 | Canlı yayın sorusunda rastgele arama | Çalıyor | Bekliyor |
+| 12 | Sönen yangının basın fotoğrafı | "🔥 Alevler" 59–60 puan | Yalnızca "📍 Olay yeri" |
+| 13 | Kayak alanında minibüsten I ile yayınla | Hiçbir şey olmuyor | Manşet sorusu açılıyor |
+| 14 | Motorlu tekne batıdan kulüp iskelesine sürülüyor | İskelenin içinden geçiyor (x 494) | İskele ucunda duruyor (x 510,5) |
+| 15 | Kilitli kulüp teknesinin yanında ipucu | "F — Araca bin" | İpucu yok |
+| 16 | Triyaj sırasında bayılıp yeniden doğ | Mini oyun kapanıyor, iç mekân bırakılıyor, hasta sırada kalıyor, tekrar girince devam ediliyor | Aynı |
+| 17 | E etiketleri: hastane kapısı, haber merkezi kapısı, iskele | Doğru | Doğru |
+| 18 | Paramedik hastası, online doktorun sırasına | Geliyor (`kaza`, 🚑) | Aynı |
+| 19 | Online trafik manifestosu: iş araçları, basın minibüsü, otobüs, kulüp tekneleri | Hiçbiri yok | Aynı |
+| 20 | Muhabir yangın haberini alıyor, yangını diğer oyuncu söndürüyor | Fotoğraf hedefi "🔥 Alevler" (act 1) | Hedef "📍 Olay yeri" |
+| 21 | HUB görevleri `medP` / `newsrP` / `sailR` ve `hubEv` | Görevler var, online regata sayılmıyor | Online regata da sayılıyor |
+| 22 | Kaydet ve yükle (life59 / life60 / life61, önlük ve kaptan giyili) | Değerler korunuyor. Kaptanı çıkarınca oyuncu önlükte kalıyor. | Değerler korunuyor. Kaptanı çıkarınca kendi kıyafeti geliyor. |
+| 23 | 6 dilde yelken HUD'u ve diskalifiye yazısı | Yazı çevriliyor, "… sağında" yarı Türkçe | Tamamı çevriliyor |
+| 24 | 844×390 HUD: acil servis, mini oyun, minibüs, canlı yayın, regata | sailHud × ISKOTA BOŞ | Çakışma yok |
+| 25 | 658×320 (🪶 Çok Düşük) aynı ekranlar | sailHud × 3 yelken düğmesi, medHud × araç düğmesi | Yelken ve acil servis panelleri temiz |
+| 26 | 390×844 aynı ekranlar | sailHud × harita, can çubukları, 🍔, GPS; medHud × silah satırı ve 🍔 | Temiz |
+| 27–30 | Yelken dersi, online regata lobisi (kur, katıl, başlat), doktor ve muhabir birlikte | 0 sayfa hatası | 0 sayfa hatası |
+
+### Bilinen sınırlar
+
+- İtfaiyeci kıyafeti mesai bitince çıkmıyor. Bu tasarım gereği: kıyafet istasyondan ya da uygulamadan çıkarılıyor.
+- 🌦 bölge olayı göstergesi (`rwxHud`) alt ortada açılıyor. 658×320'de yelken paneliyle üst üste binebiliyor, çünkü ikisi de alt kenarı kullanıyor.
+- Tablette (yükseklik > 500 px, dokunmatik) yelken paneli hâlâ ortalı. Çok geniş ekranlarda düğmelere değmiyor, 1024×768 civarında ISKOTA BOŞ düğmesine yaklaşabilir.
+- `bNewsr` (basın düğmesi) HUD düzenleyicisine kayıtlı değil, taşınamıyor. Yakıt göstergesi göründüğünde 390×844'te ona yakın duruyor.
+- Feribot ve Ada Hattı teknesi yelkenlilerle çarpışmıyor. Bu durum motorlu teknelerde de aynı.
+
 ## 🎨 Görsel iyileştirmeler (3D modeller)
 - 🔫 Silahlar artık sınıfına göre farklı görünüyor: tabanca, UZI tipi hafif makineli, dürbünlü taramalı tüfek, ahşap kundaklı pompalı, omuz roketatarı ve parlayan bobinli lazer — elindeki silah seçtiğin silaha göre anında değişiyor (kaplamalar/altın skin aynen çalışıyor).
 - 🧍 Silah artık eldeki avuca oturuyor ve nişan alırken namlu ileri bakıyor (eskiden hazır karakterlerde kolun içinde kayboluyordu); NPC'ler, polisler ve çeteciler de tabanca/UZI/pompalı taşıyor.

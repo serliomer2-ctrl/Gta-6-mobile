@@ -5229,7 +5229,7 @@ function updateHUD(dt) {
   if (state.inCar) { sp.style.display = 'block'; $('spd').textContent = Math.round(Math.abs(carFwd(state.inCar)) * 3.6); } else sp.style.display = 'none';
   // enter prompt
   let near = false;
-  if (!state.inCar) for (const c of cars) if (c.active && !c.dead && Math.hypot(c.group.position.x - player.pos.x, c.group.position.z - player.pos.z) < 5) { near = true; break; }
+  if (!state.inCar) for (const c of cars) if (c.active && !c.dead && !c.locked && Math.hypot(c.group.position.x - player.pos.x, c.group.position.z - player.pos.z) < 5) { near = true; break; }
   $('bEnter').classList.toggle('hot', near || !!state.inCar);
   const pr = $('prompt');
   const ia = state.interact, act = $('bAct');
@@ -8496,6 +8496,7 @@ function boatPhysics(c, dt, thr, steer) {
   for (const I of ISLES) { const dx = x - I.x, dz = z - I.z, dd = Math.hypot(dx, dz); if (dd < I.R + 3) { x = I.x + dx / dd * (I.R + 3); z = I.z + dz / dd * (I.R + 3); c.vx *= 0.5; c.vz *= 0.5; } }
   if (onYacht(x, z, 2.5)) { x = YACHT.x + Math.sign(x - YACHT.x || 1) * (YACHT.hx + 2.5); c.vx *= 0.3; c.vz *= 0.6; }
   if (x < DOCK.x1 + 1.5 && Math.abs(z - DOCK.z) < DOCK.w / 2 + 1.4) { const sd = z >= DOCK.z ? 1 : -1; if (x > DOCK.x1 - 0.5) x = DOCK.x1 + 1.5; else z = DOCK.z + sd * (DOCK.w / 2 + 1.4); c.vz *= -0.3; }
+  if (x < SAIL_PON.x1 + 1.5 && Math.abs(z - SAIL_PON.z) < SAIL_PON.w / 2 + 1.4) { const sd = z >= SAIL_PON.z ? 1 : -1; if (x > SAIL_PON.x1 - 0.5) x = SAIL_PON.x1 + 1.5; else z = SAIL_PON.z + sd * (SAIL_PON.w / 2 + 1.4); c.vz *= -0.3; }
   c.group.position.x = x; c.group.position.z = z;
   const w = waveH(x, z), wf = waveH(x + s2 * 2.5, z + c2 * 2.5), wb = waveH(x - s2 * 2.5, z - c2 * 2.5);
   c.y = c.dead ? c.y - dt * 0.35 : w + 0.05; c.group.position.y = c.y;
@@ -17673,7 +17674,7 @@ function updateCalls(dt) {
   if (typeof AG !== 'undefined' && AG.ev && AG.ev.id !== CALL.agSeen) { CALL.agSeen = AG.ev.id; if (state.pet && !state.mission) { placeCall({ who: 'pati', lines: [['pati', 'Merhaba! Pati Kulübü\'nden arıyorum.'], ['pati', 'Doğa Parkı\'nda Pati Şampiyonası başladı, 3 dakikan var!'], ['pati', `${state.pet.name} ile katılmak ister misin?`]], offer: { label: 'Yol tarifi', yes: () => { state.waypoint = { x: AG.handler[0], z: AG.handler[1], label: '🐾 Çeviklik parkuru' }; floatText('📍 Parkur işaretlendi'); } } }); return; } }
   if (state.wanted >= 3 && state.now - CALL.lastWantedCall > 300 && !state.mission) { CALL.lastWantedCall = state.now; placeCall({ who: 'rico', lines: [['rico', 'Kardeşim, telsizlerde senin adın geçiyor!'], ['rico', 'Nina\'nın garajına gir, plakayı değiştirsin. Ya da bir sokakta gözden kaybol.']] }); return; }
   // random calls when you're free
-  if (state.mission || state.dead || state.shopOpen || state.dialog || state.phoneOpen || state.photo || (typeof CINE !== 'undefined' && CINE.rec) || KAR.ui || HB.bm) return;
+  if (state.mission || state.dead || state.shopOpen || state.dialog || state.phoneOpen || state.photo || (typeof CINE !== 'undefined' && CINE.rec) || KAR.ui || HB.bm || MED.mg || NEWSR.q || SAIL.race || SAIL.les) return;
   CALL.nextT -= dt; if (CALL.nextT > 0) return;
   CALL.nextT = MR(150, 260);
   incomingRandom();
@@ -35416,7 +35417,7 @@ try { HUDX_REG.push(hudxR('skiBtn', '🎿 Kayak giy / çıkar', 'touch', 'bmfx',
   for (const r of HUDX_REG.slice(-4)) HUDX_BY[r.id] = r; } catch (e) { console.error('ski hudx', e); }
 function SKI_toggle() { if (SKI.ride || SKI.queue) return; if (SKI.on) SKI_enter(); else SKI_setOn(true); }
 PLUG.keys.push(e => {
-  if (e.code === 'KeyI' && !state.shopOpen && !state.phoneOpen && !state.dialog && (SKI.on || SKI_inB(player.pos.x, player.pos.z, 30))) { SKI_toggle(); return true; }
+  if (e.code === 'KeyI' && !state.shopOpen && !state.phoneOpen && !state.dialog && (SKI.on || (!state.inCar && SKI_inB(player.pos.x, player.pos.z, 30)))) { SKI_toggle(); return true; }
   if (SKI.on && !state.shopOpen && !state.phoneOpen && !state.dialog) { if (e.code === 'KeyQ') { SKI_trickBtn('spin'); return true; } if (e.code === 'KeyR') { SKI_trickBtn('flip'); return true; } }
   return false;
 });
@@ -42901,6 +42902,8 @@ function medOutfit(on) {
   const L = MED_L(), lk = state.look; if (!lk) return;
   if (on) {
     try { if (typeof FFX_L === 'function' && FFX_L().out) ffxOutfit(false); } catch (e) { }
+    try { if (ST4_L().wear) st4Outfit(false); } catch (e) { }
+    try { if (WTP_L().suit >= 0) WTP_unwear(); } catch (e) { }
     if (!L.out) { L.prev = {}; for (const k of MED_OUT_KEYS) L.prev[k] = lk[k] === undefined ? null : lk[k]; }
     const top = medLvl() >= 4;
     for (const k of ['hat', 'hatColor', 'cap', 'stripe', 'stripes', 'backpack']) delete lk[k];
@@ -42908,7 +42911,9 @@ function medOutfit(on) {
     if (top) { lk.stripe = '#e0b030'; lk.stripes = 1; }
     if (!L.out) floatText('🥼 Doktor önlüğünü giydin'); L.out = 1;
   } else if (L.out) {
-    const P = L.prev || {}; for (const k of MED_OUT_KEYS) { if (P[k] == null) delete lk[k]; else lk[k] = P[k]; }
+    const P = L.prev || {}, Q = [];
+    try { const T = ST4_L(); if (T.wear && T.prev) Q.push(T.prev); } catch (e) { } try { const F = FFX_L(); if (F.out && F.prev) Q.push(F.prev); } catch (e) { }
+    for (const k of MED_OUT_KEYS) { let held = false; for (const q of Q) if (k in q) { q[k] = P[k]; held = true; } if (held) continue; if (P[k] == null) delete lk[k]; else lk[k] = P[k]; }
     L.out = 0; L.prev = null; floatText('👕 Kendi kıyafetine döndün');
   } else return;
   try { applyLook(); } catch (e) { } saveGame();
@@ -43640,7 +43645,7 @@ function newsrCands() {
   const out = [], add = c => { if (!c || !isFinite(c.x) || !isFinite(c.z)) return; const T = NEWSR_TY[c.ty]; c.ic = c.ic || T.ic; c.n = c.n || T.n; c.big = c.big || !!T.big; c.by = c.by || []; c.ids = c.ids || []; c.a = c.a || newsrArea(c.x, c.z); c.eid = c.eid || newsrEid(c.ty, c.x, c.z); out.push(c); };
   const tr = f => { try { f(); } catch (e) { } };
   // 🔥 fires (FFX, own or synced)
-  tr(() => { for (const F of FFX.fires.values()) { const id = F.id; add({ ty: 'fire', n: F.ty === 'wild' ? 'Orman yangını' : F.ty === 'car' ? 'Araç yangını' : 'Bina yangını', x: F.x, z: F.z, live: () => FFX.fires.has(id), subj: () => [newsrPt(F.x, F.z, F.ty === 'bld' ? 6 : F.ty === 'car' ? 1.2 : 2.5, F.ty === 'wild' ? 16 : 9, 1, '🔥 Alevler')] }); } });
+  tr(() => { for (const F of FFX.fires.values()) { const id = F.id; add({ ty: 'fire', n: F.ty === 'wild' ? 'Orman yangını' : F.ty === 'car' ? 'Araç yangını' : 'Bina yangını', x: F.x, z: F.z, live: () => FFX.fires.has(id), subj: () => FFX.fires.has(id) ? [newsrPt(F.x, F.z, F.ty === 'bld' ? 6 : F.ty === 'car' ? 1.2 : 2.5, F.ty === 'wild' ? 16 : 9, 1, '🔥 Alevler')] : [] }); } });
   // 🌪 city disasters
   tr(() => { const A = DIS.cur; if (A) { const I = DIS_INFO[A.k], left = A.spots.filter(s => !s.done); if (left.length) { const s0 = left.reduce((a, s) => Math.hypot(s.x - player.pos.x, s.z - player.pos.z) < Math.hypot(a.x - player.pos.x, a.z - player.pos.z) ? s : a); add({ ty: 'dis', ic: I.icon, n: I.name.charAt(0) + I.name.slice(1).toLocaleLowerCase('tr'), eid: 'dis:' + A.k + ':' + Math.round(A.t0), x: s0.x, z: s0.z, live: () => DIS.cur === A, subj: () => A.spots.filter(s => !s.done).slice(0, 6).map(s => newsrPt(s.x, s.z, 1, s.ty === 'tree' ? 6 : 1.8, 0.8, '🆘 Mahsur kalan')) }); } } });
   // 🌦 region events
@@ -43768,6 +43773,7 @@ const _nrP = new THREE.Vector3();
 function newsrSubjects() {
   const st = NEWSR.st; if (!st) return [];
   let s = []; try { s = st.c.subj() || []; } catch (e) { }
+  if (!st.c.until && !newsrLive(st.c)) for (const o of s) o.act = Math.min(o.act || 0, 0.2);
   s.push(newsrPt(st.x, st.z, 1.6, 6, 0, '📍 Olay yeri'));
   return s;
 }
@@ -44741,7 +44747,7 @@ function SAIL_lessonEnd(ok, msg) {
 function SAIL_lessonTick(dt) {
   const L = SAIL.les; if (!L) return '';
   const c = L.boat, me = state.inCar === c; L.t += dt;
-  if (!me) { L.off = (L.off || 0) + dt; if (L.off > 20) return SAIL_lessonEnd(false, 'Tekneyi terk ettin'), ''; } else L.off = 0;
+  if (!me) { if (state.dead) return SAIL_lessonEnd(false, 'Bayıldın'), ''; L.off = (L.off || 0) + dt; if (L.off > 20) return SAIL_lessonEnd(false, 'Tekneyi terk ettin'), ''; } else L.off = 0;
   if (L.t > L.lim) return SAIL_lessonEnd(false, 'Süre doldu'), '';
   const S = c.sl, p = c.group.position, K = SAIL_K.sdinghy;
   const trimOk = S.eff > 0.82 && !S.cap && Math.abs(S.twa) > K.ng * Math.PI / 180;
@@ -44914,11 +44920,11 @@ function SAIL_raceTick(dt) {
   else if (!R.gun) { R.gun = 1; try { AudioSys.tone(330, 0.8, 0.18, 'square'); } catch (e) { } showBig('🔫 START!', '#ffd23a', 1.6); }
   SAIL_progress(R, R.me, p, rel, true);
   const S = R.me;
-  if (!me) { R.off = (R.off || 0) + dt; if (R.off > 25) return SAIL_dq(R, 'Tekneyi terk ettin'), ''; } else R.off = 0;
+  if (!me) { if (state.dead && !R.me.dq && !S.fin) return SAIL_dq(R, 'Bayıldın'), ''; R.off = (R.off || 0) + dt; if (R.off > 25 && !S.dq && !S.fin) return SAIL_dq(R, 'Tekneyi terk ettin'), ''; } else R.off = 0;
   const G = R.G, t = S.st ? SAIL_tgt(G, S.mk) : G.sc, d = Math.hypot(t[0] - p.x, t[1] - p.z);
-  if (d > 1400 && rel > 0) return SAIL_dq(R, 'Parkurdan çok uzaklaştın'), '';
-  if (rel > 900) return SAIL_dq(R, 'Süre doldu (15 dk)'), '';
-  if (S.fin && !R.finDone) { R.finDone = 1; SAIL_finishMe(R); }
+  if (d > 1400 && rel > 0 && !S.dq && !S.fin) return SAIL_dq(R, 'Parkurdan çok uzaklaştın'), '';
+  if (rel > 900 && !S.dq && !S.fin) return SAIL_dq(R, 'Süre doldu (15 dk)'), '';
+  if (S.fin && !R.finDone && !S.dq) { R.finDone = 1; SAIL_finishMe(R); }
   state.waypoint = S.fin ? null : { x: t[0], z: t[1], label: S.st ? (S.mk < G.marks.length ? `🟠 ${S.mk + 1}. şamandıra` : '🏁 Bitiş') : '🏁 Start hattı' };
   SAIL_beam(S.fin ? null : t[0], t[1], S.st && S.mk >= G.marks.length ? '#3ab0ff' : '#ffd23a');
   // standings
@@ -44944,8 +44950,9 @@ function SAIL_raceTick(dt) {
   return `🏁 ${S.mk < G.marks.length ? `Şamandıra ${S.mk + 1}/${G.marks.length}` : 'Bitişe'} · ${Math.round(d)} m · ${pos}./${rows.length} · ⏱ ${SAIL_fmt(rel)}`;
 }
 function SAIL_dq(R, why) {
+  if (R.me.dq) return;
   R.me.dq = why;
-  if (R.mp) { SAIL_net({ t: 'sail_pr', rid: R.mp.rid, rk: SAIL.me, m: R.me.mk, dd: 0, f: 0, dq: 1 }); showBig('⛔ DİSKALİFİYE', '#ff5050', 3, why); R.end = 1; return; }
+  if (R.mp) { SAIL_net({ t: 'sail_pr', rid: R.mp.rid, rk: SAIL.me, m: R.me.mk, dd: 0, f: 0, dq: 1 }); showBig('⛔ DİSKALİFİYE', '#ff5050', 3, why); SAIL_raceEnd(''); return; }
   SAIL_raceEnd(why);
 }
 function SAIL_mpResults(R) {
@@ -44953,7 +44960,7 @@ function SAIL_mpResults(R) {
   const fin = rs.filter(r => r.fin && !r.dq).sort((a, b) => a.fin - b.fin), N = rs.length, pool = 400 * N, cut = N === 2 ? [0.7, 0.3] : [0.5, 0.3, 0.2];
   const my = fin.findIndex(r => r.rk === SAIL.me), L = SAIL_L();
   let pay = 0; if (my >= 0 && my < cut.length) { pay = Math.round(pool * cut[my]); earn(pay, '⛵ Online regata'); L.earned += pay; }
-  L.onl++; if (my === 0) L.onlW++;
+  L.onl++; if (my === 0) L.onlW++; if (my >= 0) try { hubEv('sail'); } catch (e) { }
   const tbl = fin.map((r, i) => `${i + 1}. ${r.nm} ${SAIL_fmt(r.fin)}`).join(' · ') || 'bitiren yok';
   showBig(my >= 0 ? `${['🥇', '🥈', '🥉'][my] || '🏁'} ${my + 1}. OLDUN!` : '🏁 ONLINE REGATA BİTTİ', my === 0 ? '#ffd23a' : '#7dff9a', 6, `${tbl}${pay ? ` · +$${pay}` : ''}`);
   try { if (my >= 0) AudioSys.success(); } catch (e) { }

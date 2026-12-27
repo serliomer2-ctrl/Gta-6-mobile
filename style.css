@@ -890,8 +890,8 @@ body.medOn #hud,body.medOn #bPhone,body.medOn #bTasks,body.medOn #bFw,body.medOn
 #medHud{position:fixed;right:calc(12px + env(safe-area-inset-right,0px));top:calc(192px + env(safe-area-inset-top,0px));z-index:26;display:none;background:#08202ae8;color:#e6fbff;border:1px solid #3ad0c0;border-radius:10px;padding:5px 9px;font:600 12.5px/1.4 'Barlow Semi Condensed',Barlow,Arial,'Noto Emoji',sans-serif;max-width:min(320px,46vw);pointer-events:none}
 #medHud .mh{font-weight:800;color:#7dffe0}#medHud .mr{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#medHud i{font-style:normal;font-weight:800}#medBox i.mdot,#medHud i.mdot,.phBody i.mdot{font-style:normal;font-family:Arial,sans-serif;font-size:1.05em}
 @media (max-height:430px){#medBox .medCard{padding:6px 10px;gap:4px;max-height:98vh}#medBox .medTop b{font-size:16px}#medX{width:34px;height:34px}#medCv{height:min(44vh,190px)}#medIn{font-size:12.5px;line-height:1.25}#medBt button{min-height:40px;font-size:14px;min-width:110px}#medBt button small{font-size:11px}#medBt button.big{min-height:50px;font-size:18px}#medMs{min-height:16px;font-size:13px}
-#medHud{top:calc(60px + env(safe-area-inset-top,0px));right:calc(150px + env(safe-area-inset-right,0px));font-size:11px;max-width:250px;padding:4px 7px}}
-@media (orientation:portrait) and (max-width:560px){#medHud{top:calc(150px + env(safe-area-inset-top,0px));right:calc(8px + env(safe-area-inset-right,0px));max-width:210px;font-size:11.5px}}
+#medHud{top:calc(60px + env(safe-area-inset-top,0px));right:calc(166px + env(safe-area-inset-right,0px));font-size:11px;max-width:250px;padding:4px 7px}}
+@media (orientation:portrait) and (max-width:560px){#medHud{top:calc(284px + env(safe-area-inset-top,0px));right:calc(8px + env(safe-area-inset-right,0px));max-width:210px;font-size:11.5px}}
 
 /* 🗓 qa7: event toast below the minimap / money block on portrait phones */
 @media (orientation:portrait) and (max-width:600px){body #hubToast{top:calc(214px + env(safe-area-inset-top,0px))}}
@@ -938,6 +938,6 @@ body.sailOn .btn.sailB{display:flex}
 #sailInv button{margin:6px 4px 0;min-width:70px;min-height:34px;border:0;border-radius:9px;background:#1a8a5a;color:#fff;font:700 14px 'Barlow Semi Condensed',Arial,sans-serif;cursor:pointer;touch-action:manipulation}#sailInv button+button{background:#5a5f6a;min-width:40px}
 .sailFc>div span{display:block;font-size:11px;opacity:.8}
 body.sailOn #sailHud{display:flex}
-@media (max-height:500px){#sailHud{bottom:calc(6px + env(safe-area-inset-bottom,0px));padding:3px 8px 3px 3px;font-size:11.5px;line-height:1.25;max-width:min(430px,52vw);gap:5px}#sailCv{width:78px;height:78px}#sailTx .s1 b{font-size:14px}#sailTx .s3{display:none}
+@media (max-height:500px){#sailHud{bottom:calc(6px + env(safe-area-inset-bottom,0px));padding:3px 8px 3px 3px;font-size:11.5px;line-height:1.25;max-width:min(430px,calc(100vw - 430px - var(--sr,0px) - var(--sl,0px)));gap:5px;left:auto;right:calc(284px + var(--sr,0px));transform:none}#sailCv{width:78px;height:78px}#sailTx .s1 b{font-size:14px}#sailTx .s3{display:none}
 #sailIn{bottom:12px}#sailOut{bottom:10px}#sailTack{bottom:84px}#sailInv{top:calc(64px + env(safe-area-inset-top,0px))}}
-@media (orientation:portrait){#sailHud{bottom:auto;top:calc(150px + env(safe-area-inset-top,0px));max-width:94vw}}
+@media (orientation:portrait){#sailHud{bottom:auto;top:calc(316px + env(safe-area-inset-top,0px));max-width:94vw}}
